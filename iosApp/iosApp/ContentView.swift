@@ -435,9 +435,10 @@ struct ContentView: View {
 #endif
 
     /// Production path: one CMP product root + system PhotosPicker edges only (no SwiftUI templates).
-    /// Olive full-bleed matches DesignEditorBg so status-bar area is not system white.
+    /// Full-bleed dark `stage` token (docs/design/tokens.json), the colour Launch paints first, so
+    /// the status-bar area is not system white. Pinned by NativeLaunchFillTest (ADR-0042-D2).
     private var productBackground: Color {
-        Color(red: 0x26 / 255.0, green: 0x26 / 255.0, blue: 0x11 / 255.0)
+        Color(red: 0x15 / 255.0, green: 0x15 / 255.0, blue: 0x15 / 255.0)
     }
 
     @ViewBuilder

@@ -6,7 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Desktop macOS title bar is transparent + fullWindowContent. Launch / About olive
+ * Desktop macOS title bar is transparent + fullWindowContent. Launch / About fills
  * (and About's radial halo) must paint under the traffic lights; only content that
  * would sit under the lights is inset. Client properties must be set in SwingWindow
  * init — after the window is displayable they are ignored (opaque black title bar).
@@ -99,10 +99,8 @@ class DesktopAboutTitleBarChromeTest {
             aboutBlock.contains("macFullWindowContentInsets()"),
             "About root must not use macFullWindowContentInsets — that clips the halo",
         )
-        assertTrue(
-            window.contains("productRoute == ProductShellNav.Route.About"),
-            "covered Editor must not keep photo chrome on the About title band",
-        )
+        // The window chrome no longer changes per route (no photo theme, ADR-0027-A1); the
+        // constant `stage` fill is pinned by NativeLaunchFillTest.
     }
 
     private fun readFirst(vararg paths: String): String {

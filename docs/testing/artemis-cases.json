@@ -247,19 +247,6 @@
       "goal": "With at least two photos in the editor, tap a non-focused filmstrip thumb and confirm the preview hard-cuts to that photo. Do not export."
     },
     {
-      "id": "about-follow-photo",
-      "title": "开关从照片取编辑器主题",
-      "edges": [
-        "about-follow-photo"
-      ],
-      "platform": "android",
-      "setup": "home",
-      "verify": "ui-only",
-      "supported": false,
-      "reason": "Deprecated Artemis adapter; new edges are Agent Device only.",
-      "goal": "Open About and toggle Theme editor from photo. Confirm the switch state flips. Return with Back."
-    },
-    {
       "id": "about-in-app-gallery",
       "title": "开关使用应用内图库",
       "edges": [

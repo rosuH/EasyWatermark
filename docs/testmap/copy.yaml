@@ -111,9 +111,6 @@ edges:
   editor-filmstrip-switch:
     en: Switch the focused photo on the filmstrip
     zh: 在胶片条上切换当前照片
-  about-follow-photo:
-    en: Toggle theme editor from photo
-    zh: 开关「从照片取编辑器主题」
   about-in-app-gallery:
     en: Toggle use in-app gallery
     zh: 开关「使用应用内图库」
@@ -189,9 +186,6 @@ cases:
   L1ProductUiTest.editorFilmstripSwitchChangesFocus:
     en: Tapping another filmstrip thumb hard-cuts the preview
     zh: 点胶片条另一张图，预览硬切过去
-  L1ProductUiTest.aboutFollowPhotoToggle:
-    en: About toggle Theme editor from photo flips the preference
-    zh: 关于页开关「从照片取编辑器主题」会改偏好
   L1ProductUiTest.aboutInAppGalleryToggle:
     en: About toggle Use in-app gallery flips the preference
     zh: 关于页开关「使用应用内图库」会改偏好

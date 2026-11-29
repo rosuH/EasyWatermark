@@ -52,8 +52,6 @@ coil = "3.6.0"
 # Align with CMP JetBrains material3:1.12.0-alpha03 (= androidx 1.5.0-alpha22). Do not
 # float ahead of CMP — :app BOM must not win with stable 1.4.0 either.
 material3 = "1.5.0-alpha22"
-# ADR-0027: content editor theme (MCU KMP). Single dep slice; wallpaper stays system APIs.
-materialKolor = "5.0.0"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -99,7 +97,6 @@ androidx-constraintlayout-compose = { group = "androidx.constraintlayout", name 
 
 
 coil-kt-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
-material-kolor = { group = "com.materialkolor", name = "material-kolor", version.ref = "materialKolor" }
 
 kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlin" }
 kotlin-coroutine-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

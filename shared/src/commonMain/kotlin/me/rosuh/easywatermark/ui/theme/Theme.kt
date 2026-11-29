@@ -101,18 +101,20 @@ val EwmMaterialShapes = Shapes(
 )
 
 /**
- * The entry the three hosts call today (`:app` MainActivity / `Theme.kt`, `DesktopWindow`,
- * `IosProductRootHost`). Now a thin wrapper over [EwmTheme]; [darkTheme] picks the colour set.
- * Per-screen modes (ADR-0042-D3) and density per platform arrive in later slices, so this keeps
- * Touch density and the hosts' forced-dark call unchanged.
+ * The entry the three hosts call (`:app` `Theme.kt`, `DesktopWindow`, `IosProductRootHost`): a
+ * thin wrapper over [EwmTheme]; [darkTheme] picks the colour set and [density] is the platform's
+ * input density (Android and iOS Touch, Desktop Pointer; guide 04). Per-screen modes
+ * (ADR-0042-D3) arrive in a later slice, so the hosts still call it forced dark.
  */
 @Composable
 fun AppTheme(
     darkTheme: Boolean = true,
+    density: EwmDensity = EwmDensity.Touch,
     content: @Composable () -> Unit,
 ) {
     EwmTheme(
         colors = if (darkTheme) EwmDarkColors else EwmLightColors,
+        density = density,
         content = content,
     )
 }

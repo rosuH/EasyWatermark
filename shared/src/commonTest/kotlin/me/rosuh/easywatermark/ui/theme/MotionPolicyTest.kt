@@ -121,7 +121,6 @@ class MotionPolicyTest {
         assertEquals(900, m.textCaretBlinkMs)
         assertEquals(0.8f, m.gallerySelectScale)
         assertTrue(m.previewCrossfadeMaxMs >= m.previewCrossfadeMinMs)
-        assertTrue(m.contentThemeTransitionMs <= m.shellShortMs)
     }
 
     @Suppress("DEPRECATION")

@@ -972,26 +972,6 @@ edges:
       - layer: L1
         ref: L1ProductUiTest.editorFilmstripSwitchChangesFocus
 
-  - id: about-follow-photo
-    from: about
-    to: about
-    trigger:
-      kind: tag
-      value: aboutSwitchRow
-    platforms:
-      android:
-        drive: real
-      ios:
-        drive: real
-      desktop:
-        drive: real
-    owners:
-      - shared/ui
-    priority: edge
-    cases:
-      - layer: L1
-        ref: L1ProductUiTest.aboutFollowPhotoToggle
-
   - id: about-in-app-gallery
     from: about
     to: about

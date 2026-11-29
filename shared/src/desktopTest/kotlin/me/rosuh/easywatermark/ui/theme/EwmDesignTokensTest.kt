@@ -309,7 +309,7 @@ class EwmDesignTokensTest {
             "exportCheckAppearMs", "contentSizeMs", "optionPanelSlideMs", "optionPanelFadeMs",
             "dialogHostEnterDelayMs", "dialogHostExitMs", "gallerySelectMs", "gallerySelectScale",
             "previewCrossfadeMinMs", "previewCrossfadeMaxMs", "firstPreviewRevealMs",
-            "textCaretBlinkMs", "contentThemeTransitionMs",
+            "textCaretBlinkMs",
         )
     }
 }

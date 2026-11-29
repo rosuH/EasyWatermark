@@ -52,7 +52,8 @@ class EwmDensity private constructor(
 }
 
 /**
- * Input density of the subtree. Defaults to [EwmDensity.Touch]; each platform entry will
- * provide its own value through [EwmTheme] (Desktop: Pointer). Not wired to the hosts yet.
+ * Input density of the subtree. Each platform entry provides its value through [AppTheme] /
+ * [EwmTheme]: Android and iOS Touch, Desktop Pointer. The default (Touch) covers subtrees outside
+ * a theme entry, such as tests.
  */
 val LocalEwmDensity = staticCompositionLocalOf { EwmDensity.Touch }

@@ -47,7 +47,6 @@ import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.shared.generated.resources.about_follow_photo
 import me.rosuh.easywatermark.shared.generated.resources.about_follow_wallpaper
 import me.rosuh.easywatermark.shared.generated.resources.about_prefer_in_app_gallery
 import me.rosuh.easywatermark.shared.generated.resources.about_show_bounds
@@ -163,25 +162,6 @@ class L1ProductUiTest {
         waitUntil(timeoutMillis = 5_000) { session.selected?.uri != first }
         assertEquals(session.extraImage.uri, session.selected?.uri)
         captureL1Witness("editorFilmstripSwitchChangesFocus")
-    }
-
-    @Test
-    fun aboutFollowPhotoToggle() = runComposeUiTest {
-        L1Live.activeTest = "aboutFollowPhotoToggle"
-        val session = L1Session()
-        setContent { L1ProductTree(session) }
-        waitForTag("sharedComposeLaunchScreen")
-        onNodeWithTag("launchAboutButton", useUnmergedTree = true).performClick()
-        waitForTag("aboutBack")
-        assertTrue(session.followPhotoOn)
-        val followPhoto = l1String(Res.string.about_follow_photo)
-        onNodeWithText(followPhoto, useUnmergedTree = true)
-            .performScrollTo()
-            .performClick()
-        awaitIdle()
-        waitUntil(timeoutMillis = 5_000) { !session.followPhotoOn }
-        assertTrue(!session.followPhotoOn)
-        captureL1Witness("aboutFollowPhotoToggle", "aboutBack")
     }
 
     @Test

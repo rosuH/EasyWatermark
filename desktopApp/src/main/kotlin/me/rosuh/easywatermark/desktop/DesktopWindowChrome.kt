@@ -11,7 +11,7 @@ import java.awt.Window
 import javax.swing.JRootPane
 import javax.swing.RootPaneContainer
 import javax.swing.SwingUtilities
-import me.rosuh.easywatermark.ui.theme.DesignEditorBg
+import me.rosuh.easywatermark.ui.theme.EwmDarkColors
 
 /** True when running on macOS (Darwin). */
 internal fun isMacOs(): Boolean =
@@ -41,8 +41,7 @@ internal fun installDesktopProductAppearanceEarly() {
 /**
  * Tint the live window so system title-bar / edges match the product surface.
  *
- * [chrome] defaults to brand olive; pass the photo-seeded Editor chrome (ADR-0027 option B)
- * when Content editor theme is active so the mac title band matches the body.
+ * [chrome] defaults to the dark `stage` token, the Desktop window background (ADR-0042-D2).
  *
  * **macOS (option 2):** fullWindowContent + transparent title bar so Compose fill paints
  * under the traffic lights. Those JRootPane client properties are ignored after the
@@ -57,7 +56,7 @@ internal fun installDesktopProductAppearanceEarly() {
  */
 internal fun applyProductWindowChrome(
     window: Window,
-    chrome: ComposeColor = DesignEditorBg,
+    chrome: ComposeColor = EwmDarkColors.stage,
 ) {
     val awt = chrome.toAwtColor()
     val apply = Runnable {
@@ -90,7 +89,7 @@ internal fun applyProductWindowChrome(
  */
 internal fun realizeMacTitleBarAfterShown(
     window: Window,
-    chrome: ComposeColor = DesignEditorBg,
+    chrome: ComposeColor = EwmDarkColors.stage,
 ) {
     applyProductWindowChrome(window, chrome)
     if (!isMacOs()) return

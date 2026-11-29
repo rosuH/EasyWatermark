@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.dp
 // site reads it; the only other compat code is the "region Compat" blocks in [EwmTheme] and
 // [EwmMotion]. Everything here is the pre-v21 vocabulary (Figma-handoff `Design*`, Material
 // Theme Builder `md_theme_*`, `EwmColorTokens` / `EwmShapeTokens` / `EwmSpaceTokens` /
-// `EwmMotionTokens` / `EwmStateTokens` / `EwmPanelTokens`, `EditorChromeColor`) re-pointed at
-// the design system v21 tokens per guide 12, so existing screens draw the new values unchanged.
+// `EwmMotionTokens` / `EwmStateTokens` / `EwmPanelTokens`, the editor chrome helpers) re-pointed
+// at the design system v21 tokens per guide 12, so existing screens draw the new values unchanged.
 // Static names resolve to the dark set: the app is forced-dark until per-screen modes land.
 // =================================================================================================
 
@@ -182,9 +182,6 @@ object EwmMotionTokens {
     const val previewCrossfadeMaxMs: Int = 320
     const val firstPreviewRevealMs: Int = 450
     const val textCaretBlinkMs: Int = 900
-
-    /** Content editor theme settle (ADR-0027); goes with ContentEditorTheme. */
-    const val contentThemeTransitionMs: Int = 240
 }
 
 /** error → `danger`; the export wash → `success`; errorContainer → the scheme's (`field`). */
@@ -220,24 +217,8 @@ object EwmPanelTokens {
     val tonalElevation: Dp = 0.dp
 }
 
-// ---- Editor chrome helpers (ADR-0027 option B) ---------------------------------------------
-// Guide 12: chrome → `surface`, accent → `accent-text`, selected container → `selected`; the
-// editor no longer reads the photo scheme. The ColorScheme parameters stay for source
-// compatibility and are ignored.
-
-@Deprecated(COMPAT)
-object EditorChromeColor {
-    val brand: Color get() = EwmDarkColors.surface
-
-    @Suppress("UNUSED_PARAMETER")
-    fun resolve(contentScheme: ColorScheme?): Color = EwmDarkColors.surface
-
-    @Suppress("UNUSED_PARAMETER")
-    fun resolveAccent(contentScheme: ColorScheme?): Color = EwmDarkColors.accentText
-
-    @Suppress("UNUSED_PARAMETER")
-    fun resolveSelectedContainer(contentScheme: ColorScheme?): Color = EwmDarkColors.selected
-}
+// ---- Editor chrome helpers ---------------------------------------------------------------------
+// Guide 12: chrome → `surface`, accent → `accent-text`, selected container → `selected`.
 
 @Deprecated(COMPAT, ReplaceWith("EwmTheme.colors.surface"))
 @Composable

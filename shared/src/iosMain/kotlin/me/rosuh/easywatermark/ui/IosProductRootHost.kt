@@ -127,14 +127,12 @@ import me.rosuh.easywatermark.ui.compose.formatArgbHexColor
 import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
 import me.rosuh.easywatermark.platform.platformMotionPolicy
 import me.rosuh.easywatermark.ui.theme.AppTheme
-import me.rosuh.easywatermark.ui.theme.ContentEditorTheme
-import me.rosuh.easywatermark.ui.theme.ContentEditorThemeHost
+import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
 import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSProcessInfo
-import platform.Foundation.NSUserDefaults
 import platform.Foundation.dataWithContentsOfFile
 import platform.UIKit.UIDevice
 import platform.UIKit.UIUserInterfaceIdiomPhone
@@ -402,11 +400,6 @@ class IosProductRootHost(
     private var sheetPhotosResult by mutableStateOf<PhotosPersistBatchResult?>(null)
     /** Open-source licenses overlay (Android showOpenSource parity). */
     private var showOpenSource by mutableStateOf(false)
-    /**
- * iOS has no Material You; still persist a force flag (Android CMonet parity) so the About
- * switch is interactive and sticky across launches.
-     */
-    private var followPhoto by mutableStateOf(IosContentThemePrefs.isFollowPhoto())
     /** Container-fit committed decode bucket; draft gestures always use the 720px policy bucket. */
     private var committedPreviewBucket by mutableStateOf(PreviewResolutionPolicy.BUCKET_720)
     /**
@@ -946,7 +939,7 @@ class IosProductRootHost(
         StartupTrace.markOnce("host_set_content")
         // ADR-0028: process-wide Coil ImageLoader (path ProductThumb Fetcher).
         me.rosuh.easywatermark.ui.image.installProductImageLoaderFactory()
-        AppTheme(darkTheme = true) {
+        AppTheme(darkTheme = true, density = EwmDensity.Touch) {
             // I3: UIAccessibility reduce motion → MotionPolicy.Reduced when enabled.
             ProvideMotionPolicy(platformMotionPolicy()) {
             val waterMark by services.waterMarkRepo.waterMark.collectAsState(WaterMark.default)
@@ -1075,14 +1068,6 @@ class IosProductRootHost(
                         versionName = ProductVersion.NAME,
                         showBounds = aboutShowBounds,
                         showFollowWallpaperSwitch = false,
-                        followPhotoOn = followPhoto,
-                        onToggleFollowPhoto = { enabled ->
-                            IosContentThemePrefs.setFollowPhoto(enabled)
-                            followPhoto = enabled
-                            scope.launch {
-                                runCatching { services.userConfigRepo.updateFollowPhoto(enabled) }
-                            }
-                        },
                         icons = AboutScreenIcons(
                             back = backPainter,
                             version = versionPainter,
@@ -1208,20 +1193,6 @@ class IosProductRootHost(
                         }
                     CompositionLocalProvider(
                         LocalEditorProgressiveSlotPresentation provides progressivePresentation,
-                    ) {
-                    // ADR-0027/0028: MCU seed via product Coil path (shared max-edge with filmstrip).
-                    val themeSeedRef = (launchUi.curImageInfo ?: sessionImages.firstOrNull())?.uri
-                        ?: previewSourcePath?.let { MediaRef(it) }
-                    val themeSeedKey = themeSeedRef?.value
-                    val themeSeedBitmap = me.rosuh.easywatermark.ui.image.rememberProductThumbBitmap(
-                        ref = themeSeedRef,
-                        maxEdgePx = me.rosuh.easywatermark.ui.image.ProductThumb.UI_THUMB_MAX_EDGE,
-                        enabled = followPhoto,
-                    )
-                    ContentEditorThemeHost(
-                        enabled = followPhoto,
-                        seedBitmap = themeSeedBitmap,
-                        seedKey = themeSeedKey,
                     ) {
                     LaunchedEffect(waterMark.fontRef, waterMark.text) {
                         fontSession.syncFromConfig(waterMark.fontRef, waterMark.text)
@@ -1514,8 +1485,7 @@ class IosProductRootHost(
                         },
                         layoutClass = layoutClass,
                     )
-                    }
-                                        } // ContentEditorThemeHost
+                    } // CompositionLocalProvider
                     } // BoxWithConstraints Editor
                 }
                 } // when (route)
@@ -3134,20 +3104,3 @@ private const val CUSTOM_STICKER_MAX_EDGE_PX: Int = 1024
 private fun iosPhysicalMemoryBytes(): Long =
     NSProcessInfo.processInfo.physicalMemory.toLong()
 
-/**
- * ADR-0027: Content editor theme follow-photo (iOS). No wallpaper Material You.
- * Legacy force_dynamic_color key is ignored.
- */
-private object IosContentThemePrefs {
-    private const val KEY = "sp_follow_photo_ios"
-
-    fun isFollowPhoto(): Boolean {
-        val defaults = NSUserDefaults.standardUserDefaults
-        if (defaults.objectForKey(KEY) == null) return true
-        return defaults.boolForKey(KEY)
-    }
-
-    fun setFollowPhoto(enabled: Boolean) {
-        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = KEY)
-    }
-}

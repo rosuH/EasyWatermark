@@ -55,7 +55,6 @@ import me.rosuh.easywatermark.ui.LocalAboutBackArmed
 import me.rosuh.easywatermark.ui.theme.DesignBrand
 import me.rosuh.easywatermark.ui.theme.DesignEditorBg
 import me.rosuh.easywatermark.ui.theme.DesignSliderTrack
-import me.rosuh.easywatermark.shared.generated.resources.about_follow_photo
 import me.rosuh.easywatermark.shared.generated.resources.about_follow_wallpaper
 import me.rosuh.easywatermark.shared.generated.resources.about_prefer_in_app_gallery
 import me.rosuh.easywatermark.shared.generated.resources.about_show_bounds
@@ -111,15 +110,12 @@ fun AboutScreen(
     onToggleBounds: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     /**
-     * ADR-0027: Android-only wallpaper Material You preference.
-     * When false, hide the Follow wallpaper switch (iOS/Desktop).
+     * ADR-0027-A3: the wallpaper-accent switch shows only where the system offers dynamic colour
+     * (Android 12+). False hides it (older Android, iOS, Desktop).
      */
     showFollowWallpaperSwitch: Boolean = false,
     followWallpaperOn: Boolean = false,
     onToggleFollowWallpaper: (Boolean) -> Unit = {},
-    /** Content editor theme from current photo (all platforms). Default on. */
-    followPhotoOn: Boolean = true,
-    onToggleFollowPhoto: (Boolean) -> Unit = {},
     /** Android-only: show preference for in-app MediaStore gallery vs system Photo Picker. */
     showPreferInAppGallerySwitch: Boolean = false,
     preferInAppGallery: Boolean = false,
@@ -148,7 +144,6 @@ fun AboutScreen(
     val privacyZhTitle = stringResource(Res.string.about_title_privacy_statement_zh)
     val privacyEnTitle = stringResource(Res.string.about_title_privacy_statement)
     val followWallpaperLabel = stringResource(Res.string.about_follow_wallpaper)
-    val followPhotoLabel = stringResource(Res.string.about_follow_photo)
     val showBoundsLabel = stringResource(Res.string.about_show_bounds)
     val preferInAppGalleryLabel = stringResource(Res.string.about_prefer_in_app_gallery)
     val backCd = stringResource(Res.string.cd_back)
@@ -251,7 +246,6 @@ fun AboutScreen(
                     if (showFollowWallpaperSwitch) {
                         SwitchRow(followWallpaperLabel, followWallpaperOn, onToggleFollowWallpaper)
                     }
-                    SwitchRow(followPhotoLabel, followPhotoOn, onToggleFollowPhoto)
                     SwitchRow(showBoundsLabel, showBounds, onToggleBounds)
                     if (showPreferInAppGallerySwitch) {
                         SwitchRow(

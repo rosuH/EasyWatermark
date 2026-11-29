@@ -484,28 +484,6 @@
       "honesty": "Android proves one owned A+B selection and real fresh-thumbnail A to B to A preview identities. No export, persistence or hard-cut motion timing claim. iOS unchanged; replay pass is not product pass and Human Confirm stays user-owned."
     },
     {
-      "id": "about-follow-photo",
-      "title": "开关从照片取编辑器主题",
-      "edges": [
-        "about-follow-photo"
-      ],
-      "platforms": [
-        "android",
-        "ios"
-      ],
-      "setup": "home",
-      "verify": "ui-only",
-      "supported": {
-        "android": true,
-        "ios": true
-      },
-      "script": {
-        "android": "docs/testing/agent-device/scripts/about-follow-photo@android.ad",
-        "ios": "docs/testing/agent-device/scripts/about-follow-photo@ios.ad"
-      },
-      "honesty": "About switch Theme editor from photo. Untranslated zh may still be English. Replay pass is not a product pass."
-    },
-    {
       "id": "about-in-app-gallery",
       "title": "开关使用应用内图库",
       "edges": [

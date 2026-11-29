@@ -91,8 +91,5 @@ class EwmMotion(
     @Deprecated("Not a v21 token", ReplaceWith("EwmMotionTokens.textCaretBlinkMs"))
     val textCaretBlinkMs: Int get() = EwmMotionTokens.textCaretBlinkMs
 
-    @Deprecated("Content editor theme only (ADR-0027)", ReplaceWith("EwmMotionTokens.contentThemeTransitionMs"))
-    val contentThemeTransitionMs: Int get() = EwmMotionTokens.contentThemeTransitionMs
-
     // endregion
 }

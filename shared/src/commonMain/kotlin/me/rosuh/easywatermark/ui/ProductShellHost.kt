@@ -45,7 +45,6 @@ import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
-import me.rosuh.easywatermark.ui.theme.editorChromeColor
 import me.rosuh.easywatermark.ui.theme.motionDurationMs
 
 /**
@@ -77,8 +76,8 @@ internal val LocalAboutBackArmed = staticCompositionLocalOf { true }
  *
  * @param aboutReturn Screen under About (Launch or Editor). Session
  * [LaunchScreenState.aboutReturnUiState] mapped with [ProductShellNav.routeFromLaunchUi].
- * @param chromeColor Optional letterbox fill. Desktop passes window chrome so title band and body
- * share one source under content editor theme (ADR-0027 option B). Null → [editorChromeColor].
+ * @param chromeColor Optional letterbox fill. Desktop passes its window background so the title
+ * band and body share one source. Null → the theme `stage`.
  * @param playProcessFirstReveal When true (iOS / Desktop), the first Launch in this process
  * fades in. Android passes false so the first frame is opaque (2.x; no splash handshake).
  * @param openSourceOpen When true, About's back is disarmed so Open Source owns the top-start back.
@@ -97,9 +96,10 @@ fun ProductShellHost(
     val motionPolicy = currentMotionPolicy()
     // Outer Box owns the product chrome fill. About enter/exit uses scaleIn/Out; the letterbox
     // around scaled pages must never show Compose/Desktop default white (owner recording
-    // 2026-08-10). Prefer explicit [chromeColor] (Desktop window chrome) or ambient scheme
-    // via editorChromeColor() — never a hard-coded olive that fights photo theme.
-    val chrome = chromeColor ?: editorChromeColor()
+    // 2026-08-10). Prefer explicit [chromeColor] (Desktop window background), else `stage`: the
+    // colour Launch paints and the native launch fills hold (ADR-0042-D2), so a process-first fade
+    // starts from the same colour as the system launch screen.
+    val chrome = chromeColor ?: EwmTheme.colors.stage
     val baseRoute = ProductShellNav.overlayBase(route, aboutReturn)
     val playColdLaunch = remember { ColdLaunchReveal.observeFirstBase(baseRoute) }
     val coldMs = motionDurationMs(motionPolicy, EwmTheme.motion.shellShortMs)

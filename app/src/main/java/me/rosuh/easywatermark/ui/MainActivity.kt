@@ -271,7 +271,7 @@ class MainActivity : ComponentActivity() {
                     this
                 )
             ) {
-                // ADR-0027: wallpaper MY = system available ∧ follow-wallpaper pref (reactive).
+                // ADR-0027: wallpaper accent = system available ∧ follow-wallpaper pref (reactive).
                 var wallpaperDynamicOn by remember {
                     mutableStateOf(dynamicColorCapability.isAvailable())
                 }
@@ -582,7 +582,6 @@ class MainActivity : ComponentActivity() {
                                         }
                                         ProductShellNav.Route.Editor -> {
                                             AndroidEditorScreen(
-                                                followPhoto = userPreferences.followPhoto,
                                                 forcedBottomTab = storeChrome?.tab ?: 0,
                                                 forcedOptionIndex = storeChrome?.option ?: 0,
                                                 openTemplateSheetRequest = storeOpenTemplates,
@@ -655,8 +654,8 @@ class MainActivity : ComponentActivity() {
                                             AboutScreenAndroid(
                                                 versionName = BuildConfig.VERSION_NAME,
                                                 showBounds = wm?.enableBounds ?: false,
+                                                showFollowWallpaperSwitch = dynamicColorCapability.isSystemSupported(),
                                                 followWallpaperOn = followWallpaper,
-                                                followPhotoOn = userPreferences.followPhoto,
                                                 preferInAppGallery = userPreferences.preferInAppGallery,
                                                 useLargeLayout = usesLargeScreenDialog(
                                                     editorLayoutClass(aboutWidthDp.toFloat()),
@@ -671,9 +670,6 @@ class MainActivity : ComponentActivity() {
                                                     aboutViewModel.toggleFollowWallpaper(enabled)
                                                     followWallpaper = enabled
                                                     wallpaperDynamicOn = dynamicColorCapability.isAvailable()
-                                                },
-                                                onToggleFollowPhoto = { enabled ->
-                                                    viewModel.setFollowPhoto(enabled)
                                                 },
                                                 onTogglePreferInAppGallery = { enabled ->
                                                     viewModel.setPreferInAppGallery(enabled)
@@ -931,15 +927,14 @@ class MainActivity : ComponentActivity() {
 private fun AboutScreenAndroid(
     versionName: String,
     showBounds: Boolean,
+    showFollowWallpaperSwitch: Boolean,
     followWallpaperOn: Boolean,
-    followPhotoOn: Boolean,
     preferInAppGallery: Boolean,
     onBack: () -> Unit,
     onOpenLink: (String) -> Unit,
     onOpenSource: () -> Unit,
     onToggleBounds: (Boolean) -> Unit,
     onToggleFollowWallpaper: (Boolean) -> Unit,
-    onToggleFollowPhoto: (Boolean) -> Unit,
     onTogglePreferInAppGallery: (Boolean) -> Unit,
     useLargeLayout: Boolean = false,
     modifier: Modifier = Modifier,
@@ -947,11 +942,9 @@ private fun AboutScreenAndroid(
     AboutScreen(
         versionName = versionName,
         showBounds = showBounds,
-        showFollowWallpaperSwitch = true,
+        showFollowWallpaperSwitch = showFollowWallpaperSwitch,
         followWallpaperOn = followWallpaperOn,
         onToggleFollowWallpaper = onToggleFollowWallpaper,
-        followPhotoOn = followPhotoOn,
-        onToggleFollowPhoto = onToggleFollowPhoto,
         icons = AboutScreenIcons(
             back = SharedProductDrawables.backPainter(),
             version = SharedProductDrawables.versionPainter(),

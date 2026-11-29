@@ -182,8 +182,8 @@ import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
 
 import me.rosuh.easywatermark.platform.platformMotionPolicy
 import me.rosuh.easywatermark.ui.theme.AppTheme
-import me.rosuh.easywatermark.ui.theme.ContentEditorThemeHost
-import me.rosuh.easywatermark.ui.theme.EditorChromeColor
+import me.rosuh.easywatermark.ui.theme.EwmDarkColors
+import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -225,22 +225,6 @@ private fun openUrlInBrowser(url: String): String? {
         }
     } catch (t: Throwable) {
         "Open URL failed: ${t.message}"
-    }
-}
-
-/**
- * Desktop Content editor theme pref (ADR-0027).
- * Wallpaper Material You does not exist on Desktop — only follow-photo.
- * Legacy force_dynamic_color is ignored (was a no-op).
- */
-private object DesktopContentThemePrefs {
-    private const val KEY = "follow_photo"
-    private val prefs: Preferences =
-        Preferences.userRoot().node("me/rosuh/easywatermark/desktop")
-
-    fun isFollowPhoto(): Boolean = prefs.getBoolean(KEY, true)
-    fun setFollowPhoto(enabled: Boolean) {
-        prefs.putBoolean(KEY, enabled)
     }
 }
 
@@ -444,9 +428,10 @@ fun launchDesktopWindow() = application {
     var showSaveSheet by remember { mutableStateOf(false) }
     // About open-source overlay (shared OpenSourceScreen; same as Android/iOS).
     var showOpenSource by remember { mutableStateOf(false) }
-    var followPhoto by remember { mutableStateOf(DesktopContentThemePrefs.isFollowPhoto()) }
-    // ADR-0027 option B: root/AWT chrome tracks content scheme in Editor; brand olive elsewhere.
-    var windowChromeColor by remember { mutableStateOf(EditorChromeColor.brand) }
+    // ADR-0042-D2: the window background (AWT pre-paint, root fill, mac title band, shell
+    // letterbox) is the dark `stage`, the colour Launch paints first. The retired photo theme's
+    // stored "follow_photo" preference is no longer read (ADR-0027-A1).
+    val windowChromeColor = EwmDarkColors.stage
     // ADR-0028: filmstrip/export thumbs via ProductAsyncImage (Coil path Fetcher).
     // U2: watermark config is session/repo-owned — collect once; no parallel mutableStateOf mirrors.
     val waterMark by repo.waterMark.collectAsState(WaterMark.default)
@@ -475,17 +460,6 @@ fun launchDesktopWindow() = application {
     val productRoute = ProductShellNav.routeFromLaunchUi(launchUi.uiState)
     val aboutReturn = ProductShellNav.routeFromLaunchUi(launchUi.aboutReturnUiState)
     val shellBase = ProductShellNav.overlayBase(productRoute, aboutReturn)
-    // Leave Editor (or follow-photo off) → brand olive root/AWT immediately.
-    // About is full-bleed over a live Editor: snap chrome to brand so the title
-    // band matches About olive, and ignore Editor photo-seed updates while covered.
-    LaunchedEffect(productRoute, shellBase, followPhoto) {
-        if (productRoute == ProductShellNav.Route.About ||
-            shellBase != ProductShellNav.Route.Editor ||
-            !followPhoto
-        ) {
-            windowChromeColor = EditorChromeColor.brand
-        }
-    }
     val sessionImages = launchUi.selectedImageList
     LaunchedEffect(Unit) {
         userConfigRepo.userPreferences.first().let {
@@ -1138,7 +1112,7 @@ fun launchDesktopWindow() = application {
         state = windowState,
         init = { composeWindow ->
             // Client properties are ignored after the window is displayable.
-            applyProductWindowChrome(composeWindow, EditorChromeColor.brand)
+            applyProductWindowChrome(composeWindow, EwmDarkColors.stage)
         },
         onPreviewKeyEvent = preview@{ event ->
             if (event.type != KeyEventType.KeyDown) return@preview false
@@ -1187,12 +1161,9 @@ fun launchDesktopWindow() = application {
         LaunchedEffect(window) {
             realizeMacTitleBarAfterShown(window, windowChromeColor)
         }
-        LaunchedEffect(windowChromeColor) {
-            applyProductWindowChrome(window, windowChromeColor)
-        }
-        AppTheme(darkTheme = true) {
+        AppTheme(darkTheme = true, density = EwmDensity.Pointer) {
             // I3: Desktop platformMotionPolicy is Full (no OS reduce-motion API).
-            // Window-root olive paints edge-to-edge (including under macOS traffic lights).
+            // Window-root `stage` paints edge-to-edge (including under macOS traffic lights).
             // Launch/About are full-bleed; Editor insets interactive chrome below the lights.
             Box(
                 modifier = Modifier
@@ -1256,15 +1227,6 @@ fun launchDesktopWindow() = application {
                         versionName = ProductVersion.NAME,
                         showBounds = aboutShowBounds,
                         showFollowWallpaperSwitch = false,
-                        followPhotoOn = followPhoto,
-                        onToggleFollowPhoto = { enabled ->
-                            DesktopContentThemePrefs.setFollowPhoto(enabled)
-                            followPhoto = enabled
-                            // Also persist to shared UserConfig when available.
-                            scope.launch {
-                                runCatching { userConfigRepo.updateFollowPhoto(enabled) }
-                            }
-                        },
                         icons = AboutScreenIcons(
                             back = backPainter,
                             version = versionPainter,
@@ -1366,16 +1328,6 @@ fun launchDesktopWindow() = application {
                         }
                     }
                     // I1: window size in Dp → pure EditorLayoutClass (Expanded on typical Desktop).
-                    ContentEditorThemeHost(
-                        enabled = followPhoto,
-                        seedBitmap = previewPhoto,
-                        seedKey = previewReadyUri ?: selectedForStrip?.uri?.value,
-                        onChromeColorChange = { color ->
-                            if (productRoute != ProductShellNav.Route.About) {
-                                windowChromeColor = color
-                            }
-                        },
-                    ) {
                     BoxWithConstraints(modifier = shellModifier.macFullWindowContentInsets()) {
                     val layoutClass = remember(maxWidth, maxHeight) {
                         editorLayoutClass(maxWidth.value, maxHeight.value)
@@ -1788,8 +1740,7 @@ fun launchDesktopWindow() = application {
                             0
                         },
                     )
-                    }
-                    } // ContentEditorThemeHost // BoxWithConstraints Editor
+                    } // BoxWithConstraints Editor
                 }
             }
             } // ProductShellHost
@@ -2066,7 +2017,7 @@ fun launchDesktopWindow() = application {
                 }
             }
             } // ProvideMotionPolicy
-            } // window-root olive Box
+            } // window-root stage Box
         } // AppTheme
     } // Window
 }

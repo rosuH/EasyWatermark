@@ -142,7 +142,6 @@ internal class L1Session {
     var showRecovery by mutableStateOf(false)
     var showLibraryReadUpsell by mutableStateOf(false)
     var preferInAppGallery by mutableStateOf(false)
-    var followPhotoOn by mutableStateOf(true)
     var followWallpaperOn by mutableStateOf(false)
     var showBounds by mutableStateOf(false)
     var showOpenSource by mutableStateOf(false)
@@ -616,8 +615,6 @@ private fun L1About(session: L1Session) {
         showFollowWallpaperSwitch = true,
         followWallpaperOn = session.followWallpaperOn,
         onToggleFollowWallpaper = { session.followWallpaperOn = it },
-        followPhotoOn = session.followPhotoOn,
-        onToggleFollowPhoto = { session.followPhotoOn = it },
         showPreferInAppGallerySwitch = true,
         preferInAppGallery = session.preferInAppGallery,
         onTogglePreferInAppGallery = { session.preferInAppGallery = it },

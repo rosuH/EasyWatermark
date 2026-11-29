@@ -18,7 +18,6 @@ _BOUNDARIES = {
     "editor-to-about": ("editor", "editor", "228b139b21ffcfcec765b9a313b0c3fe700b8454466e79b50aef41f724549a87"),
     "launch-to-about": ("home", "home", "9f853e725564af1e50b50853fe0114a0d0ee24100b444d0bacd706850f48c242"),
     "about-to-open-source": ("home", "home", "921fd8d3f6cbaaa642e52e5fef06e5aa082a138429c9284d24d973315738a74f"),
-    "about-follow-photo": ("home", "home", "0113fe8c6ff139d75d09bbdfc4e7fee13641f8457f7220bf4bb410ee0b5e563a"),
     "about-wallpaper": ("home", "home", "e762d52582a88dff5949ba772b848dcaa28eae0fcd7de4bd41a419e0e690585f"),
 }
 

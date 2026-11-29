@@ -65,8 +65,6 @@ import me.rosuh.easywatermark.ui.compose.ColorOption
 import me.rosuh.easywatermark.ui.compose.IconOption
 import me.rosuh.easywatermark.ui.image.ProductAsyncImage
 import me.rosuh.easywatermark.ui.image.ProductThumb
-import me.rosuh.easywatermark.ui.image.rememberProductThumbBitmap
-import me.rosuh.easywatermark.ui.theme.ContentEditorThemeHost
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionDurationMs
@@ -109,8 +107,6 @@ fun AndroidEditorScreen(
     onUpdateTemplate: (Template) -> Unit = {},
     onDeleteTemplate: (Template) -> Unit = {},
     onTemplateSheetVisibilityChange: (Boolean) -> Unit = {},
-    /** ADR-0027: full Editor ColorScheme from selected photo (default on). */
-    followPhoto: Boolean = true,
     onUpdateUriFailed: (SecurityException) -> Unit = { },
     /** Store-capture hook. Phone bottom chrome tab (0 Content / 1 Style / 2 Layout). */
     forcedBottomTab: Int = 0,
@@ -176,22 +172,7 @@ fun AndroidEditorScreen(
             iconCache.invalidate()
         }
     }
-    val seedSel = selectedImage ?: imageList.firstOrNull()
-    val seedUri = seedSel?.uri?.value
-    // ADR-0028: theme seed via product Coil path (shared max-edge with filmstrip).
-    val seedBitmap = rememberProductThumbBitmap(
-        ref = seedSel?.uri,
-        maxEdgePx = ProductThumb.UI_THUMB_MAX_EDGE,
-        enabled = followPhoto,
-    )
-
     // I1: host feeds window size in Dp → pure EditorLayoutClass (no Android types in commonMain).
-    // ADR-0027: content theme outranks wallpaper for the entire Editor surface.
-    ContentEditorThemeHost(
-        enabled = followPhoto,
-        seedBitmap = seedBitmap,
-        seedKey = seedUri,
-    ) {
     BoxWithConstraints(modifier = modifier) {
         val layoutClass = remember(maxWidth, maxHeight) {
             editorLayoutClass(maxWidth.value, maxHeight.value)
@@ -304,7 +285,6 @@ fun AndroidEditorScreen(
             },
         )
     }
-    } // ContentEditorThemeHost
 }
 
 /**

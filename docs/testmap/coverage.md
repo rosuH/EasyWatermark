@@ -59,7 +59,6 @@ flowchart TB
   editor -->|editor-tile-mode-clamp<br/>a:real i:real d:real| editor
   editor -->|editor-typeface-style<br/>a:real i:real d:real| editor
   editor -->|editor-filmstrip-switch<br/>a:real i:real d:real| editor
-  about -->|about-follow-photo<br/>a:real i:real d:real| about
   about -->|about-in-app-gallery<br/>a:real i:none d:none| about
   save_export_sheet -->|export-format-jpeg-png<br/>a:real i:real d:real| save_export_sheet
   about -->|about-to-open-source<br/>a:real i:real d:real| open_source
@@ -101,7 +100,6 @@ flowchart TB
   linkStyle 27 stroke:#38761d,stroke-width:2px
   linkStyle 28 stroke:#38761d,stroke-width:2px
   linkStyle 29 stroke:#38761d,stroke-width:2px
-  linkStyle 30 stroke:#38761d,stroke-width:2px
 
   classDef real fill:#d9ead3,stroke:#38761d,color:#1d1d1d
   classDef seam fill:#fff2cc,stroke:#bf9000,color:#1d1d1d
@@ -138,7 +136,6 @@ Empty `cases: []` rows are honest gaps.
 | `editor-tile-mode-clamp` | normal | real (1) | real (1) | real (1) | 1 |
 | `editor-typeface-style` | normal | real (1) | real (1) | real (1) | 1 |
 | `editor-filmstrip-switch` | normal | real (1) | real (1) | real (1) | 1 |
-| `about-follow-photo` | edge | real (1) | real (1) | real (1) | 1 |
 | `about-in-app-gallery` | edge | real (1) | none (1) | none (1) | 1 |
 | `export-format-jpeg-png` | normal | real (1) | real (1) | real (1) | 1 |
 | `about-to-open-source` | edge | real (1) | real (1) | real (1) | 1 |
@@ -165,7 +162,7 @@ Browsable view: [`map.html`](map.html).
 
 ### L0
 
-Covered: 16 / 31.
+Covered: 16 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
@@ -188,7 +185,7 @@ Covered: 16 / 31.
 
 ### L1
 
-Covered: 30 / 31.
+Covered: 29 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
@@ -212,7 +209,6 @@ Covered: 30 / 31.
 | `editor-tile-mode-clamp` | all | 1 |
 | `editor-typeface-style` | all | 1 |
 | `editor-filmstrip-switch` | all | 1 |
-| `about-follow-photo` | all | 1 |
 | `about-in-app-gallery` | all | 1 |
 | `export-format-jpeg-png` | all | 1 |
 | `about-to-open-source` | all | 1 |
@@ -229,7 +225,7 @@ Lacking L1 (shared-UI `tag` trigger, no L1 case):
 
 ### L2
 
-Covered: 10 / 31.
+Covered: 10 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
@@ -255,7 +251,6 @@ Lacking L2 (any `real`/`seam` drive, no L2 case):
 - `editor-tile-mode-clamp`
 - `editor-typeface-style`
 - `editor-filmstrip-switch`
-- `about-follow-photo`
 - `about-in-app-gallery`
 - `export-format-jpeg-png`
 - `about-to-open-source`
@@ -268,7 +263,7 @@ Lacking L2 (any `real`/`seam` drive, no L2 case):
 
 ### L3
 
-Covered: 3 / 31.
+Covered: 3 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
@@ -630,15 +625,6 @@ Covered: 3 / 31.
 - Owners: `shared/ui`, `shared/session`
 - L1:
   - Tapping another filmstrip thumb hard-cuts the preview (`L1ProductUiTest.editorFilmstripSwitchChangesFocus`)
-
-### Toggle theme editor from photo (`about-follow-photo`)
-
-- Path: `about` → `about`
-- Trigger: `tag` `aboutSwitchRow`
-- Drive: android `real`; ios `real`; desktop `real`
-- Owners: `shared/ui`
-- L1:
-  - About toggle Theme editor from photo flips the preference (`L1ProductUiTest.aboutFollowPhotoToggle`)
 
 ### Toggle use in-app gallery (`about-in-app-gallery`)
 
