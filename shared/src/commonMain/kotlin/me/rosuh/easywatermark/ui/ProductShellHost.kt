@@ -18,6 +18,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -35,11 +36,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
@@ -222,7 +225,8 @@ fun ProductShellHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(underLayer)
-                    .then(coldLayer),
+                    .then(coldLayer)
+                    .ewmCovered(showAbout),
             ) {
                 baseTransition.AnimatedContent(
                     transitionSpec = {
@@ -292,6 +296,7 @@ fun ProductShellHost(
                         }
                     }
                 }
+                if (showAbout) CoverInputBlocker()
             }
         }
         // Leftover Final-pass consume is a sibling behind About, not a parent
@@ -313,7 +318,8 @@ fun ProductShellHost(
                     scaleY = aboutScale.value
                 },
         ) {
-            Box(Modifier.fillMaxSize()) {
+            // Open source licences is the hosts' overlay above this one: About under it is covered.
+            Box(Modifier.fillMaxSize().ewmCovered(openSourceOpen)) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -331,10 +337,46 @@ fun ProductShellHost(
                 CompositionLocalProvider(LocalShellObscured provides openSourcePresent) {
                     content(ProductShellNav.Route.About)
                 }
+                if (openSourceOpen) CoverInputBlocker()
             }
         }
         }
     }
+}
+
+/**
+ * A page covered by another (Launch or the editor under About, About under Open source licences)
+ * stays composed and drawn, but leaves the accessibility tree and keyboard focus traversal while
+ * [covered]; it comes back the moment the cover starts to leave. Toggling only changes this
+ * node's modifiers, so the page underneath is never remounted (docs/CONTEXT.md "Product shell
+ * About overlay"). Pair it with [CoverInputBlocker] for pointers.
+ */
+private fun Modifier.ewmCovered(covered: Boolean): Modifier =
+    if (covered) {
+        clearAndSetSemantics {}
+            .focusProperties { onEnter = { cancelFocusChange() } }
+            .focusGroup()
+    } else {
+        this
+    }
+
+/**
+ * Last child over a covered page: takes every pointer (touch, mouse, hover) that reaches the page,
+ * also where a scaled or sliding cover leaves part of it showing. No semantics of its own.
+ */
+@Composable
+private fun CoverInputBlocker() {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
+    )
 }
 
 /**

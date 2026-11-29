@@ -21,6 +21,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import android.view.WindowManager
+import androidx.compose.runtime.SideEffect
+import me.rosuh.easywatermark.ui.kit.overlays.applyEwmModalBars
+import me.rosuh.easywatermark.ui.theme.LocalEwmSystemIsDark
+import me.rosuh.easywatermark.ui.theme.LocalEwmWallpaperSeed
+import me.rosuh.easywatermark.ui.theme.ScreenChrome
+import me.rosuh.easywatermark.ui.theme.resolveEwmColors
 import androidx.compose.ui.tooling.preview.Preview
 import coil3.compose.AsyncImagePainter
 import androidx.lifecycle.Lifecycle
@@ -76,6 +85,20 @@ fun GalleryDialog(
         )
     }
     val context = LocalContext.current
+
+    // The page is its own window (the host's Dialog, edge to edge): its bars follow the page's colour
+    // set, as the kit's modal windows do; EwmScreenTheme styles only the Activity window.
+    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val pageIsDark = ScreenChrome.of(
+        colorMode,
+        resolveEwmColors(colorMode, LocalEwmSystemIsDark.current, LocalEwmWallpaperSeed.current),
+    ).isDark
+    SideEffect {
+        dialogWindow?.let {
+            it.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            applyEwmModalBars(it, light = !pageIsDark)
+        }
+    }
 
     val loadImages = rememberUpdatedState(onLoadImages)
     var partialOnly by remember { mutableStateOf(context.hasPartialMediaAccessOnly()) }

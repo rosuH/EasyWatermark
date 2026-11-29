@@ -738,7 +738,12 @@ class MainActivity : ComponentActivity() {
                                         showGalleryDialog = false
                                         viewModel.process(Action.DialogDismiss(false))
                                     },
-                                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                                    // A full page: the window runs under both system bars and the
+                                    // page pads itself by the insets (GalleryDialog styles the bars).
+                                    properties = DialogProperties(
+                                        usePlatformDefaultWidth = false,
+                                        decorFitsSystemWindows = false,
+                                    ),
                                 ) {
                                     // Selection is local in the dialog (no per-tap list rebuild).
                                     // Commit once on Done via selectGallery.
