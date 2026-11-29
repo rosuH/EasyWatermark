@@ -66,30 +66,73 @@ class MotionPolicyTest {
     }
 
     @Test
-    fun tokenDurations_present() {
-        assertTrue(EwmTheme.motion.logoSweepMs > 0)
-        assertTrue(EwmTheme.motion.shellMediumMs > 0)
-        assertTrue(EwmTheme.motion.shellShortMs > 0)
-        assertTrue(EwmTheme.motion.exportWipeMs > 0)
-        assertTrue(EwmTheme.motion.contentSizeMs > 0)
-        assertTrue(EwmTheme.motion.gallerySelectMs > 0)
-        assertTrue(EwmTheme.motion.previewCrossfadeMinMs > 0)
-        assertTrue(EwmTheme.motion.previewCrossfadeMaxMs >= EwmTheme.motion.previewCrossfadeMinMs)
-        assertTrue(EwmTheme.motion.firstPreviewRevealMs > 0)
-        assertTrue(EwmTheme.motion.exportCheckAppearMs > 0)
-        assertTrue(EwmTheme.motion.contentThemeTransitionMs > 0)
-        assertTrue(EwmTheme.motion.contentThemeTransitionMs <= EwmTheme.motion.shellShortMs)
-        // Off maps all to 0
-        assertEquals(0, motionDurationMs(MotionPolicy.Off, EwmTheme.motion.exportWipeMs))
+    fun travel_onlyFull() {
+        // ADR-0044-D2: Reduced keeps fades only; Off is instant.
+        assertTrue(motionAllowsTravel(MotionPolicy.Full))
+        assertFalse(motionAllowsTravel(MotionPolicy.Reduced))
+        assertFalse(motionAllowsTravel(MotionPolicy.Off))
     }
 
     @Test
+    fun tokenDurations_ascendAndScale() {
+        val m = EwmTheme.motion
+        assertTrue(m.durFast < m.durQuick)
+        assertTrue(m.durQuick < m.durPanel)
+        assertTrue(m.durPanel < m.durView)
+        assertTrue(m.durView < m.durSheet)
+        assertEquals(m.durFrameIn + m.durFrameHold + m.durFrameOut, 5900)
+        // Off maps all to 0
+        assertEquals(0, motionDurationMs(MotionPolicy.Off, m.durSheet))
+        assertEquals(64, motionDurationMs(MotionPolicy.Reduced, m.durQuick))
+    }
+
+    @Test
+    fun easings_endpointsAndNoOvershoot() {
+        val m = EwmTheme.motion
+        for (easing in listOf(m.easeStandard, m.easeExit, m.easeLinear)) {
+            assertEquals(0f, easing.transform(0f), 1e-3f)
+            assertEquals(1f, easing.transform(1f), 1e-3f)
+            for (i in 1..19) {
+                val y = easing.transform(i / 20f)
+                assertTrue(y in 0f..1f, "no overshoot or bounce (guide 05)")
+            }
+        }
+        assertEquals(0.5f, m.easeLinear.transform(0.5f), 1e-6f)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun compatMotionNames_followGuide12Mapping() {
+        val m = EwmTheme.motion
+        assertEquals(m.durPanel, m.optionPanelFadeMs)
+        assertEquals(m.durPanel, m.contentSizeMs)
+        assertEquals(m.durPanel, m.optionPanelSlideMs)
+        assertEquals(m.durView, m.shellShortMs)
+        // About's full-width slide keeps its 340 ms until ADR-0044-D1 replaces it.
+        assertEquals(340, m.shellMediumMs)
+        assertEquals(m.durQuick, m.exportCheckAppearMs)
+        assertEquals(m.durQuick, m.exportWipeMs)
+        assertEquals(m.durQuick, m.gallerySelectMs)
+        assertEquals(EwmMotionTokens.shellShortMs, m.shellShortMs)
+        assertEquals(EwmMotionTokens.optionPanelFadeMs, m.optionPanelFadeMs)
+        // Names v21 has no token for keep their pre-v21 values.
+        assertEquals(2500, m.logoSweepMs)
+        assertEquals(450, m.firstPreviewRevealMs)
+        assertEquals(900, m.textCaretBlinkMs)
+        assertEquals(0.8f, m.gallerySelectScale)
+        assertTrue(m.previewCrossfadeMaxMs >= m.previewCrossfadeMinMs)
+        assertTrue(m.contentThemeTransitionMs <= m.shellShortMs)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
     fun dialogAndColdLaunch_shortFamilyDurations() {
-        assertEquals(240, EwmTheme.motion.shellShortMs)
+        assertEquals(240, EwmTheme.motion.durView)
+        assertEquals(EwmTheme.motion.durView, EwmTheme.motion.shellShortMs)
         assertEquals(0.97f, EwmTheme.motion.contentEnterScale)
-        assertEquals(240, motionDurationMs(MotionPolicy.Full, EwmTheme.motion.shellShortMs))
-        assertEquals(96, motionDurationMs(MotionPolicy.Reduced, EwmTheme.motion.shellShortMs))
-        assertEquals(0, motionDurationMs(MotionPolicy.Off, EwmTheme.motion.shellShortMs))
+        assertEquals(240, motionDurationMs(MotionPolicy.Full, EwmTheme.motion.durView))
+        assertEquals(96, motionDurationMs(MotionPolicy.Reduced, EwmTheme.motion.durView))
+        assertEquals(0, motionDurationMs(MotionPolicy.Off, EwmTheme.motion.durView))
     }
 
     @Test
