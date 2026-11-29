@@ -252,4 +252,45 @@
     <string name="preview_reset_view_hint">Restore full view</string>
     <string name="preview_drag_to_delete">Drag here to remove</string>
     <string name="preview_transform_handle">Scale and rotate watermark</string>
+    <!-- UI refresh kit, content group: accessibility labels the component pages fix. -->
+    <string name="ewm_content_swatches_label">Color</string>
+    <string name="ewm_content_swatch_white">White</string>
+    <string name="ewm_content_swatch_black">Black</string>
+    <string name="ewm_content_swatch_amber">Amber</string>
+    <string name="ewm_content_swatch_red">Red</string>
+    <string name="ewm_content_swatch_pink">Pink</string>
+    <string name="ewm_content_swatch_cyan">Cyan</string>
+    <string name="ewm_content_swatch_green">Green</string>
+    <string name="ewm_content_swatch_custom">Custom color</string>
+    <string name="ewm_content_swatch_custom_value">Custom color %1$s</string>
+    <string name="ewm_content_picker_field">Saturation and brightness</string>
+    <string name="ewm_content_picker_field_value">Saturation %1$s, brightness %2$s</string>
+    <string name="ewm_content_picker_saturation_more">More saturation</string>
+    <string name="ewm_content_picker_saturation_less">Less saturation</string>
+    <string name="ewm_content_picker_brightness_more">Brighter</string>
+    <string name="ewm_content_picker_brightness_less">Darker</string>
+    <string name="ewm_content_picker_hue">Hue</string>
+    <string name="ewm_content_picker_hue_value">%1$s degrees</string>
+    <string name="ewm_content_sticker_grid_label">Stickers</string>
+    <string name="ewm_content_sticker_remove">Delete sticker</string>
+    <string name="ewm_content_sticker_importing">Importing</string>
+    <string name="ewm_content_font_unavailable">Unavailable</string>
+    <string name="ewm_content_film_label">Photos in this batch</string>
+    <string name="ewm_content_film_remove">Remove</string>
+    <string name="ewm_content_film_add">Add images</string>
+    <string name="ewm_content_film_pending">Preparing</string>
+    <string name="ewm_content_film_failed">Import failed</string>
+    <string name="ewm_content_export_waiting">Waiting to export</string>
+    <string name="ewm_content_export_busy">Exporting</string>
+    <string name="ewm_content_export_done">Exported</string>
+    <string name="ewm_content_export_failed">Export failed</string>
+    <!-- kit containers group (ui/kit/containers): fixed accessibility labels -->
+    <string name="ewm_containers_tools">Tools</string>
+    <string name="ewm_containers_inspector">Watermark settings</string>
+    <string name="ewm_containers_expanded">Expanded</string>
+    <string name="ewm_containers_collapsed">Collapsed</string>
+    <!-- kit inputs group (ui/kit/inputs): fixed accessibility labels -->
+    <string name="ewm_inputs_color_picker">Color picker</string>
+    <!-- kit overlays group (ui/kit/overlays): fixed accessibility labels -->
+    <string name="ewm_overlays_close">Close</string>
 </resources>

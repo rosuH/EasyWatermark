@@ -2,7 +2,6 @@ package me.rosuh.easywatermark.ui.icons
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -17,6 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import me.rosuh.easywatermark.ui.kit.foundation.currentEwmContentColor
 
 /**
  * Draws [icon] with the master for [size] (guide 06). [size] should be an icon size token
@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.Dp
  * resolves to a master by [EwmIconMaster.forSize] and is drawn at that master's own size,
  * never scaled. Reading-direction glyphs mirror in RTL through the vector's `autoMirror`.
  *
- * The icon is a single colour: [tint], by default the current content colour. A null
+ * The icon is a single colour: [tint], by default the kit content colour ([currentEwmContentColor]). A null
  * [contentDescription] marks the icon decorative; icon-only controls must label themselves.
  */
 @Composable
@@ -33,7 +33,7 @@ fun EwmIcon(
     size: Dp,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    tint: Color = LocalContentColor.current,
+    tint: Color = currentEwmContentColor(),
 ) {
     val master = EwmIconMaster.forSize(size)
     val painter = rememberVectorPainter(icon[master])

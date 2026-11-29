@@ -1,0 +1,178 @@
+package me.rosuh.easywatermark.uitest.kit.inputs
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.inputs.EwmChip
+import me.rosuh.easywatermark.ui.kit.inputs.EwmChipsLayout
+import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChips
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentGlyph
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
+import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.uitest.kit.assertClickFires
+import me.rosuh.easywatermark.uitest.kit.assertClickIgnored
+import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
+import me.rosuh.easywatermark.uitest.kit.assertRole
+import me.rosuh.easywatermark.uitest.kit.runKitTest
+import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class EwmChoiceUiTest {
+
+    private val tag: (Int) -> String = { "seg$it" }
+
+    @Test
+    fun segmented_everyContentKind_rendersInEveryTheme() {
+        runKitTestInEveryTheme(content = {
+            Column(Modifier.width(EwmTheme.size.inspectorS)) {
+                EwmSegmentedControl(listOf(EwmSegment(0, "重复"), EwmSegment(1, "单个")), 0, {}, "平铺格式")
+                EwmSegmentedControl(
+                    listOf(EwmSegment(0, "文字", icon = EwmIcons.ContentText), EwmSegment(1, "贴纸", icon = EwmIcons.ContentSticker)),
+                    1, {}, "模式",
+                )
+                EwmSegmentedControl(
+                    listOf(EwmSegment(0, "填充", glyph = EwmSegmentGlyph(bold = true)), EwmSegment(1, "描边", glyph = EwmSegmentGlyph(outline = true))),
+                    0, {}, "填充与描边",
+                )
+                EwmSegmentedControl(
+                    listOf(
+                        EwmSegment(0, "正常", glyph = EwmSegmentGlyph(), showLabel = false),
+                        EwmSegment(1, "斜体加粗", glyph = EwmSegmentGlyph(bold = true, italic = true), showLabel = false),
+                    ),
+                    0, {}, "字重", enabled = false,
+                )
+            }
+        }) {
+            onNodeWithText("重复").assertIsSelected()
+        }
+    }
+
+    @Test
+    fun segmented_clickChooses_roleAndTarget_inEveryTheme() {
+        var chosen = 0
+        var clicks = 0
+        runKitTestInEveryTheme(content = {
+            EwmSegmentedControl(
+                listOf(EwmSegment(0, "JPEG"), EwmSegment(1, "PNG")),
+                selected = 0,
+                onSelect = { chosen = it; clicks++ },
+                label = "格式",
+                modifier = Modifier.width(EwmTheme.size.inspectorS),
+                itemTestTag = tag,
+            )
+        }) { theme ->
+            onNodeWithTag(tag(0)).assertIsSelected().assertRole(Role.RadioButton)
+            onNodeWithTag(tag(1)).assertIsNotSelected().assertMinimumTarget(theme.density).assertClickFires { clicks }
+            assertEquals(1, chosen)
+        }
+    }
+
+    @Test
+    fun segmented_disabledSegmentAndGroup_ignoreClicks() {
+        var clicks = 0
+        runKitTestInEveryTheme(content = {
+            Column(Modifier.width(EwmTheme.size.inspectorS)) {
+                EwmSegmentedControl(
+                    listOf(EwmSegment(0, "a"), EwmSegment(1, "b", enabled = false)),
+                    0, { clicks++ }, "one", itemTestTag = tag,
+                )
+                EwmSegmentedControl(
+                    listOf(EwmSegment(10, "c"), EwmSegment(11, "d")),
+                    10, { clicks++ }, "group", enabled = false, itemTestTag = tag,
+                )
+            }
+        }) {
+            onNodeWithTag(tag(1)).assertClickIgnored { clicks }
+            onNodeWithTag(tag(11)).assertClickIgnored { clicks }
+        }
+    }
+
+    @Test
+    fun segmented_arrowKeys_chooseTheNextSegment() = runKitTest(content = {
+        var chosen by remember { mutableStateOf(0) }
+        EwmSegmentedControl(
+            listOf(EwmSegment(0, "a"), EwmSegment(1, "b"), EwmSegment(2, "c")),
+            chosen, { chosen = it }, "keys",
+            modifier = Modifier.width(EwmTheme.size.inspectorS),
+            itemTestTag = tag,
+        )
+    }) {
+        onNodeWithTag(tag(0)).requestFocus()
+        onNodeWithTag(tag(0)).performKeyInput { pressKey(Key.DirectionRight) }
+        onNodeWithTag(tag(1)).assertIsSelected()
+        // Focus followed the choice, so the next key moves on from there.
+        onNodeWithTag(tag(1)).performKeyInput { pressKey(Key.MoveEnd) }
+        onNodeWithTag(tag(2)).assertIsSelected()
+    }
+
+    @Test
+    fun segmented_longLabelsInANarrowTrack_stack() = runKitTest(content = {
+        EwmSegmentedControl(
+            listOf(EwmSegment(0, "Wiederholen lassen"), EwmSegment(1, "Einzeln platzieren")),
+            0, {}, "Kachelmodus",
+            modifier = Modifier.width(120.dp),
+            itemTestTag = tag,
+        )
+    }) {
+        val first = onNodeWithTag(tag(0)).fetchSemanticsNode().boundsInRoot
+        val second = onNodeWithTag(tag(1)).fetchSemanticsNode().boundsInRoot
+        assertTrue(second.top >= first.bottom, "stacked segments sit one under the other: $first / $second")
+    }
+
+    @Test
+    fun chips_clickChooses_addFires_roleAndTarget_inEveryTheme() {
+        var chosen: Int? = null
+        var clicks = 0
+        var adds = 0
+        runKitTestInEveryTheme(content = {
+            Column {
+                EwmChoiceChips(
+                    listOf(EwmChip(1, "仅限本次投递"), EwmChip(2, "图片仅供测试\n请勿作其他用途")),
+                    selectedKey = 1,
+                    onSelect = { chosen = it; clicks++ },
+                    label = "模板",
+                    onAdd = { adds++ },
+                    addLabel = "添加",
+                    itemTestTag = { "chip$it" },
+                )
+                EwmChoiceChips(listOf(EwmChip(3, "wrap")), null, {}, "模板", layout = EwmChipsLayout.Wrap)
+            }
+        }) { theme ->
+            onNodeWithTag("chip1").assertIsSelected().assertRole(Role.RadioButton)
+            onNodeWithTag("chip2").assertMinimumTarget(theme.density).assertClickFires { clicks }
+            assertEquals(2, chosen)
+            onNodeWithText("添加").assertClickFires { adds }
+        }
+    }
+
+    @Test
+    fun chips_disabled_ignoreClicks() {
+        var clicks = 0
+        runKitTestInEveryTheme(content = {
+            EwmChoiceChips(listOf(EwmChip(1, "a")), null, { clicks++ }, "模板", enabled = false, itemTestTag = { "chip$it" })
+        }) {
+            onNodeWithTag("chip1").assertClickIgnored { clicks }
+        }
+    }
+}

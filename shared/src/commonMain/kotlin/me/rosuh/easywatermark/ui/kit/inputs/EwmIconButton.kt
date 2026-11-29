@@ -1,0 +1,120 @@
+package me.rosuh.easywatermark.ui.kit.inputs
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import me.rosuh.easywatermark.ui.icons.EwmGlyph
+import me.rosuh.easywatermark.ui.icons.EwmIcon
+import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
+import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
+import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+
+/** IconButton look: [Plain] (top bar, toolbar, row ends), [Strong] (the way out: 返回, 关闭), [Filled] (no panel behind it: stage, beside a text field). */
+enum class EwmIconButtonVariant { Plain, Strong, Filled }
+
+/** [Small] (28 box, 16 icon) exists only on Pointer density, for actions inside rows; on Touch it draws as [Regular]. */
+enum class EwmIconButtonSize { Regular, Small }
+
+/**
+ * One icon that performs an action or flips a state (IconButton page). [label] is the accessible
+ * name and the tooltip text; it must not change with [checked].
+ *
+ * - [checked]: non-null makes it a toggle (`Role.Switch`, on = `selected` ground and `accent-text`
+ *   glyph, hover and press no longer change it); [onClick] flips the caller's state.
+ * - [expanded]: the panel it opens is open; looks like on.
+ * - Disabled keeps its own ground (filled stays `field`, on stays `selected`), glyph `ink-3`.
+ *
+ * The tooltip is not drawn here: wrap the button in the overlays group's `EwmTooltip(label,
+ * shortcut)`, which also owns the Touch long press (shows the tooltip, swallows the click).
+ */
+@Composable
+fun EwmIconButton(
+    icon: EwmGlyph,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    variant: EwmIconButtonVariant = EwmIconButtonVariant.Plain,
+    size: EwmIconButtonSize = EwmIconButtonSize.Regular,
+    checked: Boolean? = null,
+    expanded: Boolean = false,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+) {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val colors = EwmTheme.colors
+    val metrics = iconButtonMetrics(size, LocalEwmDensity.current)
+    val shape = RoundedCornerShape(metrics.radius)
+    val on = checked == true || expanded
+
+    val ground = when {
+        on -> colors.selected
+        variant == EwmIconButtonVariant.Filled -> colors.field
+        else -> Color.Transparent
+    }
+    val restInk = when {
+        on -> colors.accentText
+        variant == EwmIconButtonVariant.Strong -> colors.ink
+        else -> colors.ink2
+    }
+    val ink = if (!enabled) {
+        animateEwmColorAsState(colors.ink3).value
+    } else if (on) {
+        animateEwmColorAsState(restInk).value
+    } else {
+        ewmInteractionColor(source, rest = restInk, hovered = colors.ink, pressed = colors.ink)
+    }
+    val layer = if (on || !enabled) EwmStateLayer.None else EwmStateLayer.Neutral
+
+    val gesture = if (checked != null) {
+        Modifier.toggleable(checked, source, indication = null, enabled = enabled, role = Role.Switch) { onClick() }
+    } else {
+        Modifier.clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+    }
+    Box(
+        modifier
+            .semantics { contentDescription = label }
+            .then(gesture)
+            .ewmMinimumTarget()
+            .size(metrics.box)
+            .ewmFocusRing(source, shape)
+            .background(animateEwmColorAsState(ground).value, shape)
+            .indication(source, rememberEwmIndication(shape, layer)),
+        contentAlignment = Alignment.Center,
+    ) {
+        EwmIcon(icon, metrics.icon, contentDescription = null, tint = ink)
+    }
+}
+
+private class IconButtonMetrics(val box: Dp, val icon: Dp, val radius: Dp)
+
+/** IconButton page "尺寸": the radius follows the height (40 and 32 → `radius-md`, 28 → `radius-sm`). */
+@Composable
+private fun iconButtonMetrics(size: EwmIconButtonSize, density: EwmDensity): IconButtonMetrics {
+    val s = EwmTheme.size
+    val r = EwmTheme.radius
+    return when {
+        density != EwmDensity.Pointer -> IconButtonMetrics(s.controlMdTouch, s.iconTouch, r.radiusMd)
+        size == EwmIconButtonSize.Small -> IconButtonMetrics(s.controlSmPointer, s.iconInlinePointer, r.radiusSm)
+        else -> IconButtonMetrics(s.controlPointer, s.iconPointer, r.radiusMd)
+    }
+}

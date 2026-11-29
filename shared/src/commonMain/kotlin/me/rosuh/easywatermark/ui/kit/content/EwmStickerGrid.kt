@@ -1,0 +1,468 @@
+package me.rosuh.easywatermark.ui.kit.content
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_grid_label
+import me.rosuh.easywatermark.ui.kit.foundation.EwmText
+import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.max
+
+/**
+ * One sticker for [EwmStickerGrid]: plain values, no domain type. [key] identifies it in callbacks
+ * ([applied], [manage]); [name] is for screen readers and the Tooltip; [familyStart] marks the first
+ * built-in of a family (剪贴 · 手记 · 朱印 · 海报), which starts a library row; [busy] is an import in
+ * progress (shown first among the user's own).
+ */
+@Immutable
+class EwmStickerGridItem(
+    val key: Any,
+    val name: String,
+    val art: Painter?,
+    val familyStart: Boolean = false,
+    val busy: Boolean = false,
+)
+
+/** Which of the StickerGrid page's two arrangements. */
+enum class EwmStickerGridLayout {
+    /** The library: four columns everywhere (the expanded dock, the inspector), labels across the row. */
+    Library,
+
+    /** The phone's content panel: one row, as many ≥ `target-touch` tiles as fit, the last one 全部. */
+    Row,
+}
+
+/** The fixed texts the grid draws; the host passes `stringResource`s ("无", "导入", "全部", "我的", "内置"). */
+@Immutable
+class EwmStickerGridLabels(
+    val none: String,
+    val import: String,
+    val all: String,
+    val allDescription: String,
+    val mine: String,
+    val builtIn: String,
+)
+
+/**
+ * StickerGrid (design system v21): the sticker library. 无 and 导入 first, then 我的 (only when there are
+ * any, newest first), then 内置 in family order; section labels show only when there are stickers of
+ * the user's own. One component for the expanded dock, the inspector and (with
+ * [EwmStickerGridLayout.Row]) the phone's content panel row.
+ *
+ * Choosing applies at once and never scrolls; with a [scrollState] the library also scrolls itself
+ * and, once per opening, brings the applied sticker's row into full view with half a row above it
+ * (no animation; nothing when it is already in view or 无 is applied). Without one the host's column
+ * scrolls (the inspector) and that reveal is the host's (ADR-0041 amendment: `ScrollState.scrollTo`).
+ *
+ * Manage mode is [manage] non-null (the ticked keys): the user's own stickers become checkboxes, every
+ * other tile goes inert, [manageBar] replaces the 我的 label row (pass it where the pencil sits on that
+ * row: the inspector; the dock replaces its own title instead) and [deleteFoot] is pinned under the
+ * tiles. Slots: [mineAction] the pencil IconButton at the end of the 我的 row (inspector only);
+ * [manageBar] an [EwmStickerManageBar]; [deleteFoot] the danger block Button "删除（n）"; [mark] the
+ * Checkbox `--mark` for ticked / unticked tiles.
+ *
+ * Keyboard: outside manage mode the choice tiles (无 and the stickers) are one Tab stop with 2-D
+ * arrows; 导入 and 全部 are Tab stops of their own.
+ */
+@Composable
+fun EwmStickerGrid(
+    mine: List<EwmStickerGridItem>,
+    builtIns: List<EwmStickerGridItem>,
+    applied: Any?,
+    labels: EwmStickerGridLabels,
+    onApply: (Any) -> Unit,
+    onClear: () -> Unit,
+    onImport: () -> Unit,
+    modifier: Modifier = Modifier,
+    layout: EwmStickerGridLayout = EwmStickerGridLayout.Library,
+    onOpenAll: () -> Unit = {},
+    manage: Set<Any>? = null,
+    onToggle: (Any) -> Unit = {},
+    onEnterManage: ((Any) -> Unit)? = null,
+    onRemove: ((Any) -> Unit)? = null,
+    onContextMenu: ((Any) -> Unit)? = null,
+    scrollState: ScrollState? = null,
+    mineAction: (@Composable RowScope.() -> Unit)? = null,
+    manageBar: (@Composable () -> Unit)? = null,
+    deleteFoot: (@Composable () -> Unit)? = null,
+    mark: (@Composable (checked: Boolean) -> Unit)? = null,
+) {
+    val groupLabel = stringResource(Res.string.ewm_content_sticker_grid_label)
+    when (layout) {
+        EwmStickerGridLayout.Row -> StickerRow(
+            mine, builtIns, applied, labels, onApply, onClear, onImport, onOpenAll, onEnterManage, onContextMenu, groupLabel, modifier,
+        )
+        EwmStickerGridLayout.Library -> StickerLibrary(
+            mine, builtIns, applied, labels, onApply, onClear, onImport, manage, onToggle, onEnterManage, onRemove,
+            onContextMenu, scrollState, mineAction, manageBar, deleteFoot, mark, groupLabel, modifier,
+        )
+    }
+}
+
+/**
+ * The manage bar that replaces the row holding the pencil: [selectAll] (a tri-state Checkbox "全选"),
+ * the count sentence [count] ("已选 2 个", `label`, `ink`), and [done] (an IconButton "完成管理").
+ */
+@Composable
+fun EwmStickerManageBar(
+    count: String,
+    selectAll: @Composable () -> Unit,
+    done: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth().padding(start = EwmTheme.space.space4),
+        horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space12),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        selectAll()
+        EwmText(count, Modifier.weight(1f), style = EwmTheme.type.label, color = EwmTheme.colors.ink)
+        done()
+    }
+}
+
+// region Library
+
+/** One line of the library: a section label, or up to four tiles. */
+private sealed interface LibraryLine {
+    data class Label(val text: String, val mineRow: Boolean) : LibraryLine
+    data class Tiles(val cells: List<LibraryCell>) : LibraryLine
+}
+
+private sealed interface LibraryCell {
+    data object None : LibraryCell
+    data object Import : LibraryCell
+    data class Sticker(val item: EwmStickerGridItem, val mine: Boolean) : LibraryCell
+}
+
+/** Lays the library out in rows of [columns]: labels span the row, a family start or a label begins a new one. */
+private fun libraryLines(
+    mine: List<EwmStickerGridItem>,
+    builtIns: List<EwmStickerGridItem>,
+    labels: EwmStickerGridLabels,
+    columns: Int,
+): List<LibraryLine> {
+    val lines = mutableListOf<LibraryLine>()
+    var row = mutableListOf<LibraryCell>()
+    fun flush() {
+        if (row.isNotEmpty()) lines += LibraryLine.Tiles(row)
+        row = mutableListOf()
+    }
+    fun add(cell: LibraryCell, startsRow: Boolean = false) {
+        if (startsRow || row.size == columns) flush()
+        row += cell
+    }
+    if (mine.isNotEmpty()) lines += LibraryLine.Label(labels.mine, mineRow = true)
+    add(LibraryCell.None)
+    add(LibraryCell.Import)
+    mine.forEach { add(LibraryCell.Sticker(it, mine = true)) }
+    if (mine.isNotEmpty()) {
+        flush()
+        lines += LibraryLine.Label(labels.builtIn, mineRow = false)
+    }
+    // Without 我的, the built-ins still start below 无 · 导入: the first one is a family start.
+    builtIns.forEachIndexed { i, item -> add(LibraryCell.Sticker(item, mine = false), startsRow = item.familyStart || i == 0) }
+    flush()
+    return lines
+}
+
+@Composable
+private fun StickerLibrary(
+    mine: List<EwmStickerGridItem>,
+    builtIns: List<EwmStickerGridItem>,
+    applied: Any?,
+    labels: EwmStickerGridLabels,
+    onApply: (Any) -> Unit,
+    onClear: () -> Unit,
+    onImport: () -> Unit,
+    manage: Set<Any>?,
+    onToggle: (Any) -> Unit,
+    onEnterManage: ((Any) -> Unit)?,
+    onRemove: ((Any) -> Unit)?,
+    onContextMenu: ((Any) -> Unit)?,
+    scrollState: ScrollState?,
+    mineAction: (@Composable RowScope.() -> Unit)?,
+    manageBar: (@Composable () -> Unit)?,
+    deleteFoot: (@Composable () -> Unit)?,
+    mark: (@Composable (Boolean) -> Unit)?,
+    groupLabel: String,
+    modifier: Modifier,
+) {
+    val density = LocalEwmDensity.current
+    val pointer = density == EwmDensity.Pointer
+    val gap = EwmTheme.space.space8
+    val columns = ContentGeometry.StickerColumns
+    val lines = libraryLines(mine, builtIns, labels, columns)
+    val managing = manage != null
+    val labelMargin = if (pointer) EwmTheme.space.space4 else EwmTheme.space.space8
+
+    // Roving focus over the choice tiles (无 and every sticker), positioned by line and column.
+    val choiceCells = mutableListOf<LibraryCell>()
+    val positions = mutableListOf<GridPos>()
+    lines.forEachIndexed { lineIndex, line ->
+        if (line is LibraryLine.Tiles) {
+            line.cells.forEachIndexed { col, cell ->
+                if (cell !is LibraryCell.Import) {
+                    choiceCells += cell
+                    positions += GridPos(lineIndex, col)
+                }
+            }
+        }
+    }
+    val appliedChoice = choiceCells.indexOfFirst { it is LibraryCell.Sticker && it.item.key == applied }
+        .let { if (it < 0) choiceCells.indexOf(LibraryCell.None) else it }
+    val roving = rememberContentRovingFocus(choiceCells.size, appliedChoice.coerceAtLeast(0))
+    val skip: (Int) -> Boolean = { (choiceCells.getOrNull(it) as? LibraryCell.Sticker)?.item?.busy == true }
+    val moveTo: (Int) -> Unit = { index ->
+        when (val cell = choiceCells.getOrNull(index)) {
+            LibraryCell.None -> onClear()
+            is LibraryCell.Sticker -> onApply(cell.item.key)
+            else -> Unit
+        }
+    }
+
+    // Reveal the applied row once per opening (only when this grid scrolls itself).
+    var revealed by rememberSaveable { mutableStateOf(false) }
+    var appliedRow by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    if (scrollState != null && !revealed) {
+        LaunchedEffect(appliedRow, applied) {
+            if (applied == null) {
+                revealed = true
+                return@LaunchedEffect
+            }
+            val bounds = appliedRow ?: return@LaunchedEffect
+            val viewport = scrollState.viewportSize
+            if (viewport <= 0) return@LaunchedEffect
+            val (top, bottom) = bounds
+            val inView = top >= scrollState.value && bottom <= scrollState.value + viewport
+            if (!inView) {
+                val half = (bottom - top) / 2f
+                scrollState.scrollTo(max(0f, top - half).toInt())
+            }
+            revealed = true
+        }
+    }
+
+    Column(modifier) {
+        val tilesModifier = if (scrollState != null) Modifier.weight(1f, fill = false).verticalScroll(scrollState) else Modifier
+        Column(
+            tilesModifier.selectableGroup().semantics { contentDescription = groupLabel },
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            var choiceIndex = 0
+            lines.forEachIndexed { lineIndex, line ->
+                when (line) {
+                    is LibraryLine.Label -> {
+                        val showBar = managing && line.mineRow && manageBar != null
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                // A label sits a further space-8 (pointer space-4) below the row before it.
+                                .then(if (lineIndex > 0) Modifier.padding(top = labelMargin) else Modifier)
+                                .heightIn(min = if (pointer) EwmTheme.size.controlSmPointer else EwmTheme.size.controlMdTouch),
+                            horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space4),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (showBar) {
+                                manageBar()
+                            } else {
+                                EwmText(line.text, Modifier.weight(1f), style = EwmTheme.type.labelSm, color = EwmTheme.colors.ink2)
+                                if (line.mineRow) mineAction?.invoke(this)
+                            }
+                        }
+                    }
+                    is LibraryLine.Tiles -> Row(
+                        Modifier.fillMaxWidth().onPlaced { coords ->
+                            if (line.cells.any { it is LibraryCell.Sticker && it.item.key == applied }) {
+                                val top = coords.positionInParent().y
+                                appliedRow = top to top + coords.size.height
+                            }
+                        },
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        line.cells.forEach { cell ->
+                            val cellModifier = Modifier.weight(1f)
+                            val thisChoice = if (cell is LibraryCell.Import) -1 else choiceIndex++
+                            val focus = if (!managing && thisChoice >= 0) {
+                                Modifier.contentRovingItem(roving, thisChoice, positions, skip, moveTo)
+                            } else {
+                                Modifier
+                            }
+                            LibraryTile(
+                                cell, applied, labels, manage, onApply, onClear, onImport, onToggle, onEnterManage, onRemove,
+                                onContextMenu, mark, cellModifier.then(focus),
+                            )
+                        }
+                        repeat(columns - line.cells.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        if (managing && deleteFoot != null) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(EwmTheme.colors.surface)
+                    .padding(top = EwmTheme.space.space16, bottom = EwmTheme.space.space8),
+            ) { deleteFoot() }
+        }
+    }
+}
+
+@Composable
+private fun LibraryTile(
+    cell: LibraryCell,
+    applied: Any?,
+    labels: EwmStickerGridLabels,
+    manage: Set<Any>?,
+    onApply: (Any) -> Unit,
+    onClear: () -> Unit,
+    onImport: () -> Unit,
+    onToggle: (Any) -> Unit,
+    onEnterManage: ((Any) -> Unit)?,
+    onRemove: ((Any) -> Unit)?,
+    onContextMenu: ((Any) -> Unit)?,
+    mark: (@Composable (Boolean) -> Unit)?,
+    modifier: Modifier,
+) {
+    val managing = manage != null
+    when (cell) {
+        LibraryCell.None -> EwmStickerActionTile(
+            EwmStickerActionKind.None, labels.none, onClear, modifier, selected = applied == null, inert = managing,
+        )
+        LibraryCell.Import -> EwmStickerActionTile(
+            EwmStickerActionKind.Import, labels.import, onImport, modifier, inert = managing,
+        )
+        is LibraryCell.Sticker -> {
+            val item = cell.item
+            val state = when {
+                !managing -> EwmStickerManage.Off
+                cell.mine && !item.busy -> if (item.key in manage) EwmStickerManage.Checked else EwmStickerManage.Unchecked
+                else -> EwmStickerManage.Inert
+            }
+            EwmStickerTile(
+                art = item.art,
+                name = item.name,
+                applied = item.key == applied,
+                onClick = { if (managing) onToggle(item.key) else onApply(item.key) },
+                modifier = modifier,
+                manage = state,
+                busy = item.busy,
+                onLongClick = if (cell.mine && onEnterManage != null) ({ onEnterManage(item.key) }) else null,
+                onRemove = if (cell.mine && onRemove != null) ({ onRemove(item.key) }) else null,
+                onContextMenu = if (cell.mine && onContextMenu != null) ({ onContextMenu(item.key) }) else null,
+                mark = mark,
+            )
+        }
+    }
+}
+
+// endregion
+
+// region Row
+
+/**
+ * The single-row order: 无, 导入, the applied sticker, the user's own, the built-ins; frozen while the
+ * row stays composed and the sticker sets are unchanged, so a choice never reorders under the finger.
+ */
+internal fun stickerRowOrder(
+    mine: List<EwmStickerGridItem>,
+    builtIns: List<EwmStickerGridItem>,
+    applied: Any?,
+): List<EwmStickerGridItem> {
+    val all = mine + builtIns
+    val first = all.firstOrNull { it.key == applied }
+    return listOfNotNull(first) + all.filter { it !== first }
+}
+
+/** How many tiles of at least [min] wide, [gap] apart, fit in [width] (never fewer than 无 · 导入 · 全部). */
+internal fun stickerRowCapacity(width: Dp, min: Dp, gap: Dp): Int =
+    max(MinRowTiles, ((width + gap) / (min + gap)).toInt())
+
+private const val MinRowTiles = 3
+
+@Composable
+private fun StickerRow(
+    mine: List<EwmStickerGridItem>,
+    builtIns: List<EwmStickerGridItem>,
+    applied: Any?,
+    labels: EwmStickerGridLabels,
+    onApply: (Any) -> Unit,
+    onClear: () -> Unit,
+    onImport: () -> Unit,
+    onOpenAll: () -> Unit,
+    onEnterManage: ((Any) -> Unit)?,
+    onContextMenu: ((Any) -> Unit)?,
+    groupLabel: String,
+    modifier: Modifier,
+) {
+    val gap = EwmTheme.space.space8
+    val keys = (mine + builtIns).map { it.key }
+    val order = remember(keys) { stickerRowOrder(mine, builtIns, applied) }
+    val byKey = (mine + builtIns).associateBy { it.key }
+    val mineKeys = mine.map { it.key }.toSet()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val capacity = stickerRowCapacity(maxWidth, EwmTheme.size.targetTouch, gap)
+        // 无 and 导入 lead, 全部 ends; the stickers share what is left.
+        val stickers = order.take((capacity - MinRowTiles).coerceAtLeast(0)).mapNotNull { byKey[it.key] }
+        Row(
+            Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = groupLabel },
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            val shape = EwmStickerTileShape.Row
+            EwmStickerActionTile(EwmStickerActionKind.None, labels.none, onClear, Modifier.weight(1f), selected = applied == null, shape = shape)
+            EwmStickerActionTile(EwmStickerActionKind.Import, labels.import, onImport, Modifier.weight(1f), shape = shape)
+            stickers.forEach { item ->
+                val own = item.key in mineKeys
+                EwmStickerTile(
+                    art = item.art,
+                    name = item.name,
+                    applied = item.key == applied,
+                    onClick = { onApply(item.key) },
+                    modifier = Modifier.weight(1f),
+                    busy = item.busy,
+                    shape = shape,
+                    onLongClick = if (own && onEnterManage != null) ({ onEnterManage(item.key) }) else null,
+                    onContextMenu = if (own && onContextMenu != null) ({ onContextMenu(item.key) }) else null,
+                )
+            }
+            EwmStickerActionTile(
+                EwmStickerActionKind.All, labels.all, onOpenAll, Modifier.weight(1f), shape = shape,
+                contentDescription = labels.allDescription,
+            )
+        }
+    }
+}
+
+// endregion

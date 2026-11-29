@@ -1,0 +1,182 @@
+package me.rosuh.easywatermark.ui.kit.content
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.cd_font_selected
+import me.rosuh.easywatermark.shared.generated.resources.ewm_content_font_unavailable
+import me.rosuh.easywatermark.shared.generated.resources.font_candidate_loading
+import me.rosuh.easywatermark.ui.icons.EwmIcon
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
+import me.rosuh.easywatermark.ui.kit.foundation.EwmText
+import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
+import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * FontRow (design system v21): one font in the font list. Its [name] in the interface face (`caption`,
+ * `ink-2`; `accent-text` when selected), then [sample] (the current watermark text, line breaks turned
+ * into spaces) set in [sampleFamily] itself (null while it loads: the default family), one line each,
+ * ellipsis at the end. Glyphs the font lacks fall back per character to the system font.
+ *
+ * Selected: `selected` fill, accent name and an `accent-text` check (hover and press then change
+ * nothing). [loading]: the turning `busy` glyph where the check goes (read "Loading font…"); the host
+ * marks it selected only once it has loaded. Not [available] (an imported file gone): name and sample
+ * `ink-3`, no fill, not choosable, read "Unavailable". The trailing mark's box is always kept.
+ *
+ * A radio button in the host's list (`Modifier.selectableGroup()` on the list; arrows, Home / End and
+ * skipping unavailable rows are the list's). Focus ring inside the row (the list clips).
+ */
+@Composable
+fun EwmFontRow(
+    name: String,
+    sample: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    sampleFamily: FontFamily? = null,
+    selected: Boolean = false,
+    loading: Boolean = false,
+    available: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+) {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val density = LocalEwmDensity.current
+    val pointer = density == EwmDensity.Pointer
+    val colors = EwmTheme.colors
+    val shape = RoundedCornerShape(density.radius)
+    val ground by animateEwmColorAsState(if (selected && available) colors.selected else Color.Transparent)
+    val layer = if (selected || !available) EwmStateLayer.None else EwmStateLayer.Neutral
+    val nameColor = when {
+        !available -> colors.ink3
+        selected -> colors.accentText
+        else -> colors.ink2
+    }
+    val state = when {
+        !available -> stringResource(Res.string.ewm_content_font_unavailable)
+        loading -> stringResource(Res.string.font_candidate_loading)
+        selected -> stringResource(Res.string.cd_font_selected)
+        else -> null
+    }
+    val sampleStyle = (if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body)
+        .let { if (sampleFamily != null) it.merge(TextStyle(fontFamily = sampleFamily)) else it }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .selectable(selected, source, indication = null, enabled = available, role = Role.RadioButton, onClick = onClick)
+            .semantics { if (state != null) stateDescription = state }
+            .heightIn(min = density.row)
+            .ewmFocusRing(source, shape, inset = true)
+            .background(ground, shape)
+            .indication(source, rememberEwmIndication(shape, layer))
+            .padding(
+                horizontal = if (pointer) EwmTheme.space.space8 else EwmTheme.space.space12,
+                vertical = if (pointer) EwmTheme.space.space4 else EwmTheme.space.space8,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(if (pointer) EwmTheme.space.space12 else EwmTheme.space.space16),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            EwmText(name, style = EwmTheme.type.caption, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+            EwmText(
+                fontSampleLine(sample),
+                style = sampleStyle,
+                color = if (available) colors.ink else colors.ink3,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+        }
+        FontRowMark(density) {
+            when {
+                loading -> ContentBusyGlyph(density.iconInline, colors.ink2)
+                selected && available -> EwmIcon(EwmIcons.Check, density.iconInline, contentDescription = null, tint = colors.accentText)
+            }
+        }
+    }
+}
+
+/**
+ * The font tool's entry row (`--trigger`): the current font's [name] set in [family], on `field`, with
+ * `caret-right` (touch: the dock expands or the inspector drills in) or `caret-down` (pointer: a Popover
+ * opens below it, at least as wide). [expanded] while that list is open: `selected` ground and an
+ * `accent-text` caret. [contentDescription] is the action and the font ("选择水印字体：宋体-简").
+ */
+@Composable
+fun EwmFontRowTrigger(
+    name: String,
+    onClick: () -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    family: FontFamily? = null,
+    expanded: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
+) {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val density = LocalEwmDensity.current
+    val pointer = density == EwmDensity.Pointer
+    val colors = EwmTheme.colors
+    val shape = RoundedCornerShape(density.radius)
+    val ground by animateEwmColorAsState(if (expanded) colors.selected else colors.field)
+    val caret by animateEwmColorAsState(if (expanded) colors.accentText else colors.ink2)
+    val style = (if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body)
+        .let { if (family != null) it.merge(TextStyle(fontFamily = family)) else it }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clickable(source, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
+            .heightIn(min = if (pointer) EwmTheme.size.controlPointer else EwmTheme.size.controlMdTouch)
+            .ewmFocusRing(source, shape)
+            .background(ground, shape)
+            .indication(source, rememberEwmIndication(shape, if (expanded) EwmStateLayer.None else EwmStateLayer.Neutral))
+            .padding(
+                horizontal = if (pointer) EwmTheme.space.space8 else EwmTheme.space.space12,
+                vertical = if (pointer) EwmTheme.space.space4 else EwmTheme.space.space8,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(if (pointer) EwmTheme.space.space12 else EwmTheme.space.space16),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EwmText(name, Modifier.weight(1f), style = style, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+        FontRowMark(density) {
+            EwmIcon(if (pointer) EwmIcons.CaretDown else EwmIcons.CaretRight, density.iconInline, contentDescription = null, tint = caret)
+        }
+    }
+}
+
+/** The sample on one line: the watermark text's line breaks become spaces (FontRow page, `__sample`). */
+internal fun fontSampleLine(sample: String): String = sample.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
+
+@Composable
+private fun FontRowMark(density: EwmDensity, content: @Composable () -> Unit) {
+    Box(Modifier.size(density.iconInline), contentAlignment = Alignment.Center) { content() }
+}
