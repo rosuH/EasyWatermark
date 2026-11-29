@@ -8,6 +8,8 @@ import XCTest
 // `-uiTestFixtureImage` launch argument (ContentView, #if DEBUG), which feeds a deterministic in-memory
 // PNG through the REAL WatermarkWorkflow → IosWatermarkRenderBridge render path — then asserts the
 // watermarked preview + status and exercises Share / Save-to-Photos.
+// UI refresh phase 4: `-EWMLegacyEditor YES` keeps these tests on the old phone editor (editorTab-N,
+// editorOption-*, editorControl-*) until the new tools exist; removed with the switch in phase 7.
 final class PickerFlowUITests: XCTestCase {
 
     override func setUp() {
@@ -28,7 +30,7 @@ final class PickerFlowUITests: XCTestCase {
         if app.state == .runningForeground || app.state == .runningBackground {
             app.terminate()
         }
-        app.launchArguments = ["-uiTestFixtureImage", "1"]
+        app.launchArguments = ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
         return app
     }
@@ -73,7 +75,7 @@ final class PickerFlowUITests: XCTestCase {
     /// C2: export **panel** is shared Android Compose shell; write/share remain platform (E09/E10).
     func testFixtureRenderPreviewAndExport() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
         attach(app, "01-launched-with-fixture")
 
@@ -215,7 +217,7 @@ final class PickerFlowUITests: XCTestCase {
     /// WatermarkWorkflow and re-renders the fixture image.
     func testSharedComposeTileModeChanges() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
 
         _ = activateEditorOption("TileMode", tabIndex: 1, in: app)
@@ -249,7 +251,7 @@ final class PickerFlowUITests: XCTestCase {
     /// TextPaintStyle host is intentionally not part of this product contract.
     func testSharedComposeStyleCatalogNavigation() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
 
         for stableKey in ["TileMode", "TextSize", "TextTypeFace", "Color", "Alpha", "Degree"] {
@@ -265,7 +267,7 @@ final class PickerFlowUITests: XCTestCase {
     /// WatermarkWorkflow and re-renders the fixture image.
     func testSharedComposeTextTypefaceChanges() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
 
         _ = activateEditorOption("TextTypeFace", tabIndex: 1, in: app)
@@ -306,7 +308,7 @@ final class PickerFlowUITests: XCTestCase {
     /// workflow persists the chosen value through a relaunch.
     func testSharedComposeTextSizeChanges() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
 
         _ = activateEditorOption("TextSize", tabIndex: 1, in: app)
@@ -356,7 +358,7 @@ final class PickerFlowUITests: XCTestCase {
     /// Compose track and proves the workflow persists its observed value through a relaunch.
     func testSharedComposeWatermarkDegreeChanges() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
 
         _ = activateEditorOption("Degree", tabIndex: 1, in: app)
@@ -402,7 +404,7 @@ final class PickerFlowUITests: XCTestCase {
     /// byte, so the relaunch assertion accounts for the established percent-to-byte quantization.
     func testSharedComposeWatermarkAlphaChanges() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
 
         _ = activateEditorOption("Alpha", tabIndex: 1, in: app)
@@ -499,7 +501,7 @@ final class PickerFlowUITests: XCTestCase {
     /// real Compose track and proves the integer gap persists through a relaunch.
     func testSharedComposeWatermarkVerticalGapChanges() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
 
         _ = activateEditorOption("Vertical", tabIndex: 2, in: app)
@@ -628,7 +630,7 @@ final class PickerFlowUITests: XCTestCase {
     /// the out-of-process PhotosPicker. Grid-cell selection remains the S4d-57 beta-toolchain block.
     func testSharedComposeIconPickerOpens() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
         _ = activateEditorOption("Icon", tabIndex: 0, in: app)
         let pickerButton = app.descendants(matching: .any)["sharedComposeIconWatermarkOption"].firstMatch
@@ -713,7 +715,7 @@ final class PickerFlowUITests: XCTestCase {
     /// host label + watermarked preview still present after workflow re-render.
     func testSharedComposeTextContentChanges() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
         attach(app, "30-launched-text-content")
 
@@ -742,7 +744,7 @@ final class PickerFlowUITests: XCTestCase {
     /// `TextContentOption` instead of the retired SwiftUI TextField + Apply path.
     func testTemplatesSaveApplyDelete() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
+        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "YES"]
         app.launch()
         attach(app, "20-launched-templates")
 

@@ -276,6 +276,8 @@ internal fun EditorScreenUnderTest(
             forcedBottomTab = 0,
             forcedOptionIndex = 1,
             overlayBackHandler = overlayBackHandler,
+            // UI refresh phase 4: the sticker sheet lives on the old phone editor until worker 4D's dock list.
+            legacyPhoneEditor = true,
         )
     }
 }

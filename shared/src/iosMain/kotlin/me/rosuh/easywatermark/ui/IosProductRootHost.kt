@@ -435,6 +435,8 @@ class IosProductRootHost(
      * Production device builds never call this (Swift caller is simulator-only).
      */
     fun applyStoreCaptureScene(scene: String) {
+        // Store capture drives the old phone editor's tab hooks (UI refresh phase 4 debug switch).
+        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyPhoneEditor = true
         when (scene) {
             "photo", "style", "color", "layout" -> {
                 val second = services.session.launchScreenUiStateFlow.value.selectedImageList
@@ -899,6 +901,9 @@ class IosProductRootHost(
 
     init {
         progressiveImport.installObservers()
+        // UI refresh phase 4 debug switch (removed in phase 7): `-EWMLegacyEditor YES` or the user default.
+        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyPhoneEditor =
+            platform.Foundation.NSUserDefaults.standardUserDefaults.boolForKey("EWMLegacyEditor")
     }
 
     companion object {

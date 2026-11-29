@@ -96,7 +96,8 @@ sealed interface EwmDockState {
  * [EwmDockDefaults] builds the library close and the template toggle as specified.
  *
  * [safeBottom] is the navigation bar / home indicator inset (not applied while typing: the bar
- * sits on the keyboard). Esc and system back are the screen's to handle.
+ * sits on the keyboard). Esc and system back are the screen's to handle. [tabTestTag] tags each
+ * tool tab ([EwmToolTabs]' `itemTestTag`).
  */
 @Composable
 fun <T> EwmDock(
@@ -118,6 +119,7 @@ fun <T> EwmDock(
     templatesToggle: @Composable () -> Unit = {},
     input: @Composable () -> Unit = {},
     templates: @Composable ColumnScope.() -> Unit = {},
+    tabTestTag: ((T) -> String)? = null,
 ) {
     val colors = EwmTheme.colors
     val motion = EwmTheme.motion
@@ -136,7 +138,7 @@ fun <T> EwmDock(
         .then(if (travel && !float) Modifier.animateContentSize(sizeSpec, alignment = Alignment.BottomCenter) else Modifier)
         .padding(bottom = if (typing) 0.dp else safeBottom)
     val tabsBar: @Composable () -> Unit = {
-        EwmToolTabs(tabs, selected, onSelect, Modifier.widthIn(max = EwmTheme.size.dockMax))
+        EwmToolTabs(tabs, selected, onSelect, Modifier.widthIn(max = EwmTheme.size.dockMax), itemTestTag = tabTestTag)
     }
     if (float && !typing) {
         FloatDock(modifier, dock, selected, panel, tabsBar)

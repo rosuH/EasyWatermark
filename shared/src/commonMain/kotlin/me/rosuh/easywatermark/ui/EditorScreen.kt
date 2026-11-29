@@ -57,6 +57,12 @@ import me.rosuh.easywatermark.shared.generated.resources.ios_import_preparing
 import me.rosuh.easywatermark.shared.generated.resources.tips_low_resolution_source
 import me.rosuh.easywatermark.shared.generated.resources.tips_no_image_selected
 import me.rosuh.easywatermark.ui.compose.WatermarkTextEditSheet
+import me.rosuh.easywatermark.ui.editor.EditorPhoneScreen
+import me.rosuh.easywatermark.ui.editor.EditorShellSwitch
+import me.rosuh.easywatermark.ui.editor.rememberEditorDockController
+import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
+import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
+import me.rosuh.easywatermark.ui.editor.usesPhoneEditorShell
 import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -205,7 +211,48 @@ fun EditorScreen(
     openFontSheetRequest: Int = 0,
     onClearWatermark: () -> Unit = {},
     overlayBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> },
+    /**
+     * UI refresh phase 4: true forces the old phone editor on Compact / Medium windows (debug
+     * switch, see [EditorShellSwitch]; removed in phase 7). Inspector windows ignore it.
+     */
+    legacyPhoneEditor: Boolean = EditorShellSwitch.forceLegacyPhoneEditor,
 ) {
+    // Above the branch: a window class change keeps the phone dock's tool and state.
+    val phoneDock = rememberEditorDockController()
+    if (usesPhoneEditorShell(layoutClass, legacyPhoneEditor)) {
+        // ADR-0042-D3: the editor and everything opened inside it stays Dark.
+        EwmScreenTheme(EwmColorMode.Dark) {
+            EditorPhoneScreen(
+                imageList = imageList,
+                waterMark = waterMark,
+                selectedImage = selectedImage,
+                templates = templates,
+                fontPanelState = fontPanelState,
+                dock = phoneDock,
+                events = EditorToolEvents(
+                    onConfigChange = onConfigChange,
+                    onUseTemplate = onUseTemplate,
+                    onAddTemplate = onAddTemplate,
+                    onUpdateTemplate = onUpdateTemplate,
+                    onDeleteTemplate = onDeleteTemplate,
+                    onFontPanelEvent = onFontPanelEvent,
+                    onClearWatermark = onClearWatermark,
+                ),
+                hostSlots = EditorHostOptionSlots(colorOption = colorOption, iconOption = iconOption),
+                preview = preview,
+                thumbnail = thumbnail,
+                onBack = onBack,
+                onAddMoreImages = onAddMoreImages,
+                onShowSaveDialog = onShowSaveDialog,
+                onGoAboutScreen = onGoAboutScreen,
+                onImageSelected = onImageSelected,
+                onTemplatesWanted = onTemplateSheetVisibilityChange,
+                overlayBackHandler = overlayBackHandler,
+                modifier = modifier,
+            )
+        }
+        return
+    }
     // ADR-0042-D3: the editor and everything opened inside it stays Dark.
     EwmScreenTheme(EwmColorMode.Dark) {
     var showPreviewTextEditor by remember { mutableStateOf(false) }

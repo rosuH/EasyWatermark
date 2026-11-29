@@ -602,6 +602,8 @@ private fun L1Editor(
         onUpdateTemplate = { session.updateTemplate(it) },
         onDeleteTemplate = { session.deleteTemplate(it) },
         layoutClass = layoutClass,
+        // UI refresh phase 4: L1 still drives the old phone editor (three tabs) until the tools exist.
+        legacyPhoneEditor = true,
     )
 }
 

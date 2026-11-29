@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleShareIntent(intent)
         handleStoreSeedIntent(intent)
+        applyLegacyEditorSwitch(intent)
     }
 
     private fun handleStoreSeedIntent(intent: Intent?) {
@@ -150,6 +151,21 @@ class MainActivity : ComponentActivity() {
         if (uris.isNotEmpty()) {
             pendingShareUris = uris
         }
+    }
+
+    /**
+     * UI refresh phase 4 debug switch (EditorShellSwitch, removed in phase 7): `--ez ewm_legacy_editor
+     * true|false` forces the old phone editor and is remembered until changed, so agent scripts that
+     * plainly reopen the app keep it. Store capture drives the old editor's tab hooks, so it forces it too.
+     */
+    private fun applyLegacyEditorSwitch(intent: Intent?) {
+        if (!BuildConfig.DEBUG) return
+        val prefs = getSharedPreferences("ewm_debug_switches", MODE_PRIVATE)
+        if (intent?.hasExtra("ewm_legacy_editor") == true) {
+            prefs.edit().putBoolean("legacy_editor", intent.getBooleanExtra("ewm_legacy_editor", false)).apply()
+        }
+        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyPhoneEditor =
+            prefs.getBoolean("legacy_editor", false) || storeSeedScene != null
     }
 
     private fun handleShareIntent(intent: Intent?) {
@@ -218,6 +234,7 @@ class MainActivity : ComponentActivity() {
         }
         handleShareIntent(intent)
         handleStoreSeedIntent(intent)
+        applyLegacyEditorSwitch(intent)
 
         // Crash-recovery self-heal: MyApp.recoveryMode is computed in MyApp.onCreate.
         // Port of the legacy MainActivity activity_recovery branch (ADR-0016).

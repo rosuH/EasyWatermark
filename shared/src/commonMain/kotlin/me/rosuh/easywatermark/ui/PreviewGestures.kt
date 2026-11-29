@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.FilterQuality
@@ -41,6 +42,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -62,6 +64,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import me.rosuh.easywatermark.data.model.*
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
 import me.rosuh.easywatermark.render.drawWatermarkTiles
+import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
 import me.rosuh.easywatermark.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.painterResource
@@ -722,7 +725,27 @@ internal fun InteractiveOverlayPreview(
             fun fittedFor(size: IntSize) = computeFittedImageRect(
                 size.width.toFloat(), size.height.toFloat(), photo.width.toFloat(), photo.height.toFloat(),
             )
+            // Phone shell stage (UI refresh 4-0): report the photo's on-screen rect for the crop marks.
+            // Read-only reporting; gestures, fit and layout are unchanged.
+            val photoFrameSink = LocalStagePhotoFrameSink.current
+            if (photoFrameSink != null) {
+                DisposableEffect(photoFrameSink, photo) {
+                    val read: () -> Rect? = {
+                        fittedFor(box)?.let { f ->
+                            val cx = box.width / 2f
+                            val cy = box.height / 2f
+                            Rect(
+                                Offset((f.left - cx) * zoom + cx + pan.x, (f.top - cy) * zoom + cy + pan.y),
+                                Offset((f.left + f.width - cx) * zoom + cx + pan.x, (f.top + f.height - cy) * zoom + cy + pan.y),
+                            )
+                        }
+                    }
+                    photoFrameSink.reader = read
+                    onDispose { if (photoFrameSink.reader === read) photoFrameSink.reader = null }
+                }
+            }
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().testTag("previewGestureSurface")
+                .then(if (photoFrameSink != null) Modifier.onGloballyPositioned { photoFrameSink.surface = it } else Modifier)
                 .onSizeChanged { size ->
                     if (pan != Offset.Zero) {
                         pan = rebasedViewPan(pan, zoom, fittedFor(box), fittedFor(size))

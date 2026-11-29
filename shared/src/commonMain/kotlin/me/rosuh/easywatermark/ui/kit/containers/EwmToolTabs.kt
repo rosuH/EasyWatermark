@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
@@ -68,7 +69,7 @@ class EwmToolTab<out T>(val value: T, val label: String, val icon: EwmGlyph)
  * Selection follows focus: arrows (in reading direction), Home and End select at once. The group
  * is one Tab stop. [selected] null shows no selected tab (the dock's float mode with its panel
  * closed). Read as tabs with "n of m". The selected tab changes colour over `dur-quick` and never
- * slides.
+ * slides. [itemTestTag] tags each tab (the editor's `editorTool-<name>`).
  */
 @Composable
 fun <T> EwmToolTabs(
@@ -77,6 +78,7 @@ fun <T> EwmToolTabs(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     contentDescription: String = stringResource(Res.string.ewm_containers_tools),
+    itemTestTag: ((T) -> String)? = null,
 ) {
     val density = LocalEwmDensity.current
     val space = EwmTheme.space
@@ -110,6 +112,7 @@ fun <T> EwmToolTabs(
                     selected = index == selectedIndex,
                     onClick = { onSelect(tab.value) },
                     modifier = Modifier
+                        .then(if (itemTestTag != null) Modifier.testTag(itemTestTag(tab.value)) else Modifier)
                         .width(fifth)
                         .ewmRovingItem(roving, index, positions, onMove = { onSelect(tabs[it].value) })
                         .semantics {

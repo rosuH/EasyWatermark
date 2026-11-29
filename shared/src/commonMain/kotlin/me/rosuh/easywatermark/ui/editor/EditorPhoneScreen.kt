@@ -1,0 +1,520 @@
+package me.rosuh.easywatermark.ui.editor
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.time.Clock
+import me.rosuh.easywatermark.data.model.ImageInfoUi
+import me.rosuh.easywatermark.data.model.WaterMark
+import me.rosuh.easywatermark.data.model.WatermarkConfigChange
+import me.rosuh.easywatermark.data.model.WatermarkMode
+import me.rosuh.easywatermark.data.model.entity.Template
+import me.rosuh.easywatermark.render.PreviewResolutionPolicy
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.about_title_about
+import me.rosuh.easywatermark.shared.generated.resources.cd_add_more_images
+import me.rosuh.easywatermark.shared.generated.resources.desktop_export
+import me.rosuh.easywatermark.shared.generated.resources.dialog_title_edit_watermark
+import me.rosuh.easywatermark.shared.generated.resources.dialog_title_template_edit
+import me.rosuh.easywatermark.shared.generated.resources.dialog_title_template_title
+import me.rosuh.easywatermark.shared.generated.resources.editor_mode_group
+import me.rosuh.easywatermark.shared.generated.resources.ios_import_preparing
+import me.rosuh.easywatermark.shared.generated.resources.preview_selection_done
+import me.rosuh.easywatermark.shared.generated.resources.tips_cancel_dialog
+import me.rosuh.easywatermark.shared.generated.resources.tips_low_resolution_source
+import me.rosuh.easywatermark.shared.generated.resources.tips_no_image_selected
+import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
+import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_text
+import me.rosuh.easywatermark.ui.FontPanelUiState
+import me.rosuh.easywatermark.ui.LocalEditorProgressiveSlotPresentation
+import me.rosuh.easywatermark.ui.LocalPreviewInteraction
+import me.rosuh.easywatermark.ui.PreviewInteraction
+import me.rosuh.easywatermark.ui.editor.tools.EditorDockLibraryPanel
+import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
+import me.rosuh.easywatermark.ui.editor.tools.EditorStageNotices
+import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
+import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
+import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.containers.EwmDock
+import me.rosuh.easywatermark.ui.kit.containers.EwmDockDefaults
+import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
+import me.rosuh.easywatermark.ui.kit.containers.EwmDockState
+import me.rosuh.easywatermark.ui.kit.containers.EwmToolTab
+import me.rosuh.easywatermark.ui.kit.containers.EwmTopBar
+import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarDefaults
+import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarVariant
+import me.rosuh.easywatermark.ui.kit.containers.ewmDockLibraryHeight
+import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
+import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeOut
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
+import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The phone editor shell (design system EditorPhone, Dock, ToolTabs, TopBar, Stage, Filmstrip;
+ * ADR-0043): for windows in the phone stack (today's Compact and Medium layout classes). Top to
+ * bottom: the top bar (Editor, or Typing), the stage, the filmstrip slot, the dock (fixed panel or
+ * expanded list or input bar, over the tool tabs). Everything inside a tool's panel comes from
+ * [tools] through the contract in `ui/editor/tools/EditorToolPanels.kt`.
+ *
+ * Window facts (compact and short = the floating panel and the filmstrip counter) come from this
+ * screen's own constraints; layout never asks the platform. Back and Esc close the top dock layer
+ * through [overlayBackHandler] (Android system Back) and a key handler (Esc); with nothing to close
+ * they fall through to the host (the exit confirm).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EditorPhoneScreen(
+    imageList: List<ImageInfoUi>,
+    waterMark: WaterMark,
+    selectedImage: ImageInfoUi?,
+    templates: List<Template>,
+    fontPanelState: FontPanelUiState,
+    dock: EditorDockController,
+    events: EditorToolEvents,
+    hostSlots: EditorHostOptionSlots,
+    preview: @Composable (Modifier) -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    onBack: () -> Unit,
+    onAddMoreImages: () -> Unit,
+    onShowSaveDialog: () -> Unit,
+    onGoAboutScreen: (() -> Unit)?,
+    onImageSelected: (ImageInfoUi) -> Unit,
+    onTemplatesWanted: (Boolean) -> Unit,
+    overlayBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
+    tools: EditorPhoneToolSet = EditorPhoneToolSet.Default,
+) {
+    val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
+    val selected = selectedImage ?: imageList.firstOrNull()
+    val hasProgressiveSlots = progressiveSlots?.state?.slots?.isNotEmpty() == true
+    val hasPreviewContent = selected != null || hasProgressiveSlots
+    val emptyText = stringResource(if (hasProgressiveSlots) Res.string.ios_import_preparing else Res.string.tips_no_image_selected)
+    val lowResolutionHint = selected
+        ?.takeIf { PreviewResolutionPolicy.isLowResolutionSource(it.width, it.height) }
+        ?.let { stringResource(Res.string.tips_low_resolution_source, it.width, it.height) }
+
+    // The Content panel's template chips need the list at rest: ask the host to load it while shown.
+    val templatesWanted by rememberUpdatedState(onTemplatesWanted)
+    DisposableEffect(Unit) {
+        templatesWanted(true)
+        onDispose { templatesWanted(false) }
+    }
+    LaunchedEffect(hasPreviewContent) {
+        if (!hasPreviewContent) dock.dispatch(EditorDockEvent.PhotoLost)
+    }
+    overlayBackHandler(dock.canGoBack) { dock.goBack() }
+
+    val stageNotices = remember { StageNoticeState() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun commitTyping() {
+        val session = dock.commitTyping() ?: return
+        when (val kind = session.kind) {
+            EditorTypingKind.EditWatermark -> events.onConfigChange(WatermarkConfigChange.Text(session.draft))
+            // As the old template sheet did: the edit stamps the modification time.
+            is EditorTypingKind.EditTemplate -> events.onUpdateTemplate(
+                kind.template.copy(content = session.draft, lastModifiedDate = Clock.System.now()),
+            )
+            EditorTypingKind.AddTemplate -> events.onAddTemplate(session.draft)
+        }
+        keyboard?.hide()
+    }
+    fun cancelTyping() {
+        dock.dispatch(EditorDockEvent.CancelTyping)
+        keyboard?.hide()
+    }
+
+    val interaction = PreviewInteraction(
+        identity = selected?.uri?.value.orEmpty(),
+        config = waterMark,
+        onConfig = events.onConfigChange,
+        // ADR-0040-A5 with 0043-D7 (lead's ruling): the second tap on a selected text watermark types.
+        onEditText = { dock.enterTyping(EditorTypingKind.EditWatermark, waterMark.text) },
+        onClear = {
+            if (waterMark.markMode == WatermarkMode.Image) events.onClearWatermark()
+            else events.onConfigChange(WatermarkConfigChange.Text(""))
+        },
+    )
+
+    CompositionLocalProvider(LocalPreviewInteraction provides interaction) {
+        // What an ancestor already padded for (Android's product root pads for the keyboard).
+        var consumedInsets by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+        Box(modifier.fillMaxSize().onConsumedWindowInsetsChanged { consumedInsets = it }.testTag("sharedComposeEditorScreen")) {
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .background(EwmTheme.colors.stage)
+                    .onKeyEvent { event ->
+                        // Bubbling, after the focused child: a field's own Esc (search clear) goes first.
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && dock.canGoBack) {
+                            dock.goBack()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    .testTag(EditorTestTags.Shell),
+            ) {
+                val breakpoint = EwmTheme.breakpoint
+                // Guide 04 "紧凑、矮": under 600 wide and under 560 high (phone split screen).
+                val compactShort = maxWidth < breakpoint.bpMedium && maxHeight < breakpoint.bpShort
+                val windowHeight = maxHeight
+                val view = dock.viewState(compactShort, waterMark.markMode)
+                SideEffect { dock.syncFacts(compactShort, waterMark.markMode) }
+
+                val density = LocalDensity.current
+                val navBottom = with(density) { WindowInsets.navigationBars.exclude(consumedInsets).getBottom(this).toDp() }
+                val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+                // The keyboard-area template list takes the keyboard's last height (Dock); without a
+                // soft keyboard (Desktop) it takes the expanded list's height (guide 07 is silent).
+                var lastKeyboard by remember { mutableStateOf(0.dp) }
+                LaunchedEffect(imeBottom) { if (imeBottom > lastKeyboard) lastKeyboard = imeBottom }
+                val keyboardHeight = if (lastKeyboard > 0.dp) lastKeyboard else ewmDockLibraryHeight(windowHeight)
+
+                val context = EditorToolPanelContext(
+                    waterMark = waterMark,
+                    templates = templates,
+                    fontPanel = fontPanelState,
+                    density = LocalEwmDensity.current,
+                    windowHeight = windowHeight,
+                    gapSlidersEnabled = true,
+                    dock = dock,
+                    events = events,
+                    stageNotices = stageNotices,
+                    hostSlots = hostSlots,
+                )
+
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                        val typing = view.typing
+                        if (typing != null) {
+                            TypingTopBar(typing, onCancel = ::cancelTyping, onDone = ::commitTyping)
+                        } else {
+                            EditorTopBar(
+                                counter = if (compactShort) {
+                                    { showCount ->
+                                        EditorPhoneFilmstripCounter(imageList, selected, progressiveSlots, onImageSelected, showCount)
+                                    }
+                                } else {
+                                    null
+                                },
+                                onBack = onBack,
+                                onAddMoreImages = onAddMoreImages,
+                                onShowSaveDialog = onShowSaveDialog,
+                                onGoAboutScreen = onGoAboutScreen,
+                            )
+                        }
+                    }
+                    EditorPhoneStage(
+                        hasImage = hasPreviewContent,
+                        emptyText = emptyText,
+                        lowResolutionHint = lowResolutionHint,
+                        notice = stageNotices.text,
+                        onDismissNotice = stageNotices::clear,
+                        short = compactShort,
+                        onPress = if (view.drawsFloating && view.floatOpen) ({ dock.dispatch(EditorDockEvent.StageTapped) }) else null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        preview = preview,
+                    )
+                    if (!compactShort) {
+                        // Expanded and typing give the filmstrip's height to the photo (guide 05: out
+                        // over dur-fast, back over dur-quick).
+                        AnimatedVisibility(view.filmstripVisible, enter = ewmFadeIn(), exit = ewmFadeOut()) {
+                            Box(Modifier.fillMaxWidth().height(editorFilmstripHeight())) {
+                                EditorPhoneFilmstrip(imageList, selected, progressiveSlots, thumbnail, onImageSelected)
+                            }
+                        }
+                    }
+                    PhoneDock(
+                        view = view,
+                        dock = dock,
+                        context = context,
+                        tools = tools,
+                        windowHeight = windowHeight,
+                        // Typing: the bar rides the keyboard; with the list open the list stands in the
+                        // keyboard's place. Inset padding, not raw values: a host that already pads for the
+                        // keyboard (Android's product root `imePadding`) has consumed it.
+                        bottomInsets = when (val mode = view.mode) {
+                            is EditorDockMode.Typing -> if (mode.templatesOpen) {
+                                Modifier.windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom))
+                            } else {
+                                Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom))
+                            }
+                            else -> Modifier
+                        },
+                        safeBottom = navBottom,
+                        keyboardHeight = keyboardHeight,
+                        onToggleTemplates = { open ->
+                            if (open) keyboard?.hide()
+                            dock.dispatch(EditorDockEvent.ToggleTypingTemplates)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The stage band's one notice (`EditorStageNotices`), held by the shell. */
+private class StageNoticeState : EditorStageNotices {
+    var text: String? by mutableStateOf(null)
+        private set
+
+    override fun show(text: String) {
+        this.text = text
+    }
+
+    override fun clear() {
+        text = null
+    }
+}
+
+@Composable
+private fun EditorTopBar(
+    counter: (@Composable (showCount: Boolean) -> Unit)?,
+    onBack: () -> Unit,
+    onAddMoreImages: () -> Unit,
+    onShowSaveDialog: () -> Unit,
+    onGoAboutScreen: (() -> Unit)?,
+) {
+    val addLabel = stringResource(Res.string.cd_add_more_images)
+    val aboutLabel = stringResource(Res.string.about_title_about)
+    val exportText = stringResource(Res.string.desktop_export)
+    EwmTopBar(
+        variant = EwmTopBarVariant.Editor,
+        navigation = { EwmTopBarDefaults.BackButton(onBack) },
+        counter = counter,
+        action = {
+            Row(horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
+                EwmTopBarDefaults.AddPhotosIconButton(addLabel, onAddMoreImages, Modifier.testTag("sharedComposeAddMoreButton"))
+                // Lead's ruling: the phone editor keeps About on Android and iOS (ADR-0046-D4 not
+                // implemented). Desktop passes null (About is in its application menu).
+                if (onGoAboutScreen != null) {
+                    EwmIconButton(EwmIcons.About, aboutLabel, onGoAboutScreen, Modifier.testTag(EditorTestTags.AboutButton))
+                }
+            }
+        },
+        primaryAction = { iconOnly ->
+            // The icon-only form exists only beside the counter and stays unplaced otherwise: tag the forms apart.
+            EwmTopBarDefaults.ExportButton(
+                exportText,
+                onShowSaveDialog,
+                iconOnly,
+                Modifier.testTag(if (iconOnly) "sharedComposeSaveButtonIconOnly" else "sharedComposeSaveButton"),
+            )
+        },
+    )
+}
+
+@Composable
+private fun TypingTopBar(session: EditorTypingSession, onCancel: () -> Unit, onDone: () -> Unit) {
+    val title = stringResource(
+        if (session.kind == EditorTypingKind.EditWatermark) Res.string.dialog_title_edit_watermark else Res.string.dialog_title_template_edit,
+    )
+    EwmTopBar(
+        variant = EwmTopBarVariant.Typing,
+        title = title,
+        navigation = {
+            EwmTopBarDefaults.CancelButton(stringResource(Res.string.tips_cancel_dialog), onCancel, Modifier.testTag(EditorTestTags.TypingCancel))
+        },
+        primaryAction = {
+            EwmTopBarDefaults.DoneButton(
+                stringResource(Res.string.preview_selection_done),
+                onDone,
+                Modifier.testTag(EditorTestTags.TypingDone),
+                enabled = session.canCommit,
+            )
+        },
+    )
+}
+
+/** An expanded list's header and body, bound to one opening's state. */
+private class LibraryBinding(
+    val list: EditorDockList,
+    val title: String,
+    val closeLabel: String,
+    val pinsFoot: Boolean,
+    val actions: @Composable RowScope.() -> Unit,
+    val body: @Composable ColumnScope.() -> Unit,
+)
+
+@Suppress("UNCHECKED_CAST")
+@Composable
+private fun bindLibrary(list: EditorDockList, panel: EditorDockLibraryPanel<*>, context: EditorToolPanelContext): LibraryBinding =
+    bindTypedLibrary(list, panel as EditorDockLibraryPanel<Any?>, context)
+
+@Composable
+private fun <S> bindTypedLibrary(list: EditorDockList, panel: EditorDockLibraryPanel<S>, context: EditorToolPanelContext): LibraryBinding {
+    val state = panel.rememberState(context)
+    return LibraryBinding(
+        list = list,
+        title = panel.title(context, state),
+        closeLabel = panel.closeLabel(context, state),
+        pinsFoot = panel.pinsFoot(context, state),
+        actions = { with(panel) { HeaderActions(context, state) } },
+        body = { with(panel) { Body(context, state) } },
+    )
+}
+
+@Composable
+private fun PhoneDock(
+    view: EditorDockState,
+    dock: EditorDockController,
+    context: EditorToolPanelContext,
+    tools: EditorPhoneToolSet,
+    windowHeight: Dp,
+    bottomInsets: Modifier,
+    safeBottom: Dp,
+    keyboardHeight: Dp,
+    onToggleTemplates: (open: Boolean) -> Unit,
+) {
+    val markMode = view.markMode
+    val tabs = view.visibleTools.map { tool ->
+        EwmToolTab(tool, stringResource(EditorToolCatalog.label(tool)), EditorToolCatalog.icon(tool, markMode))
+    }
+    // A fresh list state per opening: rememberState runs inside this key.
+    val library = view.expandedList?.let { list -> key(list) { bindLibrary(list, tools.library(list), context) } }
+    val typingMode = view.mode as? EditorDockMode.Typing
+    EwmDock(
+        tabs = tabs,
+        selected = view.selectedTab,
+        onSelect = dock::selectTool,
+        panel = { tool ->
+            Column(Modifier.fillMaxWidth().testTag(EditorTestTags.panel(tool))) {
+                ToolRows(tool, markMode, context, tools)
+            }
+        },
+        // The dock's surface reaches the screen edge under the typing bar too (keyboard hidden).
+        modifier = Modifier.testTag(EditorTestTags.Dock).background(EwmTheme.colors.surface).then(bottomInsets),
+        state = when (val mode = view.mode) {
+            EditorDockMode.Rest -> EwmDockState.Rest
+            is EditorDockMode.Expanded -> EwmDockState.Expanded
+            is EditorDockMode.Typing -> EwmDockState.Typing(mode.templatesOpen)
+        },
+        float = view.drawsFloating,
+        windowHeight = windowHeight,
+        safeBottom = safeBottom,
+        keyboardHeight = keyboardHeight,
+        libraryTitle = library?.title.orEmpty(),
+        libraryManage = library?.pinsFoot == true,
+        libraryActions = { library?.actions?.invoke(this) },
+        libraryClose = {
+            if (library != null) {
+                EwmDockDefaults.LibraryCloseButton(library.closeLabel, dock::collapse, Modifier.testTag(EditorTestTags.LibraryClose))
+            }
+        },
+        library = {
+            if (library != null) {
+                Column(Modifier.fillMaxSize().testTag(EditorTestTags.library(library.list))) { library.body(this) }
+            }
+        },
+        templatesToggle = {
+            val open = typingMode?.templatesOpen == true
+            EwmDockDefaults.TemplatesToggle(
+                stringResource(Res.string.dialog_title_template_title),
+                open,
+                { onToggleTemplates(!open) },
+                Modifier.testTag(EditorTestTags.TypingTemplatesToggle),
+            )
+        },
+        input = {
+            typingMode?.let { Box(Modifier.testTag(EditorTestTags.TypingInput)) { tools.typing.Input(context, it.session) } }
+        },
+        templates = {
+            typingMode?.let {
+                Column(Modifier.fillMaxWidth().testTag(EditorTestTags.TypingTemplates)) {
+                    with(tools.typing) { KeyboardTemplates(context, it.session) }
+                }
+            }
+        },
+        tabTestTag = { EditorTestTags.tool(it) },
+    )
+}
+
+/** A tool's rows: Content is the shell's mode row plus the mode's body; the others are the tool's own panel. */
+@Composable
+private fun ColumnScope.ToolRows(tool: EditorTool, markMode: WatermarkMode, context: EditorToolPanelContext, tools: EditorPhoneToolSet) {
+    val panel: EditorToolPanel = when (tool) {
+        EditorTool.Content -> {
+            ContentModeRow(markMode, context)
+            if (markMode == WatermarkMode.Image) tools.contentSticker else tools.contentText
+        }
+        EditorTool.Font -> tools.font
+        EditorTool.Color -> tools.color
+        EditorTool.Adjust -> tools.adjust
+        EditorTool.Tile -> tools.tile
+    }
+    with(panel) { Rows(context) }
+}
+
+/**
+ * Content's first row (ADR-0043-D5): Text / Sticker, labels only, writing the existing
+ * `WatermarkConfigChange.MarkMode` as the inspector does. Owned by the shell because both Content
+ * bodies (text: 4A, sticker: 4D) sit under it and the tab visibility follows it.
+ */
+@Composable
+private fun ContentModeRow(markMode: WatermarkMode, context: EditorToolPanelContext) {
+    val segments = listOf(
+        EwmSegment(WatermarkMode.Text, stringResource(Res.string.water_mark_mode_text)),
+        EwmSegment(WatermarkMode.Image, stringResource(Res.string.water_mark_mode_image)),
+    )
+    EwmDockRow {
+        EwmSegmentedControl(
+            items = segments,
+            selected = markMode,
+            onSelect = { if (it != markMode) context.events.onConfigChange(WatermarkConfigChange.MarkMode(it)) },
+            contentDescription = stringResource(Res.string.editor_mode_group),
+            modifier = Modifier.weight(1f).testTag(EditorTestTags.ContentModeRow),
+            itemTestTag = { "${EditorTestTags.ContentModeRow}-${if (it == WatermarkMode.Image) "sticker" else "text"}" },
+        )
+    }
+}

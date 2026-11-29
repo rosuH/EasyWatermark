@@ -317,4 +317,19 @@
     <string name="toast_share_failed">Could not share. Try again.</string>
     <string name="toast_open_image_failed">Could not open this image. Try another one.</string>
     <string name="toast_view_failed">No app found to view the image.</string>
+    <!-- UI refresh 4-0: phone editor shell (ADR-0043, guide 11). -->
+    <string name="editor_tool_content">Content</string>
+    <string name="editor_tool_font">Font</string>
+    <string name="editor_tool_color">Color</string>
+    <string name="editor_tool_adjust">Adjust</string>
+    <string name="editor_tool_tile">Tile</string>
+    <string name="editor_mode_group">Mode</string>
+    <string name="editor_photo_position">Photo %1$d of %2$d</string>
+    <string name="editor_photo_previous">Previous</string>
+    <string name="editor_photo_next">Next</string>
+    <string name="editor_template_list_close">Close template list</string>
+    <!-- ui-refresh phase 4 4A: keys of worker 4A go directly below this line -->
+    <!-- ui-refresh phase 4 4B: keys of worker 4B go directly below this line -->
+    <!-- ui-refresh phase 4 4C: keys of worker 4C go directly below this line -->
+    <!-- ui-refresh phase 4 4D: keys of worker 4D go directly below this line -->
 </resources>
