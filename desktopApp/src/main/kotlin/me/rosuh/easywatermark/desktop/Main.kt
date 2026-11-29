@@ -40,8 +40,6 @@ fun main(args: Array<String>) {
     }
     me.rosuh.easywatermark.ui.StartupTrace.mark("app_create_start")
     if (args.none { it == "--headless" }) {
-        // Before AWT/Compose: macOS dark title-bar appearance (product is forced-dark olive).
-        installDesktopProductAppearanceEarly()
         // Default (no-arg) launch -> the Compose Desktop window.
         launchDesktopWindow()
         return

@@ -22,9 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
-import me.rosuh.easywatermark.ui.compose.WatermarkTextEditSheet
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,9 +41,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import me.rosuh.easywatermark.ui.theme.EwmTheme
-import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
-import me.rosuh.easywatermark.ui.theme.motionDurationMs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.rosuh.easywatermark.data.model.ImageInfoUi
@@ -53,15 +49,21 @@ import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.entity.Template
+import me.rosuh.easywatermark.render.PreviewResolutionPolicy
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.cd_add_more_images
 import me.rosuh.easywatermark.shared.generated.resources.cd_navigate_up
 import me.rosuh.easywatermark.shared.generated.resources.cd_save
 import me.rosuh.easywatermark.shared.generated.resources.ios_import_preparing
-import me.rosuh.easywatermark.render.PreviewResolutionPolicy
 import me.rosuh.easywatermark.shared.generated.resources.tips_low_resolution_source
 import me.rosuh.easywatermark.shared.generated.resources.tips_no_image_selected
+import me.rosuh.easywatermark.ui.compose.WatermarkTextEditSheet
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
+import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
+import me.rosuh.easywatermark.ui.theme.motionDurationMs
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -205,6 +207,8 @@ fun EditorScreen(
     onClearWatermark: () -> Unit = {},
     overlayBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> },
 ) {
+    // ADR-0042-D3: the editor and everything opened inside it stays Dark.
+    EwmScreenTheme(EwmColorMode.Dark) {
     var showPreviewTextEditor by remember { mutableStateOf(false) }
     val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
     val selected = selectedImage ?: imageList.firstOrNull()
@@ -548,6 +552,7 @@ fun EditorScreen(
     }
     }
     }
+    } // EwmScreenTheme
 }
 
 /** Filmstrip under primary preview — F1 single ownership. */

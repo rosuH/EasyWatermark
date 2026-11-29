@@ -8,14 +8,17 @@ import kotlin.math.roundToInt
 
 /**
  * Android wallpaper colour (ADR-0027-A2): the system dynamic colour replaces only the accent
- * group of the dark colour set; surfaces, text, lines, status colours and watermark presets never
+ * group of a colour set; surfaces, text, lines, status colours and watermark presets never
  * change (design system v21, guide 01). Pure, so the rule is pinned by a unit test and the host
- * only supplies the seed.
+ * only supplies the seeds. The same rule serves the dark and the light set: only the direction in
+ * which `accent-text` is moved for contrast depends on the set.
  *
  * - `accent` = the seed as given (the system dynamic primary of the dark scheme).
  * - `on-accent` = black or white, whichever contrasts more with `accent`.
- * - `accent-text` = `accent` lightened in fixed HSL-lightness steps of [LIGHTNESS_STEP] until it
- *   reaches [MIN_TEXT_CONTRAST] against `surface`; a seed that already passes is unchanged.
+ * - `accent-text` = the text seed (the dark scheme's primary on the dark set, the light scheme's
+ *   primary on the light set) moved in fixed HSL-lightness steps of [LIGHTNESS_STEP] (lighter on a
+ *   dark `surface`, darker on a light one) until it reaches [MIN_TEXT_CONTRAST] against `surface`;
+ *   a text seed that already passes is unchanged.
  * - `accent-hover` / `accent-pressed` = `accent` shifted by the HSL-lightness difference the base
  *   set has between its own `accent` and hover / pressed (clamped to 0..1), hue and saturation
  *   of the seed kept.
@@ -29,17 +32,21 @@ object WallpaperAccent {
     const val LIGHTNESS_STEP: Float = 0.05f
 
     /**
-     * [base] with `accent`, `on-accent` and `accent-text` taken from [seed]. [base] is a dark set
-     * (the editor's, and the app's while it is forced dark): lightening only raises contrast
-     * against a dark `surface`.
+     * [base] with `accent`, `on-accent` and `accent-text` taken from the wallpaper. [seed] is the
+     * accent; [textSeed] is where `accent-text` starts (the dark scheme's primary for
+     * [EwmDarkColors], the light scheme's primary for [EwmLightColors]).
      */
-    fun colorsFor(seed: Color, base: EwmColors = EwmDarkColors): EwmColors =
+    fun colorsFor(
+        seed: Color,
+        base: EwmColors = EwmDarkColors,
+        textSeed: Color = seed,
+    ): EwmColors =
         base.withAccentGroup(
             accent = seed,
             accentHover = shiftedLike(seed, base.accent, base.accentHover),
             accentPressed = shiftedLike(seed, base.accent, base.accentPressed),
             onAccent = onAccentFor(seed),
-            accentText = accentTextFor(seed, base.surface),
+            accentText = accentTextFor(textSeed, base.surface),
             textSelection = seed.copy(alpha = base.textSelection.alpha),
         )
 
@@ -78,12 +85,15 @@ object WallpaperAccent {
 
     fun accentTextFor(accent: Color, surface: Color): Color {
         if (contrastRatio(accent, surface) >= MIN_TEXT_CONTRAST) return accent
+        // Away from the surface: lighter on a dark one, darker on a light one.
+        val step = if (surface.luminance() > 0.5f) -LIGHTNESS_STEP else LIGHTNESS_STEP
         val hsl = Hsl.of(accent)
         var lightness = hsl.lightness
         var candidate = accent
-        // At most 1 / LIGHTNESS_STEP steps: lightness 1 is white, which passes on any dark surface.
-        while (lightness < 1f) {
-            lightness = min(1f, lightness + LIGHTNESS_STEP)
+        // At most 1 / LIGHTNESS_STEP steps: lightness 1 is white and 0 is black, and the end the
+        // search runs to passes on any surface of the matching set.
+        while (if (step > 0f) lightness < 1f else lightness > 0f) {
+            lightness = (lightness + step).coerceIn(0f, 1f)
             candidate = Color.hsl(hsl.hue, hsl.saturation, lightness, accent.alpha)
             if (contrastRatio(candidate, surface) >= MIN_TEXT_CONTRAST) break
         }

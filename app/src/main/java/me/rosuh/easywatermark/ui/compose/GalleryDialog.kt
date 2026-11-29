@@ -50,6 +50,7 @@ import me.rosuh.easywatermark.ui.image.ProductAsyncImage
 import me.rosuh.easywatermark.ui.image.ProductThumb
 import me.rosuh.easywatermark.ui.image.ProductThumbLoadPolicy
 import me.rosuh.easywatermark.ui.theme.DesignChipSelected
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.utils.ktx.hasPartialMediaAccessOnly
 import org.jetbrains.compose.resources.stringResource
 
@@ -65,6 +66,8 @@ fun GalleryDialog(
     onLoadImages: () -> Unit,
     onDismiss: (selectedImages: List<GalleryImage>) -> Unit = {},
     onPickImageViaSystem: () -> Unit = {},
+    /** Screen colour mode, see [GalleryDialogShell]. */
+    colorMode: EwmColorMode = EwmColorMode.Dark,
 ) {
     // Cell is ~1/4 screen; ADR-0028 ProductThumb → MediaStore Fetcher (shared UI edge).
     val density = LocalDensity.current
@@ -138,6 +141,7 @@ fun GalleryDialog(
         onLoadImages = onLoadImages,
         onDismiss = onDismiss,
         onPickImageViaSystem = onPickImageViaSystem,
+        colorMode = colorMode,
         banner = if (!partialOnly) null else {
             {
                 Surface(

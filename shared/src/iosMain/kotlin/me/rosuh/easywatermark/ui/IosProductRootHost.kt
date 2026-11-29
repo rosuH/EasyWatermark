@@ -3,20 +3,19 @@ package me.rosuh.easywatermark.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -26,12 +25,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
+import kotlin.experimental.ExperimentalObjCName
+import kotlin.native.ObjCName
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +46,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import me.rosuh.easywatermark.session.IosSourceStager
 import me.rosuh.easywatermark.ProductVersion
 import me.rosuh.easywatermark.data.db.buildTemplateDatabase
 import me.rosuh.easywatermark.data.model.ImageFormat
@@ -52,7 +54,6 @@ import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
-
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.data.model.entity.Template
@@ -60,20 +61,20 @@ import me.rosuh.easywatermark.data.model.toUiProjection
 import me.rosuh.easywatermark.data.repo.IosIconPersistence
 import me.rosuh.easywatermark.data.repo.TemplateRepository
 import me.rosuh.easywatermark.domain.TemplateEditor
-import androidx.compose.ui.graphics.ImageBitmap
+import me.rosuh.easywatermark.platform.platformMotionPolicy
 import me.rosuh.easywatermark.render.IosByteArrayInterop
 import me.rosuh.easywatermark.render.IosImageDecoder
-import me.rosuh.easywatermark.render.IosPreviewImageRepository
-import me.rosuh.easywatermark.render.IosPreviewKey
-import me.rosuh.easywatermark.render.IosPreviewBench
-import me.rosuh.easywatermark.render.IosPreviewPurpose
 import me.rosuh.easywatermark.render.IosPhotoKitImageSource
 import me.rosuh.easywatermark.render.IosPhotoKitNeighborCache
-import me.rosuh.easywatermark.render.PhotosDaemonNeighborCache
+import me.rosuh.easywatermark.render.IosPreviewBench
+import me.rosuh.easywatermark.render.IosPreviewImageRepository
+import me.rosuh.easywatermark.render.IosPreviewKey
+import me.rosuh.easywatermark.render.IosPreviewPurpose
 import me.rosuh.easywatermark.render.IosPreviewRaster
 import me.rosuh.easywatermark.render.IosWatermarkIconCache
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
 import me.rosuh.easywatermark.render.OverlayPreviewPolicy
+import me.rosuh.easywatermark.render.PhotosDaemonNeighborCache
 import me.rosuh.easywatermark.render.PreviewResolutionPolicy
 import me.rosuh.easywatermark.render.PreviewWorkingSetBudget
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
@@ -83,66 +84,66 @@ import me.rosuh.easywatermark.session.IosAppServices
 import me.rosuh.easywatermark.session.IosAssetIdentityRegistry
 import me.rosuh.easywatermark.session.IosPhotoLibraryAccess
 import me.rosuh.easywatermark.session.IosPickGenerationGate
+import me.rosuh.easywatermark.session.IosSourceStager
 import me.rosuh.easywatermark.session.defaultIosAppServices
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.action_pick
 import me.rosuh.easywatermark.shared.generated.resources.action_save
-import me.rosuh.easywatermark.shared.generated.resources.template_delete
-import me.rosuh.easywatermark.shared.generated.resources.tips_list_empty
-import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
 import me.rosuh.easywatermark.shared.generated.resources.dev_comment
 import me.rosuh.easywatermark.shared.generated.resources.dialog_export_to_gallery
+import me.rosuh.easywatermark.shared.generated.resources.dialog_save_destination_photos
+import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_cancelled
+import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_generic
+import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cancelled
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_done
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_progress
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cancelled
+import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_counts
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_failed
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_partial
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_success
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_progress
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_exporting
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_destination_photos
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_filename_policy_ios
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_counts
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_success_where
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_generic
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_cancelled
 import me.rosuh.easywatermark.shared.generated.resources.share
+import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_allow_all_photos
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_continue
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_denied
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_limited
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_settings
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_title
+import me.rosuh.easywatermark.shared.generated.resources.tips_list_empty
+import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
+import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.about.AboutDevCard
 import me.rosuh.easywatermark.ui.about.AboutScreen
 import me.rosuh.easywatermark.ui.about.AboutScreenIcons
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
-import me.rosuh.easywatermark.ui.EditorLayoutClass
-import me.rosuh.easywatermark.ui.editorLayoutClass
-import me.rosuh.easywatermark.ui.usesLargeScreenDialog
 import me.rosuh.easywatermark.ui.compose.EwmConfirmDialog
 import me.rosuh.easywatermark.ui.compose.IconWatermarkOption
 import me.rosuh.easywatermark.ui.compose.TextColorOption
 import me.rosuh.easywatermark.ui.compose.formatArgbHexColor
+import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
-import me.rosuh.easywatermark.platform.platformMotionPolicy
 import me.rosuh.easywatermark.ui.theme.AppTheme
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
+import me.rosuh.easywatermark.ui.usesLargeScreenDialog
 import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSLock
+import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.dataWithContentsOfFile
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIDevice
 import platform.UIKit.UIUserInterfaceIdiomPhone
 import platform.UIKit.UIViewController
-import platform.Foundation.NSLock
-import platform.Foundation.NSNotificationCenter
-import platform.UIKit.UIApplicationDidBecomeActiveNotification
-import platform.UIKit.UIApplicationOpenSettingsURLString
-import kotlin.experimental.ExperimentalObjCName
-import kotlin.native.ObjCName
 
 /**
  * iOS product root — production UI is shared [LaunchScreen] / [EditorScreen] / [AboutScreen]
@@ -939,7 +940,12 @@ class IosProductRootHost(
         StartupTrace.markOnce("host_set_content")
         // ADR-0028: process-wide Coil ImageLoader (path ProductThumb Fetcher).
         me.rosuh.easywatermark.ui.image.installProductImageLoaderFactory()
-        AppTheme(darkTheme = true, density = EwmDensity.Touch) {
+        // ADR-0042-D4: the window appearance follows the screen on top (IosSystemChrome.kt).
+        AppTheme(
+            density = EwmDensity.Touch,
+            systemIsDark = rememberIosSystemIsDark(),
+            chromeHost = rememberIosWindowChromeHost(),
+        ) {
             // I3: UIAccessibility reduce motion → MotionPolicy.Reduced when enabled.
             ProvideMotionPolicy(platformMotionPolicy()) {
             val waterMark by services.waterMarkRepo.waterMark.collectAsState(WaterMark.default)
@@ -1508,6 +1514,8 @@ class IosProductRootHost(
                     LibraryReadBannerKind.Restricted,
                     -> stringResource(Res.string.tips_ios_library_read_upsell_settings)
                 }
+                // ADR-0042-D3: the faster-preview explanation will follow the system (FollowSystem).
+                EwmScreenTheme(EwmColorMode.Dark) {
                 EwmConfirmDialog(
                     onDismissRequest = { continuePickAfterLibraryReadDialog() },
                     title = stringResource(Res.string.tips_ios_library_read_upsell_title),
@@ -1521,6 +1529,7 @@ class IosProductRootHost(
                     confirmTestTag = "iosLibraryReadUpsellConfirm",
                     dismissTestTag = "iosLibraryReadUpsellContinue",
                 )
+                } // EwmScreenTheme
             }
 
             OpenSourceOverlayHost(

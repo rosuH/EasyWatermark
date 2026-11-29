@@ -30,6 +30,8 @@ import me.rosuh.easywatermark.shared.generated.resources.recovery_send_email
 import me.rosuh.easywatermark.shared.generated.resources.recovery_send_telegram
 import me.rosuh.easywatermark.shared.generated.resources.recovery_title
 import me.rosuh.easywatermark.shared.generated.resources.turn_off_recovery_mode
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -45,6 +47,8 @@ fun RecoveryScreen(
     onCloseRecovery: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // ADR-0042-D3: Android recovery mode will follow the system (FollowSystem).
+    EwmScreenTheme(EwmColorMode.Dark) {
     val title = stringResource(Res.string.recovery_title)
     val tips = stringResource(Res.string.recovery_mode_tips)
     val copy = stringResource(Res.string.copy)
@@ -110,4 +114,5 @@ fun RecoveryScreen(
             Text(turnOffRecovery)
         }
     }
+    } // EwmScreenTheme
 }

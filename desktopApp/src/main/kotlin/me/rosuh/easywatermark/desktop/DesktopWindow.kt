@@ -3,6 +3,8 @@ package me.rosuh.easywatermark.desktop
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import me.rosuh.easywatermark.ui.theme.SystemChromeController
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -428,10 +430,13 @@ fun launchDesktopWindow() = application {
     var showSaveSheet by remember { mutableStateOf(false) }
     // About open-source overlay (shared OpenSourceScreen; same as Android/iOS).
     var showOpenSource by remember { mutableStateOf(false) }
-    // ADR-0042-D2: the window background (AWT pre-paint, root fill, mac title band, shell
-    // letterbox) is the dark `stage`, the colour Launch paints first. The retired photo theme's
-    // stored "follow_photo" preference is no longer read (ADR-0027-A1).
+    // ADR-0042-D2: the window background before any screen has composed (AWT pre-paint, shell
+    // letterbox fallback) is the dark `stage`, the colour Launch paints first. The retired photo
+    // theme's stored "follow_photo" preference is no longer read (ADR-0027-A1).
     val windowChromeColor = EwmDarkColors.stage
+    // ADR-0042-D4: then the window background, root fill and mac title band follow the screen on
+    // top (DesktopWindowChromeHost).
+    val chromeController = remember { SystemChromeController() }
     // ADR-0028: filmstrip/export thumbs via ProductAsyncImage (Coil path Fetcher).
     // U2: watermark config is session/repo-owned — collect once; no parallel mutableStateOf mirrors.
     val waterMark by repo.waterMark.collectAsState(WaterMark.default)
@@ -1159,16 +1164,21 @@ fun launchDesktopWindow() = application {
             desktopFrame = window
         }
         LaunchedEffect(window) {
-            realizeMacTitleBarAfterShown(window, windowChromeColor)
+            realizeMacTitleBarAfterShown(window, chromeController.top.stage)
         }
-        AppTheme(darkTheme = true, density = EwmDensity.Pointer) {
+        AppTheme(
+            density = EwmDensity.Pointer,
+            chromeController = chromeController,
+            chromeHost = remember(window) { DesktopWindowChromeHost(window) },
+        ) {
             // I3: Desktop platformMotionPolicy is Full (no OS reduce-motion API).
-            // Window-root `stage` paints edge-to-edge (including under macOS traffic lights).
-            // Launch/About are full-bleed; Editor insets interactive chrome below the lights.
+            // Window-root fill (the top screen's `stage`) paints edge-to-edge (including under
+            // macOS traffic lights). Launch/About are full-bleed; Editor insets interactive chrome
+            // below the lights.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(windowChromeColor),
+                    .drawBehind { drawRect(chromeController.top.stage) },
             ) {
             ProvideMotionPolicy(platformMotionPolicy()) {
             // E1: Session-only current for filmstrip (no host selectedSessionImage mirror).

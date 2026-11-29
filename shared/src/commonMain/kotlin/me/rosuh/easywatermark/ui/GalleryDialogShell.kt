@@ -3,10 +3,10 @@ package me.rosuh.easywatermark.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 
 /**
  * Shared CMP gallery-dialog shell.
@@ -50,8 +52,15 @@ fun GalleryDialogShell(
     onPickImageViaSystem: () -> Unit = {},
     /** Optional strip under the top bar (e.g. Android partial photo-access banner). */
     banner: (@Composable () -> Unit)? = null,
+    /**
+     * ADR-0042-D3 (lead's ruling on its open point): the in-app gallery will follow the system
+     * when opened from Launch and stay Dark when opened from the editor; every host passes Dark
+     * until Launch flips.
+     */
+    colorMode: EwmColorMode = EwmColorMode.Dark,
     thumbnail: @Composable (image: Image, contentDescription: String, modifier: Modifier) -> Unit,
 ) {
+    EwmScreenTheme(colorMode) {
     // id → selected. Local only — never copy the full gallery list on each tap.
     val selectedIds = remember { mutableStateMapOf<Int, Boolean>() }
     var selectedCount by remember { mutableIntStateOf(0) }
@@ -169,4 +178,5 @@ fun GalleryDialogShell(
             }
         }
     }
+    } // EwmScreenTheme
 }

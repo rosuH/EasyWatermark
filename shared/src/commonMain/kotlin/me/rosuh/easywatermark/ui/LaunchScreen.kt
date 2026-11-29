@@ -21,14 +21,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.tips_pick_image
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -48,6 +50,8 @@ fun LaunchScreen(
         BrandLogo(modifier = logoMod, animate = animate)
     },
 ) {
+    // ADR-0042-D3: Launch will follow the system (FollowSystem), together with the native fills.
+    EwmScreenTheme(EwmColorMode.Dark) {
     StartupTrace.markOnce("launch_composed")
     val pickImageLabel = stringResource(Res.string.tips_pick_image)
     val aboutContentDescription = stringResource(Res.string.about_title_about)
@@ -108,4 +112,5 @@ fun LaunchScreen(
             }
         }
     }
+    } // EwmScreenTheme
 }

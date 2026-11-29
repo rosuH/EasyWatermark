@@ -15,8 +15,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.SystemBarStyle
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -38,7 +35,6 @@ import android.net.Uri
 import androidx.core.content.IntentCompat
 import me.rosuh.easywatermark.utils.FileUtils
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,9 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -107,6 +100,7 @@ import me.rosuh.easywatermark.utils.ktx.uriFromExportResultData
 import androidx.compose.ui.layout.ContentScale
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.ui.compose.GalleryDialog
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.image.ProductAsyncImage
 import me.rosuh.easywatermark.ui.image.ProductThumb
 import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
@@ -222,7 +216,8 @@ class MainActivity : ComponentActivity() {
         // Port of the legacy MainActivity activity_recovery branch (ADR-0016).
         if (MyApp.recoveryMode) {
             setContent {
-                AppTheme {
+                // ADR-0042-D4: bars follow the recovery screen like every other screen.
+                AppTheme(chromeHost = remember { ActivitySystemBars(this@MainActivity) }) {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         RecoveryScreen(
                             crashInfo = crashStackTrace(),
@@ -275,28 +270,13 @@ class MainActivity : ComponentActivity() {
                 var wallpaperDynamicOn by remember {
                     mutableStateOf(dynamicColorCapability.isAvailable())
                 }
-                AppTheme(dynamicColor = wallpaperDynamicOn) {
+                // ADR-0042-D4: transparent edge-to-edge bars whose icons follow the screen on
+                // top (each screen reports through EwmScreenTheme), not the root theme.
+                AppTheme(
+                    dynamicColor = wallpaperDynamicOn,
+                    chromeHost = remember { ActivitySystemBars(this@MainActivity) },
+                ) {
                     me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy(motionPolicy) {
-                    val surfaceColor = MaterialTheme.colorScheme.surface
-                    val isDark = surfaceColor.luminance() < 0.5f
-
-                    // 设置系统UI为透明系统栏
-                    SideEffect {
-                        val transparent = Color.Transparent.toArgb()
-                        enableEdgeToEdge(
-                            statusBarStyle = if (isDark) {
-                                SystemBarStyle.dark(transparent)
-                            } else {
-                                SystemBarStyle.light(transparent, Color.Black.toArgb())
-                            },
-                            navigationBarStyle = if (isDark) {
-                                SystemBarStyle.dark(transparent)
-                            } else {
-                                SystemBarStyle.light(transparent, Color.Black.toArgb())
-                            }
-                        )
-                    }
-
                     // Shared Launch/Editor/About apply [Modifier.safeDrawingPadding] themselves
                     // (CMP-safe immersive). Scaffold must not double-apply safeDrawing insets.
                     Scaffold(
@@ -707,6 +687,9 @@ class MainActivity : ComponentActivity() {
                                     // Selection is local in the dialog (no per-tap list rebuild).
                                     // Commit once on FAB dismiss via selectGallery.
                                     GalleryDialog(
+                                        // ADR-0042-D3 (lead's ruling): FollowSystem from Launch,
+                                        // Dark from the editor (appendPickedImages), once Launch flips.
+                                        colorMode = EwmColorMode.Dark,
                                         images = galleryImages,
                                         onLoadImages = {
                                             viewModel.process(

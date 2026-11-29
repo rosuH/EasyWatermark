@@ -1,11 +1,14 @@
 package me.rosuh.easywatermark.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
 
 // Material 3 fallback derived from the design-system tokens (design system v21, guide 12
@@ -101,20 +104,34 @@ val EwmMaterialShapes = Shapes(
 )
 
 /**
- * The entry the three hosts call (`:app` `Theme.kt`, `DesktopWindow`, `IosProductRootHost`): a
- * thin wrapper over [EwmTheme]; [darkTheme] picks the colour set and [density] is the platform's
- * input density (Android and iOS Touch, Desktop Pointer; guide 04). Per-screen modes
- * (ADR-0042-D3) arrive in a later slice, so the hosts still call it forced dark.
+ * The root entry the hosts call (`:app` `Theme.kt`, `DesktopWindow`, `IosProductRootHost`). It
+ * does not choose the colour set for screens: each screen does that with [EwmScreenTheme]
+ * (ADR-0042-D3). It supplies what screens resolve against through locals: the system appearance
+ * ([systemIsDark]; tests override it), the Android wallpaper seed and the [SystemChromeController]
+ * that [chromeHost] (the platform's system chrome) follows. [density] is the platform's input
+ * density (Android and iOS Touch, Desktop Pointer; guide 04).
+ *
+ * Anything composed outside a screen (host-level sheets and dialogs, tests) draws with the dark
+ * set, the wallpaper accent applied.
  */
 @Composable
 fun AppTheme(
-    darkTheme: Boolean = true,
     density: EwmDensity = EwmDensity.Touch,
+    systemIsDark: Boolean = isSystemInDarkTheme(),
+    wallpaperSeed: EwmWallpaperSeed? = null,
+    chromeController: SystemChromeController = remember { SystemChromeController() },
+    chromeHost: SystemChromeHost? = null,
     content: @Composable () -> Unit,
 ) {
-    EwmTheme(
-        colors = if (darkTheme) EwmDarkColors else EwmLightColors,
-        density = density,
-        content = content,
-    )
+    val rootColors = remember(wallpaperSeed) {
+        resolveEwmColors(EwmColorMode.Dark, systemIsDark = true, seed = wallpaperSeed)
+    }
+    CompositionLocalProvider(
+        LocalEwmSystemIsDark provides systemIsDark,
+        LocalEwmWallpaperSeed provides wallpaperSeed,
+        LocalSystemChromeController provides chromeController,
+    ) {
+        if (chromeHost != null) ApplySystemChrome(chromeController, chromeHost)
+        EwmTheme(colors = rootColors, density = density, content = content)
+    }
 }

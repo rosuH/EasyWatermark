@@ -50,11 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.absoluteValue
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.ui.ABOUT_CONTENT_MAX_WIDTH_DP
-import me.rosuh.easywatermark.ui.LocalAboutBackArmed
-import me.rosuh.easywatermark.ui.theme.DesignBrand
-import me.rosuh.easywatermark.ui.theme.DesignEditorBg
-import me.rosuh.easywatermark.ui.theme.DesignSliderTrack
 import me.rosuh.easywatermark.shared.generated.resources.about_follow_wallpaper
 import me.rosuh.easywatermark.shared.generated.resources.about_prefer_in_app_gallery
 import me.rosuh.easywatermark.shared.generated.resources.about_show_bounds
@@ -68,6 +63,13 @@ import me.rosuh.easywatermark.shared.generated.resources.about_title_rating
 import me.rosuh.easywatermark.shared.generated.resources.about_title_update_log
 import me.rosuh.easywatermark.shared.generated.resources.about_title_version
 import me.rosuh.easywatermark.shared.generated.resources.cd_back
+import me.rosuh.easywatermark.ui.ABOUT_CONTENT_MAX_WIDTH_DP
+import me.rosuh.easywatermark.ui.LocalAboutBackArmed
+import me.rosuh.easywatermark.ui.theme.DesignBrand
+import me.rosuh.easywatermark.ui.theme.DesignEditorBg
+import me.rosuh.easywatermark.ui.theme.DesignSliderTrack
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import org.jetbrains.compose.resources.stringResource
 
 data class AboutScreenIcons(
@@ -133,6 +135,8 @@ fun AboutScreen(
     contentPadding: PaddingValues = PaddingValues(),
     logo: @Composable (modifier: Modifier) -> Unit,
 ) {
+    // ADR-0042-D3: About will follow the system (FollowSystem).
+    EwmScreenTheme(EwmColorMode.Dark) {
     val aboutBackArmed = LocalAboutBackArmed.current
     val infoTitle = stringResource(Res.string.about_title_info)
     val versionTitle = stringResource(Res.string.about_title_version)
@@ -280,6 +284,7 @@ fun AboutScreen(
             }
         }
     }
+    } // EwmScreenTheme
 }
 
 @Composable

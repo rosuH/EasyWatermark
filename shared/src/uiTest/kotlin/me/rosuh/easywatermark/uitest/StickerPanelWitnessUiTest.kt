@@ -324,7 +324,7 @@ private fun ComposeUiTest.showEditorWitness(
             LocalDensity provides Density(WITNESS_DENSITY, fontScale),
         ) {
             ProvideMotionPolicy(MotionPolicy.Off) {
-                AppTheme(darkTheme = true) {
+                AppTheme(systemIsDark = true) {
                     EditorScreenUnderTest(
                         harness = harness,
                         photo = witnessPhoto,

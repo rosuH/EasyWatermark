@@ -7,33 +7,35 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.ui.LONG_TEXT_MAX_WIDTH_DP
 import me.rosuh.easywatermark.shared.generated.resources.about_title_open_source
 import me.rosuh.easywatermark.shared.generated.resources.cd_back
 import me.rosuh.easywatermark.shared.generated.resources.open_source_desc_about_lib
 import me.rosuh.easywatermark.shared.generated.resources.open_source_desc_material_components
 import me.rosuh.easywatermark.shared.generated.resources.open_source_desc_phosphor_icons
+import me.rosuh.easywatermark.ui.LONG_TEXT_MAX_WIDTH_DP
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -47,6 +49,8 @@ fun OpenSourceScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
+    // ADR-0042-D3: Open source licences will follow the system (FollowSystem).
+    EwmScreenTheme(EwmColorMode.Dark) {
     val title = stringResource(Res.string.about_title_open_source)
     val backCd = stringResource(Res.string.cd_back)
     val aboutLibDesc = stringResource(Res.string.open_source_desc_about_lib)
@@ -109,6 +113,7 @@ fun OpenSourceScreen(
             }
         }
     }
+    } // EwmScreenTheme
 }
 
 @Composable

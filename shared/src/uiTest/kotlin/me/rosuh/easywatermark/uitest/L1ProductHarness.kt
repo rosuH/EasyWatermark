@@ -62,12 +62,12 @@ import me.rosuh.easywatermark.ui.EditorOptionItem
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.GalleryDialogShell
+import me.rosuh.easywatermark.ui.Image as GalleryImage
 import me.rosuh.easywatermark.ui.LaunchScreen
 import me.rosuh.easywatermark.ui.ProductShellHost
 import me.rosuh.easywatermark.ui.ProductShellNav
 import me.rosuh.easywatermark.ui.RecoveryScreen
 import me.rosuh.easywatermark.ui.SharedProductDrawables
-import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.about.AboutDevCard
 import me.rosuh.easywatermark.ui.about.AboutScreen
 import me.rosuh.easywatermark.ui.about.AboutScreenIcons
@@ -76,15 +76,18 @@ import me.rosuh.easywatermark.ui.clampPreviewOffsetDrag
 import me.rosuh.easywatermark.ui.compose.EwmConfirmDialog
 import me.rosuh.easywatermark.ui.compose.IconWatermarkOption
 import me.rosuh.easywatermark.ui.compose.TextColorOption
+import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.iconPainter
 import me.rosuh.easywatermark.ui.label
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUi
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUiState
 import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
 import me.rosuh.easywatermark.ui.theme.AppTheme
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
-import me.rosuh.easywatermark.ui.Image as GalleryImage
+import me.rosuh.easywatermark.ui.theme.SystemChromeController
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -410,10 +413,13 @@ internal fun L1ProductTree(
     session: L1Session,
     modifier: Modifier = Modifier.size(L1CompactWidthDp.dp, L1CompactHeightDp.dp),
     motionPolicy: MotionPolicy = MotionPolicy.Off,
+    /** System appearance the screens resolve against (ADR-0042-D3). */
+    systemIsDark: Boolean = true,
+    chromeController: SystemChromeController = remember { SystemChromeController() },
 ) {
     val previewBitmap = remember(session.waterMark) { composeL1Preview(session.waterMark) }
     ProvideMotionPolicy(motionPolicy) {
-        AppTheme(darkTheme = true) {
+        AppTheme(systemIsDark = systemIsDark, chromeController = chromeController) {
             BoxWithConstraints(modifier) {
                 val layoutClass = editorLayoutClass(maxWidth.value, maxHeight.value)
                 Box(Modifier.fillMaxSize()) {
@@ -466,6 +472,8 @@ internal fun L1ProductTree(
                         backIcon = SharedProductDrawables.backPainter(),
                     )
                     if (session.showLibraryReadUpsell) {
+                        // Mirrors IosProductRootHost: the explanation is its own screen.
+                        EwmScreenTheme(EwmColorMode.Dark) {
                         EwmConfirmDialog(
                             onDismissRequest = {
                                 session.showLibraryReadUpsell = false
@@ -479,6 +487,7 @@ internal fun L1ProductTree(
                             confirmTestTag = "iosLibraryReadUpsellConfirm",
                             dismissTestTag = "iosLibraryReadUpsellContinue",
                         )
+                        } // EwmScreenTheme
                     }
                 }
             }

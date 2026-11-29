@@ -3,6 +3,7 @@ package me.rosuh.easywatermark.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -17,7 +18,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -26,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -43,7 +45,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.LocalScreenGroundSink
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
+import me.rosuh.easywatermark.ui.theme.ScreenGroundSink
 import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionDurationMs
 
@@ -76,8 +80,15 @@ internal val LocalAboutBackArmed = staticCompositionLocalOf { true }
  *
  * @param aboutReturn Screen under About (Launch or Editor). Session
  * [LaunchScreenState.aboutReturnUiState] mapped with [ProductShellNav.routeFromLaunchUi].
- * @param chromeColor Optional letterbox fill. Desktop passes its window background so the title
- * band and body share one source. Null → the theme `stage`.
+ * Each page keeps its own ground (the `stage` its [me.rosuh.easywatermark.ui.theme.EwmScreenTheme]
+ * reports) under it, and the letterbox around scaled pages is the base page's ground, so a swap
+ * between a dark and a light page never shows a third colour (design system v21, guide 01: no
+ * transition colour). When the two pages' grounds differ, the Launch↔Editor fade applies to each
+ * page's content over its opaque ground instead of to the whole page, so the grounds meet at the
+ * sliding edge instead of blending.
+ *
+ * @param chromeColor Letterbox fill until the base page has reported its ground. Desktop passes
+ * its window background. Null → the theme `stage`.
  * @param playProcessFirstReveal When true (iOS / Desktop), the first Launch in this process
  * fades in. Android passes false so the first frame is opaque (2.x; no splash handshake).
  * @param openSourceOpen When true, About's back is disarmed so Open Source owns the top-start back.
@@ -96,11 +107,14 @@ fun ProductShellHost(
     val motionPolicy = currentMotionPolicy()
     // Outer Box owns the product chrome fill. About enter/exit uses scaleIn/Out; the letterbox
     // around scaled pages must never show Compose/Desktop default white (owner recording
-    // 2026-08-10). Prefer explicit [chromeColor] (Desktop window background), else `stage`: the
-    // colour Launch paints and the native launch fills hold (ADR-0042-D2), so a process-first fade
-    // starts from the same colour as the system launch screen.
+    // 2026-08-10). It is the base page's own ground (Launch's for the process-first fade, the
+    // ground native launch fills hold, ADR-0042-D2); [chromeColor] or the root `stage` only
+    // until that page has reported it.
     val chrome = chromeColor ?: EwmTheme.colors.stage
     val baseRoute = ProductShellNav.overlayBase(route, aboutReturn)
+    // Page grounds, written by each page's screen theme in its apply phase and read only while
+    // drawing, so a report never recomposes the shell.
+    val grounds = remember { mutableStateMapOf<ProductShellNav.Route, Color>() }
     val playColdLaunch = remember { ColdLaunchReveal.observeFirstBase(baseRoute) }
     val coldMs = motionDurationMs(motionPolicy, EwmTheme.motion.shellShortMs)
     val animateCold = playProcessFirstReveal && playColdLaunch && coldMs > 0
@@ -199,7 +213,7 @@ fun ProductShellHost(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(chrome)
+            .drawBehind { drawRect(grounds[baseRoute] ?: chrome) }
             .ewmTestTagsAsResourceId(),
     ) {
         CompositionLocalProvider(LocalAboutBackArmed provides aboutBackArmed) {
@@ -212,12 +226,71 @@ fun ProductShellHost(
             ) {
                 baseTransition.AnimatedContent(
                     transitionSpec = {
-                        ProductShellTransitions.transform(initialState, targetState, motionPolicy)
+                        // The fade is applied per page below (ground vs content).
+                        ProductShellTransitions.transform(
+                            initialState,
+                            targetState,
+                            motionPolicy,
+                            fadeWholePage = false,
+                        )
                     },
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize(),
                 ) { target ->
-                    content(target)
+                    val pageFade = transition.animateFloat(
+                        transitionSpec = { ProductShellTransitions.shortFloatSpec(motionPolicy) },
+                        label = "pageFade",
+                    ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
+                    // The other page of a running swap differs in ground from this one: keep the
+                    // ground opaque and fade only the content.
+                    val groundsDiffer = {
+                        val other = if (target == baseTransition.targetState) {
+                            baseTransition.currentState
+                        } else {
+                            baseTransition.targetState
+                        }
+                        val mine = grounds[target]
+                        val theirs = grounds[other]
+                        other != target && mine != null && theirs != null && mine != theirs
+                    }
+                    val sink = remember(target) {
+                        ScreenGroundSink { stage -> if (grounds[target] != stage) grounds[target] = stage }
+                    }
+                    // Layers and ground only while a swap runs: an idle page paints its own
+                    // stage over the shell fill and keeps no extra layer.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (baseBusy) {
+                                    Modifier
+                                        .graphicsLayer {
+                                            alpha = if (groundsDiffer()) 1f else pageFade.value
+                                        }
+                                        .drawBehind { grounds[target]?.let { drawRect(it) } }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (baseBusy) {
+                                        Modifier.graphicsLayer {
+                                            alpha = if (groundsDiffer()) pageFade.value else 1f
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            CompositionLocalProvider(LocalScreenGroundSink provides sink) {
+                                content(target)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -318,15 +391,22 @@ object ProductShellTransitions {
     fun openSourceExit(policy: MotionPolicy = MotionPolicy.Full): ExitTransition =
         fadeOut(animationSpec = shortFloat(policy))
 
+    /**
+     * @param fadeWholePage False when the caller fades each page itself (the product shell does,
+     * to keep page grounds opaque across a dark↔light swap); the slides stay here.
+     */
     fun transform(
         initialState: ProductShellNav.Route,
         targetState: ProductShellNav.Route,
         motionPolicy: MotionPolicy = MotionPolicy.Full,
+        fadeWholePage: Boolean = true,
     ): ContentTransform {
         val mediumFloat = mediumFloatSpec(motionPolicy)
         val mediumOffset = mediumOffset(motionPolicy)
         val shortFloat = shortFloat(motionPolicy)
         val shortOffset = shortOffset(motionPolicy)
+        val pageFadeIn = if (fadeWholePage) fadeIn(animationSpec = shortFloat) else EnterTransition.None
+        val pageFadeOut = if (fadeWholePage) fadeOut(animationSpec = shortFloat) else ExitTransition.None
         val toAbout = targetState == ProductShellNav.Route.About
         val fromAbout = initialState == ProductShellNav.Route.About
         val toEditor = targetState == ProductShellNav.Route.Editor
@@ -355,9 +435,9 @@ object ProductShellTransitions {
             }
             fromLaunch && toEditor -> {
                 contentTransform(
-                    enter = fadeIn(animationSpec = shortFloat) +
+                    enter = pageFadeIn +
                         slideInHorizontally(animationSpec = shortOffset) { full -> full },
-                    exit = fadeOut(animationSpec = shortFloat) +
+                    exit = pageFadeOut +
                         slideOutHorizontally(animationSpec = shortOffset) { full ->
                             (-full * 0.12f).toInt()
                         },
@@ -366,19 +446,19 @@ object ProductShellTransitions {
             }
             fromEditor && toLaunch -> {
                 contentTransform(
-                    enter = fadeIn(animationSpec = shortFloat) +
+                    enter = pageFadeIn +
                         slideInHorizontally(animationSpec = shortOffset) { full ->
                             (-full * 0.12f).toInt()
                         },
-                    exit = fadeOut(animationSpec = shortFloat) +
+                    exit = pageFadeOut +
                         slideOutHorizontally(animationSpec = shortOffset) { full -> full },
                     targetZ = 0f,
                 )
             }
             else -> {
                 contentTransform(
-                    enter = fadeIn(animationSpec = shortFloat),
-                    exit = fadeOut(animationSpec = shortFloat),
+                    enter = pageFadeIn,
+                    exit = pageFadeOut,
                     targetZ = 0f,
                 )
             }

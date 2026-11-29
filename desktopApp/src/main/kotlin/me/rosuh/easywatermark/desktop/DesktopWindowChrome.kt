@@ -11,7 +11,10 @@ import java.awt.Window
 import javax.swing.JRootPane
 import javax.swing.RootPaneContainer
 import javax.swing.SwingUtilities
+import androidx.compose.ui.graphics.luminance
 import me.rosuh.easywatermark.ui.theme.EwmDarkColors
+import me.rosuh.easywatermark.ui.theme.ScreenChrome
+import me.rosuh.easywatermark.ui.theme.SystemChromeHost
 
 /** True when running on macOS (Darwin). */
 internal fun isMacOs(): Boolean =
@@ -27,21 +30,28 @@ internal fun isMacOs(): Boolean =
 internal val MacFullWindowContentTopInset: Dp = 52.dp
 
 /**
- * Call **before** the first AWT/Compose window is created so macOS picks a dark app appearance
- * (title bar / menu bar) instead of the default light chrome over the olive product surface.
+ * JetBrains Runtime's per-window macOS appearance (`NSWindow.appearance`), applied at runtime when
+ * the root pane's client property changes. Stock OpenJDK (17 and later) has no such property: its
+ * only appearance switch is the process-wide `apple.awt.application.appearance`, read once when
+ * AWT starts the application, and an unknown client property is ignored.
+ *
+ * ADR-0042-D4 open point b, as found: the process appearance is no longer forced dark; it stays on
+ * the system setting (a `-Dapple.awt.application.appearance=…` still pins it). The window
+ * background and the title band are product fill under a transparent title bar, so they follow
+ * the screen on top through [applyProductWindowChrome] on every runtime. On JetBrains Runtime the
+ * window's own appearance (traffic-light and frame contrast) follows it as well; on stock OpenJDK
+ * it follows the system. Native `FileDialog`s are separate windows and follow the application
+ * appearance, i.e. the system, on both (open point a).
  */
-internal fun installDesktopProductAppearanceEarly() {
-    if (!isMacOs()) return
-    // Only set when the host has not already chosen an appearance (allows -D override).
-    if (System.getProperty("apple.awt.application.appearance") != null) return
-    // Always-dark chrome: product UI is forced-dark olive; a light title bar reads as a white stripe.
-    System.setProperty("apple.awt.application.appearance", "NSAppearanceNameDarkAqua")
-}
+private const val MacWindowAppearanceProperty = "apple.awt.windowAppearance"
 
 /**
- * Tint the live window so system title-bar / edges match the product surface.
+ * Tint the live window so system title-bar / edges match the product surface of the screen on
+ * top (ADR-0042-D4).
  *
- * [chrome] defaults to the dark `stage` token, the Desktop window background (ADR-0042-D2).
+ * [chrome] defaults to the dark `stage` token, the Desktop window background (ADR-0042-D2);
+ * [dark] picks the macOS window appearance on JetBrains Runtime (see
+ * [MacWindowAppearanceProperty]).
  *
  * **macOS (option 2):** fullWindowContent + transparent title bar so Compose fill paints
  * under the traffic lights. Those JRootPane client properties are ignored after the
@@ -57,6 +67,7 @@ internal fun installDesktopProductAppearanceEarly() {
 internal fun applyProductWindowChrome(
     window: Window,
     chrome: ComposeColor = EwmDarkColors.stage,
+    dark: Boolean = chrome.luminance() < 0.5f,
 ) {
     val awt = chrome.toAwtColor()
     val apply = Runnable {
@@ -68,6 +79,7 @@ internal fun applyProductWindowChrome(
             if (root != null) {
                 root.background = awt
                 applyMacFullWindowContent(root)
+                applyMacWindowAppearance(root, dark)
             }
             if (window.isDisplayable) {
                 applyMacStyleBitsViaPeer(window)
@@ -125,6 +137,24 @@ internal fun Modifier.macFullWindowContentInsets(): Modifier =
  */
 internal fun macTitleBarContentPadding(): PaddingValues =
     if (isMacOs()) PaddingValues(top = MacFullWindowContentTopInset) else PaddingValues()
+
+/**
+ * Desktop side of [me.rosuh.easywatermark.ui.theme.SystemChromeController]: the window background,
+ * title band and (JetBrains Runtime) window appearance follow the screen on top.
+ */
+internal class DesktopWindowChromeHost(private val window: Window) : SystemChromeHost {
+    override fun apply(chrome: ScreenChrome) {
+        applyProductWindowChrome(window, chrome.stage, dark = chrome.isDark)
+    }
+}
+
+private fun applyMacWindowAppearance(root: JRootPane, dark: Boolean) {
+    if (!isMacOs()) return
+    root.putClientProperty(
+        MacWindowAppearanceProperty,
+        if (dark) "NSAppearanceNameDarkAqua" else "NSAppearanceNameAqua",
+    )
+}
 
 private fun applyMacFullWindowContent(root: JRootPane) {
     if (!isMacOs()) return
