@@ -43,7 +43,8 @@ fun EditorTopBar(
     onBack: () -> Unit = {},
     onAddMoreImages: () -> Unit = {},
     onShowSaveDialog: () -> Unit = {},
-    onGoAboutScreen: () -> Unit = {},
+    /** Null leaves the About button out (Desktop: About is in the application menu, ADR-0046-D5). */
+    onGoAboutScreen: (() -> Unit)? = {},
 ) {
     val container = editorChromeColor()
     // Design action icons are solid white on dark chrome
@@ -83,12 +84,14 @@ fun EditorTopBar(
                 tint = iconTint,
                 modifier = Modifier.testTag("sharedComposeSaveButton"),
             )
-            PressAlphaIconButton(
-                onClick = onGoAboutScreen,
-                painter = aboutIcon,
-                contentDescription = aboutContentDescription,
-                tint = iconTint,
-            )
+            if (onGoAboutScreen != null) {
+                PressAlphaIconButton(
+                    onClick = onGoAboutScreen,
+                    painter = aboutIcon,
+                    contentDescription = aboutContentDescription,
+                    tint = iconTint,
+                )
+            }
         },
     )
 }

@@ -39,7 +39,7 @@ import me.rosuh.easywatermark.ui.theme.motionDurationMs
 
 /**
  * Centered product dialog for ≥800 surfaces (export / template).
- * Panel chrome matches [EwmModalBottomSheet] / [EwmConfirmDialog].
+ * Panel chrome matches [EwmModalBottomSheet].
  *
  * Enter/exit is fade+scale [EwmTheme.motion.contentEnterScale] at
  * [EwmTheme.motion.shellShortMs], scaled by [motionDurationMs]. Dismiss waits

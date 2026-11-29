@@ -311,7 +311,8 @@ class IosPhotosPickerIdentityContractTest {
         val androidStrings = resolveRepoFile(
             "app/src/main/res/values/strings.xml",
         ).readText()
-        assertTrue("EwmConfirmDialog" in host)
+        assertTrue("EwmDialog(" in host)
+        assertTrue("icon = EwmIcons.Lock" in host, "PermissionDialog: the one dialog with an icon")
         assertTrue("requestPickPhotos" in host)
         assertTrue("UIApplicationOpenSettingsURLString" in host)
         assertFalse("LibraryReadUpsellBanner" in host)

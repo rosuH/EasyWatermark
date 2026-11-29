@@ -31,8 +31,8 @@ object ProductJourneys {
     fun MacrobenchmarkScope.startLaunchAndWait() {
         startActivityAndWait()
         device.waitForIdle()
-        // Launch primary CTA is localized English default "Choose Images".
-        device.wait(Until.hasObject(By.textContains("Choose Images")), DEFAULT_TIMEOUT_MS)
+        // Launch primary CTA is localized English default "Choose images".
+        device.wait(Until.hasObject(By.textContains("Choose images")), DEFAULT_TIMEOUT_MS)
     }
 
     /**
@@ -110,7 +110,7 @@ object ProductJourneys {
      * Caller should already be on Launch.
      */
     fun MacrobenchmarkScope.focusPickControl() {
-        device.findObject(By.textContains("Choose Images"))?.click()
+        device.findObject(By.textContains("Choose images"))?.click()
         // Picker may open; press back to return if system UI appears.
         device.waitForIdle(1_000)
         device.pressBack()

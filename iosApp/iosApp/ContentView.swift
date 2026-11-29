@@ -435,10 +435,16 @@ struct ContentView: View {
 #endif
 
     /// Production path: one CMP product root + system PhotosPicker edges only (no SwiftUI templates).
-    /// Full-bleed dark `stage` token (docs/design/tokens.json), the colour Launch paints first, so
-    /// the status-bar area is not system white. Pinned by NativeLaunchFillTest (ADR-0042-D2).
+    /// Full-bleed `stage` token (docs/design/tokens.json), the colour Launch paints first: light or
+    /// dark with the window's appearance, which the Compose root sets from the screen on top
+    /// (Launch follows the system, the editor is dark). Pinned by NativeLaunchFillTest
+    /// (ADR-0042-D2, ADR-0032-A2).
     private var productBackground: Color {
-        Color(red: 0x15 / 255.0, green: 0x15 / 255.0, blue: 0x15 / 255.0)
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0x15 / 255.0, green: 0x15 / 255.0, blue: 0x15 / 255.0, alpha: 1)
+                : UIColor(red: 0xEB / 255.0, green: 0xEB / 255.0, blue: 0xEB / 255.0, alpha: 1)
+        })
     }
 
     @ViewBuilder

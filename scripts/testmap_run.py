@@ -4231,8 +4231,8 @@ def _run_android_ai_journey(spec, logf, *, tee_stdout=False, on_proc=None,
     return code, cases, extra
 
 
-_FILMSTRIP_SOURCE_SHA256 = "866d131c18848b0bfedb4cad87c2fdbd13be15e0b7ab8fa5b0d82af1b93861a5"
-_CLAMP_SOURCE_SHA256 = "810c3d6fabe67a70b5bfc67930bd21a9746309a64d04f26bb2d904ed45153f80"
+_FILMSTRIP_SOURCE_SHA256 = "48c216de638929b431c73e3e1db682acab7896c735bca6a4bf3c32b3ed0a951c"
+_CLAMP_SOURCE_SHA256 = "7cbdd21652fc8dc3035d97177fac2dafdd4e7fb968cb5faf24768822121584d7"
 
 
 def _run_android_clamp(spec, state, source, logf, *, tee_stdout=False, on_proc=None,

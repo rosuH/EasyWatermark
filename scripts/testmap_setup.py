@@ -411,15 +411,15 @@ def android_wait_editor_ready(serial: str) -> None:
         if (
             _ui_has(xml, "Save")
             and not _ui_has(xml, "Version")
-            and not _ui_has(xml, "Choose Images")
+            and not _ui_has(xml, "Choose images")
         ):
             return
         time.sleep(1)
     raise ValueError(
-        "Android editor gate failed: need Save, with Version and Choose Images absent. "
+        "Android editor gate failed: need Save, with Version and Choose images absent. "
         f"dump has Save={_ui_has(last, 'Save')} "
         f"Version={_ui_has(last, 'Version')} "
-        f"Choose Images={_ui_has(last, 'Choose Images')}"
+        f"Choose images={_ui_has(last, 'Choose images')}"
     )
 
 

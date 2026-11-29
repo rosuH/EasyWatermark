@@ -415,6 +415,7 @@ edges:
         drive: real
       desktop:
         drive: real
+        via: application menu (macOS app menu About, Windows / Linux Help › About); not in the editor toolbar (ADR-0046-D5)
     owners:
       - shared/ui
     priority: normal

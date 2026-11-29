@@ -9,7 +9,7 @@
   {
     "command": "wait",
     "input": {
-      "selector": "label=\"Choose Images\"",
+      "selector": "label=\"Choose images\"",
       "timeoutMs": 10000
     }
   },
@@ -18,7 +18,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "label=\"Choose Images\""
+        "selector": "label=\"Choose images\""
       }
     }
   },

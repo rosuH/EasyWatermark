@@ -35,7 +35,7 @@ class ComposeResourcesCatalogTest {
                 assertEquals("Choose picture", getString(Res.string.action_pick))
                 assertEquals("Save", getString(Res.string.action_save))
                 assertEquals("About", getString(Res.string.about_title_about))
-                assertEquals("Choose Images", getString(Res.string.tips_pick_image))
+                assertEquals("Choose images", getString(Res.string.tips_pick_image))
             }
         }
     }

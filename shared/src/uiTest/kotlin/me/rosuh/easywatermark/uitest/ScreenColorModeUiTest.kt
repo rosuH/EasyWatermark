@@ -207,8 +207,9 @@ class ScreenColorModeUiTest {
         setContent { L1ProductTree(session, systemIsDark = false, chromeController = controller) }
 
         awaitTag("sharedComposeLaunchScreen")
-        assertReportedDark(controller, "Launch")
-        assertTrue(cornerPixel("sharedComposeLaunchScreen").near(darkStage), "Launch ground")
+        // ADR-0042-D3: Launch follows the system (3A).
+        assertReportedFollowingLight(controller, "Launch")
+        assertTrue(cornerPixel("sharedComposeLaunchScreen").near(lightStage), "Launch ground")
 
         onNodeWithTag("launchPickImageButton", useUnmergedTree = true).performClick()
         awaitTag("sharedComposeEditorScreen")
@@ -217,31 +218,51 @@ class ScreenColorModeUiTest {
         session.aboutReturn = ProductShellNav.Route.Editor
         session.route = ProductShellNav.Route.About
         waitForIdle()
-        assertReportedDark(controller, "About")
+        // ADR-0042-D3: About and Open source licences follow the system (3B).
+        assertReportedFollowingLight(controller, "About")
         assertTrue(controller.size >= 2, "About is reported over the editor")
 
         session.showOpenSource = true
         waitForIdle()
-        assertReportedDark(controller, "Open source")
+        assertReportedFollowingLight(controller, "Open source")
         session.showOpenSource = false
         session.route = ProductShellNav.Route.Editor
         waitForIdle()
 
+        // ADR-0042-D3 (lead's ruling, 3C): the in-app gallery opened from the editor stays dark.
         session.showGallery = true
         waitForIdle()
-        assertReportedDark(controller, "Gallery")
+        assertReportedDark(controller, "Gallery from the editor")
         session.showGallery = false
         waitForIdle()
 
+        // 3C: recovery mode and the faster-preview explanation follow the system.
         session.showRecovery = true
         waitForIdle()
-        assertReportedDark(controller, "Recovery")
+        assertReportedFollowingLight(controller, "Recovery")
+        assertTrue(cornerPixel("sharedComposeRecoveryScreen").near(EwmLightColors.surface), "Recovery ground")
         session.showRecovery = false
         waitForIdle()
 
         session.showLibraryReadUpsell = true
         waitForIdle()
-        assertReportedDark(controller, "Faster-preview explanation")
+        assertReportedFollowingLight(controller, "Faster-preview explanation")
+        session.showLibraryReadUpsell = false
+        waitForIdle()
+        assertReportedDark(controller, "Editor again once the explanation has left")
+    }
+
+    @Test
+    fun gallery_fromLaunch_followsTheSystem() = runComposeUiTest {
+        L1Live.activeTest = "gallery_fromLaunch_followsTheSystem"
+        val session = L1Session()
+        val controller = SystemChromeController()
+        setContent { L1ProductTree(session, systemIsDark = false, chromeController = controller) }
+        awaitTag("sharedComposeLaunchScreen")
+        session.showGallery = true
+        waitForIdle()
+        assertReportedFollowingLight(controller, "Gallery from Launch")
+        assertTrue(cornerPixel("sharedComposeGalleryDialog").near(EwmLightColors.surface), "Gallery ground")
     }
 
     private fun assertReportedDark(controller: SystemChromeController, screen: String) {
@@ -249,6 +270,14 @@ class ScreenColorModeUiTest {
         assertTrue(controller.top.isDark, "$screen resolves the dark set")
         assertEquals(darkStage, controller.top.stage, "$screen ground")
         assertEquals(EwmColorMode.Dark, controller.top.mode, "$screen declares Dark in this slice")
+    }
+
+    /** A FollowSystem screen under the light system this test sets. */
+    private fun assertReportedFollowingLight(controller: SystemChromeController, screen: String) {
+        assertTrue(controller.size > 0, "$screen reports to the chrome controller")
+        assertFalse(controller.top.isDark, "$screen resolves the light set")
+        assertEquals(lightStage, controller.top.stage, "$screen ground")
+        assertEquals(EwmColorMode.FollowSystem, controller.top.mode, "$screen follows the system")
     }
 
     private fun ComposeUiTest.awaitTag(tag: String) {

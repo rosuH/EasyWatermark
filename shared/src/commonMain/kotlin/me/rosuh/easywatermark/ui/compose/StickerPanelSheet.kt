@@ -153,6 +153,7 @@ import me.rosuh.easywatermark.shared.generated.resources.sticker_section_mine
 import me.rosuh.easywatermark.shared.generated.resources.sticker_select_all
 import me.rosuh.easywatermark.shared.generated.resources.sticker_selected_count
 import me.rosuh.easywatermark.shared.generated.resources.template_delete
+import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
 import me.rosuh.easywatermark.shared.generated.resources.tips_cancel_dialog
 import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
 import me.rosuh.easywatermark.ui.LocalEditorBottomOverlayHost
@@ -1473,14 +1474,17 @@ private fun StickerDeleteConfirmDialog(
     onDismiss: () -> Unit,
     onConfirmDelete: (List<Sticker>) -> Unit,
 ) {
-    if (targets.isEmpty()) return
-    EwmConfirmDialog(
+    // The count stays on the last batch while the dialog plays its exit.
+    val shownCount = remember { intArrayOf(0) }
+    if (targets.isNotEmpty()) shownCount[0] = targets.size
+    EwmDialog(
+        visible = targets.isNotEmpty(),
         onDismissRequest = onDismiss,
         title = stringResource(Res.string.sticker_delete_title),
-        text = stringResource(Res.string.sticker_delete_batch_confirm, targets.size),
-        confirmLabel = stringResource(Res.string.template_delete),
-        dismissLabel = stringResource(Res.string.tips_cancel_dialog),
-        onConfirm = { onConfirmDelete(targets) },
+        text = stringResource(Res.string.sticker_delete_batch_confirm, shownCount[0]),
+        confirmText = stringResource(Res.string.template_delete),
+        onConfirm = { if (targets.isNotEmpty()) onConfirmDelete(targets) },
+        dismissText = stringResource(Res.string.tips_cancel_dialog),
     )
 }
 

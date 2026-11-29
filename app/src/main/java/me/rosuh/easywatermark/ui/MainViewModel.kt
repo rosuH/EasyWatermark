@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -427,49 +426,6 @@ class MainViewModel (
             if (removePos == curSelectedPos) {
                 list.getOrNull(selectedPos)?.uri?.let { selectImage(it) }
             }
-        }
-    }
-
-    fun extraCrashInfo(activity: Activity, crashInfo: String?) {
-        // user do not saving crash info into external storage
-        // So that wo just share the internal file
-        val mainContent = """
-Dear developer, here are my crash info:
-```
-$crashInfo
-```
----
-
-APP:
-
-${BuildConfig.VERSION_CODE}, ${BuildConfig.VERSION_NAME}, ${BuildConfig.BUILD_TYPE}
-
-Devices:
-
-${Build.VERSION.RELEASE}, ${Build.VERSION.SDK_INT}, ${Build.DEVICE}, ${Build.MODEL}, ${Build.PRODUCT}, ${Build.MANUFACTURER}
-
-${System.currentTimeMillis().formatDate("yyy-MM-dd")}
-""".trimIndent()
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "message/rfc822"
-            putExtra(Intent.EXTRA_EMAIL, arrayOf("hi@rosuh.me"))
-            putExtra(Intent.EXTRA_SUBJECT, sharedString(Res.string.email_subject))
-            putExtra(Intent.EXTRA_TEXT, mainContent)
-        }
-        try {
-            activity.startActivity(
-                Intent.createChooser(
-                    intent,
-                    sharedString(Res.string.crash_mail),
-                )
-            )
-        } catch (e: ActivityNotFoundException) {
-            e.printStackTrace()
-            Toast.makeText(
-                activity,
-                sharedString(Res.string.tip_not_mail_found),
-                Toast.LENGTH_LONG,
-            ).show()
         }
     }
 

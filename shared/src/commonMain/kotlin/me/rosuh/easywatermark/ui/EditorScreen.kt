@@ -24,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +41,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WaterMark
@@ -175,7 +173,8 @@ fun EditorScreen(
     onBack: () -> Unit,
     onAddMoreImages: () -> Unit,
     onShowSaveDialog: () -> Unit,
-    onGoAboutScreen: () -> Unit,
+    /** Null leaves About out of the top bar (Desktop: it is in the application menu, ADR-0046-D5). */
+    onGoAboutScreen: (() -> Unit)?,
     onImageSelected: (ImageInfoUi) -> Unit,
     onConfigChange: (WatermarkConfigChange) -> Unit,
     onUseTemplate: (Template) -> Unit,
@@ -236,16 +235,6 @@ fun EditorScreen(
         EditorLayoutClass.Wide -> "editorLayoutWide"
     }
     val dualOrWide = layoutClass == EditorLayoutClass.Expanded || layoutClass == EditorLayoutClass.Wide
-    // Editor → About path may skip Launch; warm About bitmaps after first editor frame.
-    var warmAbout by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(500)
-        warmAbout = true
-    }
-    if (warmAbout) {
-        SharedProductDrawables.warmAboutResources()
-    }
-
     EditorTemplateSheetHost(
         templates = templates,
         editIcon = icons.templateEdit,

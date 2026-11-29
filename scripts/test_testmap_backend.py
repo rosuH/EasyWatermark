@@ -2782,7 +2782,7 @@ class AndroidClampChecks(unittest.TestCase):
             if command == 'press':
                 target = inp['target']
                 selector = target.get('selector', '')
-                if selector == 'label="Choose Images"':
+                if selector == 'label="Choose images"':
                     self.in_picker = True
                 elif selector in ('role="textview" label="Style"', 'role="textview" label="Content"'):
                     self.tab = 'Style' if 'Style' in selector else 'Content'
@@ -2873,8 +2873,8 @@ class AndroidClampChecks(unittest.TestCase):
         pan = next(phase for phase in proof['phases'] if phase['phase'] == 'pan')
         gesture = runner.parse_script(Path(pan['source']))[0]
         self.assertEqual(proof['gesture']['origin'], gesture['point'])
-        self.assertEqual('label="Choose Images"', next(i['selector'] for c, i in self.calls if c == 'wait' and 'selector' in i))
-        self.assertEqual(1, sum(c == 'press' and i.get('target', {}).get('selector') == 'label="Choose Images"' for c,i in self.calls))
+        self.assertEqual('label="Choose images"', next(i['selector'] for c, i in self.calls if c == 'wait' and 'selector' in i))
+        self.assertEqual(1, sum(c == 'press' and i.get('target', {}).get('selector') == 'label="Choose images"' for c,i in self.calls))
         self.restore.assert_called_once()
         self.release.assert_called_once()
 
@@ -3023,7 +3023,7 @@ class AndroidClampChecks(unittest.TestCase):
             self.assertEqual(phase['source_sha256'],hashlib.sha256(Path(phase['source']).read_bytes()).hexdigest())
             self.assertEqual(phase['script_sha256'],hashlib.sha256(Path(phase['script']).read_bytes()).hexdigest())
         self.assertFalse(any(c in ('gesture','fill') for c,i in self.calls))
-        self.assertEqual(1,sum(c=='open' for c,i in self.calls));self.assertEqual('label="Choose Images"',next(i['selector'] for c, i in self.calls if c == 'wait' and 'selector' in i));self.assertEqual(1,sum(c=='press' and i.get('target',{}).get('selector')=='label="Choose Images"' for c,i in self.calls))
+        self.assertEqual(1,sum(c=='open' for c,i in self.calls));self.assertEqual('label="Choose images"',next(i['selector'] for c, i in self.calls if c == 'wait' and 'selector' in i));self.assertEqual(1,sum(c=='press' and i.get('target',{}).get('selector')=='label="Choose images"' for c,i in self.calls))
         self.setup.assert_called_once();self.restore.assert_called_once();self.release.assert_called_once()
 
     def test_filmstrip_owned_cards_split_across_adjacent_picker_seconds(self):

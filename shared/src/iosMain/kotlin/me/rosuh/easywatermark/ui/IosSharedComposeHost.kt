@@ -41,9 +41,7 @@ import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.render.IosImageDecoder
-import me.rosuh.easywatermark.ui.about.AboutDevCard
-import me.rosuh.easywatermark.ui.about.AboutScreenIcons
-import me.rosuh.easywatermark.ui.about.AboutScreenShell
+import me.rosuh.easywatermark.ui.about.AboutScreen
 import me.rosuh.easywatermark.ui.compose.TileMode
 import me.rosuh.easywatermark.ui.compose.IconWatermarkOption
 import me.rosuh.easywatermark.ui.compose.TextColorOption
@@ -1055,13 +1053,6 @@ object IosSharedComposeHost {
             GalleryDialogShell(
                 images = images,
                 title = "Photos",
-                closeIcon = ColorPainter(MaterialTheme.colorScheme.onSurface),
-                searchIcon = ColorPainter(MaterialTheme.colorScheme.primary),
-                checkIcon = ColorPainter(MaterialTheme.colorScheme.onSecondary),
-                selectedCountIcon = ColorPainter(MaterialTheme.colorScheme.onPrimary),
-                closeContentDescription = "Close gallery witness",
-                searchContentDescription = "Open system picker",
-                selectedCountContentDescription = "Selected image count",
                 modifier = Modifier.fillMaxSize(),
                 contentWindowInsets = WindowInsets(),
                 onLoadImages = {},
@@ -1086,51 +1077,15 @@ object IosSharedComposeHost {
 
     fun aboutScreenShellWitness(): UIViewController = ComposeUIViewController {
         AppTheme {
-            val accent = ColorPainter(MaterialTheme.colorScheme.primary)
-            val avatar = ColorPainter(MaterialTheme.colorScheme.primaryContainer)
-
-            AboutScreenShell(
-                versionName = "iOS shared witness",
+            AboutScreen(
+                version = "iOS shared witness",
+                rateUrl = "",
                 showBounds = false,
-                dynamicColorOn = false,
-                                icons = AboutScreenIcons(
-                    back = accent,
-                    version = accent,
-                    rating = accent,
-                    feedback = accent,
-                    updateLog = accent,
-                    openSource = accent,
-                    privacyZh = accent,
-                    privacyEn = accent,
-                ),
-                developerCard = AboutDevCard(
-                    title = "Developer",
-                    description = "Shared CMP about shell",
-                    avatar = avatar,
-                ),
-                designerCard = AboutDevCard(
-                    title = "Designer",
-                    description = "Shared CMP about shell",
-                    avatar = avatar,
-                ),
-                onBack = {},
-                onVersion = {},
-                onRate = {},
-                onFeedback = {},
-                onUpdateLog = {},
-                onOpenSource = {},
-                onPrivacyZh = {},
-                onPrivacyEn = {},
-                onDeveloper = {},
-                onDesigner = {},
                 onToggleBounds = {},
-                onToggleDynamicColor = {},
+                onOpenSource = {},
+                onOpenLink = {},
+                onBack = {},
                 modifier = Modifier.fillMaxSize(),
-                logo = { logoModifier ->
-                    Box(logoModifier, contentAlignment = Alignment.Center) {
-                        Text("EW", style = MaterialTheme.typography.labelMedium)
-                    }
-                },
             )
         }
     }

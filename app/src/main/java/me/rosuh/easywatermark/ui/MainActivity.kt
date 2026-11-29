@@ -51,10 +51,22 @@ import androidx.compose.ui.window.DialogProperties
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.copy_failed
 import me.rosuh.easywatermark.shared.generated.resources.copy_success
-import me.rosuh.easywatermark.shared.generated.resources.dev_comment
 import me.rosuh.easywatermark.shared.generated.resources.dialog_cancel_exist_confirm
-import me.rosuh.easywatermark.shared.generated.resources.dialog_content_exist_confirm
-import me.rosuh.easywatermark.ui.compose.EwmConfirmDialog
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import me.rosuh.easywatermark.shared.generated.resources.dialog_exit_body
+import me.rosuh.easywatermark.shared.generated.resources.dialog_exit_confirm
+import me.rosuh.easywatermark.shared.generated.resources.dialog_exit_title
+import me.rosuh.easywatermark.shared.generated.resources.toast_open_image_failed
+import me.rosuh.easywatermark.shared.generated.resources.toast_share_failed
+import me.rosuh.easywatermark.shared.generated.resources.toast_view_failed
+import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
+import me.rosuh.easywatermark.ui.kit.overlays.EwmToastHost
+import me.rosuh.easywatermark.ui.kit.overlays.EwmToastKind
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
+import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.shared.generated.resources.dialog_export_to_gallery
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_done
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_progress
@@ -69,11 +81,9 @@ import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_coun
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_success_where
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_generic
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_cancelled
-import me.rosuh.easywatermark.shared.generated.resources.dialog_title_exist_confirm
 import me.rosuh.easywatermark.shared.generated.resources.recovery_mode_closed
 import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.shared.generated.resources.store_not_found
-import me.rosuh.easywatermark.shared.generated.resources.tips_confirm_dialog
 import org.jetbrains.compose.resources.stringResource as cmpStringResource
 import androidx.core.os.BuildCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,13 +93,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.MyApp
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import me.rosuh.easywatermark.BuildConfig
 import me.rosuh.easywatermark.data.model.toEditorSelectionUi
-import me.rosuh.easywatermark.ui.about.AboutDevCard
 import me.rosuh.easywatermark.ui.about.AboutScreen
-import me.rosuh.easywatermark.ui.about.AboutScreenIcons
 import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.usesLargeScreenDialog
 import me.rosuh.easywatermark.ui.about.AboutViewModel
@@ -191,9 +198,9 @@ class MainActivity : ComponentActivity() {
         try {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText(text, text))
-            Toast.makeText(this, sharedString(Res.string.copy_success), Toast.LENGTH_SHORT).show()
+            AndroidToasts.show(this, sharedString(Res.string.copy_success), EwmToastKind.Success)
         } catch (e: Exception) {
-            Toast.makeText(this, sharedString(Res.string.copy_failed), Toast.LENGTH_SHORT).show()
+            AndroidToasts.show(this, sharedString(Res.string.copy_failed), EwmToastKind.Failure)
         }
     }
 
@@ -218,36 +225,41 @@ class MainActivity : ComponentActivity() {
             setContent {
                 // ADR-0042-D4: bars follow the recovery screen like every other screen.
                 AppTheme(chromeHost = remember { ActivitySystemBars(this@MainActivity) }) {
-                    Surface(modifier = Modifier.fillMaxSize()) {
-                        RecoveryScreen(
-                            crashInfo = crashStackTrace(),
-                            onCopy = { copyCrashInfo(crashStackTrace()) },
-                            onSendEmail = {
-                                viewModel.extraCrashInfo(this@MainActivity, crashStackTrace())
-                            },
-                            onTelegram = { this@MainActivity.openLink("https://t.me/rosuh") },
-                            onStore = {
-                                this@MainActivity.openLink(
-                                    Uri.parse("market://details?id=me.rosuh.easywatermark")
-                                ) {
-                                    Toast.makeText(
-                                        this@MainActivity,
-                                        sharedString(Res.string.store_not_found),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            onCloseRecovery = {
-                                (application as MyApp).launchSuccess()
-                                Toast.makeText(
+                    // The page paints its own `surface` edge to edge and hosts its toasts. Recovery
+                    // needs only this Activity and the stored trace, nothing of the product's state
+                    // or dependency graph: that may be what crashes (RecoveryIsolationSourceTest).
+                    val report = remember { RecoveryReport.build(crashStackTrace()) }
+                    RecoveryScreen(
+                        crashInfo = report,
+                        onCopy = { copyCrashInfo(report) },
+                        onSendEmail = {
+                            RecoveryReport.sendByEmail(this@MainActivity, report)
+                        },
+                        onTelegram = { this@MainActivity.openLink("https://t.me/rosuh") },
+                        onStore = {
+                            this@MainActivity.openLink(
+                                Uri.parse("market://details?id=me.rosuh.easywatermark")
+                            ) {
+                                AndroidToasts.show(
                                     this@MainActivity,
-                                    sharedString(Res.string.recovery_mode_closed),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                recreate()
+                                    sharedString(Res.string.store_not_found),
+                                    EwmToastKind.Failure,
+                                )
                             }
-                        )
-                    }
+                        },
+                        onCloseRecovery = {
+                            (application as MyApp).launchSuccess()
+                            // recreate() tears this content down at once: the note goes to the
+                            // platform toast, which outlives the activity.
+                            AndroidToasts.detachAll()
+                            AndroidToasts.show(
+                                this@MainActivity,
+                                sharedString(Res.string.recovery_mode_closed),
+                            )
+                            recreate()
+                        },
+                        toasts = rememberAndroidToastHost(),
+                    )
                 }
             }
             return
@@ -363,6 +375,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             val context = LocalContext.current
+                            // Toast page: the window's one toast host (see EwmToastHost below).
+                            val toasts = rememberAndroidToastHost()
                             // P2: templates collected only while the template sheet is open.
                             var templateSheetOpen by remember { mutableStateOf(false) }
                             val templates by produceState(
@@ -410,7 +424,12 @@ class MainActivity : ComponentActivity() {
                                     try {
                                         context.startActivity(intent)
                                     } catch (e: SecurityException) {
-                                        Toast.makeText(context, "Share error with ${e.message}", Toast.LENGTH_SHORT).show()
+                                        Log.w(TAG, "share failed", e)
+                                        AndroidToasts.show(
+                                            context,
+                                            sharedString(Res.string.toast_share_failed),
+                                            EwmToastKind.Failure,
+                                        )
                                     }
                                 }
                             }
@@ -424,7 +443,12 @@ class MainActivity : ComponentActivity() {
                                     try {
                                         context.startActivity(intent)
                                     } catch (e: ActivityNotFoundException) {
-                                        Toast.makeText(context, e.message, Toast.LENGTH_SHORT).show()
+                                        Log.w(TAG, "no viewer for the export", e)
+                                        AndroidToasts.show(
+                                            context,
+                                            sharedString(Res.string.toast_view_failed),
+                                            EwmToastKind.Failure,
+                                        )
                                     }
                                 }
                             }
@@ -508,26 +532,27 @@ class MainActivity : ComponentActivity() {
                                 viewModel.process(Action.DialogDismiss(false))
                             }
 
-                            if (showEditorExitConfirm) {
-                                // Product olive confirm (same tokens as template use/delete).
-                                EwmConfirmDialog(
-                                    onDismissRequest = { showEditorExitConfirm = false },
-                                    title = cmpStringResource(Res.string.dialog_title_exist_confirm),
-                                    text = cmpStringResource(Res.string.dialog_content_exist_confirm),
-                                    confirmLabel = cmpStringResource(Res.string.tips_confirm_dialog),
-                                    dismissLabel = cmpStringResource(
-                                        Res.string.dialog_cancel_exist_confirm,
-                                    ),
-                                    properties = DialogProperties(
-                                        dismissOnBackPress = false,
-                                        dismissOnClickOutside = false,
-                                    ),
-                                    onConfirm = {
-                                        showEditorExitConfirm = false
-                                        viewModel.resetJobStatus()
-                                        viewModel.onBackPressed()
-                                    },
-                                )
+                            // Dialog page: opened inside the editor, so always the dark set
+                            // (ADR-0042-D3); composed through its exit only. The scrim does
+                            // not close it; system back is Cancel.
+                            if (rememberEwmLayerComposed(showEditorExitConfirm)) {
+                                EwmScreenTheme(EwmColorMode.Dark) {
+                                    EwmDialog(
+                                        visible = showEditorExitConfirm,
+                                        onDismissRequest = { showEditorExitConfirm = false },
+                                        title = cmpStringResource(Res.string.dialog_exit_title),
+                                        text = cmpStringResource(Res.string.dialog_exit_body),
+                                        confirmText = cmpStringResource(Res.string.dialog_exit_confirm),
+                                        onConfirm = {
+                                            showEditorExitConfirm = false
+                                            viewModel.resetJobStatus()
+                                            viewModel.onBackPressed()
+                                        },
+                                        dismissText = cmpStringResource(
+                                            Res.string.dialog_cancel_exist_confirm,
+                                        ),
+                                    )
+                                }
                             }
 
                             Box(
@@ -546,8 +571,15 @@ class MainActivity : ComponentActivity() {
                                             // Shared Common LaunchScreen owns product layout/logo.
                                             // Keep animation flag local: stop logo before opening picker.
                                             var startLogoAnimation by remember { mutableStateOf(true) }
+                                            // ADR-0045: the saved watermark (null until DataStore has
+                                            // answered) is the backdrop; fonts and stickers resolve
+                                            // as the editor preview resolves them.
+                                            val savedWatermark by aboutViewModel.waterMark.collectAsStateWithLifecycle()
                                             LaunchScreen(
-                                                aboutIcon = SharedProductDrawables.aboutPainter(),
+                                                watermark = savedWatermark,
+                                                markAccess = rememberAndroidLaunchMarkAccess(),
+                                                // The in-app gallery covers this composed Launch.
+                                                obscured = showGalleryDialog,
                                                 startLogoAnimation = startLogoAnimation,
                                                 onPickImage = {
                                                     startLogoAnimation = false
@@ -569,11 +601,12 @@ class MainActivity : ComponentActivity() {
                                                 waterMark = editorWaterMark,
                                                 selectedImage = editorSelection.selected,
                                                 onUpdateUriFailed = { se ->
-                                                    Toast.makeText(
+                                                    Log.w(TAG, "cannot open image", se)
+                                                    AndroidToasts.show(
                                                         context,
-                                                        se.message ?: "Cannot open image",
-                                                        Toast.LENGTH_SHORT,
-                                                    ).show()
+                                                        sharedString(Res.string.toast_open_image_failed),
+                                                        EwmToastKind.Failure,
+                                                    )
                                                 },
                                                 onBack = {
                                                     showEditorExitConfirm = true
@@ -630,16 +663,15 @@ class MainActivity : ComponentActivity() {
                                             var followWallpaper by remember {
                                                 mutableStateOf(dynamicColorCapability.isFollowWallpaper())
                                             }
-                                            val aboutWidthDp = LocalConfiguration.current.screenWidthDp
-                                            AboutScreenAndroid(
-                                                versionName = BuildConfig.VERSION_NAME,
+                                            AboutScreen(
+                                                version = BuildConfig.VERSION_NAME,
+                                                rateUrl = ABOUT_URL_MARKET,
                                                 showBounds = wm?.enableBounds ?: false,
-                                                showFollowWallpaperSwitch = dynamicColorCapability.isSystemSupported(),
-                                                followWallpaperOn = followWallpaper,
+                                                // ADR-0027-A3: the row shows only where the system offers dynamic colour.
+                                                followWallpaper = followWallpaper.takeIf {
+                                                    dynamicColorCapability.isSystemSupported()
+                                                },
                                                 preferInAppGallery = userPreferences.preferInAppGallery,
-                                                useLargeLayout = usesLargeScreenDialog(
-                                                    editorLayoutClass(aboutWidthDp.toFloat()),
-                                                ),
                                                 onBack = { viewModel.onBackPressed() },
                                                 onOpenLink = { url ->
                                                     this@MainActivity.openLink(url)
@@ -665,8 +697,19 @@ class MainActivity : ComponentActivity() {
                                     onOpenLink = { url ->
                                         this@MainActivity.openLink(url)
                                     },
-                                    backIcon = SharedProductDrawables.backPainter(),
                                 )
+
+                                // Toast page: one host per window, `space-16` above the system
+                                // bars, in the colours of the screen on top.
+                                EwmTopScreenColors {
+                                    EwmToastHost(
+                                        toasts,
+                                        Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                                            .padding(bottom = EwmTheme.space.space16),
+                                    )
+                                }
                             }
 
                             if (showGalleryDialog) {
@@ -676,6 +719,19 @@ class MainActivity : ComponentActivity() {
                                     .collectAsStateWithLifecycle(
                                         initialValue = viewModel.launchScreenUiStateFlow.value.imageList,
                                     )
+                                // GalleryLoaded moves the session to GalleryDialog: until then the
+                                // MediaStore query has not answered (loading, not "no photos").
+                                val galleryLoaded by viewModel.launchScreenUiStateFlow
+                                    .map { it.uiState == LaunchScreenUiState.GalleryDialog }
+                                    .collectAsStateWithLifecycle(
+                                        initialValue = viewModel.launchScreenUiStateFlow.value.uiState ==
+                                            LaunchScreenUiState.GalleryDialog,
+                                    )
+                                // ADR-0042-D3 (lead's ruling): follows the system when opened from
+                                // Launch, dark when opened from the editor (Add images appends).
+                                val galleryColorMode = remember {
+                                    if (appendPickedImages) EwmColorMode.Dark else EwmColorMode.FollowSystem
+                                }
                                 Dialog(
                                     onDismissRequest = {
                                         appendPickedImages = false
@@ -685,11 +741,10 @@ class MainActivity : ComponentActivity() {
                                     properties = DialogProperties(usePlatformDefaultWidth = false),
                                 ) {
                                     // Selection is local in the dialog (no per-tap list rebuild).
-                                    // Commit once on FAB dismiss via selectGallery.
+                                    // Commit once on Done via selectGallery.
                                     GalleryDialog(
-                                        // ADR-0042-D3 (lead's ruling): FollowSystem from Launch,
-                                        // Dark from the editor (appendPickedImages), once Launch flips.
-                                        colorMode = EwmColorMode.Dark,
+                                        colorMode = galleryColorMode,
+                                        loading = !galleryLoaded,
                                         images = galleryImages,
                                         onLoadImages = {
                                             viewModel.process(
@@ -902,77 +957,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * Android edge for the shared About shell: resources, URL routing, and legacy animated logo.
- * Kept private in this file so there is no standalone app About wrapper type.
- */
-@Composable
-private fun AboutScreenAndroid(
-    versionName: String,
-    showBounds: Boolean,
-    showFollowWallpaperSwitch: Boolean,
-    followWallpaperOn: Boolean,
-    preferInAppGallery: Boolean,
-    onBack: () -> Unit,
-    onOpenLink: (String) -> Unit,
-    onOpenSource: () -> Unit,
-    onToggleBounds: (Boolean) -> Unit,
-    onToggleFollowWallpaper: (Boolean) -> Unit,
-    onTogglePreferInAppGallery: (Boolean) -> Unit,
-    useLargeLayout: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    AboutScreen(
-        versionName = versionName,
-        showBounds = showBounds,
-        showFollowWallpaperSwitch = showFollowWallpaperSwitch,
-        followWallpaperOn = followWallpaperOn,
-        onToggleFollowWallpaper = onToggleFollowWallpaper,
-        icons = AboutScreenIcons(
-            back = SharedProductDrawables.backPainter(),
-            version = SharedProductDrawables.versionPainter(),
-            rating = SharedProductDrawables.ratePainter(),
-            feedback = SharedProductDrawables.feedbackPainter(),
-            updateLog = SharedProductDrawables.updateLogPainter(),
-            openSource = SharedProductDrawables.openSourcePainter(),
-            privacyZh = SharedProductDrawables.privacyZhPainter(),
-            privacyEn = SharedProductDrawables.privacyEnPainter(),
-        ),
-        developerCard = AboutDevCard(
-            title = "Developed with ♥ by rosu",
-            description = cmpStringResource(Res.string.dev_comment),
-            avatar = SharedProductDrawables.avatarDevPainter(),
-        ),
-        designerCard = AboutDevCard(
-            title = "Designed with ♥ by tovi",
-            description = "A Designer.",
-            avatar = SharedProductDrawables.avatarToviPainter(),
-        ),
-        onBack = onBack,
-        onVersion = { onOpenLink(ABOUT_URL_RELEASES) },
-        onRate = { onOpenLink(ABOUT_URL_MARKET) },
-        onFeedback = { onOpenLink(ABOUT_URL_ISSUES) },
-        onUpdateLog = { onOpenLink(ABOUT_URL_RELEASES) },
-        onOpenSource = onOpenSource,
-        onPrivacyZh = { onOpenLink(ABOUT_URL_PRIVACY_ZH) },
-        onPrivacyEn = { onOpenLink(ABOUT_URL_PRIVACY_EN) },
-        onDeveloper = { onOpenLink(ABOUT_URL_DEV) },
-        onDesigner = { onOpenLink(ABOUT_URL_DESIGNER) },
-        onToggleBounds = onToggleBounds,
-        showPreferInAppGallerySwitch = true,
-        preferInAppGallery = preferInAppGallery,
-        onTogglePreferInAppGallery = onTogglePreferInAppGallery,
-        useLargeLayout = useLargeLayout,
-        modifier = modifier,
-        logo = { logoModifier ->
-            me.rosuh.easywatermark.ui.AboutPageLogo(
-                modifier = logoModifier,
-                animate = true,
-            )
-        },
-    )
-}
-
 /** Permissions to request when opening the in-app gallery (not Photo Picker). */
 private fun mediaPermissionRequestKeys(): Array<String> = when {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
@@ -1009,14 +993,8 @@ private fun hasReadableMediaAccess(
     }
 }
 
-// About URL edges (byte-identical to former AboutScreen.kt constants).
-private const val ABOUT_URL_RELEASES = "https://github.com/rosuH/EasyWatermark/releases/"
+// About's rating row hands over to the store app (the other About links are AboutLinks).
 private const val ABOUT_URL_MARKET = "market://details?id=me.rosuh.easywatermark"
-private const val ABOUT_URL_ISSUES = "https://github.com/rosuH/EasyWatermark/issues/new"
-private const val ABOUT_URL_PRIVACY_ZH = "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy_zh-CN.md"
-private const val ABOUT_URL_PRIVACY_EN = "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy.md"
-private const val ABOUT_URL_DEV = "https://github.com/rosuH"
-private const val ABOUT_URL_DESIGNER = "https://tovi.fun/"
 
 /**
  * Android edge for the shared save/export sheet: Coil URI thumbs + per-item jobState

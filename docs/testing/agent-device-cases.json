@@ -87,7 +87,7 @@
         "android": "docs/testing/agent-device/scripts/launch-to-about@android.ad",
         "ios": "docs/testing/agent-device/scripts/launch-to-about@ios.ad"
       },
-      "honesty": "Launch-class open uses --relaunch. iOS scripts ignore store-seed-* nodes and wait for visible Choose Images / About / Version / Back. A leftover editor session after About Back is product state, reported as REPLAY_DIVERGENCE, not minted as human confirmation."
+      "honesty": "Launch-class open uses --relaunch. iOS scripts ignore store-seed-* nodes and wait for visible Choose images / About / Version / Back. A leftover editor session after About Back is product state, reported as REPLAY_DIVERGENCE, not minted as human confirmation."
     },
     {
       "id": "editor-to-about",

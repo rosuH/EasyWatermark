@@ -7,9 +7,7 @@ import androidx.compose.ui.graphics.painter.Painter
 /** @deprecated Use [LaunchScreen]. DEBUG witness compatibility only. */
 @Deprecated(
     "Use LaunchScreen",
-    ReplaceWith(
-        "LaunchScreen(aboutIcon ?: rememberSharedAboutPainter(), onPickImageClick, onGoAbout ?: {}, modifier, startLogoAnimation, logo)",
-    ),
+    ReplaceWith("LaunchScreen(onPickImageClick, onGoAbout ?: {}, modifier, startLogoAnimation = startLogoAnimation)"),
 )
 @Composable
 fun LaunchScreenShell(
@@ -22,13 +20,12 @@ fun LaunchScreenShell(
     onGoAbout: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // pickImageLabel / aboutContentDescription ignored — S-i18n-2 resolves via Res inside LaunchScreen.
+    // Labels, the logo and the About icon now come from LaunchScreen itself (design system v21);
+    // [logo], [aboutIcon], [pickImageLabel] and [aboutContentDescription] are ignored.
     LaunchScreen(
-        aboutIcon = aboutIcon ?: rememberSharedAboutPainter(),
         onPickImage = onPickImageClick,
         onGoAbout = onGoAbout ?: {},
         modifier = modifier,
         startLogoAnimation = startLogoAnimation,
-        logo = logo,
     )
 }

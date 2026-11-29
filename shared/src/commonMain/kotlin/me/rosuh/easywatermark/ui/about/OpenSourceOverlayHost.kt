@@ -3,7 +3,6 @@ package me.rosuh.easywatermark.ui.about
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
@@ -12,9 +11,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.rosuh.easywatermark.ui.ProductShellTransitions
 import me.rosuh.easywatermark.ui.ewmTestTagsAsResourceId
@@ -23,15 +23,15 @@ import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
 /**
  * Shared About→Open Source overlay. Hosts must keep this composed (not `if (visible)`)
  * so exit can play. Transition is the Launch↔Editor short family, not About cover.
+ * [topBarStartInset] is the room the window keeps at the bar's start (macOS traffic lights).
  */
 @Composable
 fun OpenSourceOverlayHost(
     visible: Boolean,
     onBack: () -> Unit,
     onOpenLink: (String) -> Unit,
-    backIcon: Painter,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(),
+    topBarStartInset: Dp = 0.dp,
 ) {
     val motionPolicy = currentMotionPolicy()
     val cover = updateTransition(visible, label = "openSourceOverlay")
@@ -52,16 +52,15 @@ fun OpenSourceOverlayHost(
                 IntOffset((layoutSlide.value * overlayWidthPx).roundToInt(), 0)
             },
     ) {
-        // Gap taps cannot pop About: OpenSourceScreen's Surface absorbs hits
+        // Gap taps cannot pop About: OpenSourceScreen's page root absorbs hits
         // so they never reach the page underneath, and About's back is disarmed
         // while this overlay is open. A clickable scrim would merge the title
         // into a fullscreen a11y node.
         OpenSourceScreen(
             onBack = { if (visible) onBack() },
             onOpenLink = { if (visible) onOpenLink(it) },
-            backIcon = backIcon,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = contentPadding,
+            topBarStartInset = topBarStartInset,
         )
     }
 }

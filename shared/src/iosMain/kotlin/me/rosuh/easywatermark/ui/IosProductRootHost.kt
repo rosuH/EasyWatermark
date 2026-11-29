@@ -89,7 +89,6 @@ import me.rosuh.easywatermark.session.defaultIosAppServices
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.action_pick
 import me.rosuh.easywatermark.shared.generated.resources.action_save
-import me.rosuh.easywatermark.shared.generated.resources.dev_comment
 import me.rosuh.easywatermark.shared.generated.resources.dialog_export_to_gallery
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_destination_photos
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_cancelled
@@ -116,11 +115,13 @@ import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_u
 import me.rosuh.easywatermark.shared.generated.resources.tips_list_empty
 import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
 import me.rosuh.easywatermark.ui.EditorLayoutClass
-import me.rosuh.easywatermark.ui.about.AboutDevCard
 import me.rosuh.easywatermark.ui.about.AboutScreen
-import me.rosuh.easywatermark.ui.about.AboutScreenIcons
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
-import me.rosuh.easywatermark.ui.compose.EwmConfirmDialog
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
 import me.rosuh.easywatermark.ui.compose.IconWatermarkOption
 import me.rosuh.easywatermark.ui.compose.TextColorOption
 import me.rosuh.easywatermark.ui.compose.formatArgbHexColor
@@ -1032,17 +1033,7 @@ class IosProductRootHost(
             val backPainter = SharedProductDrawables.backPainter()
             val addPainter = SharedProductDrawables.pickerImagePainter()
             val savePainter = SharedProductDrawables.savePainter()
-            val versionPainter = SharedProductDrawables.versionPainter()
-            val ratePainter = SharedProductDrawables.ratePainter()
-            val feedbackPainter = SharedProductDrawables.feedbackPainter()
-            val updateLogPainter = SharedProductDrawables.updateLogPainter()
-            val openSourcePainter = SharedProductDrawables.openSourcePainter()
-            val privacyZhPainter = SharedProductDrawables.privacyZhPainter()
-            val privacyEnPainter = SharedProductDrawables.privacyEnPainter()
             val templateListPainter = SharedProductDrawables.templateListPainter()
-            val avatarDevPainter = SharedProductDrawables.avatarDevPainter()
-            val avatarToviPainter = SharedProductDrawables.avatarToviPainter()
-            val devComment = stringResource(Res.string.dev_comment)
 
             // Shared product-shell: Launch ↔ Editor swap; About overlays the live base.
             ProductShellHost(
@@ -1053,59 +1044,31 @@ class IosProductRootHost(
             ) { route ->
                 when (route) {
                 ProductShellNav.Route.Launch -> {
+                    // ADR-0045: the saved watermark (null until DataStore has answered) is the
+                    // backdrop; fonts and stickers resolve as the editor preview resolves them.
+                    val savedWatermark by remember { services.waterMarkRepo.waterMark }
+                        .collectAsState<WaterMark, WaterMark?>(null)
+                    val launchMarkAccess = remember {
+                        me.rosuh.easywatermark.ui.launch.LaunchMarkAccess(fontAccess) { wm ->
+                            IosWatermarkIconCache.decoded(wm.iconUri, IosPreviewRaster.ICON_MAX_EDGE_PX)
+                        }
+                    }
                     LaunchScreen(
-                        aboutIcon = aboutPainter,
                         onPickImage = { requestPickPhotos() },
                         onGoAbout = { openAboutFromLaunch() },
-                        logo = { modifier, animate ->
-                            BrandLogo(modifier = modifier, animate = animate)
-                        },
+                        watermark = savedWatermark,
+                        markAccess = launchMarkAccess,
+                        // The faster-preview explanation covers this composed Launch.
+                        obscured = showLibraryReadPickDialog,
                     )
                 }
 
                 ProductShellNav.Route.About -> {
-                    // Live watermark config (enableBounds for Show Bounds switch).
-                    val aboutShowBounds = waterMark.enableBounds
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val aboutLarge = usesLargeScreenDialog(
-                        editorLayoutClass(maxWidth.value, maxHeight.value),
-                    )
                     AboutScreen(
-                        versionName = ProductVersion.NAME,
-                        showBounds = aboutShowBounds,
-                        showFollowWallpaperSwitch = false,
-                        icons = AboutScreenIcons(
-                            back = backPainter,
-                            version = versionPainter,
-                            rating = ratePainter,
-                            feedback = feedbackPainter,
-                            updateLog = updateLogPainter,
-                            openSource = openSourcePainter,
-                            privacyZh = privacyZhPainter,
-                            privacyEn = privacyEnPainter,
-                        ),
-                        // Match Android AboutScreenAndroid edge copy.
-                        developerCard = AboutDevCard(
-                            title = "Developed with ♥ by rosu",
-                            description = devComment,
-                            avatar = avatarDevPainter,
-                        ),
-                        designerCard = AboutDevCard(
-                            title = "Designed with ♥ by tovi",
-                            description = "A Designer.",
-                            avatar = avatarToviPainter,
-                        ),
-                        onBack = { closeAbout() },
-                        onVersion = { onOpenUrl(ABOUT_URL_RELEASES) },
-                        // App Store / market scheme is Android; use HTTPS product page on iOS.
-                        onRate = { onOpenUrl(ABOUT_URL_RATE_IOS) },
-                        onFeedback = { onOpenUrl(ABOUT_URL_ISSUES) },
-                        onUpdateLog = { onOpenUrl(ABOUT_URL_RELEASES) },
-                        onOpenSource = { showOpenSource = true },
-                        onPrivacyZh = { onOpenUrl(ABOUT_URL_PRIVACY_ZH) },
-                        onPrivacyEn = { onOpenUrl(ABOUT_URL_PRIVACY_EN) },
-                        onDeveloper = { onOpenUrl(ABOUT_URL_DEV) },
-                        onDesigner = { onOpenUrl(ABOUT_URL_DESIGNER) },
+                        version = ProductVersion.NAME,
+                        rateUrl = ABOUT_URL_RATE_IOS,
+                        // Live watermark config (enableBounds for the show-bounds switch).
+                        showBounds = waterMark.enableBounds,
                         onToggleBounds = { enabled ->
                             scope.launch {
                                 services.waterMarkRepo.toggleBounds(enabled)
@@ -1115,16 +1078,10 @@ class IosProductRootHost(
                                 watermarkedPreviewSourcePath = null
                             }
                         },
-                        // Production: large hero About logo + gradient animation.
-                        logo = { logoModifier ->
-                            me.rosuh.easywatermark.ui.AboutPageLogo(
-                                modifier = logoModifier,
-                                animate = true,
-                            )
-                        },
-                        useLargeLayout = aboutLarge,
+                        onOpenSource = { showOpenSource = true },
+                        onOpenLink = onOpenUrl,
+                        onBack = { closeAbout() },
                     )
-                    } // BoxWithConstraints About
                 }
 
                 ProductShellNav.Route.Editor -> {
@@ -1497,7 +1454,9 @@ class IosProductRootHost(
                 } // when (route)
             } // ProductShellHost
 
-            if (showLibraryReadPickDialog) {
+            // PermissionDialog page: the faster-preview explanation follows the system (ADR-0042-D3);
+            // composed through its exit so its theme never lingers over another screen.
+            if (rememberEwmLayerComposed(showLibraryReadPickDialog)) {
                 val dialogKind = libraryReadPickDialogKind
                     ?: LibraryReadBannerKind.Denied
                 val dialogBody = when (dialogKind) {
@@ -1514,20 +1473,37 @@ class IosProductRootHost(
                     LibraryReadBannerKind.Restricted,
                     -> stringResource(Res.string.tips_ios_library_read_upsell_settings)
                 }
-                // ADR-0042-D3: the faster-preview explanation will follow the system (FollowSystem).
-                EwmScreenTheme(EwmColorMode.Dark) {
-                EwmConfirmDialog(
+                EwmScreenTheme(EwmColorMode.FollowSystem) {
+                EwmDialog(
+                    visible = showLibraryReadPickDialog,
                     onDismissRequest = { continuePickAfterLibraryReadDialog() },
                     title = stringResource(Res.string.tips_ios_library_read_upsell_title),
                     text = dialogBody,
-                    confirmLabel = confirmLabel,
-                    dismissLabel = stringResource(Res.string.tips_ios_library_read_upsell_continue),
-                    onConfirm = {
-                        showLibraryReadPickDialog = false
-                        openLibraryReadBannerSettings()
+                    icon = EwmIcons.Lock,
+                    // Built as the kit's convenience overload builds them, to carry the UI-test tags.
+                    confirmButton = {
+                        EwmButton(
+                            confirmLabel,
+                            onClick = {
+                                showLibraryReadPickDialog = false
+                                openLibraryReadBannerSettings()
+                            },
+                            modifier = Modifier.testTag("iosLibraryReadUpsellConfirm"),
+                            variant = EwmButtonVariant.Primary,
+                            size = EwmButtonSize.Lg,
+                            fill = true,
+                        )
                     },
-                    confirmTestTag = "iosLibraryReadUpsellConfirm",
-                    dismissTestTag = "iosLibraryReadUpsellContinue",
+                    dismissButton = {
+                        EwmButton(
+                            stringResource(Res.string.tips_ios_library_read_upsell_continue),
+                            onClick = { continuePickAfterLibraryReadDialog() },
+                            modifier = Modifier.testTag("iosLibraryReadUpsellContinue"),
+                            variant = EwmButtonVariant.Secondary,
+                            size = EwmButtonSize.Lg,
+                            fill = true,
+                        )
+                    },
                 )
                 } // EwmScreenTheme
             }
@@ -1536,7 +1512,6 @@ class IosProductRootHost(
                 visible = showOpenSource,
                 onBack = { showOpenSource = false },
                 onOpenLink = onOpenUrl,
-                backIcon = backPainter,
             )
 
             // C2: shared export panel (Android Compose parity). Photos write + Share are Swift edges.
@@ -3089,16 +3064,8 @@ class IosProductRootHost(
 
 }
 
-// About link edges (match Android MainActivity ABOUT_URL_*).
-private const val ABOUT_URL_RELEASES = "https://github.com/rosuH/EasyWatermark/releases/"
+// About's rating row opens the App Store (the other About links are AboutLinks).
 private const val ABOUT_URL_RATE_IOS = "https://apps.apple.com/app/id6806811093"
-private const val ABOUT_URL_ISSUES = "https://github.com/rosuH/EasyWatermark/issues/new"
-private const val ABOUT_URL_PRIVACY_ZH =
-    "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy_zh-CN.md"
-private const val ABOUT_URL_PRIVACY_EN =
-    "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy.md"
-private const val ABOUT_URL_DEV = "https://github.com/rosuH"
-private const val ABOUT_URL_DESIGNER = "https://tovi.fun/"
 
 /** Phone idle preview long-edge cap (1920). iPad / export stay uncapped here. */
 private fun iosPreviewMaxLongEdgePx(): Int =

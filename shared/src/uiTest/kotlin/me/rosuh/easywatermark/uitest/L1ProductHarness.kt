@@ -56,7 +56,6 @@ import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_u
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_denied
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_settings
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_title
-import me.rosuh.easywatermark.ui.AboutPageLogo
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.EditorOptionItem
 import me.rosuh.easywatermark.ui.EditorScreen
@@ -68,12 +67,16 @@ import me.rosuh.easywatermark.ui.ProductShellHost
 import me.rosuh.easywatermark.ui.ProductShellNav
 import me.rosuh.easywatermark.ui.RecoveryScreen
 import me.rosuh.easywatermark.ui.SharedProductDrawables
-import me.rosuh.easywatermark.ui.about.AboutDevCard
 import me.rosuh.easywatermark.ui.about.AboutScreen
-import me.rosuh.easywatermark.ui.about.AboutScreenIcons
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
 import me.rosuh.easywatermark.ui.clampPreviewOffsetDrag
-import me.rosuh.easywatermark.ui.compose.EwmConfirmDialog
+import androidx.compose.ui.platform.testTag
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
+import me.rosuh.easywatermark.ui.rememberEwmLayerComposed
 import me.rosuh.easywatermark.ui.compose.IconWatermarkOption
 import me.rosuh.easywatermark.ui.compose.TextColorOption
 import me.rosuh.easywatermark.ui.editorLayoutClass
@@ -154,6 +157,7 @@ internal class L1Session {
     var openGalleryClicks by mutableStateOf(0)
     var recoveryClosed by mutableStateOf(false)
     var lastOpenSourceLink by mutableStateOf<String?>(null)
+    var lastAboutLink by mutableStateOf<String?>(null)
 
     /**
      * Host-style back: About returns to [aboutReturn]; Editor back leaves to Launch
@@ -430,7 +434,6 @@ internal fun L1ProductTree(
                     ) { page ->
                         when (page) {
                             ProductShellNav.Route.Launch -> LaunchScreen(
-                                aboutIcon = SharedProductDrawables.aboutPainter(),
                                 onPickImage = { session.onLaunchPick() },
                                 onGoAbout = {
                                     session.aboutReturn = ProductShellNav.Route.Launch
@@ -469,23 +472,40 @@ internal fun L1ProductTree(
                         visible = session.showOpenSource,
                         onBack = { session.showOpenSource = false },
                         onOpenLink = { session.lastOpenSourceLink = it },
-                        backIcon = SharedProductDrawables.backPainter(),
                     )
-                    if (session.showLibraryReadUpsell) {
-                        // Mirrors IosProductRootHost: the explanation is its own screen.
-                        EwmScreenTheme(EwmColorMode.Dark) {
-                        EwmConfirmDialog(
-                            onDismissRequest = {
-                                session.showLibraryReadUpsell = false
-                                session.seamFeedImage()
-                            },
+                    if (rememberEwmLayerComposed(session.showLibraryReadUpsell)) {
+                        // Mirrors IosProductRootHost: the explanation follows the system.
+                        val continuePick = {
+                            session.showLibraryReadUpsell = false
+                            session.seamFeedImage()
+                        }
+                        EwmScreenTheme(EwmColorMode.FollowSystem) {
+                        EwmDialog(
+                            visible = session.showLibraryReadUpsell,
+                            onDismissRequest = continuePick,
                             title = stringResource(Res.string.tips_ios_library_read_upsell_title),
                             text = stringResource(Res.string.tips_ios_library_read_upsell_denied),
-                            confirmLabel = stringResource(Res.string.tips_ios_library_read_upsell_settings),
-                            dismissLabel = stringResource(Res.string.tips_ios_library_read_upsell_continue),
-                            onConfirm = { session.showLibraryReadUpsell = false },
-                            confirmTestTag = "iosLibraryReadUpsellConfirm",
-                            dismissTestTag = "iosLibraryReadUpsellContinue",
+                            icon = EwmIcons.Lock,
+                            confirmButton = {
+                                EwmButton(
+                                    stringResource(Res.string.tips_ios_library_read_upsell_settings),
+                                    onClick = { session.showLibraryReadUpsell = false },
+                                    modifier = Modifier.testTag("iosLibraryReadUpsellConfirm"),
+                                    variant = EwmButtonVariant.Primary,
+                                    size = EwmButtonSize.Lg,
+                                    fill = true,
+                                )
+                            },
+                            dismissButton = {
+                                EwmButton(
+                                    stringResource(Res.string.tips_ios_library_read_upsell_continue),
+                                    onClick = continuePick,
+                                    modifier = Modifier.testTag("iosLibraryReadUpsellContinue"),
+                                    variant = EwmButtonVariant.Secondary,
+                                    size = EwmButtonSize.Lg,
+                                    fill = true,
+                                )
+                            },
                         )
                         } // EwmScreenTheme
                     }
@@ -588,61 +608,30 @@ private fun L1Editor(
 @Composable
 private fun L1About(session: L1Session) {
     AboutScreen(
-        versionName = ProductVersion.NAME,
+        version = ProductVersion.NAME,
+        rateUrl = "l1://rate",
         showBounds = session.showBounds,
-        icons = AboutScreenIcons(
-            back = SharedProductDrawables.backPainter(),
-            version = SharedProductDrawables.versionPainter(),
-            rating = SharedProductDrawables.ratePainter(),
-            feedback = SharedProductDrawables.feedbackPainter(),
-            updateLog = SharedProductDrawables.updateLogPainter(),
-            openSource = SharedProductDrawables.openSourcePainter(),
-            privacyZh = SharedProductDrawables.privacyZhPainter(),
-            privacyEn = SharedProductDrawables.privacyEnPainter(),
-        ),
-        developerCard = AboutDevCard(
-            title = "Developed with ♥ by rosu",
-            description = "L1",
-            avatar = SharedProductDrawables.avatarDevPainter(),
-        ),
-        designerCard = AboutDevCard(
-            title = "Designed with ♥ by tovi",
-            description = "L1",
-            avatar = SharedProductDrawables.avatarToviPainter(),
-        ),
-        onBack = { session.navigateBackLikeHost() },
-        onVersion = {},
-        onRate = {},
-        onFeedback = {},
-        onUpdateLog = {},
-        onOpenSource = { session.showOpenSource = true },
-        onPrivacyZh = {},
-        onPrivacyEn = {},
-        onDeveloper = {},
-        onDesigner = {},
         onToggleBounds = { session.showBounds = it },
-        showFollowWallpaperSwitch = true,
-        followWallpaperOn = session.followWallpaperOn,
+        onOpenSource = { session.showOpenSource = true },
+        onOpenLink = { session.lastAboutLink = it },
+        onBack = { session.navigateBackLikeHost() },
+        followWallpaper = session.followWallpaperOn,
         onToggleFollowWallpaper = { session.followWallpaperOn = it },
-        showPreferInAppGallerySwitch = true,
         preferInAppGallery = session.preferInAppGallery,
         onTogglePreferInAppGallery = { session.preferInAppGallery = it },
-        logo = { modifier -> AboutPageLogo(modifier = modifier, animate = false) },
     )
 }
 
 @Composable
 private fun L1Gallery(session: L1Session, previewBitmap: ImageBitmap) {
+    // Mirrors MainActivity (ADR-0042-D3, lead's ruling): dark from the editor, the system's set from Launch.
+    val mode = remember {
+        if (session.route == ProductShellNav.Route.Editor) EwmColorMode.Dark else EwmColorMode.FollowSystem
+    }
     GalleryDialogShell(
         images = session.galleryImages,
         title = stringResource(Res.string.action_pick),
-        closeIcon = SharedProductDrawables.closePainter(),
-        searchIcon = SharedProductDrawables.searchPainter(),
-        checkIcon = SharedProductDrawables.galleryCheckPainter(),
-        selectedCountIcon = SharedProductDrawables.saveDonePainter(),
-        closeContentDescription = stringResource(Res.string.cd_back),
-        searchContentDescription = stringResource(Res.string.cd_add_more_images),
-        selectedCountContentDescription = stringResource(Res.string.cd_add_more_images),
+        colorMode = mode,
         onLoadImages = {},
         onDismiss = { picked ->
             session.showGallery = false

@@ -13,9 +13,10 @@ import org.robolectric.annotation.Config
 
 /**
  * Android launch is Theme.MyApp (2.x). No core-splashscreen inflate.
- * Starting window / API 31+ OS splash fill is the dark `stage` token `#151515`, the colour the
- * first Compose frame (Launch) paints (ADR-0042-D2). The shared NativeLaunchFillTest pins the
- * resource value to docs/design/tokens.json.
+ * Starting window / API 31+ OS splash fill is the `stage` token of the system's mode — light
+ * `#EBEBEB`, night `#151515` — the colour the first Compose frame (Launch, which follows the
+ * system) paints (ADR-0042-D2, ADR-0032-A1). The shared NativeLaunchFillTest pins the resource
+ * values to docs/design/tokens.json.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], application = Application::class)
@@ -49,13 +50,41 @@ class SplashScreenThemeTest {
     }
 
     @Test
-    fun launchFill_resolvesToDarkStage() {
+    fun launchFill_resolvesToLightStage() {
         val app = RuntimeEnvironment.getApplication()
         assertEquals(
-            "splash_screen_background must equal the dark stage token",
+            "splash_screen_background must equal the light stage token",
+            0xFFEBEBEB.toInt(),
+            app.getColor(R.color.splash_screen_background),
+        )
+        assertEquals(true, app.resources.getBoolean(R.bool.launch_light_status_bar))
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun launchFill_resolvesToDarkStage_atNight() {
+        val app = RuntimeEnvironment.getApplication()
+        assertEquals(
+            "splash_screen_background must equal the dark stage token at night",
             0xFF151515.toInt(),
             app.getColor(R.color.splash_screen_background),
         )
+        assertEquals(false, app.resources.getBoolean(R.bool.launch_light_status_bar))
+    }
+
+    @Test
+    fun startingWindow_statusBarIconsFollowTheFill() {
+        val app = RuntimeEnvironment.getApplication()
+        val themed = ContextThemeWrapper(app, R.style.Theme_MyApp)
+        val ta = themed.obtainStyledAttributes(
+            intArrayOf(android.R.attr.statusBarColor, android.R.attr.windowLightStatusBar),
+        )
+        try {
+            assertEquals(app.getColor(R.color.splash_screen_background), ta.getColor(0, 0))
+            assertEquals(true, ta.getBoolean(1, false))
+        } finally {
+            ta.recycle()
+        }
     }
 
     @Test

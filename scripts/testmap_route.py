@@ -16,9 +16,9 @@ _BOUNDARIES = {
     "editor-to-text-edit-sheet": ("editor", "editor", "f923b01db72536c00150e05c7cadedb78e850a5f58586bc01c6554fcff8b5ce5"),
     "editor-typeface-style": ("editor", "editor-style", "cdd9c056b79cbaff16e8638fba8cbd2b980b2f735b8b65577c0afa5fb1bf20c9"),
     "editor-to-about": ("editor", "editor", "228b139b21ffcfcec765b9a313b0c3fe700b8454466e79b50aef41f724549a87"),
-    "launch-to-about": ("home", "home", "9f853e725564af1e50b50853fe0114a0d0ee24100b444d0bacd706850f48c242"),
-    "about-to-open-source": ("home", "home", "921fd8d3f6cbaaa642e52e5fef06e5aa082a138429c9284d24d973315738a74f"),
-    "about-wallpaper": ("home", "home", "e762d52582a88dff5949ba772b848dcaa28eae0fcd7de4bd41a419e0e690585f"),
+    "launch-to-about": ("home", "home", "4491f9a1939424e6496ce5415b48fb1fb4b7a7ce54be966e745594f4a2b98463"),
+    "about-to-open-source": ("home", "home", "ec220d334e3b9c619727529f8f8bfb49460fec1828764b8cdc2c8aed84e35a9a"),
+    "about-wallpaper": ("home", "home", "830ade25b8134e4376e352172415eef0a6e57a4ce7ed6af838b1681eebc3ac0b"),
 }
 
 

@@ -1,6 +1,6 @@
 context platform=android
 open me.rosuh.easywatermark.debug --relaunch
-wait "label=\"Choose Images\""
+wait "label=\"Choose images\""
 wait absent label="Save" 5000
 wait absent label="Version" 5000
 press label="About"
@@ -11,9 +11,9 @@ scroll down
 wait "label=\"Use in-app gallery\"" 60000
 press "label=\"Use in-app gallery\""
 press label="Back"
-wait "label=\"Choose Images\""
+wait "label=\"Choose images\""
 wait absent label="Save" 5000
 wait absent label="Version" 5000
-press "label=\"Choose Images\""
+press "label=\"Choose images\""
 wait text "Choose picture"
 close

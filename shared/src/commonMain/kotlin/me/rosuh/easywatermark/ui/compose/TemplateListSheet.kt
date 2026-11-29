@@ -39,7 +39,11 @@ import me.rosuh.easywatermark.data.model.entity.Template
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.dialog_button_add_template
 import me.rosuh.easywatermark.shared.generated.resources.dialog_title_edit_watermark
-import me.rosuh.easywatermark.shared.generated.resources.dialog_title_exist_confirm
+import me.rosuh.easywatermark.shared.generated.resources.dialog_delete_template_title
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
 import me.rosuh.easywatermark.shared.generated.resources.dialog_title_template_title
 import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.shared.generated.resources.template_edit
@@ -237,38 +241,68 @@ fun TemplateListSheet(
         )
     }
 
-    confirmUse?.let { template ->
-        EwmConfirmDialog(
-            onDismissRequest = { confirmUse = null },
-            title = stringResource(Res.string.dialog_title_exist_confirm),
-            text = stringResource(Res.string.tips_use_this_template),
-            confirmLabel = stringResource(Res.string.tips_confirm_dialog),
-            dismissLabel = stringResource(Res.string.tips_cancel_dialog),
-            confirmEnabled = enabled,
-            confirmTestTag = TEMPLATE_USE_CONFIRM_BUTTON_TAG,
-            onConfirm = {
-                onUse(template)
-                confirmUse = null
-                onDismiss()
-            },
-        )
-    }
+    // Dialog page: the buttons carry the tags tests and agent scripts press, so they are built here
+    // as the kit's convenience overload builds them (lg block buttons, Cancel at the start).
+    // ADR-0046-D8 (not signed yet) would remove the use confirmation; until then it is a plain
+    // question with a primary confirm, since applying a template is not destructive.
+    EwmDialog(
+        visible = confirmUse != null,
+        onDismissRequest = { confirmUse = null },
+        title = stringResource(Res.string.tips_use_this_template),
+        confirmButton = {
+            EwmButton(
+                stringResource(Res.string.tips_confirm_dialog),
+                onClick = {
+                    confirmUse?.let(onUse)
+                    confirmUse = null
+                    onDismiss()
+                },
+                modifier = Modifier.testTag(TEMPLATE_USE_CONFIRM_BUTTON_TAG),
+                variant = EwmButtonVariant.Primary,
+                size = EwmButtonSize.Lg,
+                fill = true,
+                enabled = enabled,
+            )
+        },
+        dismissButton = {
+            EwmButton(
+                stringResource(Res.string.tips_cancel_dialog),
+                onClick = { confirmUse = null },
+                variant = EwmButtonVariant.Secondary,
+                size = EwmButtonSize.Lg,
+                fill = true,
+            )
+        },
+    )
 
-    confirmDelete?.let { template ->
-        EwmConfirmDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = stringResource(Res.string.dialog_title_exist_confirm),
-            text = stringResource(Res.string.tips_delete_template),
-            confirmLabel = stringResource(Res.string.tips_confirm_dialog),
-            dismissLabel = stringResource(Res.string.tips_cancel_dialog),
-            confirmEnabled = enabled,
-            confirmTestTag = TEMPLATE_DELETE_CONFIRM_BUTTON_TAG,
-            onConfirm = {
-                onDelete(template)
-                confirmDelete = null
-            },
-        )
-    }
+    EwmDialog(
+        visible = confirmDelete != null,
+        onDismissRequest = { confirmDelete = null },
+        title = stringResource(Res.string.dialog_delete_template_title),
+        confirmButton = {
+            EwmButton(
+                stringResource(Res.string.template_delete),
+                onClick = {
+                    confirmDelete?.let(onDelete)
+                    confirmDelete = null
+                },
+                modifier = Modifier.testTag(TEMPLATE_DELETE_CONFIRM_BUTTON_TAG),
+                variant = EwmButtonVariant.Danger,
+                size = EwmButtonSize.Lg,
+                fill = true,
+                enabled = enabled,
+            )
+        },
+        dismissButton = {
+            EwmButton(
+                stringResource(Res.string.tips_cancel_dialog),
+                onClick = { confirmDelete = null },
+                variant = EwmButtonVariant.Secondary,
+                size = EwmButtonSize.Lg,
+                fill = true,
+            )
+        },
+    )
 }
 
 /** Distinguishes "add" (template == null) from "edit" (template != null). */

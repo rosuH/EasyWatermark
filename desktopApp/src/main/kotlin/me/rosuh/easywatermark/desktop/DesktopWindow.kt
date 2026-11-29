@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.awt.SwingWindow
@@ -152,10 +153,9 @@ import me.rosuh.easywatermark.ui.sharedString
 import me.rosuh.easywatermark.ui.EditorBottomControls
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.editorLayoutClass
-import me.rosuh.easywatermark.shared.generated.resources.dev_comment
+import me.rosuh.easywatermark.shared.generated.resources.about_title_about
+import me.rosuh.easywatermark.shared.generated.resources.desktop_menu_help
 import me.rosuh.easywatermark.shared.generated.resources.ic_app_icon_window
-import me.rosuh.easywatermark.ui.about.AboutDevCard
-import me.rosuh.easywatermark.ui.about.AboutScreenIcons
 import me.rosuh.easywatermark.ui.about.AboutScreen
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
 import me.rosuh.easywatermark.ui.EditorOptionItem
@@ -187,6 +187,11 @@ import me.rosuh.easywatermark.ui.theme.AppTheme
 import me.rosuh.easywatermark.ui.theme.EwmDarkColors
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
+import me.rosuh.easywatermark.ui.kit.overlays.EwmToastHost
+import androidx.compose.foundation.layout.widthIn
+import me.rosuh.easywatermark.ui.kit.overlays.EwmToastKind
+import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmToastState
+import me.rosuh.easywatermark.ui.theme.EwmTheme
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import java.awt.Desktop
@@ -201,17 +206,18 @@ import java.util.prefs.Preferences
 private val IMAGE_EXTENSIONS: Set<String> =
     me.rosuh.easywatermark.render.DesktopImageFormats.chooserExtensions()
 
-// About link edges (match Android MainActivity / iOS IosProductRootHost).
-private const val ABOUT_URL_RELEASES = "https://github.com/rosuH/EasyWatermark/releases/"
-private const val ABOUT_URL_ISSUES = "https://github.com/rosuH/EasyWatermark/issues/new"
-private const val ABOUT_URL_PRIVACY_ZH =
-    "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy_zh-CN.md"
-private const val ABOUT_URL_PRIVACY_EN =
-    "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy.md"
-private const val ABOUT_URL_DEV = "https://github.com/rosuH"
-private const val ABOUT_URL_DESIGNER = "https://tovi.fun/"
+// About's rating row opens the project page on Desktop (the other About links are AboutLinks).
 private const val ABOUT_URL_RATE =
     "https://github.com/rosuH/EasyWatermark#readme"
+
+/**
+ * AboutDesktop: on macOS the page toolbar shares the title band and starts after the traffic
+ * lights (the design system's 76: lights at `space-16`, three 12 discs `space-8` apart, then a
+ * gap); Windows and Linux have a system title bar and keep none.
+ */
+private fun macTrafficLightsStartInset(): Dp = if (isMacOs()) MacTrafficLightsStartInset else 0.dp
+
+private val MacTrafficLightsStartInset = 76.dp
 
 /** Short label for the current output preference, e.g. "JPEG / 80". */
 private fun describePref(p: UserPreferences): String = "${p.outputFormat} / ${p.compressLevel}"
@@ -411,6 +417,9 @@ fun launchDesktopWindow() = application {
     var status by remember {
         mutableStateOf(sharedString(Res.string.desktop_ready_status))
     }
+    // What the user should see of import, Save As and drop goes to a toast (Toast page); `status`
+    // stays a log nobody reads.
+    val toasts = rememberEwmToastState()
     // Surface shared export progress when an explicit Save/Export batch is running.
     LaunchedEffect(exportJobState.isSaving, exportJobState.completedCount, exportJobState.totalCount) {
         if (exportJobState.isSaving && exportJobState.totalCount > 0) {
@@ -430,10 +439,11 @@ fun launchDesktopWindow() = application {
     var showSaveSheet by remember { mutableStateOf(false) }
     // About open-source overlay (shared OpenSourceScreen; same as Android/iOS).
     var showOpenSource by remember { mutableStateOf(false) }
-    // ADR-0042-D2: the window background before any screen has composed (AWT pre-paint, shell
-    // letterbox fallback) is the dark `stage`, the colour Launch paints first. The retired photo
-    // theme's stored "follow_photo" preference is no longer read (ADR-0027-A1).
-    val windowChromeColor = EwmDarkColors.stage
+    // ADR-0042-D2 / ADR-0032-A3: the window background before any screen has composed (AWT
+    // pre-paint, shell letterbox fallback) is Launch's `stage` for the system's light or dark,
+    // the colour Launch paints first. The retired photo theme's stored "follow_photo" preference
+    // is no longer read (ADR-0027-A1).
+    val windowChromeColor = launchWindowFill(androidx.compose.foundation.isSystemInDarkTheme())
     // ADR-0042-D4: then the window background, root fill and mac title band follow the screen on
     // top (DesktopWindowChromeHost).
     val chromeController = remember { SystemChromeController() }
@@ -904,6 +914,7 @@ fun launchDesktopWindow() = application {
                     freezeCurrentItemInput().sourcePath?.let { prefetchNeighborWatermarked(it, gen) }
                 } else {
                     status = msg
+                    toasts.show(msg, EwmToastKind.Failure)
                 }
             } finally {
                 busy = false
@@ -937,6 +948,20 @@ fun launchDesktopWindow() = application {
         if (busy) return
         session.resetJobStatus()
         showSaveSheet = true
+    }
+
+    /**
+     * ADR-0046-D5: the menu's About. Already on About it only closes the licences page over it;
+     * the editor's export panel stays on top, so About waits until it is closed.
+     */
+    fun openAboutFromMenu() {
+        when (launchUi.uiState) {
+            me.rosuh.easywatermark.ui.LaunchScreenUiState.About -> showOpenSource = false
+            me.rosuh.easywatermark.ui.LaunchScreenUiState.Editor -> if (!showSaveSheet) {
+                session.openAbout(me.rosuh.easywatermark.ui.LaunchScreenUiState.Editor)
+            }
+            else -> session.openAbout(me.rosuh.easywatermark.ui.LaunchScreenUiState.Launch)
+        }
     }
 
     
@@ -1006,14 +1031,17 @@ fun launchDesktopWindow() = application {
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 if (busyLatest.value) {
                     status = sharedString(Res.string.desktop_drop_busy)
+                    toasts.show(status)
                     return false
                 }
                 val files = supportedImageFiles(event)
                 if (files.isEmpty()) {
+                    // The argument only feeds translations that still name the extensions.
                     status = sharedString(
                         Res.string.desktop_drop_unsupported,
                         IMAGE_EXTENSIONS.joinToString(", "),
                     )
+                    toasts.show(status, EwmToastKind.Failure)
                     return false
                 }
                 // Drop is import-only: same openImageFilesBatch as Open / Add more.
@@ -1075,8 +1103,11 @@ fun launchDesktopWindow() = application {
                 // Explicit Save As branch — track as last real save for Reveal/Open folder.
                 lastSavedFile = out
                 status = sharedString(Res.string.desktop_saved_as, out.path)
+                // Toast page: "已另存为：tower-portrait-ewm.jpg", the name only.
+                toasts.show(sharedString(Res.string.desktop_saved_as, out.name), EwmToastKind.Success)
             } catch (t: Throwable) {
                 status = sharedString(Res.string.desktop_save_as_failed, t.message ?: "")
+                toasts.show(status, EwmToastKind.Failure)
             } finally {
                 busy = false
             }
@@ -1117,7 +1148,7 @@ fun launchDesktopWindow() = application {
         state = windowState,
         init = { composeWindow ->
             // Client properties are ignored after the window is displayable.
-            applyProductWindowChrome(composeWindow, EwmDarkColors.stage)
+            applyProductWindowChrome(composeWindow, windowChromeColor)
         },
         onPreviewKeyEvent = preview@{ event ->
             if (event.type != KeyEventType.KeyDown) return@preview false
@@ -1159,6 +1190,27 @@ fun launchDesktopWindow() = application {
                     saveAsExactPath(window, dialogTitle = "Save As")
                 })
             }
+            // ADR-0046-D5: About lives in the application menu; macOS gets it from the about handler below.
+            if (!isMac) {
+                Menu(stringResource(Res.string.desktop_menu_help), mnemonic = 'H') {
+                    Item(stringResource(Res.string.about_title_about), onClick = { openAboutFromMenu() })
+                }
+            }
+        }
+        // macOS: "About EasyWatermark" in the application menu (named after the packaged app; a dev
+        // run shows the JVM's name). The handler is process-wide, so it goes when the window does.
+        val openAboutLatest = rememberUpdatedState(::openAboutFromMenu)
+        DisposableEffect(isMac) {
+            val desktop = if (isMac && Desktop.isDesktopSupported()) Desktop.getDesktop() else null
+            val installed = desktop != null && desktop.isSupported(Desktop.Action.APP_ABOUT) && try {
+                desktop.setAboutHandler { openAboutLatest.value() }
+                true
+            } catch (_: Throwable) {
+                false
+            }
+            onDispose {
+                if (installed) runCatching { desktop?.setAboutHandler(null) }
+            }
         }
         SideEffect {
             desktopFrame = window
@@ -1188,17 +1240,8 @@ fun launchDesktopWindow() = application {
             val backPainter = SharedProductDrawables.backPainter()
             val addPainter = SharedProductDrawables.pickerImagePainter()
             val savePainter = SharedProductDrawables.savePainter()
-            val versionPainter = SharedProductDrawables.versionPainter()
-            val ratePainter = SharedProductDrawables.ratePainter()
-            val feedbackPainter = SharedProductDrawables.feedbackPainter()
-            val updateLogPainter = SharedProductDrawables.updateLogPainter()
-            val openSourcePainter = SharedProductDrawables.openSourcePainter()
-            val privacyZhPainter = SharedProductDrawables.privacyZhPainter()
-            val privacyEnPainter = SharedProductDrawables.privacyEnPainter()
             val logoToolbarPainter = SharedProductDrawables.logoToolbarPainter()
             val templateListPainter = SharedProductDrawables.templateListPainter()
-            val avatarDevPainter = SharedProductDrawables.avatarDevPainter()
-            val avatarToviPainter = SharedProductDrawables.avatarToviPainter()
 
             // Drop is import-only on Launch and Editor (never writes output).
             val shellModifier = Modifier.fillMaxSize()
@@ -1214,91 +1257,63 @@ fun launchDesktopWindow() = application {
                     // Full-bleed like About: Launch has no top chrome. Insetting the
                     // Surface left a dark title band (parent fill does not show through
                     // AnimatedContent). Logo / pick / About sit well below the lights.
+                    // ADR-0045: the saved watermark (null until DataStore has answered) is the
+                    // backdrop; fonts and stickers resolve as the editor preview resolves them.
+                    val savedWatermark by remember { repo.waterMark }.collectAsState<WaterMark, WaterMark?>(null)
+                    val launchMarkAccess = remember {
+                        me.rosuh.easywatermark.ui.launch.LaunchMarkAccess(fontAccess) { wm ->
+                            withContext(Dispatchers.IO) { decodeDesktopIcon(wm) }
+                        }
+                    }
+                    // LaunchDesktopDrop: the whole window shows the drag; the drop itself is
+                    // the window's import-only drop.
+                    var launchDragOver by remember { mutableStateOf(false) }
+                    val launchDrop = remember(dropTarget) {
+                        object : DragAndDropTarget {
+                            override fun onEntered(event: DragAndDropEvent) { launchDragOver = true }
+                            override fun onExited(event: DragAndDropEvent) { launchDragOver = false }
+                            override fun onEnded(event: DragAndDropEvent) { launchDragOver = false }
+                            override fun onDrop(event: DragAndDropEvent): Boolean {
+                                launchDragOver = false
+                                return dropTarget.onDrop(event)
+                            }
+                        }
+                    }
                     me.rosuh.easywatermark.ui.LaunchScreen(
-                        aboutIcon = aboutPainter,
                         onPickImage = { pickOpenImages(window, append = false) },
                         onGoAbout = {
                             session.openAbout(me.rosuh.easywatermark.ui.LaunchScreenUiState.Launch)
                         },
-                        logo = { modifier, shouldAnimate ->
-                            me.rosuh.easywatermark.ui.BrandLogo(
-                                modifier = modifier,
-                                animate = shouldAnimate,
-                            )
-                        },
-                        modifier = shellModifier,
+                        watermark = savedWatermark,
+                        markAccess = launchMarkAccess,
+                        dropTarget = true,
+                        dragOver = launchDragOver,
+                        pickShortcut = if (isMac) "⌘O" else "Ctrl+O",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .dragAndDropTarget(shouldStartDragAndDrop = { hasFileList(it) }, target = launchDrop),
                     )
                 }
                 ProductShellNav.Route.About -> {
                     // UI is shared AboutScreen; Desktop only wires system edges (browser / prefs).
-                    val aboutShowBounds = waterMark.enableBounds
-                    val devComment = stringResource(Res.string.dev_comment)
                     AboutScreen(
-                        versionName = ProductVersion.NAME,
-                        showBounds = aboutShowBounds,
-                        showFollowWallpaperSwitch = false,
-                        icons = AboutScreenIcons(
-                            back = backPainter,
-                            version = versionPainter,
-                            rating = ratePainter,
-                            feedback = feedbackPainter,
-                            updateLog = updateLogPainter,
-                            openSource = openSourcePainter,
-                            privacyZh = privacyZhPainter,
-                            privacyEn = privacyEnPainter,
-                        ),
-                        developerCard = AboutDevCard(
-                            title = "Developed with ♥ by rosu",
-                            description = devComment,
-                            avatar = avatarDevPainter,
-                        ),
-                        designerCard = AboutDevCard(
-                            title = "Designed with ♥ by tovi",
-                            description = "A Designer.",
-                            avatar = avatarToviPainter,
-                        ),
-                        onBack = {
-                            showOpenSource = false
-                            session.onBackPressed()
-                        },
-                        onVersion = {
-                            openUrlInBrowser(ABOUT_URL_RELEASES)?.let { status = it }
-                        },
-                        onRate = {
-                            openUrlInBrowser(ABOUT_URL_RATE)?.let { status = it }
-                        },
-                        onFeedback = {
-                            openUrlInBrowser(ABOUT_URL_ISSUES)?.let { status = it }
-                        },
-                        onUpdateLog = {
-                            openUrlInBrowser(ABOUT_URL_RELEASES)?.let { status = it }
-                        },
-                        onOpenSource = { showOpenSource = true },
-                        onPrivacyZh = {
-                            openUrlInBrowser(ABOUT_URL_PRIVACY_ZH)?.let { status = it }
-                        },
-                        onPrivacyEn = {
-                            openUrlInBrowser(ABOUT_URL_PRIVACY_EN)?.let { status = it }
-                        },
-                        onDeveloper = {
-                            openUrlInBrowser(ABOUT_URL_DEV)?.let { status = it }
-                        },
-                        onDesigner = {
-                            openUrlInBrowser(ABOUT_URL_DESIGNER)?.let { status = it }
-                        },
+                        version = ProductVersion.NAME,
+                        rateUrl = ABOUT_URL_RATE,
+                        showBounds = waterMark.enableBounds,
                         onToggleBounds = { enabled ->
                             scope.launch {
                                 repo.toggleBounds(enabled)
                             }
                         },
-                        useLargeLayout = true,
-                        contentPadding = macTitleBarContentPadding(),
-                        logo = { modifier ->
-                            me.rosuh.easywatermark.ui.AboutPageLogo(
-                                modifier = modifier,
-                                animate = true,
-                            )
+                        onOpenSource = { showOpenSource = true },
+                        onOpenLink = { url ->
+                            openUrlInBrowser(url)?.let { status = it }
                         },
+                        onBack = {
+                            showOpenSource = false
+                            session.onBackPressed()
+                        },
+                        topBarStartInset = macTrafficLightsStartInset(),
                         modifier = shellModifier,
                     )
                 }
@@ -1626,9 +1641,8 @@ fun launchDesktopWindow() = application {
                         onBack = { session.onBackPressed() },
                         onAddMoreImages = { pickOpenImages(window, append = true) },
                         onShowSaveDialog = { openExportSheet() },
-                        onGoAboutScreen = {
-                            session.openAbout(me.rosuh.easywatermark.ui.LaunchScreenUiState.Editor)
-                        },
+                        // ADR-0046-D5: About is in the application menu, not the editor toolbar.
+                        onGoAboutScreen = null,
                         onClearWatermark = { clearLiveSticker() },
                         onImageSelected = { info ->
                             filmstripSwitchJob?.cancel()
@@ -1761,8 +1775,7 @@ fun launchDesktopWindow() = application {
                 onOpenLink = { url ->
                     openUrlInBrowser(url)?.let { status = it }
                 },
-                backIcon = backPainter,
-                contentPadding = macTitleBarContentPadding(),
+                topBarStartInset = macTrafficLightsStartInset(),
             )
 
             // C2: shared Android Compose export panel; Desktop only implements FS write + reveal/share edges.
@@ -2023,6 +2036,31 @@ fun launchDesktopWindow() = application {
                                 MaterialTheme.colorScheme.surfaceVariant,
                             ),
                         )
+                    }
+                }
+            }
+            // Toast page: the window's one toast host (import, Save As, drop), `space-16` above
+            // the bottom edge, in the colours of the screen on top. Desktop dialogs are layers
+            // on this canvas stacked in creation order, so the host is a popup layer re-created
+            // after the export dialog opens (it comes later in this tree): a toast fired while
+            // it is up (drop while exporting, Save As) stays visible above it. It is only as
+            // wide as a toast and empty when idle, so it takes no clicks then.
+            val toastLift = with(androidx.compose.ui.platform.LocalDensity.current) {
+                EwmTheme.space.space16.roundToPx()
+            }
+            androidx.compose.runtime.key(showSaveSheet) {
+                androidx.compose.ui.window.Popup(
+                    alignment = Alignment.BottomCenter,
+                    offset = androidx.compose.ui.unit.IntOffset(0, -toastLift),
+                    properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+                ) {
+                    me.rosuh.easywatermark.ui.EwmTopScreenColors {
+                        Box(
+                            Modifier.widthIn(max = EwmTheme.size.toastMax + EwmTheme.space.space16 * 2),
+                            propagateMinConstraints = false,
+                        ) {
+                            EwmToastHost(toasts)
+                        }
                     }
                 }
             }
