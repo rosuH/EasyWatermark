@@ -62,6 +62,8 @@ import me.rosuh.easywatermark.ui.editor.EditorShellSwitch
 import me.rosuh.easywatermark.ui.editor.rememberEditorDockController
 import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerHandoff
 import me.rosuh.easywatermark.ui.editor.usesPhoneEditorShell
 import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
@@ -137,6 +139,20 @@ internal fun editorBottomOverlayHeightPx(
     )
     return maxOf(bottomChromePx, preferred).coerceIn(0, rootHeightPx)
 }
+
+/**
+ * ADR-0043-D7: the watermark text while the phone editor's typing state edits it, else null. The
+ * phone shell provides it around [EditorScreen]'s `preview` slot; each host's preview draws
+ * `waterMark.withPreviewTextDraft(LocalEditorPreviewTextDraft.current)` for the photo only, the way a
+ * slider tick repaints (the cell is recomposed, the resident source is not decoded again). Nothing
+ * is persisted: Done writes `WatermarkConfigChange.Text`, Cancel drops the draft. Template typing
+ * never sets it (the photo does not follow a template being edited).
+ */
+val LocalEditorPreviewTextDraft = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/** [WaterMark] with the typing [draft] as its text, for the preview only (see [LocalEditorPreviewTextDraft]). */
+fun WaterMark.withPreviewTextDraft(draft: String?): WaterMark =
+    if (draft == null || draft == text) this else copy(text = draft)
 
 data class EditorUiIcons(
     val back: Painter,
@@ -216,9 +232,15 @@ fun EditorScreen(
      * switch, see [EditorShellSwitch]; removed in phase 7). Inspector windows ignore it.
      */
     legacyPhoneEditor: Boolean = EditorShellSwitch.forceLegacyPhoneEditor,
+    /**
+     * UI refresh phase 4: the host's sticker library for the new phone shell's sticker panels (the
+     * old editor and the inspector still use [iconOption]).
+     */
+    stickers: EditorStickerBinding = EditorStickerBinding.Empty,
 ) {
     // Above the branch: a window class change keeps the phone dock's tool and state.
     val phoneDock = rememberEditorDockController()
+    val stickerHandoff = remember { EditorStickerHandoff() }
     if (usesPhoneEditorShell(layoutClass, legacyPhoneEditor)) {
         // ADR-0042-D3: the editor and everything opened inside it stays Dark.
         EwmScreenTheme(EwmColorMode.Dark) {
@@ -249,6 +271,7 @@ fun EditorScreen(
                 onTemplatesWanted = onTemplateSheetVisibilityChange,
                 overlayBackHandler = overlayBackHandler,
                 modifier = modifier,
+                stickers = stickers.withHandoff(stickerHandoff),
             )
         }
         return

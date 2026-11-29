@@ -65,6 +65,11 @@ import me.rosuh.easywatermark.data.model.*
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
 import me.rosuh.easywatermark.render.drawWatermarkTiles
 import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.content.EwmStageRemoveTarget
+import me.rosuh.easywatermark.ui.kit.content.EwmStageTools
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.painterResource
@@ -679,27 +684,20 @@ internal fun InteractiveOverlayPreview(
         val hudFrame: RotatedSelectionFrame? = liveSingleFrame.takeIf { transforming || (gestureMultiTransform && !isRepeatOverlay) }
         Column(Modifier.fillMaxSize()) {
             // Keep controls outside the photo and reserve their height across selection changes.
-            Row(Modifier.fillMaxWidth().height(PreviewToolbarHeight).background(MaterialTheme.colorScheme.surface),
+            // UI refresh 4C: drawn with the kit's Stage tools (filled IconButtons in two fixed slots,
+            // Reset view · Done, each named in its own tooltip; Stage page: they appear and go at once).
+            // Still above the photo (ADR-0040-A1's phone part is off); what shows them, what enables
+            // them and what they do are unchanged.
+            Row(Modifier.fillMaxWidth().height(PreviewToolbarHeight),
                 horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp)) {
-                    androidx.compose.animation.AnimatedVisibility(selected != null, enter = fadeIn(tween(fadeMs)), exit = fadeOut(tween(fadeMs))) {
-                        val label = stringResource(Res.string.preview_selection_done)
-                        TooltipBox(positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                            tooltip = { PlainTooltip { Text(stringResource(Res.string.preview_selection_done_hint)) } }, state = rememberTooltipState()) {
-                            IconButton(onClick = { selected = null }, enabled = selected != null && !dragging && !transforming && draft == null,
-                                modifier = Modifier.size(48.dp).testTag("previewSelectionDone")) {
-                                Icon(painterResource(Res.drawable.ic_preview_done), label, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                }
-                Box(Modifier.size(48.dp)) {
-                    androidx.compose.animation.AnimatedVisibility(zoom != 1f || pan != Offset.Zero || resetting,
-                        enter = fadeIn(tween(fadeMs)), exit = fadeOut(tween(fadeMs))) {
-                        val label = stringResource(Res.string.preview_reset_view)
-                        TooltipBox(positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                            tooltip = { PlainTooltip { Text(stringResource(Res.string.preview_reset_view_hint)) } }, state = rememberTooltipState()) {
-                            IconButton(onClick = {
+                EwmStageTools(
+                    showReset = zoom != 1f || pan != Offset.Zero || resetting,
+                    showDone = selected != null,
+                    reset = {
+                        EwmIconButton(
+                            EwmIcons.ResetView,
+                            stringResource(Res.string.preview_reset_view),
+                            onClick = {
                                 val fromZoom = zoom
                                 val fromPan = pan
                                 resetting = true
@@ -712,13 +710,23 @@ internal fun InteractiveOverlayPreview(
                                         zoom = 1f; pan = Offset.Zero
                                     } finally { resetting = false }
                                 }
-                            }, enabled = !dragging && !transforming && !resetting,
-                                modifier = Modifier.size(48.dp).testTag("previewResetView")) {
-                                Icon(painterResource(Res.drawable.ic_preview_fit), label, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-                    }
-                }
+                            },
+                            modifier = Modifier.testTag("previewResetView"),
+                            variant = EwmIconButtonVariant.Filled,
+                            enabled = !dragging && !transforming && !resetting,
+                        )
+                    },
+                    done = {
+                        EwmIconButton(
+                            EwmIcons.Check,
+                            stringResource(Res.string.preview_selection_done),
+                            onClick = { selected = null },
+                            modifier = Modifier.testTag("previewSelectionDone"),
+                            variant = EwmIconButtonVariant.Filled,
+                            enabled = selected != null && !dragging && !transforming && draft == null,
+                        )
+                    },
+                )
             }
             // The sticker panel refits this surface while it opens, frame by frame: rebase the pan
             // onto the new fit (no-op while unzoomed) instead of leaving a blank band behind.
@@ -1427,59 +1435,22 @@ internal fun InteractiveOverlayPreview(
                     }
                 }
                 if (showTrashZone && !isRepeatOverlay) {
-                    val trashScale by animateFloatAsState(
-                        targetValue = if (overTrash) 1.12f else 1f,
-                        animationSpec = tween(fadeMs),
-                    )
-                    val trashBg by animateColorAsState(
-                        targetValue = if (overTrash) MaterialTheme.colorScheme.error else chromeColor.copy(alpha = 0.92f),
-                        animationSpec = tween(fadeMs),
-                    )
-                    val trashBorder by animateColorAsState(
-                        targetValue = if (overTrash) MaterialTheme.colorScheme.error else Color.White.copy(alpha = 0.24f),
-                        animationSpec = tween(fadeMs),
-                    )
-                    val trashContent by animateColorAsState(
-                        targetValue = if (overTrash) MaterialTheme.colorScheme.onError else Color.White.copy(alpha = 0.92f),
-                        animationSpec = tween(fadeMs),
-                    )
-                    val trashShape = RoundedCornerShape(EwmTheme.shapes.chipRadiusDp)
+                    // UI refresh 4C: the kit's remove target (Stage page: `selected` ground with
+                    // `danger` icon and label while over, `dur-fast`). Same place as before: its
+                    // centre must stay inside the hit circle `isInBottomTrashZone` tests (40 up, r 42).
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 16.dp)
+                            .padding(bottom = EwmTheme.space.space16)
                             .zIndex(3f)
                             .testTag("previewDragTrashZone"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .height(40.dp)
-                                .graphicsLayer {
-                                    scaleX = trashScale
-                                    scaleY = trashScale
-                                }
-                                .clip(trashShape)
-                                .background(trashBg, trashShape)
-                                .border(1.dp, trashBorder, trashShape)
-                                .padding(horizontal = 16.dp)
-                                .then(if (overTrash) Modifier.testTag("previewDragTrashArmed") else Modifier),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.ic_template_list_item_remove),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = trashContent,
-                            )
-                            Text(
-                                text = stringResource(Res.string.preview_drag_to_delete),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = trashContent,
-                                maxLines = 1,
-                            )
-                        }
+                        EwmStageRemoveTarget(
+                            label = stringResource(Res.string.preview_drag_to_delete),
+                            over = overTrash,
+                            modifier = if (overTrash) Modifier.testTag("previewDragTrashArmed") else Modifier,
+                        )
                     }
                 }
                 if (renderFailed) Text(

@@ -3,6 +3,7 @@ package me.rosuh.easywatermark.ui
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -63,6 +64,8 @@ import me.rosuh.easywatermark.ui.overlayCellFrom
 import me.rosuh.easywatermark.ui.withOffset
 import me.rosuh.easywatermark.ui.compose.ColorOption
 import me.rosuh.easywatermark.ui.compose.IconOption
+import me.rosuh.easywatermark.ui.compose.toPngBytes
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.image.ProductAsyncImage
 import me.rosuh.easywatermark.ui.image.ProductThumb
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -163,6 +166,11 @@ fun AndroidEditorScreen(
             }
         }
     }
+    // UI refresh phase 4: the new phone shell's sticker panels import through the same picker the
+    // old IconOption launched (single image, Photo Picker, no permission).
+    val stickerPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> uri?.let(onIconPicked) }
     DisposableEffect(previewImages) {
         AndroidPreviewWorkingSet.attach(previewImages)
         onDispose {
@@ -196,7 +204,8 @@ fun AndroidEditorScreen(
                 if (sel != null) {
                     WaterMarkCanvas(
                         modifier = previewModifier,
-                        waterMark = waterMark,
+                        // ADR-0043-D7: the phone typing draft, preview only.
+                        waterMark = waterMark.withPreviewTextDraft(LocalEditorPreviewTextDraft.current),
                         selectedImage = sel,
                         imageList = imageList,
                         previewImages = previewImages,
@@ -283,6 +292,16 @@ fun AndroidEditorScreen(
             overlayBackHandler = { enabled, onDismissOverlay ->
                 androidx.activity.compose.BackHandler(enabled = enabled, onBack = onDismissOverlay)
             },
+            stickers = EditorStickerBinding(
+                stickers = stickers,
+                onApplyBuiltIn = { builtIn, bitmap -> onApplyBuiltInPng(builtIn.storageKey, bitmap.toPngBytes()) },
+                onApplyUser = onApplySticker,
+                onImport = {
+                    stickerPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onDelete = onDeleteStickers ?: { targets -> targets.forEach(onDeleteSticker) },
+                onReload = onReloadStickers,
+            ),
         )
     }
 }

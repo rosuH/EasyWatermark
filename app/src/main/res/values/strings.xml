@@ -216,7 +216,7 @@
     <string name="sticker_label_sample">Sample</string>
     <string name="sticker_label_private">Private</string>
     <string name="sticker_label_smiley">Smiley</string>
-    <string name="sticker_label_seal_original">Original work seal</string>
+    <string name="sticker_label_seal_original">Original</string>
     <string name="sticker_label_no_reprint">No reprint</string>
     <string name="sticker_label_anti_theft">Image theft will be pursued</string>
     <!-- I2 accessibility: selection / checkbox state phrases (dual-write with composeResources) -->
@@ -308,7 +308,40 @@
     <string name="editor_photo_next">Next</string>
     <string name="editor_template_list_close">Close template list</string>
     <!-- ui-refresh phase 4 4A: keys of worker 4A go directly below this line -->
+    <string name="editor_watermark_text">Watermark text</string>
+    <string name="editor_template_text_placeholder">Enter template text</string>
+    <string name="editor_templates_group">Templates</string>
+    <string name="editor_template_add">Add template</string>
+    <string name="editor_template_edit">Edit template</string>
+    <string name="editor_template_delete">Delete template</string>
+    <string name="editor_template_list_empty">No templates yet</string>
+    <string name="editor_template_use">Use</string>
     <!-- ui-refresh phase 4 4B: keys of worker 4B go directly below this line -->
+    <string name="editor_font_trigger">Choose watermark font: %1$s</string>
+    <string name="editor_font_fill_stroke">Fill and stroke</string>
+    <string name="editor_font_weight">Weight</string>
+    <string name="editor_font_source">Font source</string>
+    <string name="editor_font_list_system">System fonts</string>
+    <string name="editor_font_imported_empty">No imported fonts yet</string>
+    <string name="editor_color_hex">Hex value</string>
     <!-- ui-refresh phase 4 4C: keys of worker 4C go directly below this line -->
     <!-- ui-refresh phase 4 4D: keys of worker 4D go directly below this line -->
+    <!-- The 16 built-in stickers (ADR-0041-A8), in BuiltInSticker order: Cut, Hand, Seal, Poster. `sticker_label_seal_original` is above (its art and label changed with the set). -->
+    <string name="sticker_label_tape_do_not_copy">Do not copy</string>
+    <string name="sticker_label_receipt_sample">Sample</string>
+    <string name="sticker_label_label_private">Private</string>
+    <string name="sticker_label_film_original">Original, date stamp</string>
+    <string name="sticker_label_hand_mine">Mine</string>
+    <string name="sticker_label_hand_signature">Signature</string>
+    <string name="sticker_label_hand_no_repost">Don’t repost</string>
+    <string name="sticker_label_y2k_original">Original content</string>
+    <string name="sticker_label_seal_no_repost">No repost</string>
+    <string name="sticker_label_seal_theft">Image theft will be pursued</string>
+    <string name="sticker_label_seal_rights">All rights reserved</string>
+    <string name="sticker_label_poster_copyright">Copyright</string>
+    <string name="sticker_label_poster_no_ai">No AI training</string>
+    <string name="sticker_label_poster_original">Original</string>
+    <string name="sticker_label_poster_no_repost">Do not repost</string>
+    <!-- Screen-reader name of one of the user's own stickers (they have no names); %1$d is its place in Mine. -->
+    <string name="sticker_label_user">My sticker %1$d</string>
 </resources>

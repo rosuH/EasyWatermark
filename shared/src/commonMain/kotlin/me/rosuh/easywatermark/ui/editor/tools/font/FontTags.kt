@@ -1,0 +1,47 @@
+package me.rosuh.easywatermark.ui.editor.tools.font
+
+import me.rosuh.easywatermark.data.model.WatermarkFontRef
+
+/**
+ * The old font panel's test tags, kept on the equivalent new nodes: the iOS agent script
+ * `editor-font-system-select-export@ios.ad` and `docs/testmap/map.yaml` (`editorFontEntryRow`) name
+ * them. The old panel (`ui/compose/FontPanel.kt`) still uses the same strings until phase 7.
+ */
+internal object FontTags {
+    /** The Font panel's trigger row (inside `editorPanel-font-fontRow`). */
+    const val EntryRow = "editorFontEntryRow"
+
+    /** Fill / Stroke (around `editorPanel-font-paint`). */
+    const val PaintStyle = "editorPaintStyle"
+
+    /** The font list's body. */
+    const val Panel = "editorFontPanel"
+    const val Search = "editorFontSearch"
+    const val SearchClear = "editorFontSearchClear"
+    const val SearchNoMatches = "editorFontSearchNoMatches"
+    const val SourceTabs = "editorFontSourceTabs"
+    const val SystemList = "editorFontSystemList"
+    const val ImportedList = "editorFontImportedList"
+    const val SystemLoading = "editorFontSystemLoading"
+    const val ImportedLoading = "editorFontImportedLoading"
+    const val SystemEmpty = "editorFontSystemEmpty"
+    const val ImportedEmpty = "editorFontImportedEmpty"
+    const val SystemError = "editorFontSystemError"
+    const val ImportedError = "editorFontImportedError"
+    const val Unavailable = "editorFontUnavailable"
+    const val LegacyNote = "editorFontLegacyNote"
+    const val Import = "editorFontImport"
+    const val ImportCancel = "editorFontImportCancel"
+    const val Importing = "editorFontImporting"
+    const val ImportSummary = "editorFontImportSummary"
+    const val ImportFailuresToggle = "editorFontImportFailuresToggle"
+
+    /** "System default" (the list's first row). */
+    const val DefaultRow = "editorFontDefault"
+
+    /** A font row: `editorFontEntry-<fingerprint>` (`system:ios:Times New Roman`, `imported:<sha>`). */
+    fun entry(ref: WatermarkFontRef): String = if (ref is WatermarkFontRef.Default) DefaultRow else "editorFontEntry-${ref.fingerprint()}"
+
+    /** A source segment: `editorFontSource-system` / `-imported`. */
+    fun source(imported: Boolean): String = "editorFontSource-${if (imported) "imported" else "system"}"
+}

@@ -49,7 +49,7 @@ fun IconOption(
     )
 }
 
-private fun ImageBitmap.toPngBytes(): ByteArray {
+internal fun ImageBitmap.toPngBytes(): ByteArray {
     val out = ByteArrayOutputStream()
     asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)
     return out.toByteArray()

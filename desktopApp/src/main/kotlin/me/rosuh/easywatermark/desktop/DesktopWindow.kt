@@ -111,6 +111,7 @@ import me.rosuh.easywatermark.ui.emptyOverlayCellFor
 import me.rosuh.easywatermark.ui.overlayCellFrom
 import me.rosuh.easywatermark.ui.usesLargeScreenDialog
 import me.rosuh.easywatermark.ui.withOffset
+import me.rosuh.easywatermark.ui.withPreviewTextDraft
 import me.rosuh.easywatermark.render.DesktopSaveDecision
 import me.rosuh.easywatermark.render.DesktopWatermarkComposer
 import me.rosuh.easywatermark.session.AppIntent
@@ -153,6 +154,7 @@ import me.rosuh.easywatermark.ui.sharedString
 import me.rosuh.easywatermark.ui.EditorBottomControls
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.editorLayoutClass
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.desktop_menu_help
 import me.rosuh.easywatermark.shared.generated.resources.ic_app_icon_window
@@ -469,6 +471,8 @@ fun launchDesktopWindow() = application {
     }
     // Last measured preview pane size in layout px (density-applied via onSizeChanged).
     var previewBoxSizePx by remember { mutableStateOf(IntSize.Zero) }
+    // ADR-0043-D7: the phone typing state's text draft (narrow windows), painted only, never persisted.
+    var previewTextDraft by remember { mutableStateOf<String?>(null) }
     // UI-only CLAMP drag draft (never Session/export). selectionId + offsets.
     // E0: Session owns product route; FileDialog stays Desktop edge.
     val launchUi by session.launchScreenUiStateFlow.collectAsState()
@@ -632,7 +636,7 @@ fun launchDesktopWindow() = application {
         val frozen = freezeCurrentItemInput()
         val ox = overrideOffset?.first ?: frozen.offsetX
         val oy = overrideOffset?.second ?: frozen.offsetY
-        val wm = session.launchScreenUiStateFlow.value.waterMark
+        val wm = session.launchScreenUiStateFlow.value.waterMark.withPreviewTextDraft(previewTextDraft)
         val isText = wm.markMode == WatermarkMode.Text
         val maxEdge = DesktopPreviewRaster.maxEdgeForPaint(
             isDraft = isDraft,
@@ -1352,6 +1356,170 @@ fun launchDesktopWindow() = application {
                             }
                         }
                     }
+                    // The sticker library's actions, shared by the old icon option (inspector, legacy phone
+                    // editor) and the new phone shell's sticker binding (UI refresh phase 4).
+                    suspend fun sanitizeSingleOffsetIfNeeded() {
+                        val current = session.launchScreenUiStateFlow.value.curImageInfo ?: return
+                        if (repo.waterMark.first().tileMode != WatermarkTileMode.CLAMP) return
+                        val coerced = me.rosuh.easywatermark.data.model.StickerPlacement
+                            .sanitizeLiveSingleOffset(current.offsetX, current.offsetY) ?: return
+                        session.applyOffset(
+                            current.copy(offsetX = coerced.first, offsetY = coerced.second),
+                        )
+                    }
+                    fun deleteStickers(
+                        targets: List<me.rosuh.easywatermark.data.model.Sticker>,
+                    ) {
+                        if (targets.isEmpty()) return
+                        stickerActionGen.incrementAndGet()
+                        scope.launch {
+                            val ids = targets.map { it.id }.toSet()
+                            try {
+                                val remaining = stickerCatalogMutex.withLock {
+                                    val (decoded, deletedOrphanIcons) = withContext(Dispatchers.IO) {
+                                        val next = me.rosuh.easywatermark.data.model.StickerCatalog.removeAll(
+                                            DesktopIconPersistence.readCatalogText(stickerDir),
+                                            ids,
+                                        )
+                                        DesktopIconPersistence.writeCatalogText(stickerDir, next)
+                                        val decoded = me.rosuh.easywatermark.data.model.StickerCatalog.decode(next)
+                                        val remainingIcons = decoded.mapTo(mutableSetOf()) { it.icon.value }
+                                        val ownedDir = stickerDir.canonicalFile
+                                        val orphaned = targets.asSequence()
+                                            .map { it.icon.value }
+                                            .distinct()
+                                            .filter { it !in remainingIcons }
+                                            .toList()
+                                        orphaned.forEach { path ->
+                                            val canonical = File(path).canonicalFile
+                                            val owned = canonical.parentFile == ownedDir &&
+                                                canonical.name.startsWith("icon-")
+                                            if (owned) canonical.delete()
+                                        }
+                                        decoded to orphaned.toSet()
+                                    }
+                                    val currentLiveIcon = repo.waterMark.first().iconUri.value
+                                    if (currentLiveIcon.isNotEmpty() && currentLiveIcon in deletedOrphanIcons) {
+                                        repo.updateIcon(MediaRef.Empty)
+                                    }
+                                    decoded
+                                }
+                                reloadStickersJob?.cancel()
+                                stickers = remaining
+                            } catch (t: Throwable) {
+                                if (t is CancellationException) throw t
+                                status = "Failed: ${t.message}"
+                            }
+                        }
+                    }
+                    fun importSticker() {
+                        val dialog = FileDialog(window, "Open icon", FileDialog.LOAD).apply {
+                            setFilenameFilter { _, fileName ->
+                                fileName.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
+                            }
+                            isVisible = true
+                        }
+                        val dir = dialog.directory
+                        val name = dialog.file
+                        if (dir != null && name != null) {
+                            val selected = File(dir, name)
+                            val gen = stickerActionGen.incrementAndGet()
+                            scope.launch {
+                                try {
+                                    val copied = withContext(Dispatchers.IO) {
+                                        DesktopIconPersistence.persistLibraryIcon(
+                                            selected,
+                                            stickerDir,
+                                            java.util.UUID.randomUUID().toString(),
+                                        )
+                                    }
+                                    val ref = MediaRef(copied.absolutePath)
+                                    val sticker = me.rosuh.easywatermark.data.model.Sticker(
+                                        id = java.util.UUID.randomUUID().toString(),
+                                        icon = ref,
+                                    )
+                                    val loaded = stickerCatalogMutex.withLock {
+                                        val decoded = withContext(Dispatchers.IO) {
+                                            val next = me.rosuh.easywatermark.data.model.StickerCatalog.add(
+                                                DesktopIconPersistence.readCatalogText(stickerDir),
+                                                sticker,
+                                            )
+                                            DesktopIconPersistence.writeCatalogText(stickerDir, next)
+                                            me.rosuh.easywatermark.data.model.StickerCatalog.decode(next)
+                                        }
+                                        if (gen == stickerActionGen.get()) {
+                                            session.applyConfigIf(
+                                                stillValid = { gen == stickerActionGen.get() },
+                                                change = WatermarkConfigChange.Icon(ref),
+                                            )
+                                        }
+                                        decoded
+                                    }
+                                    reloadStickersJob?.cancel()
+                                    stickers = loaded
+                                } catch (t: Throwable) {
+                                    if (t is CancellationException) throw t
+                                    status = "Failed: ${t.message}"
+                                }
+                            }
+                        }
+                    }
+                    fun applyBuiltInSticker(key: String, bitmap: ImageBitmap) {
+                        val gen = stickerActionGen.incrementAndGet()
+                        scope.launch {
+                            try {
+                                val bytes = DesktopWatermarkTextRenderer.encodePng(bitmap)
+                                val file = withContext(Dispatchers.IO) {
+                                    DesktopIconPersistence.persistBuiltInPng(
+                                        bytes = bytes,
+                                        iconsDir = stickerDir,
+                                        key = key,
+                                    )
+                                }
+                                if (gen != stickerActionGen.get()) return@launch
+                                session.applyConfigIf(
+                                    stillValid = { gen == stickerActionGen.get() },
+                                    change = WatermarkConfigChange.Icon(MediaRef(file.absolutePath)),
+                                ) ?: return@launch
+                                if (gen != stickerActionGen.get()) return@launch
+                                sanitizeSingleOffsetIfNeeded()
+                                submitPreviewPaint(isDraft = false)
+                            } catch (t: Throwable) {
+                                if (t is CancellationException) throw t
+                                status = "Failed: ${t.message}"
+                            }
+                        }
+                    }
+                    fun applyUserSticker(sticker: me.rosuh.easywatermark.data.model.Sticker) {
+                        val gen = stickerActionGen.incrementAndGet()
+                        scope.launch {
+                            val applied = stickerCatalogMutex.withLock {
+                                if (gen != stickerActionGen.get()) return@withLock false
+                                val stillInCatalog = withContext(Dispatchers.IO) {
+                                    val existing = DesktopIconPersistence.readCatalogText(stickerDir)
+                                    val decoded = me.rosuh.easywatermark.data.model.StickerCatalog.decode(existing)
+                                    if (decoded.none { it.id == sticker.id }) {
+                                        false
+                                    } else {
+                                        val next = me.rosuh.easywatermark.data.model.StickerCatalog
+                                            .markUsed(existing, sticker.id)
+                                        if (next != existing) {
+                                            DesktopIconPersistence.writeCatalogText(stickerDir, next)
+                                        }
+                                        true
+                                    }
+                                }
+                                if (!stillInCatalog || gen != stickerActionGen.get()) return@withLock false
+                                session.applyConfigIf(
+                                    stillValid = { gen == stickerActionGen.get() },
+                                    change = WatermarkConfigChange.Icon(sticker.icon),
+                                ) != null
+                            }
+                            if (!applied || gen != stickerActionGen.get()) return@launch
+                            sanitizeSingleOffsetIfNeeded()
+                            submitPreviewPaint(isDraft = false)
+                        }
+                    }
                     // I1: window size in Dp → pure EditorLayoutClass (Expanded on typical Desktop).
                     BoxWithConstraints(modifier = shellModifier.macFullWindowContentInsets()) {
                     val layoutClass = remember(maxWidth, maxHeight) {
@@ -1372,6 +1540,14 @@ fun launchDesktopWindow() = application {
                             templateList = templateListPainter,
                         ),
                         preview = { previewModifier ->
+                            // ADR-0043-D7: repaint the cell for each typed draft (source stays resident).
+                            val textDraft = me.rosuh.easywatermark.ui.LocalEditorPreviewTextDraft.current
+                            LaunchedEffect(textDraft) {
+                                if (textDraft != previewTextDraft) {
+                                    previewTextDraft = textDraft
+                                    submitPreviewPaint(isDraft = false)
+                                }
+                            }
                             val dragItem = selectedForStrip
                             val selectedPath = dragItem?.uri?.value
                             val chrome = OverlayPreviewPolicy.decide(
@@ -1465,174 +1641,15 @@ fun launchDesktopWindow() = application {
                             LaunchedEffect(sheetReq) {
                                 reloadStickers()
                             }
-                            suspend fun sanitizeSingleOffsetIfNeeded() {
-                                val current = session.launchScreenUiStateFlow.value.curImageInfo ?: return
-                                if (repo.waterMark.first().tileMode != WatermarkTileMode.CLAMP) return
-                                val coerced = me.rosuh.easywatermark.data.model.StickerPlacement
-                                    .sanitizeLiveSingleOffset(current.offsetX, current.offsetY) ?: return
-                                session.applyOffset(
-                                    current.copy(offsetX = coerced.first, offsetY = coerced.second),
-                                )
-                            }
-                            fun deleteStickers(
-                                targets: List<me.rosuh.easywatermark.data.model.Sticker>,
-                            ) {
-                                if (targets.isEmpty()) return
-                                stickerActionGen.incrementAndGet()
-                                scope.launch {
-                                    val ids = targets.map { it.id }.toSet()
-                                    try {
-                                        val remaining = stickerCatalogMutex.withLock {
-                                            val (decoded, deletedOrphanIcons) = withContext(Dispatchers.IO) {
-                                                val next = me.rosuh.easywatermark.data.model.StickerCatalog.removeAll(
-                                                    DesktopIconPersistence.readCatalogText(stickerDir),
-                                                    ids,
-                                                )
-                                                DesktopIconPersistence.writeCatalogText(stickerDir, next)
-                                                val decoded = me.rosuh.easywatermark.data.model.StickerCatalog.decode(next)
-                                                val remainingIcons = decoded.mapTo(mutableSetOf()) { it.icon.value }
-                                                val ownedDir = stickerDir.canonicalFile
-                                                val orphaned = targets.asSequence()
-                                                    .map { it.icon.value }
-                                                    .distinct()
-                                                    .filter { it !in remainingIcons }
-                                                    .toList()
-                                                orphaned.forEach { path ->
-                                                    val canonical = File(path).canonicalFile
-                                                    val owned = canonical.parentFile == ownedDir &&
-                                                        canonical.name.startsWith("icon-")
-                                                    if (owned) canonical.delete()
-                                                }
-                                                decoded to orphaned.toSet()
-                                            }
-                                            val currentLiveIcon = repo.waterMark.first().iconUri.value
-                                            if (currentLiveIcon.isNotEmpty() && currentLiveIcon in deletedOrphanIcons) {
-                                                repo.updateIcon(MediaRef.Empty)
-                                            }
-                                            decoded
-                                        }
-                                        reloadStickersJob?.cancel()
-                                        stickers = remaining
-                                    } catch (t: Throwable) {
-                                        if (t is CancellationException) throw t
-                                        status = "Failed: ${t.message}"
-                                    }
-                                }
-                            }
                             StickerPanelOnIcon(
                                 waterMark = mark,
                                 userStickers = stickers,
                                 modifier = optionModifier,
                                 enabled = !busy,
                                 useLargeDialog = usesLargeScreenDialog(layoutClass),
-                                onAdd = {
-                                    val dialog = FileDialog(window, "Open icon", FileDialog.LOAD).apply {
-                                        setFilenameFilter { _, fileName ->
-                                            fileName.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
-                                        }
-                                        isVisible = true
-                                    }
-                                    val dir = dialog.directory
-                                    val name = dialog.file
-                                    if (dir != null && name != null) {
-                                        val selected = File(dir, name)
-                                        val gen = stickerActionGen.incrementAndGet()
-                                        scope.launch {
-                                            try {
-                                                val copied = withContext(Dispatchers.IO) {
-                                                    DesktopIconPersistence.persistLibraryIcon(
-                                                        selected,
-                                                        stickerDir,
-                                                        java.util.UUID.randomUUID().toString(),
-                                                    )
-                                                }
-                                                val ref = MediaRef(copied.absolutePath)
-                                                val sticker = me.rosuh.easywatermark.data.model.Sticker(
-                                                    id = java.util.UUID.randomUUID().toString(),
-                                                    icon = ref,
-                                                )
-                                                val loaded = stickerCatalogMutex.withLock {
-                                                    val decoded = withContext(Dispatchers.IO) {
-                                                        val next = me.rosuh.easywatermark.data.model.StickerCatalog.add(
-                                                            DesktopIconPersistence.readCatalogText(stickerDir),
-                                                            sticker,
-                                                        )
-                                                        DesktopIconPersistence.writeCatalogText(stickerDir, next)
-                                                        me.rosuh.easywatermark.data.model.StickerCatalog.decode(next)
-                                                    }
-                                                    if (gen == stickerActionGen.get()) {
-                                                        session.applyConfigIf(
-                                                            stillValid = { gen == stickerActionGen.get() },
-                                                            change = WatermarkConfigChange.Icon(ref),
-                                                        )
-                                                    }
-                                                    decoded
-                                                }
-                                                reloadStickersJob?.cancel()
-                                                stickers = loaded
-                                            } catch (t: Throwable) {
-                                                if (t is CancellationException) throw t
-                                                status = "Failed: ${t.message}"
-                                            }
-                                        }
-                                    }
-                                },
-                                onApplyBuiltIn = { builtIn, bitmap ->
-                                    val gen = stickerActionGen.incrementAndGet()
-                                    scope.launch {
-                                        try {
-                                            val bytes = DesktopWatermarkTextRenderer.encodePng(bitmap)
-                                            val file = withContext(Dispatchers.IO) {
-                                                DesktopIconPersistence.persistBuiltInPng(
-                                                    bytes = bytes,
-                                                    iconsDir = stickerDir,
-                                                    key = builtIn.key,
-                                                )
-                                            }
-                                            if (gen != stickerActionGen.get()) return@launch
-                                            session.applyConfigIf(
-                                                stillValid = { gen == stickerActionGen.get() },
-                                                change = WatermarkConfigChange.Icon(MediaRef(file.absolutePath)),
-                                            ) ?: return@launch
-                                            if (gen != stickerActionGen.get()) return@launch
-                                            sanitizeSingleOffsetIfNeeded()
-                                            submitPreviewPaint(isDraft = false)
-                                        } catch (t: Throwable) {
-                                            if (t is CancellationException) throw t
-                                            status = "Failed: ${t.message}"
-                                        }
-                                    }
-                                },
-                                onApplyUser = { sticker ->
-                                    val gen = stickerActionGen.incrementAndGet()
-                                    scope.launch {
-                                        val applied = stickerCatalogMutex.withLock {
-                                            if (gen != stickerActionGen.get()) return@withLock false
-                                            val stillInCatalog = withContext(Dispatchers.IO) {
-                                                val existing = DesktopIconPersistence.readCatalogText(stickerDir)
-                                                val decoded = me.rosuh.easywatermark.data.model.StickerCatalog.decode(existing)
-                                                if (decoded.none { it.id == sticker.id }) {
-                                                    false
-                                                } else {
-                                                    val next = me.rosuh.easywatermark.data.model.StickerCatalog
-                                                        .markUsed(existing, sticker.id)
-                                                    if (next != existing) {
-                                                        DesktopIconPersistence.writeCatalogText(stickerDir, next)
-                                                    }
-                                                    true
-                                                }
-                                            }
-                                            if (!stillInCatalog || gen != stickerActionGen.get()) return@withLock false
-                                            session.applyConfigIf(
-                                                stillValid = { gen == stickerActionGen.get() },
-                                                change = WatermarkConfigChange.Icon(sticker.icon),
-                                            ) != null
-                                        }
-                                        if (!applied || gen != stickerActionGen.get()) return@launch
-                                        sanitizeSingleOffsetIfNeeded()
-                                        submitPreviewPaint(isDraft = false)
-                                    }
-                                },
+                                onAdd = { importSticker() },
+                                onApplyBuiltIn = { builtIn, bitmap -> applyBuiltInSticker(builtIn.key, bitmap) },
+                                onApplyUser = { applyUserSticker(it) },
                                 onDeleteUser = { deleteStickers(listOf(it)) },
                                 onDeleteUsers = { deleteStickers(it) },
                                 onClear = { clearLiveSticker() },
@@ -1644,6 +1661,15 @@ fun launchDesktopWindow() = application {
                         // ADR-0046-D5: About is in the application menu, not the editor toolbar.
                         onGoAboutScreen = null,
                         onClearWatermark = { clearLiveSticker() },
+                        // UI refresh phase 4: the new phone shell's sticker panels (narrow windows).
+                        stickers = EditorStickerBinding(
+                            stickers = stickers,
+                            onApplyBuiltIn = { builtIn, bitmap -> applyBuiltInSticker(builtIn.storageKey, bitmap) },
+                            onApplyUser = { applyUserSticker(it) },
+                            onImport = { importSticker() },
+                            onDelete = { deleteStickers(it) },
+                            onReload = { reloadStickers() },
+                        ),
                         onImageSelected = { info ->
                             filmstripSwitchJob?.cancel()
                             filmstripSwitchJob = scope.launch {

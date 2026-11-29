@@ -16,6 +16,7 @@ import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.EditorTypingKind
 import me.rosuh.easywatermark.ui.editor.EditorTypingSession
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 
 // The phone editor's tool contract (UI refresh phase 4, ADR-0043).
@@ -70,6 +71,8 @@ class EditorToolPanelContext(
     val stageNotices: EditorStageNotices,
     /** Transitional host slots from the old editor; see [EditorHostOptionSlots]. */
     val hostSlots: EditorHostOptionSlots,
+    /** The host's sticker library (user stickers, apply, import, delete, reload) for the sticker panels; added by worker 4D. */
+    val stickers: EditorStickerBinding = EditorStickerBinding.Empty,
 )
 
 /**

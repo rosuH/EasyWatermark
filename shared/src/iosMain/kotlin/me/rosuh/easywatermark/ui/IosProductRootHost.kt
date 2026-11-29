@@ -126,6 +126,7 @@ import me.rosuh.easywatermark.ui.compose.IconWatermarkOption
 import me.rosuh.easywatermark.ui.compose.TextColorOption
 import me.rosuh.easywatermark.ui.compose.formatArgbHexColor
 import me.rosuh.easywatermark.ui.editorLayoutClass
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
 import me.rosuh.easywatermark.ui.theme.AppTheme
 import me.rosuh.easywatermark.ui.theme.EwmColorMode
@@ -344,6 +345,8 @@ class IosProductRootHost(
     private var libraryDerivativeBitmap by mutableStateOf<ImageBitmap?>(null)
     private var libraryDerivativePath by mutableStateOf<String?>(null)
     private var previewGen: Int = 0
+    /** ADR-0043-D7: the phone typing state's text draft, painted only, never persisted. */
+    private var previewTextDraft: String? = null
     private val photoKitResolveFailedIds = linkedSetOf<String>()
     private var photoKitFastPathForTests: (suspend (assetId: String, targetPx: Int) -> ImageBitmap?)? =
         null
@@ -1191,6 +1194,16 @@ class IosProductRootHost(
                             templateList = templateListPainter,
                         ),
                         preview = { previewModifier ->
+                            // ADR-0043-D7: repaint the cell for each typed draft (source stays resident).
+                            val textDraft = LocalEditorPreviewTextDraft.current
+                            LaunchedEffect(textDraft) {
+                                if (textDraft != previewTextDraft) {
+                                    previewTextDraft = textDraft
+                                    previewGen++
+                                    val gen = previewGen
+                                    hostScope.launch { renderPreviewForCurrentSelection(gen = gen) }
+                                }
+                            }
                             val dragItem = launchUi.curImageInfo ?: sessionImages.firstOrNull()
                             val dragPath = dragItem?.uri?.value.orEmpty()
                             val isTextMode = waterMark.markMode == WatermarkMode.Text
@@ -1323,7 +1336,7 @@ class IosProductRootHost(
                                 useLargeDialog = usesLargeScreenDialog(layoutClass),
                                 onAdd = onPickIcon,
                                 onApplyBuiltIn = { builtIn, bitmap ->
-                                    applyBuiltInSticker(builtIn, bitmap)
+                                    applyBuiltInSticker(builtIn.key, bitmap)
                                 },
                                 onApplyUser = { applySticker(it) },
                                 onDeleteUser = { deleteSticker(it) },
@@ -1353,6 +1366,15 @@ class IosProductRootHost(
                         },
                         onGoAboutScreen = { openAboutFromEditor() },
                         onClearWatermark = { clearLiveSticker() },
+                        // UI refresh phase 4: the new phone shell's sticker panels.
+                        stickers = EditorStickerBinding(
+                            stickers = stickers,
+                            onApplyBuiltIn = { builtIn, bitmap -> applyBuiltInSticker(builtIn.storageKey, bitmap) },
+                            onApplyUser = { applySticker(it) },
+                            onImport = onPickIcon,
+                            onDelete = { deleteStickers(it) },
+                            onReload = { reloadStickers() },
+                        ),
                         onImageSelected = { info ->
                             scope.launch {
                                 val path = info.uri.value
@@ -2280,21 +2302,21 @@ class IosProductRootHost(
         }
     }
 
+    /**
+     * [key] names the deterministic file (`icon_builtin_<key>.png`). Every pick rewrites it, as
+     * Android and Desktop do: a readable cached file may hold art an older build wrote under the
+     * same key (ADR-0041-A9, lead's ruling), so it is never reused.
+     */
     private fun applyBuiltInSticker(
-        builtIn: me.rosuh.easywatermark.ui.compose.BuiltInSticker,
+        key: String,
         bitmap: ImageBitmap,
     ) {
         val gen = ++stickerActionGen
         stickerSwitchJob?.cancel()
         stickerSwitchJob = hostScope.launch {
             val path = withContext(Dispatchers.Default) {
-                val expectedRef = MediaRef(IosIconPersistence.builtInIconPath(builtIn.key))
-                if (IosIconPersistence.canReadIcon(expectedRef)) {
-                    expectedRef.value
-                } else {
-                    val bytes = me.rosuh.easywatermark.render.IosWatermarkRenderer.encodePng(bitmap)
-                    IosIconPersistence.writeBuiltInIconBytes(builtIn.key, bytes)
-                }
+                val bytes = me.rosuh.easywatermark.render.IosWatermarkRenderer.encodePng(bitmap)
+                IosIconPersistence.writeBuiltInIconBytes(key, bytes)
             }
             if (disposed || gen != stickerActionGen) return@launch
             val committed = services.session.applyConfigIf(
@@ -2510,7 +2532,7 @@ class IosProductRootHost(
         }
         val sourcePath = forcePath ?: cur?.uri?.value.orEmpty()
         if (sourcePath.isBlank()) return
-        val wm = forceWaterMark ?: launch.waterMark
+        val wm = (forceWaterMark ?: launch.waterMark).withPreviewTextDraft(previewTextDraft)
         val previewBucket = committedPreviewBucket
         val ox = draftOffset?.first ?: forceOffsetX ?: cur?.offsetX ?: 0.5f
         val oy = draftOffset?.second ?: forceOffsetY ?: cur?.offsetY ?: 0.5f

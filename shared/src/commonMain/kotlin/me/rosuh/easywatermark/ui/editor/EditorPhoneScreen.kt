@@ -69,7 +69,9 @@ import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
 import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_text
 import me.rosuh.easywatermark.ui.FontPanelUiState
 import me.rosuh.easywatermark.ui.LocalEditorProgressiveSlotPresentation
+import me.rosuh.easywatermark.ui.LocalEditorPreviewTextDraft
 import me.rosuh.easywatermark.ui.LocalPreviewInteraction
+import me.rosuh.easywatermark.ui.withPreviewTextDraft
 import me.rosuh.easywatermark.ui.PreviewInteraction
 import me.rosuh.easywatermark.ui.editor.tools.EditorDockLibraryPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
@@ -77,6 +79,7 @@ import me.rosuh.easywatermark.ui.editor.tools.EditorStageNotices
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmDock
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockDefaults
@@ -130,6 +133,7 @@ internal fun EditorPhoneScreen(
     overlayBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     tools: EditorPhoneToolSet = EditorPhoneToolSet.Default,
+    stickers: EditorStickerBinding = EditorStickerBinding.Empty,
 ) {
     val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
     val selected = selectedImage ?: imageList.firstOrNull()
@@ -153,10 +157,20 @@ internal fun EditorPhoneScreen(
 
     val stageNotices = remember { StageNoticeState() }
     val keyboard = LocalSoftwareKeyboardController.current
+    // ADR-0043-D7: the photo follows the draft while the watermark text is typed. After Done it keeps
+    // the committed text until the host's watermark leaves the text it had, so the photo never
+    // flashes the old text while the host persists. (text before Done, committed text)
+    var doneText by remember { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(waterMark.text) { if (doneText?.first != waterMark.text) doneText = null }
+    val typingWatermark = dock.state.typing?.takeIf { it.kind == EditorTypingKind.EditWatermark }
+    val previewTextDraft = typingWatermark?.draft ?: doneText?.takeIf { it.first == waterMark.text }?.second
     fun commitTyping() {
         val session = dock.commitTyping() ?: return
         when (val kind = session.kind) {
-            EditorTypingKind.EditWatermark -> events.onConfigChange(WatermarkConfigChange.Text(session.draft))
+            EditorTypingKind.EditWatermark -> {
+                doneText = waterMark.text to session.draft
+                events.onConfigChange(WatermarkConfigChange.Text(session.draft))
+            }
             // As the old template sheet did: the edit stamps the modification time.
             is EditorTypingKind.EditTemplate -> events.onUpdateTemplate(
                 kind.template.copy(content = session.draft, lastModifiedDate = Clock.System.now()),
@@ -172,17 +186,25 @@ internal fun EditorPhoneScreen(
 
     val interaction = PreviewInteraction(
         identity = selected?.uri?.value.orEmpty(),
-        config = waterMark,
+        // Gestures while typing start from what the photo shows (the draft); they never write text.
+        config = waterMark.withPreviewTextDraft(previewTextDraft),
         onConfig = events.onConfigChange,
         // ADR-0040-A5 with 0043-D7 (lead's ruling): the second tap on a selected text watermark types.
         onEditText = { dock.enterTyping(EditorTypingKind.EditWatermark, waterMark.text) },
         onClear = {
-            if (waterMark.markMode == WatermarkMode.Image) events.onClearWatermark()
-            else events.onConfigChange(WatermarkConfigChange.Text(""))
+            when {
+                waterMark.markMode == WatermarkMode.Image -> events.onClearWatermark()
+                // Nothing is written before Done: removing while typing empties the draft.
+                typingWatermark != null -> dock.editDraft("")
+                else -> events.onConfigChange(WatermarkConfigChange.Text(""))
+            }
         },
     )
 
-    CompositionLocalProvider(LocalPreviewInteraction provides interaction) {
+    CompositionLocalProvider(
+        LocalPreviewInteraction provides interaction,
+        LocalEditorPreviewTextDraft provides previewTextDraft,
+    ) {
         // What an ancestor already padded for (Android's product root pads for the keyboard).
         var consumedInsets by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
         Box(modifier.fillMaxSize().onConsumedWindowInsetsChanged { consumedInsets = it }.testTag("sharedComposeEditorScreen")) {
@@ -228,6 +250,7 @@ internal fun EditorPhoneScreen(
                     events = events,
                     stageNotices = stageNotices,
                     hostSlots = hostSlots,
+                    stickers = stickers,
                 )
 
                 Column(Modifier.fillMaxSize()) {

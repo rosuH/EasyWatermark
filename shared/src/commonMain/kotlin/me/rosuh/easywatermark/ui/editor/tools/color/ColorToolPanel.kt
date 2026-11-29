@@ -2,20 +2,131 @@ package me.rosuh.easywatermark.ui.editor.tools.color
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.testTag
+import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.shared.generated.resources.editor_tool_color
+import me.rosuh.easywatermark.shared.generated.resources.editor_color_hex
+import me.rosuh.easywatermark.ui.editor.EditorTestTags
+import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
-import me.rosuh.easywatermark.ui.editor.tools.EditorToolPlaceholderRow
+import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
+import me.rosuh.easywatermark.ui.kit.containers.EwmDockRowSpan
+import me.rosuh.easywatermark.ui.kit.content.EwmColorPicker
+import me.rosuh.easywatermark.ui.kit.content.EwmColorPickerLayout
+import me.rosuh.easywatermark.ui.kit.content.EwmSwatch
+import me.rosuh.easywatermark.ui.kit.content.EwmSwatchPresets
+import me.rosuh.easywatermark.ui.kit.inputs.EwmHexField
+import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.EwmTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Color panel: the colour picker's dock layout (4 × 2 swatches beside the field, hue and hex below).
- * Owner: worker 4B. PLACEHOLDER (phase 4-0): replace this file, keep the object name.
+ * Color panel (EditorPhoneStyle "颜色", guide 07): the ColorPicker's dock layout filling the three
+ * rows: the 4 × 2 swatches (seven presets, the custom well last) beside the saturation × value field,
+ * the hue strip with the hex value (no chip: the colour already shows in the knob and the swatch).
+ * Pointer has a single 28 swatch row that cannot stand beside the field, so there the swatches take
+ * the first row and the picker (32 rows) the other two.
+ *
+ * Writes `WatermarkConfigChange.Color` with an opaque ARGB int, every drag frame included (the host
+ * conflates persistence, as for sliders); a value equal to the stored colour is not sent. A preset is
+ * the same int the old swatches wrote (the `preset-*` tokens are `DefaultTextColorPalette`).
+ *
+ * ADR-0046-D6 (no alpha), lead's ruling on its open point: a stored colour with alpha below 255 is
+ * shown and edited as its opaque colour and rewritten (opaque) only when the user changes the colour.
+ *
+ * Tags: `editorPanel-color-picker`, `editorPanel-color-swatches`, `editorPanel-color-hex`; each cell
+ * keeps the old `colorSwatch-<AARRGGBB>` / `colorSwatch-custom`.
  */
 object ColorToolPanel : EditorToolPanel {
     @Composable
     override fun ColumnScope.Rows(context: EditorToolPanelContext) {
-        EditorToolPlaceholderRow(stringResource(Res.string.editor_tool_color))
+        val stored = context.waterMark.textColor
+        val shown = Color(opaque(stored))
+        val presets = List(EwmSwatchPresets.Count) { opaque(EwmSwatchPresets.color(EwmTheme.colors, it).toArgb()) }
+        val presetIndex = presets.indexOf(opaque(stored))
+        // The custom well remembers the last custom colour while the panel is up, so a preset and back
+        // finds it again (ColorSwatches "自定义格"). A custom colour on opening seeds it.
+        var lastCustom by remember { mutableStateOf(if (presetIndex < 0) opaque(stored) else null) }
+        val customColor = if (presetIndex < 0) shown else lastCustom?.let { Color(it) }
+        val latestStored by rememberUpdatedState(stored)
+        val onConfigChange by rememberUpdatedState(context.events.onConfigChange)
+        fun write(argb: Int, custom: Boolean) {
+            val next = opaque(argb)
+            if (custom) lastCustom = next
+            if (next != latestStored) onConfigChange(WatermarkConfigChange.Color(next))
+        }
+
+        val swatches: @Composable () -> Unit = {
+            TaggedColorSwatches(
+                selected = if (presetIndex >= 0) EwmSwatch.Preset(presetIndex) else EwmSwatch.Custom,
+                customColor = customColor,
+                onSelect = { swatch ->
+                    when (swatch) {
+                        is EwmSwatch.Preset -> write(presets[swatch.index], custom = false)
+                        // An empty well has nothing to apply; the picker beside it is the way in.
+                        EwmSwatch.Custom -> lastCustom?.let { write(it, custom = true) }
+                    }
+                },
+                cellTag = { swatch ->
+                    when (swatch) {
+                        is EwmSwatch.Preset -> "colorSwatch-" + argbTag(presets[swatch.index])
+                        EwmSwatch.Custom -> "colorSwatch-custom"
+                    }
+                },
+                modifier = Modifier.testTag(EditorTestTags.panelControl(EditorTool.Color, "swatches")),
+            )
+        }
+        val hexLabel = stringResource(Res.string.editor_color_hex)
+        val hex: @Composable () -> Unit = {
+            EwmHexField(
+                color = shown,
+                onCommit = { write(it.toArgb(), custom = true) },
+                contentDescription = hexLabel,
+                modifier = Modifier.testTag(EditorTestTags.panelControl(EditorTool.Color, "hex")),
+            )
+        }
+        val pickerTag = Modifier.testTag(EditorTestTags.panelControl(EditorTool.Color, "picker"))
+        if (context.density == EwmDensity.Pointer) {
+            EwmDockRow { swatches() }
+            EwmDockRow(span = EwmDockRowSpan.Double) {
+                EwmColorPicker(
+                    color = shown,
+                    onColorChange = { write(it.toArgb(), custom = true) },
+                    onColorChangeFinished = {},
+                    modifier = pickerTag.weight(1f),
+                    layout = EwmColorPickerLayout.Dock,
+                    hex = hex,
+                )
+            }
+        } else {
+            // One row holding all three: the picker's dock layout is two rows of field and a hue row.
+            EwmDockRow {
+                EwmColorPicker(
+                    color = shown,
+                    onColorChange = { write(it.toArgb(), custom = true) },
+                    onColorChangeFinished = {},
+                    modifier = pickerTag.weight(1f),
+                    layout = EwmColorPickerLayout.Dock,
+                    swatches = swatches,
+                    hex = hex,
+                )
+            }
+        }
     }
+
+    private fun opaque(argb: Int): Int = argb or OpaqueAlpha
+
+    /** The old swatch tag body: eight upper-case hex digits, alpha first (`FFFFB800`). */
+    private fun argbTag(argb: Int): String = (argb.toLong() and 0xFFFFFFFFL).toString(16).uppercase().padStart(8, '0')
+
+    private const val OpaqueAlpha = 0xFF shl 24
 }

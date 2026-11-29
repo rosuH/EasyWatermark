@@ -177,7 +177,7 @@ class EditorPhoneShellUiTest {
     @Test
     fun expandedDockHidesTheFilmstrip_andCloseBringsItBack() = runShell { _ ->
         val rest = stage()
-        onNodeWithText("Template List").performClick()
+        node(EditorTestTags.panelControl(EditorTool.Content, "templateList")).performClick()
         waitForIdle()
         node(EditorTestTags.library(EditorDockList.Templates)).assertExists()
         node("editorMainFilmstrip").assertDoesNotExist()
@@ -193,12 +193,12 @@ class EditorPhoneShellUiTest {
     @Test
     fun backClosesTypingThenTheListThenFallsThrough() = runShell { shell ->
         assertFalse(shell.back.enabled, "at rest Back belongs to the host (exit confirm)")
-        onNodeWithText("Template List").performClick()
+        node(EditorTestTags.panelControl(EditorTool.Content, "templateList")).performClick()
         waitForIdle()
         pressBack(shell)
         node(EditorTestTags.library(EditorDockList.Templates)).assertDoesNotExist()
         node("editorMainFilmstrip").assertExists()
-        onNodeWithText("Edit watermark").performClick()
+        node(EditorTestTags.panelControl(EditorTool.Content, "text")).performClick()
         waitForIdle()
         node(EditorTestTags.TypingCancel).assertExists()
         node("editorMainFilmstrip").assertDoesNotExist()
@@ -212,14 +212,14 @@ class EditorPhoneShellUiTest {
     @Test
     fun typingWritesTheTextOnlyOnDone_andDoneIsDisabledWhileEmpty() = runShell { shell ->
         val field = hasSetTextAction() and hasAnyAncestor(hasTestTag(EditorTestTags.TypingInput))
-        onNodeWithText("Edit watermark").performClick()
+        node(EditorTestTags.panelControl(EditorTool.Content, "text")).performClick()
         waitForIdle()
         onNode(field, useUnmergedTree = true).performTextReplacement("Draft")
         node(EditorTestTags.TypingCancel).performClick()
         waitForIdle()
         assertTrue(shell.changes.none { it is WatermarkConfigChange.Text }, "Cancel restores: nothing written")
 
-        onNodeWithText("Edit watermark").performClick()
+        node(EditorTestTags.panelControl(EditorTool.Content, "text")).performClick()
         waitForIdle()
         onNode(field, useUnmergedTree = true).performTextReplacement("")
         node(EditorTestTags.TypingDone).assertIsNotEnabled()
