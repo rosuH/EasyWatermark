@@ -29,8 +29,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmSize
 import me.rosuh.easywatermark.ui.theme.EwmSpace
@@ -65,7 +68,7 @@ private class EwmCropMarksNode : Modifier.Node(), DrawModifierNode, CompositionL
         drawContent()
         // Read in draw: a colour-set change only redraws.
         val color = currentValueOf(LocalEwmColors).cropMark
-        val hair = ContentGeometry.Hairline.toPx()
+        val hair = EwmHairlineWidth.toPx()
         val arm = EwmSize.Default.cropMarkArm.toPx()
         val gap = EwmSize.Default.cropMarkGap.toPx()
         val w = size.width
@@ -118,7 +121,7 @@ enum class EwmStageFootLayout {
 /**
  * The stage's work band (`__foot`): [tools] (an [EwmStageTools]) or, while a single watermark is being
  * dragged ([dragging]), [remove] (an [EwmStageRemoveTarget]) in the same place, plus the [hint] slot for
- * the low-resolution Hint (and "字体不支持之前的样式") of the overlays group, beside them in the lane.
+ * the low-resolution `EwmHint(variant = Stage)` (and "字体不支持之前的样式"), beside them in the lane.
  * Nothing here sits on the photo. [Lane]: [EwmStageMetrics.footHeight] high, padded `pad` at the sides,
  * contents centred `space-8` apart; give it the stage's full width under the photo. [Rail]:
  * [EwmStageMetrics.railWidth] wide, the stage's own height.
@@ -159,7 +162,7 @@ fun EwmStageFoot(
 
 /**
  * 重置视图 · 完成 (ADR-0040): two fixed slots, one density target each, `space-8` apart, so neither
- * moves when the other comes or goes. [reset] and [done] are the inputs group's filled IconButtons
+ * moves when the other comes or goes. [reset] and [done] are filled `EwmIconButton`s
  * (`reset-view` "重置视图", `check` "完成"). A slot that is off ([showReset] only after zooming,
  * [showDone] only while a watermark is selected) keeps its place but is neither drawn, hit nor focused.
  * [vertical] stacks them (the short-window rail).
@@ -185,6 +188,32 @@ fun EwmStageTools(
             ToolSlot(showDone, done)
         }
     }
+}
+
+/**
+ * [EwmStageTools] with its specified buttons: filled `EwmIconButton`s `reset-view` [resetLabel]
+ * ("重置视图", [resetShortcut] `⌘0` / `Ctrl+0` in its Pointer tooltip) and `check` [doneLabel] ("完成").
+ */
+@Composable
+fun EwmStageTools(
+    showReset: Boolean,
+    showDone: Boolean,
+    onReset: () -> Unit,
+    onDone: () -> Unit,
+    resetLabel: String,
+    doneLabel: String,
+    modifier: Modifier = Modifier,
+    vertical: Boolean = false,
+    resetShortcut: String? = null,
+) {
+    EwmStageTools(
+        showReset = showReset,
+        showDone = showDone,
+        reset = { EwmIconButton(EwmIcons.ResetView, resetLabel, onReset, variant = EwmIconButtonVariant.Filled, shortcut = resetShortcut) },
+        done = { EwmIconButton(EwmIcons.Check, doneLabel, onDone, variant = EwmIconButtonVariant.Filled) },
+        modifier = modifier,
+        vertical = vertical,
+    )
 }
 
 /**

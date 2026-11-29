@@ -19,14 +19,14 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeDown
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.overlays.EwmSheet
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertClickFires
 import me.rosuh.easywatermark.uitest.kit.runKitTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class EwmSheetUiTest {

@@ -26,6 +26,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspector
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorList
@@ -41,8 +43,6 @@ import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class EwmInspectorUiTest {

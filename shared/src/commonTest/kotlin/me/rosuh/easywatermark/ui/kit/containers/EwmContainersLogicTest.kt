@@ -2,7 +2,6 @@ package me.rosuh.easywatermark.ui.kit.containers
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -15,18 +14,6 @@ class EwmContainersLogicTest {
         assertEquals(384f, ewmDockLibraryHeight(800.dp).value, 0.01f)
         assertEquals(440f, ewmDockLibraryHeight(1200.dp).value, 0.01f)
         assertEquals(440f, ewmDockLibraryHeight(Dp.Unspecified).value, 0.01f)
-    }
-
-    @Test
-    fun stepFontSize_takesTheLargestStepThatFits_elseTheFloor() {
-        assertEquals(12.sp, ewmStepFontSize(12.sp, 10.sp, 1.sp) { true })
-        assertEquals(11.sp, ewmStepFontSize(12.sp, 10.sp, 1.sp) { it.value <= 11f })
-        assertEquals(10.sp, ewmStepFontSize(12.sp, 10.sp, 1.sp) { false })
-    }
-
-    @Test
-    fun pixelSize_usesNoBreakSpaces() {
-        assertEquals("1067 × 1600", ewmTopBarPixelSize(1067, 1600))
     }
 
     @Test

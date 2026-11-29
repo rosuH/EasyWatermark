@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import kotlin.test.Test
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.overlays.EwmHint
 import me.rosuh.easywatermark.ui.kit.overlays.EwmHintVariant
@@ -35,7 +36,6 @@ import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
 
 @OptIn(ExperimentalTestApi::class)
 class EwmToastHintUiTest {
@@ -85,7 +85,7 @@ class EwmToastHintUiTest {
             motion = MotionPolicy.Off,
             content = {
                 Column {
-                    EwmHint("Only the basic system families are listed.", icon = EwmIcons.Note, onDismiss = { dismissed++ })
+                    EwmHint("Only the basic system families are listed.", icon = EwmIcons.Note, onDismissRequest = { dismissed++ })
                     EwmHint("Low-resolution source · 640 × 480", Modifier.testTag("stage"), variant = EwmHintVariant.Stage, icon = EwmIcons.Warning)
                 }
             },

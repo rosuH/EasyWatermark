@@ -22,10 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -56,15 +56,17 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_field
-import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_field_value
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_brightness_less
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_brightness_more
-import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_saturation_less
-import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_saturation_more
+import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_field
+import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_field_value
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_hue
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_hue_value
+import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_saturation_less
+import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_saturation_more
+import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.theme.EwmDensity
@@ -73,7 +75,6 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.roundToInt
 
 /** Where [EwmColorPicker] sits, which decides its arrangement (the ColorPicker page, "变体与尺寸"). */
 enum class EwmColorPickerLayout {
@@ -101,7 +102,7 @@ enum class EwmColorPickerLayout {
  * Keyboard (each knob is a Tab stop): field ← → saturation, ↑ ↓ value, 1 % a step, ⇧ 10 %, Home / End
  * the saturation ends, PageUp / PageDown value 10 %; hue ← → 1°, ⇧ 10°. ← is always "less".
  *
- * Slots: [swatches] (Dock only: an `EwmColorSwatches`), [hex] (the hex ValueField of the inputs group:
+ * Slots: [swatches] (Dock only: an `EwmColorSwatches`), [hex] (an `EwmHexField`:
  * Dock puts it at the end of the hue line; Inspector, when given, on its own line under the strip).
  */
 @Composable
@@ -392,7 +393,7 @@ private fun PickerKnob(size: Dp, source: MutableInteractionSource, modifier: Mod
             .ewmFocusRing(source, RoundedCornerShape(EwmTheme.radius.radiusFull))
             .drawBehind {
                 val ring = ContentGeometry.KnobRing.toPx()
-                val hair = ContentGeometry.Hairline.toPx()
+                val hair = EwmHairlineWidth.toPx()
                 val outer = this.size.minDimension / 2f
                 drawCircle(halo, radius = outer + hair / 2f, style = Stroke(hair))
                 drawCircle(ui, radius = outer - ring / 2f, style = Stroke(ring))

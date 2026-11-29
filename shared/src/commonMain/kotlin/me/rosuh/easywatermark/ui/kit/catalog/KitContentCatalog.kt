@@ -1,7 +1,6 @@
 package me.rosuh.easywatermark.ui.kit.catalog
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,24 +11,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.Dp
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_anti_theft
 import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_do_not_copy
@@ -40,8 +36,6 @@ import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_original
 import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_private
 import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_rights_reserved
 import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_sample
-import me.rosuh.easywatermark.ui.icons.EwmGlyph
-import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmColorPicker
 import me.rosuh.easywatermark.ui.kit.content.EwmColorPickerLayout
@@ -50,6 +44,7 @@ import me.rosuh.easywatermark.ui.kit.content.EwmColorSwatches
 import me.rosuh.easywatermark.ui.kit.content.EwmExportBatchStatus
 import me.rosuh.easywatermark.ui.kit.content.EwmExportItemState
 import me.rosuh.easywatermark.ui.kit.content.EwmExportList
+import me.rosuh.easywatermark.ui.kit.content.EwmExportListDefaults
 import me.rosuh.easywatermark.ui.kit.content.EwmExportListItem
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstrip
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripAddCell
@@ -66,6 +61,7 @@ import me.rosuh.easywatermark.ui.kit.content.EwmStageTools
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionKind
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionTile
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGrid
+import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridDefaults
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridItem
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLabels
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLayout
@@ -77,12 +73,18 @@ import me.rosuh.easywatermark.ui.kit.content.EwmSwatch
 import me.rosuh.easywatermark.ui.kit.content.EwmSwatchFill
 import me.rosuh.easywatermark.ui.kit.content.EwmSwatchPresets
 import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRow
+import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRowDefaults
 import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRowEditor
 import me.rosuh.easywatermark.ui.kit.content.ewmCropMarks
 import me.rosuh.easywatermark.ui.kit.content.ewmHexOf
 import me.rosuh.easywatermark.ui.kit.foundation.EwmPreviewState
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
+import me.rosuh.easywatermark.ui.kit.foundation.ewmPixelSize
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmPreviewInteractionSource
+import me.rosuh.easywatermark.ui.kit.inputs.EwmHexField
+import me.rosuh.easywatermark.ui.kit.inputs.EwmTextField
+import me.rosuh.easywatermark.ui.kit.overlays.EwmHint
+import me.rosuh.easywatermark.ui.kit.overlays.EwmHintVariant
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -91,7 +93,8 @@ import org.jetbrains.compose.resources.painterResource
 /**
  * Catalog sections of the kit's content group, one per component, in component order. Owned by the
  * content group: append `EwmCatalogSection("Ewm…", { … })` here; [EwmCatalogScreen] lists it.
- * Grey boxes labelled with a component name stand for another group's component in a slot.
+ * Every slot shows the component the page puts there, through the components' defaults where
+ * they have them ([EwmStickerGridDefaults], [EwmTemplateRowDefaults], [EwmExportListDefaults]).
  */
 val kitContentCatalog: List<EwmCatalogSection> = listOf(
     EwmCatalogSection("EwmColorSwatches") { SwatchesSample() },
@@ -112,32 +115,9 @@ private fun Caption(text: String) {
     EwmText(text, style = EwmTheme.type.caption, color = EwmTheme.colors.ink2)
 }
 
-/** Another group's component in a slot: a grey box with its name. */
-@Composable
-private fun SlotPlaceholder(name: String, modifier: Modifier = Modifier, height: Dp = LocalEwmDensity.current.target) {
-    Box(
-        modifier
-            .heightIn(min = height)
-            .background(EwmTheme.colors.field, RoundedCornerShape(EwmTheme.radius.radiusSm))
-            .padding(horizontal = EwmTheme.space.space8),
-        contentAlignment = Alignment.Center,
-    ) {
-        EwmText(name, style = EwmTheme.type.caption, color = EwmTheme.colors.ink3)
-    }
-}
-
-/** An IconButton slot stand-in: the glyph in a target-sized box. */
-@Composable
-private fun IconSlot(glyph: EwmGlyph) {
-    val density = LocalEwmDensity.current
-    Box(Modifier.size(density.target), contentAlignment = Alignment.Center) {
-        EwmIcon(glyph, density.icon, contentDescription = null, tint = EwmTheme.colors.ink3)
-    }
-}
-
 /** A stand-in photo: content colours, so it reads as a picture and not as interface. */
 @Composable
-private fun FakePhoto(seed: Int, modifier: Modifier = Modifier) {
+internal fun FakePhoto(seed: Int, modifier: Modifier = Modifier) {
     val c = EwmTheme.colors
     val pairs = listOf(
         c.presetCyan to c.presetBlack, c.presetAmber to c.presetRed, c.presetGreen to c.presetCyan,
@@ -148,7 +128,7 @@ private fun FakePhoto(seed: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun stickerPainters() = listOf(
+internal fun stickerPainters() = listOf(
     painterResource(Res.drawable.ic_sticker_do_not_copy),
     painterResource(Res.drawable.ic_sticker_sample),
     painterResource(Res.drawable.ic_sticker_private),
@@ -209,7 +189,7 @@ private fun PickerSample() {
                     if (it is EwmSwatch.Preset) color = EwmSwatchPresets.color(presetColors, it.index)
                 })
             },
-            hex = { SlotPlaceholder("ValueField (hex)", Modifier.width(EwmTheme.size.inspectorLabel * 2), EwmTheme.size.controlMdTouch) },
+            hex = { EwmHexField(color, { color = it; swatch = EwmSwatch.Custom }, "Hex colour") },
         )
         Caption("Inspector · knobs: focus on field, pressed (grown) on hue")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space24)) {
@@ -235,13 +215,6 @@ private fun PickerSample() {
 private fun StickerTileSample() {
     val art = stickerPainters()
     val cell = Modifier.width(EwmTheme.size.stickerCell)
-    val mark: @Composable (Boolean) -> Unit = { checked ->
-        Box(
-            Modifier
-                .size(LocalEwmDensity.current.iconInline + EwmTheme.space.space4)
-                .background(if (checked) EwmTheme.colors.accent else EwmTheme.colors.canvasHalo, CircleShape),
-        )
-    }
     Column(verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space16)) {
         Caption("rest · hover (+ delete badge on pointer) · pressed · applied · focus · busy")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space12), verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space12)) {
@@ -252,10 +225,10 @@ private fun StickerTileSample() {
             EwmStickerTile(art[4], "No repost", false, {}, cell, interactionSource = rememberEwmPreviewInteractionSource(EwmPreviewState.Focused))
             EwmStickerTile(null, "Importing", false, {}, cell, busy = true)
         }
-        Caption("manage: unchecked · checked · inert (applied, idle look) · mark = Checkbox --mark slot")
+        Caption("manage: unchecked · checked · inert (applied, idle look) · mark = Checkbox --mark (default)")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space12)) {
-            EwmStickerTile(art[5], "Mine 1", false, {}, cell, manage = EwmStickerManage.Unchecked, mark = mark)
-            EwmStickerTile(art[6], "Mine 2", true, {}, cell, manage = EwmStickerManage.Checked, mark = mark)
+            EwmStickerTile(art[5], "Mine 1", false, {}, cell, manage = EwmStickerManage.Unchecked)
+            EwmStickerTile(art[6], "Mine 2", true, {}, cell, manage = EwmStickerManage.Checked)
             EwmStickerTile(art[7], "Built-in", true, {}, cell, manage = EwmStickerManage.Inert)
             EwmStickerActionTile(EwmStickerActionKind.Import, "Import", {}, cell, inert = true)
         }
@@ -273,6 +246,7 @@ private fun StickerTileSample() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StickerGridSample() {
     val art = stickerPainters()
@@ -283,7 +257,7 @@ private fun StickerGridSample() {
     var manage by remember { mutableStateOf<Set<Any>?>(null) }
     val width = Modifier.width(EwmTheme.size.inspectorM - EwmTheme.space.space32)
     Column(verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space16)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space32)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space32), verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space16)) {
             Column(verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
                 Caption("Library, live (long-press / pencil slot enters manage)")
                 EwmStickerGrid(
@@ -294,20 +268,45 @@ private fun StickerGridSample() {
                     onToggle = { key -> manage = manage?.let { if (key in it) it - key else it + key } },
                     onEnterManage = { manage = setOf(it) },
                     onRemove = {},
-                    mineAction = { Box(Modifier.clickableNoIndication { manage = emptySet() }) { IconSlot(EwmIcons.Edit) } },
+                    mineAction = { EwmStickerGridDefaults.ManageButton("Manage stickers", { manage = emptySet() }) },
                     manageBar = {
+                        val ticked = manage?.size ?: 0
+                        val own = mine.count { !it.busy }
                         EwmStickerManageBar(
-                            count = "${manage?.size ?: 0} selected",
-                            selectAll = { SlotPlaceholder("Checkbox") },
-                            done = { Box(Modifier.clickableNoIndication { manage = null }) { IconSlot(EwmIcons.Check) } },
+                            count = "$ticked selected",
+                            selectAll = when (ticked) {
+                                0 -> ToggleableState.Off
+                                own -> ToggleableState.On
+                                else -> ToggleableState.Indeterminate
+                            },
+                            onSelectAll = { manage = if (ticked == own) emptySet() else mine.filter { !it.busy }.map { it.key }.toSet() },
+                            selectAllLabel = "Select all",
+                            onDone = { manage = null },
+                            doneLabel = "Done managing",
                         )
                     },
-                    deleteFoot = { SlotPlaceholder("Button danger block: Delete (${manage?.size ?: 0})", Modifier.width(EwmTheme.size.inspectorS)) },
+                    deleteFoot = {
+                        EwmStickerGridDefaults.DeleteButton("Delete (${manage?.size ?: 0})", { manage = emptySet() }, enabled = !manage.isNullOrEmpty())
+                    },
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
                 Caption("Library without 我的: no labels, built-ins from row 2")
                 EwmStickerGrid(emptyList(), builtIns, null, labels, {}, {}, {}, width)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
+                Caption("Manage mode (static): bar in place of 我的, one ticked, others inert, delete foot")
+                val mine2 = listOf(EwmStickerGridItem("m0", "Mine 0", art[8]), EwmStickerGridItem("m1", "Mine 1", art[0]))
+                EwmStickerGrid(
+                    mine = mine2, builtIns = builtIns.take(4), applied = "b1", labels = labels,
+                    onApply = {}, onClear = {}, onImport = {},
+                    modifier = width,
+                    manage = setOf("m0"),
+                    manageBar = {
+                        EwmStickerManageBar("1 selected", ToggleableState.Indeterminate, {}, "Select all", {}, "Done managing")
+                    },
+                    deleteFoot = { EwmStickerGridDefaults.DeleteButton("Delete (1)", {}) },
+                )
             }
         }
         Caption("Row (phone content panel), 390 and 320 wide: ends in 全部")
@@ -316,27 +315,31 @@ private fun StickerGridSample() {
     }
 }
 
-private fun Modifier.clickableNoIndication(onClick: () -> Unit): Modifier =
-    clickable(interactionSource = null, indication = null, onClick = onClick)
-
 @Composable
 private fun TemplateRowSample() {
     val actions: @Composable RowScope.() -> Unit = {
-        IconSlot(EwmIcons.Edit)
-        IconSlot(EwmIcons.Delete)
+        EwmTemplateRowDefaults.EditButton("Edit template", {})
+        EwmTemplateRowDefaults.DeleteButton("Delete template", {})
     }
     val width = Modifier.width(EwmTheme.size.inspectorM)
     Column(verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space4)) {
-        Caption("rest · hover · pressed · focus · disabled · two lines then ellipsis · editor (slots)")
+        Caption("rest · hover · pressed · focus · disabled · two lines then ellipsis · editor")
         EwmTemplateRow("仅限本次投递", {}, width, actions = actions)
         EwmTemplateRow("Hovered row", {}, width, actions = actions, interactionSource = rememberEwmPreviewInteractionSource(EwmPreviewState.Hovered))
         EwmTemplateRow("Pressed text", {}, width, actions = actions, interactionSource = rememberEwmPreviewInteractionSource(EwmPreviewState.Pressed))
         EwmTemplateRow("Focused (ring inside)", {}, width, actions = actions, interactionSource = rememberEwmPreviewInteractionSource(EwmPreviewState.Focused))
-        EwmTemplateRow("Disabled while exporting", {}, width, enabled = false, actions = actions)
+        EwmTemplateRow("Disabled while exporting", {}, width, enabled = false, actions = {
+            EwmTemplateRowDefaults.EditButton("Edit template", {}, enabled = false)
+            EwmTemplateRowDefaults.DeleteButton("Delete template", {}, enabled = false)
+        })
         EwmTemplateRow("图片仅供测试，请勿作其他用途\n第二行文字也会显示\n第三行被省略号截断", {}, width, actions = actions)
+        var draft by remember { mutableStateOf("仅限本次投递\n第二行") }
         EwmTemplateRowEditor(
-            field = { SlotPlaceholder("TextField (multi-line)", Modifier.width(EwmTheme.size.inspectorM)) },
-            actions = { SlotPlaceholder("Button 取消"); SlotPlaceholder("Button 完成") },
+            field = { EwmTextField(draft, { draft = it }, "Template text") },
+            actions = {
+                EwmTemplateRowDefaults.CancelButton("Cancel", {})
+                EwmTemplateRowDefaults.DoneButton("Done", {}, enabled = draft.isNotBlank())
+            },
             modifier = width,
         )
     }
@@ -404,12 +407,14 @@ private fun FilmstripSample() {
                 thumbnail = { FakePhoto(index) },
             )
         }
-        Caption("counter (arrows are IconButton slots)")
+        Caption("counter: previous / next disabled at the ends")
         EwmFilmstripCounter(
             index = current + 1,
             count = statuses.size,
-            previous = { IconSlot(EwmIcons.CaretLeft) },
-            next = { IconSlot(EwmIcons.CaretRight) },
+            onPrevious = { current = (current - 1).coerceAtLeast(0) },
+            onNext = { current = (current + 1).coerceAtMost(statuses.size - 1) },
+            previousLabel = "Previous",
+            nextLabel = "Next",
             contentDescription = "Photo ${current + 1} of ${statuses.size}",
         )
     }
@@ -422,7 +427,7 @@ private fun ExportListSample() {
         EwmExportList(
             heading = "Exporting 2 / 4",
             modifier = width,
-            progress = { SlotPlaceholder("Progress bar", Modifier.width(EwmTheme.size.inspectorM), EwmTheme.space.space4) },
+            progress = { EwmExportListDefaults.Progress(2, 4, contentDescription = "Export progress: 2 of 4") },
         ) {
             EwmExportListItem("fuji-landscape", ".jpg", 1600, 1067, EwmExportItemState.Done, thumbnail = { FakePhoto(0) })
             EwmExportListItem("tower-portrait-with-a-very-long-file-name", ".jpg", 1067, 1600, EwmExportItemState.Busy, thumbnail = { FakePhoto(1) })
@@ -434,7 +439,7 @@ private fun ExportListSample() {
                 heading = "Exported 2 / 3 (1 failed)",
                 modifier = width,
                 status = EwmExportBatchStatus.Failed,
-                retry = { SlotPlaceholder("Button sm: Retry failed") },
+                retry = { EwmExportListDefaults.RetryButton("Retry failed", {}) },
             ) {
                 EwmExportListItem(
                     "fuji-landscape", ".jpg", 1600, 1067, EwmExportItemState.Failed,
@@ -460,8 +465,8 @@ private fun StageSample() {
                 FakePhoto(2)
             }
             EwmStageFoot(
-                tools = { EwmStageTools(showReset = false, showDone = true, reset = { IconSlot(EwmIcons.ResetView) }, done = { IconSlot(EwmIcons.Check) }) },
-                hint = { SlotPlaceholder("Hint (low resolution)") },
+                tools = { EwmStageTools(showReset = false, showDone = true, onReset = {}, onDone = {}, resetLabel = "Reset view", doneLabel = "Done", resetShortcut = "⌘0") },
+                hint = { EwmHint("Low resolution · " + ewmPixelSize(640, 480), variant = EwmHintVariant.Stage, icon = EwmIcons.Warning) },
             )
         }
         Caption("Dragging a single mark: remove target (rest, over) · stacked for the rail")
@@ -471,7 +476,7 @@ private fun StageSample() {
             EwmStageRemoveTarget("Drag here to remove", over = false, stacked = true, modifier = Modifier.width(EwmTheme.size.targetTouch + EwmTheme.space.space16))
             Box(Modifier.height(EwmTheme.size.dockPanel)) {
                 EwmStageFoot(layout = EwmStageFootLayout.Rail, tools = {
-                    EwmStageTools(true, true, { IconSlot(EwmIcons.ResetView) }, { IconSlot(EwmIcons.Check) }, vertical = true)
+                    EwmStageTools(true, true, {}, {}, "Reset view", "Done", vertical = true)
                 })
             }
         }

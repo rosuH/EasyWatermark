@@ -22,6 +22,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmDock
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
@@ -32,9 +35,6 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class EwmDockUiTest {

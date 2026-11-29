@@ -2,8 +2,6 @@ package me.rosuh.easywatermark.ui.kit.containers
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -29,8 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -42,14 +38,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmEdge
+import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeOut
+import me.rosuh.easywatermark.ui.kit.foundation.ewmHairline
 import me.rosuh.easywatermark.ui.kit.foundation.ewmPanelSwitch
 import me.rosuh.easywatermark.ui.kit.foundation.ewmPopEnter
 import me.rosuh.easywatermark.ui.kit.foundation.ewmPopExit
 import me.rosuh.easywatermark.ui.kit.foundation.ewmShadow
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
@@ -91,6 +93,8 @@ sealed interface EwmDockState {
  *   `shadow-sheet`, no scrim). The screen closes it (selected = null) on a second tap of the
  *   current tab, a tap on the stage or Esc.
  *
+ * [EwmDockDefaults] builds the library close and the template toggle as specified.
+ *
  * [safeBottom] is the navigation bar / home indicator inset (not applied while typing: the bar
  * sits on the keyboard). Esc and system back are the screen's to handle.
  */
@@ -127,11 +131,8 @@ fun <T> EwmDock(
     val dock = Modifier
         .fillMaxWidth()
         .background(colors.surface)
-        .drawBehind {
-            val y = Hairline.toPx() / 2f
-            drawLine(line, Offset(0f, y), Offset(size.width, y), Hairline.toPx())
-        }
-        .padding(top = Hairline)
+        .ewmHairline(EwmEdge.Top, line)
+        .padding(top = EwmHairlineWidth)
         .then(if (travel && !float) Modifier.animateContentSize(sizeSpec, alignment = Alignment.BottomCenter) else Modifier)
         .padding(bottom = if (typing) 0.dp else safeBottom)
     val tabsBar: @Composable () -> Unit = {
@@ -155,7 +156,8 @@ fun <T> EwmDock(
                     AnimatedContent(
                         targetState = selected,
                         transitionSpec = {
-                            // The leaving panel takes no room (CSS): no size animation.
+                            // The leaving panel takes no room (CSS) and the dock itself animates its
+                            // height (animateContentSize above): no second size animation here.
                             (panelSwitch.targetContentEnter togetherWith panelSwitch.initialContentExit) using null
                         },
                         label = "EwmDockPanel",
@@ -182,6 +184,21 @@ fun <T> EwmDock(
             }
         }
         if (!typing) tabsBar()
+    }
+}
+
+/** The specified buttons of [EwmDock]'s slots (Dock page). Names come from the caller (`stringResource`). */
+object EwmDockDefaults {
+    /** [EwmDock.libraryClose]: `EwmIconButton(close, Strong)` "收起…". */
+    @Composable
+    fun LibraryCloseButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+        EwmIconButton(EwmIcons.Close, label, onClick, modifier, variant = EwmIconButtonVariant.Strong)
+    }
+
+    /** [EwmDock.templatesToggle]: the template list toggle, `EwmIconButton(template-list)`, on while [open]. */
+    @Composable
+    fun TemplatesToggle(label: String, open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+        EwmIconButton(EwmIcons.TemplateList, label, onClick, modifier, checked = open)
     }
 }
 
@@ -245,9 +262,6 @@ fun ewmDockLibraryHeight(windowHeight: Dp): Dp {
     if (!windowHeight.isSpecified) return size.dockExpandedMax
     return max(size.dockPanel, min(windowHeight * size.dockExpandedRatio, size.dockExpandedMax))
 }
-
-/** The dock's top edge: a 1 px `line`. */
-private val Hairline = 1.dp
 
 @Composable
 private fun DockPanelFrame(content: @Composable ColumnScope.() -> Unit) {
@@ -322,11 +336,8 @@ private fun DockTyping(
                 Modifier
                     .fillMaxWidth()
                     .height(keyboardHeight)
-                    .drawBehind {
-                        val y = Hairline.toPx() / 2f
-                        drawLine(line, Offset(0f, y), Offset(size.width, y), Hairline.toPx())
-                    }
-                    .padding(top = Hairline)
+                    .ewmHairline(EwmEdge.Top, line)
+                    .padding(top = EwmHairlineWidth)
                     .verticalScroll(rememberScrollState())
                     .padding(start = gutter, end = gutter, bottom = space.space16 + safeBottom),
                 content = templates,

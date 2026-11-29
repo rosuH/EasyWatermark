@@ -46,7 +46,7 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
  * default: starts one line high, grows with the text to [maxLines] (3), then scrolls inside; Enter
  * is a new line and long words break anywhere. [singleLine] keeps one line that scrolls sideways.
  * [onValueChange] fires on every key (live preview); committing and cancelling belong to the
- * surrounding 完成 / 取消. [label] is the accessible name (no visible label: the layout says what it is).
+ * surrounding 完成 / 取消. [contentDescription] is the accessible name (no visible label: the layout says what it is).
  *
  * The box is the input: `field` ground, hover `hover`, the focus ring follows its corners. Keyboard
  * focus always shows the ring; on Pointer density a click shows it too; touch focus shows the caret only.
@@ -55,7 +55,7 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 fun EwmTextField(
     value: String,
     onValueChange: (String) -> Unit,
-    label: String,
+    contentDescription: String,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     singleLine: Boolean = false,
@@ -78,7 +78,7 @@ fun EwmTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = modifier
-                .semantics { contentDescription = label }
+                .semantics { this.contentDescription = contentDescription }
                 // Spec: `inline-size: 100%`; the caller's modifier (a weight in a row) sets the width.
                 .fillMaxWidth()
                 .heightIn(min = m.minHeight)
@@ -126,7 +126,7 @@ fun EwmTextField(
 fun EwmTextFieldDisplay(
     value: String,
     onClick: () -> Unit,
-    label: String,
+    contentDescription: String,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     enabled: Boolean = true,
@@ -143,7 +143,7 @@ fun EwmTextFieldDisplay(
     }
     Box(
         modifier
-            .semantics { contentDescription = if (value.isEmpty()) label else "$label, $value" }
+            .semantics { this.contentDescription = if (value.isEmpty()) contentDescription else "$contentDescription, $value" }
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             // 40 high, a 48 target: it sits in the dock's 48 row.
             .ewmMinimumTarget()

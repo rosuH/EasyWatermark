@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,7 +49,12 @@ import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSingleLine
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -58,15 +62,15 @@ import org.jetbrains.compose.resources.stringResource
 
 /** One chip: [text] is user content (a template), shortened by the component's rule. */
 @Immutable
-class EwmChip<K>(val key: K, val text: String)
+class EwmChoiceChip<K>(val key: K, val text: String)
 
 /** [Scroll]: one line that scrolls sideways with an end fade. [Wrap]: every chip visible on as many lines as needed. */
-enum class EwmChipsLayout { Scroll, Wrap }
+enum class EwmChoiceChipsLayout { Scroll, Wrap }
 
 /**
  * A row of short choices, one chosen at a time (ChoiceChips page): the saved templates under the
- * watermark text. Tapping a chip chooses it at once, no confirmation. [selectedKey] null means no
- * chip matches the current text. [label] is the group's accessible name (「模板」).
+ * watermark text. Tapping a chip chooses it at once, no confirmation. [selected] null means no
+ * chip matches the current text. [contentDescription] is the group's accessible name (「模板」).
  *
  * Template text is shortened here (user content only): line breaks become spaces, one line, an
  * end ellipsis at 240 wide; the full text is the chip's accessible name. [onAdd] adds a trailing
@@ -79,12 +83,12 @@ enum class EwmChipsLayout { Scroll, Wrap }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <K> EwmChoiceChips(
-    items: List<EwmChip<K>>,
-    selectedKey: K?,
+    items: List<EwmChoiceChip<K>>,
+    selected: K?,
     onSelect: (K) -> Unit,
-    label: String,
+    contentDescription: String,
     modifier: Modifier = Modifier,
-    layout: EwmChipsLayout = EwmChipsLayout.Scroll,
+    layout: EwmChoiceChipsLayout = EwmChoiceChipsLayout.Scroll,
     onAdd: (() -> Unit)? = null,
     addLabel: String = stringResource(Res.string.dialog_button_add_template),
     enabled: Boolean = true,
@@ -97,13 +101,11 @@ fun <K> EwmChoiceChips(
     val sp = EwmTheme.space
     val chipHeight = if (pointer) EwmTheme.size.controlSmPointer else EwmTheme.size.controlSmTouch
     val count = items.size
-    val selectedIndex = items.indexOfFirst { it.key == selectedKey }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val itemEnabled: (Int) -> Boolean = { enabled }
-    val tabStop = ewmChoiceTabStop(selectedIndex, count, itemEnabled)
-    val focus = rememberEwmChoiceGroupFocus(count, selectedIndex)
+    val selectedIndex = items.indexOfFirst { it.key == selected }
+    val positions = remember(count) { ewmRowPositions(count) }
+    val roving = rememberEwmRovingFocus(count, ewmRovingAnchor(selectedIndex, count) { !enabled })
     val sources = interactionSources ?: remember(count) { List(count) { MutableInteractionSource() } }
-    val scrolls = layout == EwmChipsLayout.Scroll
+    val scrolls = layout == EwmChoiceChipsLayout.Scroll
 
     val chips: @Composable () -> Unit = {
         items.forEachIndexed { index, item ->
@@ -116,14 +118,14 @@ fun <K> EwmChoiceChips(
                 source = sources[index],
                 modifier = Modifier
                     .then(if (itemTestTag != null) Modifier.testTag(itemTestTag(item.key)) else Modifier)
-                    .ewmChoiceItem(focus, index, index == tabStop, count, rtl, itemEnabled) { onSelect(items[it].key) },
+                    .ewmRovingItem(roving, index, positions, skip = { !enabled }, onMove = { onSelect(items[it].key) }),
                 onClick = { onSelect(item.key) },
             )
         }
         if (onAdd != null) AddChip(addLabel, enabled, chipHeight, insetRing = scrolls, onClick = onAdd)
     }
 
-    val group = Modifier.semantics { contentDescription = label }.selectableGroup()
+    val group = Modifier.semantics { this.contentDescription = contentDescription }.selectableGroup()
     if (scrolls) {
         val scroll = rememberScrollState()
         val fade = sp.space24
@@ -169,9 +171,6 @@ fun <K> EwmChoiceChips(
 /** ChoiceChips page: the widest chip, about 16 CJK characters of template. Private geometry, not a token. */
 private val ChipMaxWidth = 240.dp
 
-/** Template text on one line: line breaks show as spaces. */
-internal fun ewmChipDisplayText(text: String): String =
-    text.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
 
 @Composable
 private fun Chip(
@@ -209,7 +208,7 @@ private fun Chip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EwmText(
-            ewmChipDisplayText(text),
+            ewmSingleLine(text),
             Modifier.clearAndSetSemantics {},
             style = if (pointer) EwmTheme.type.labelSm else EwmTheme.type.label,
             color = ink,

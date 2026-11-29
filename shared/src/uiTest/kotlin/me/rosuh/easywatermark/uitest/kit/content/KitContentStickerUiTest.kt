@@ -14,9 +14,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,6 +24,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionKind
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionTile
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGrid
@@ -39,8 +41,6 @@ import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 class KitContentStickerUiTest {
 

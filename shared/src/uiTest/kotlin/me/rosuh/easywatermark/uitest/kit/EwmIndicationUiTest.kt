@@ -16,10 +16,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import me.rosuh.easywatermark.ui.kit.foundation.EwmIndication
-import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import me.rosuh.easywatermark.ui.kit.foundation.EwmIndication
+import me.rosuh.easywatermark.ui.theme.MotionPolicy
 
 @OptIn(ExperimentalTestApi::class)
 class EwmIndicationUiTest {

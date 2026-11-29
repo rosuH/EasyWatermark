@@ -37,8 +37,14 @@ import me.rosuh.easywatermark.shared.generated.resources.ewm_content_export_fail
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_export_waiting
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.containers.EwmLinearProgress
+import me.rosuh.easywatermark.ui.kit.foundation.EwmBusyGlyph
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
+import me.rosuh.easywatermark.ui.kit.foundation.ewmPixelSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -80,11 +86,12 @@ enum class EwmExportItemState {
 /**
  * ExportList (design system v21): the photos of one export, a row each, under a summary sentence.
  * [heading] is the sentence the host builds from the counts ("已导出 2 / 3（1 失败）", `label`, pointer
- * `label-sm`), read as a polite live region; [status] picks its icon. [retry] is the inputs group's
- * secondary `--sm` Button "重试失败" at the summary's end (wraps under it when there is no room);
- * [progress] is the containers group's Progress bar under the summary while the export runs
- * (processed / total, no number). [content] holds the [EwmExportListItem] rows; the list scrolls with
- * its panel, so it is a plain column. No outer frame, no lines between rows.
+ * `label-sm`), read as a polite live region; [status] picks its icon. [retry] is the secondary sm
+ * Button "重试失败" at the summary's end (wraps under it when there is no room); [progress] is the
+ * Progress bar under the summary while the export runs (processed / total, no number);
+ * [EwmExportListDefaults] builds both as the page specifies. [content] holds the
+ * [EwmExportListItem] rows; the list scrolls with its panel, so it is a plain column. No outer
+ * frame, no lines between rows.
  */
 @Composable
 fun EwmExportList(
@@ -126,6 +133,29 @@ fun EwmExportList(
     }
 }
 
+/** The specified parts of [EwmExportList]'s slots (ExportList page "整批"). */
+object EwmExportListDefaults {
+    /** [EwmExportList.retry]: 重试失败, a secondary sm `EwmButton`; shown when some failed or the export was cancelled. */
+    @Composable
+    fun RetryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+        EwmButton(text, onClick, modifier, variant = EwmButtonVariant.Secondary, size = EwmButtonSize.Sm, enabled = enabled)
+    }
+
+    /**
+     * [EwmExportList.progress]: the linear Progress of [processed] / [total] photos, without a
+     * number (the count is in the heading); [contentDescription] the full progress sentence for
+     * screen readers (`dialog_save_export_cd_progress`).
+     */
+    @Composable
+    fun Progress(processed: Int, total: Int, modifier: Modifier = Modifier, contentDescription: String? = null) {
+        EwmLinearProgress(
+            progress = { if (total > 0) processed.toFloat() / total else 0f },
+            modifier = modifier,
+            contentDescription = contentDescription,
+        )
+    }
+}
+
 /**
  * One row of [EwmExportList]: the photo fitted whole into a `thumb-touch` 44 square ([thumbnail] fills
  * a box of the photo's own aspect, [widthPx] × [heightPx], clipped to `radius-xs` with a `swatch-edge`
@@ -148,7 +178,7 @@ fun EwmExportListItem(
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
     val colors = EwmTheme.colors
-    val size = exportPixelSize(widthPx, heightPx)
+    val size = ewmPixelSize(widthPx, heightPx)
     val stateText = when (state) {
         EwmExportItemState.Idle -> null
         EwmExportItemState.Waiting -> stringResource(Res.string.ewm_content_export_waiting)
@@ -192,7 +222,7 @@ fun EwmExportListItem(
         }
         Box(Modifier.size(density.iconInline), contentAlignment = Alignment.Center) {
             when (state) {
-                EwmExportItemState.Busy -> ContentBusyGlyph(density.iconInline, colors.ink2)
+                EwmExportItemState.Busy -> EwmBusyGlyph(density.iconInline, tint = colors.ink2)
                 EwmExportItemState.Failed -> EwmIcon(EwmIcons.Failure, density.iconInline, contentDescription = null, tint = colors.danger)
                 else -> Unit
             }
@@ -255,8 +285,6 @@ private fun SummaryLayout(
     }
 }
 
-/** "1067 × 1600": the pixel size as the row shows it (digits, a thin multiplication sign). */
-internal fun exportPixelSize(widthPx: Int, heightPx: Int): String = "$widthPx \u00D7 $heightPx"
 
 @Composable
 private fun ExportThumb(widthPx: Int, heightPx: Int, thumbnail: (@Composable () -> Unit)?) {

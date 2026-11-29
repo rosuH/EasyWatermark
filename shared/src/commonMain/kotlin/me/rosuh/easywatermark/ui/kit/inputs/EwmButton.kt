@@ -1,54 +1,49 @@
 package me.rosuh.easywatermark.ui.kit.inputs
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import kotlinx.coroutines.delay
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmBusyGlyph
 import me.rosuh.easywatermark.ui.kit.foundation.EwmIndication
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmContentColor
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmDelayedBusy
+import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltipPopup
+import me.rosuh.easywatermark.ui.kit.overlays.ewmTooltipTrigger
+import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmTooltipState
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
-import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
-import me.rosuh.easywatermark.ui.theme.motionAllowsDecorativeLoop
 
 /** Button appearance (Button page "外观"). One [Primary] per view; [TextAccent] is the confirming half of a 取消 / 完成 pair. */
 enum class EwmButtonVariant { Primary, Secondary, Text, TextAccent, Danger }
@@ -59,15 +54,19 @@ enum class EwmButtonSize { Lg, Md, Sm }
 /**
  * The kit's one text button (Button page). Height follows [size] × [LocalEwmDensity] (Lg 48 / 40,
  * Md 40 / 32, Sm 32 / 28), radius follows the height, icon size and gap follow the type style.
- * The label never shrinks or ellipsizes: it wraps and the button grows.
+ * Outside a bar the label never shrinks or ellipsizes: it wraps and the button grows. The hit area
+ * reaches the density's target without growing the layout (the page's `::after`).
  *
  * - [icon]: optional leading glyph; 导出 always passes [EwmIcons.Export].
  * - [fill]: `--block`, stretch to the container's width.
  * - [loading]: keeps its colours and takes no clicks at once; after `delay-loading` the leading
  *   icon (or a new one before the text) becomes the turning `busy` glyph. Stays focusable.
  * - [expanded]: the panel this button opens is open (`selected` ground, `accent-text` label).
- *
- * No shortcut parameter: a shortcut shows in the Tooltip that wraps the button and in the menu bar.
+ * - [singleLine]: a button in a bar (TopBar): one line, never wrapped; the bar gives way instead.
+ * - [iconOnly]: the bar has given way (TopBar "放不下时"): only [icon], in a square of the button's
+ *   height; [text] stays the accessible name and shows in the tooltip (hover, focus, touch long press).
+ * - [shortcut]: display text (`⌘S`, `Ctrl+S`) for the Pointer tooltip "导出 ⌘S"; never drawn in the
+ *   button. With a shortcut the button shows its tooltip on hover and keyboard focus.
  */
 @Composable
 fun EwmButton(
@@ -81,6 +80,9 @@ fun EwmButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     expanded: Boolean = false,
+    singleLine: Boolean = false,
+    iconOnly: Boolean = false,
+    shortcut: String? = null,
     interactionSource: MutableInteractionSource? = null,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
@@ -88,6 +90,7 @@ fun EwmButton(
     val metrics = buttonMetrics(size, LocalEwmDensity.current)
     val shape = RoundedCornerShape(metrics.radius)
     val filled = variant != EwmButtonVariant.Text && variant != EwmButtonVariant.TextAccent
+    val square = iconOnly && icon != null
 
     val rest: Color
     val hover: Color
@@ -120,75 +123,61 @@ fun EwmButton(
         if (reacts) EwmIndication(shape, hover, pressed) else EwmIndication(shape, Color.Unspecified, Color.Unspecified)
     }
 
-    val showBusy = rememberDelayedBusy(loading)
+    val showBusy = rememberEwmDelayedBusy(loading)
     val leading: EwmGlyph? = if (showBusy) EwmIcons.Busy else icon
     val padStart = if (leading != null) metrics.padIcon else metrics.pad
+    val tooltip = if (square || shortcut != null) rememberEwmTooltipState(enabled) else null
 
-    Row(
+    Box(
         modifier
             .then(if (loading) Modifier.semantics { disabled() } else Modifier)
+            .then(if (square) Modifier.semantics { contentDescription = text } else Modifier)
+            .ewmTargetOverhang()
+            // A shortcut tooltip is a pointer aid; touch long press shows the name only when the label is hidden.
+            .then(if (tooltip != null) Modifier.ewmTooltipTrigger(tooltip, enabled, touchLongPress = square) else Modifier)
             .clickable(source, indication = null, enabled = enabled, role = Role.Button) {
                 if (!loading) onClick()
             }
             .ewmMinimumTarget()
-            .then(if (fill) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = metrics.height)
-            .then(if (filled) Modifier.widthIn(min = metrics.height * 2) else Modifier)
+            .then(
+                when {
+                    square -> Modifier.size(metrics.height)
+                    fill -> Modifier.fillMaxWidth().heightIn(min = metrics.height)
+                    else -> Modifier.heightIn(min = metrics.height)
+                },
+            )
+            .then(if (filled && !square) Modifier.widthIn(min = metrics.height * 2) else Modifier)
             .ewmFocusRing(source, shape)
             .background(animateEwmColorAsState(ground).value, shape)
-            .indication(source, indication)
-            .padding(PaddingValues(start = padStart, end = metrics.pad, top = metrics.padBlock, bottom = metrics.padBlock)),
-        horizontalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+            .indication(source, indication),
+        contentAlignment = Alignment.Center,
+        propagateMinConstraints = !square,
     ) {
         val inkNow = animateEwmColorAsState(content).value
         CompositionLocalProvider(LocalEwmContentColor provides inkNow) {
-            if (leading != null) {
-                if (showBusy) EwmBusyGlyph(metrics.icon) else EwmIcon(leading, metrics.icon, contentDescription = null)
+            if (square) {
+                if (showBusy) EwmBusyGlyph(metrics.icon) else EwmIcon(leading!!, metrics.icon, contentDescription = null)
+            } else {
+                Row(
+                    Modifier.padding(PaddingValues(start = padStart, end = metrics.pad, top = metrics.padBlock, bottom = metrics.padBlock)),
+                    horizontalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (leading != null) {
+                        if (showBusy) EwmBusyGlyph(metrics.icon) else EwmIcon(leading, metrics.icon, contentDescription = null)
+                    }
+                    EwmText(
+                        text,
+                        style = metrics.style,
+                        textAlign = TextAlign.Center,
+                        softWrap = !singleLine,
+                        maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                    )
+                }
             }
-            EwmText(text, style = metrics.style, textAlign = TextAlign.Center, softWrap = true)
         }
+        if (tooltip != null) EwmTooltipPopup(tooltip, text, shortcut)
     }
-}
-
-/** Busy is shown only once [loading] has lasted `delay-loading` (guide 05 "加载"); a wait, so no policy shortens it. */
-@Composable
-internal fun rememberDelayedBusy(loading: Boolean): Boolean {
-    var show by remember { mutableStateOf(false) }
-    LaunchedEffect(loading) {
-        if (loading) {
-            delay(EwmTheme.motion.delayLoading.toLong())
-            show = true
-        } else {
-            show = false
-        }
-    }
-    return loading && show
-}
-
-/**
- * The `busy` glyph turning once per `dur-spin`, linear; under Reduced and Off it stands still
- * (guide 05: loops stop on a still frame). Private to the inputs group; the containers group's
- * Progress owns the standalone busy spinner, and the two should share one helper once both exist.
- */
-@Composable
-internal fun EwmBusyGlyph(size: Dp, modifier: Modifier = Modifier) {
-    val policy = LocalMotionPolicy.current
-    val angle = if (motionAllowsDecorativeLoop(policy)) {
-        val transition = rememberInfiniteTransition(label = "ewm-busy")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                tween(EwmTheme.motion.durSpin, easing = LinearEasing),
-                RepeatMode.Restart,
-            ),
-            label = "ewm-busy-angle",
-        ).value
-    } else {
-        0f
-    }
-    EwmIcon(EwmIcons.Busy, size, contentDescription = null, modifier = modifier.rotate(angle))
 }
 
 private class ButtonMetrics(

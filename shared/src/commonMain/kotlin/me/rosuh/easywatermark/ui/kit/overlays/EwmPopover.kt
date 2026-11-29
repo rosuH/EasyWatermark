@@ -34,6 +34,9 @@ import me.rosuh.easywatermark.ui.ewmTestTagsAsResourceId
 import me.rosuh.easywatermark.ui.kit.foundation.EwmAnchoredPopup
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.ewmShadow
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 
 /** Popover page, private geometry (not a token): a confirmation is narrower than `popover-max`. */
@@ -53,14 +56,14 @@ private val ConfirmMaxWidth = 320.dp
  *
  * Parts: [header] and [footer] never scroll (search field / segmented source; one action, end
  * aligned). [body] is the only part that may scroll and the component does not scroll it: put a
- * `LazyColumn` or a `Modifier.verticalScroll` column there. [label] names the panel for screen
+ * `LazyColumn` or a `Modifier.verticalScroll` column there. [contentDescription] names the panel for screen
  * readers ("字体").
  */
 @Composable
 fun EwmPopover(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
-    label: String,
+    contentDescription: String,
     modifier: Modifier = Modifier,
     anchorBounds: IntRect? = null,
     header: (@Composable () -> Unit)? = null,
@@ -78,7 +81,7 @@ fun EwmPopover(
                 .widthIn(min = min(room.anchorWidth, room.maxWidth), max = room.maxWidth)
                 .heightIn(max = room.maxHeight)
                 .focusRequester(focus)
-                .semantics { paneTitle = label },
+                .semantics { paneTitle = contentDescription },
             header,
             footer,
             body,
@@ -122,6 +125,37 @@ fun EwmConfirmPopover(
             dismissButton,
         )
     }
+}
+
+/**
+ * [EwmConfirmPopover] with its specified buttons (Popover page `--confirm`, ADR-0046-D10):
+ * [dismissText] ("取消", a secondary md button) first and focused on open, [confirmText] (the
+ * verb, a danger md button) last, both end-aligned. [onConfirm] and [onDismiss] run the action and
+ * should close the popover; [onDismiss] defaults to [onDismissRequest].
+ */
+@Composable
+fun EwmConfirmPopover(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    title: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    dismissText: String,
+    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit = onDismissRequest,
+    text: String? = null,
+    anchorBounds: IntRect? = null,
+) {
+    EwmConfirmPopover(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        title = title,
+        confirmButton = { EwmButton(confirmText, onConfirm, variant = EwmButtonVariant.Danger, size = EwmButtonSize.Md) },
+        dismissButton = { EwmButton(dismissText, onDismiss, variant = EwmButtonVariant.Secondary, size = EwmButtonSize.Md) },
+        modifier = modifier,
+        text = text,
+        anchorBounds = anchorBounds,
+    )
 }
 
 /** How big a popover may be next to [anchor] in this window (guide 08 "位置", Popover page "高"). */

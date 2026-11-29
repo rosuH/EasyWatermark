@@ -38,6 +38,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
 import me.rosuh.easywatermark.ui.kit.overlays.EwmPopover
@@ -46,9 +49,6 @@ import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltip
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.runKitTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /** One test per finding of the overlays code review; each fails on the code before its fix. */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
@@ -122,7 +122,7 @@ class EwmOverlaysRegressionUiTest {
             KitTheme.DarkTouch,
             motion = MotionPolicy.Off,
             content = {
-                EwmSheet(true, { dismissed++ }, "Export", { TestButton("Close", "close") }) { EwmText("Format") }
+                EwmSheet(true, { dismissed++ }, "Export", closeButton = { TestButton("Close", "close") }) { EwmText("Format") }
             },
         ) {
             onNodeWithText("Format").performClick()
@@ -163,7 +163,7 @@ class EwmOverlaysRegressionUiTest {
         runKitTest(
             KitTheme.DarkTouch,
             content = {
-                EwmSheet(sheetOpen, { sheetDismissed++ }, "Export", { TestButton("Close", "close") }, actions = {
+                EwmSheet(sheetOpen, { sheetDismissed++ }, "Export", closeButton = { TestButton("Close", "close") }, actions = {
                     TestButton("Save", "save") { saves++; sheetOpen = false }
                 }) { EwmText("Format") }
             },
@@ -223,7 +223,7 @@ class EwmOverlaysRegressionUiTest {
     fun sheet_secondDragDuringSettle_isNotOverwritten() = runKitTest(
         KitTheme.DarkTouch,
         content = {
-            EwmSheet(true, {}, "Export", { TestButton("Close", "close") }, actions = { TestButton("Save", "save") }) {
+            EwmSheet(true, {}, "Export", closeButton = { TestButton("Close", "close") }, actions = { TestButton("Save", "save") }) {
                 EwmText("Format")
             }
         },
@@ -249,7 +249,7 @@ class EwmOverlaysRegressionUiTest {
             KitTheme.DarkTouch,
             motion = MotionPolicy.Off,
             content = {
-                EwmSheet(true, { dismissed++ }, "Export", { TestButton("Close", "close") }, locked = locked, actions = {
+                EwmSheet(true, { dismissed++ }, "Export", closeButton = { TestButton("Close", "close") }, locked = locked, actions = {
                     TestButton("Save", "save")
                 }) { EwmText("Format") }
             },

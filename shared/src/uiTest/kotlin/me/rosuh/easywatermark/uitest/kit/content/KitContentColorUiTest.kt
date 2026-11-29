@@ -3,9 +3,9 @@
 package me.rosuh.easywatermark.uitest.kit.content
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +30,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.kit.content.EwmColorPicker
 import me.rosuh.easywatermark.ui.kit.content.EwmColorPickerLayout
 import me.rosuh.easywatermark.ui.kit.content.EwmColorSwatches
@@ -42,9 +45,6 @@ import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class KitContentColorUiTest {
 

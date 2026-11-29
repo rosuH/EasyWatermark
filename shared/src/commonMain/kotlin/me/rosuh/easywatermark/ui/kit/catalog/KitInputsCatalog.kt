@@ -31,9 +31,9 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.kit.inputs.EwmCheckbox
-import me.rosuh.easywatermark.ui.kit.inputs.EwmChip
-import me.rosuh.easywatermark.ui.kit.inputs.EwmChipsLayout
+import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChip
 import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChips
+import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChipsLayout
 import me.rosuh.easywatermark.ui.kit.inputs.EwmHexChip
 import me.rosuh.easywatermark.ui.kit.inputs.EwmHexField
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
@@ -166,6 +166,16 @@ private fun ButtonSamples() = SectionColumn {
             }
         }
     }
+    Group("In a bar: one line, shortcut in the tooltip · icon only when the bar gives way · loading") {
+        Grid {
+            Labeled("singleLine + ⌘S") {
+                EwmButton("导出", {}, variant = EwmButtonVariant.Primary, icon = EwmIcons.Export, singleLine = true, shortcut = "⌘S")
+            }
+            Labeled("iconOnly") { EwmButton("导出", {}, variant = EwmButtonVariant.Primary, icon = EwmIcons.Export, iconOnly = true) }
+            Labeled("iconOnly text") { EwmButton("添加图片", {}, variant = EwmButtonVariant.Text, icon = EwmIcons.AddPhotos, iconOnly = true) }
+            Labeled("加载") { EwmButton("导出", {}, variant = EwmButtonVariant.Primary, icon = EwmIcons.Export, loading = true) }
+        }
+    }
 }
 
 // endregion
@@ -218,7 +228,7 @@ private fun SegmentedSamples() = SectionColumn {
             listOf(EwmSegment(0, "重复"), EwmSegment(1, "单个")),
             selected = tile,
             onSelect = { tile = it },
-            label = "平铺格式",
+            contentDescription = "平铺格式",
             modifier = narrow,
         )
     }
@@ -232,7 +242,7 @@ private fun SegmentedSamples() = SectionColumn {
                 ),
                 selected = Mode.Text,
                 onSelect = {},
-                label = "模式",
+                contentDescription = "模式",
                 modifier = narrow,
                 interactionSources = sources,
             )
@@ -247,7 +257,7 @@ private fun SegmentedSamples() = SectionColumn {
             ),
             selected = paint,
             onSelect = { paint = it },
-            label = "填充与描边",
+            contentDescription = "填充与描边",
             modifier = narrow,
         )
     }
@@ -262,7 +272,7 @@ private fun SegmentedSamples() = SectionColumn {
             ),
             selected = weight,
             onSelect = { weight = it },
-            label = "字重",
+            contentDescription = "字重",
             modifier = narrow,
         )
     }
@@ -271,7 +281,7 @@ private fun SegmentedSamples() = SectionColumn {
             listOf(EwmSegment(0, "JPEG"), EwmSegment(1, "PNG")),
             selected = 1,
             onSelect = {},
-            label = "格式",
+            contentDescription = "格式",
             modifier = narrow,
             enabled = false,
         )
@@ -281,7 +291,7 @@ private fun SegmentedSamples() = SectionColumn {
             listOf(EwmSegment(0, "Wiederholen"), EwmSegment(1, "Einzeln platzieren")),
             selected = 0,
             onSelect = {},
-            label = "Kachelmodus",
+            contentDescription = "Kachelmodus",
             modifier = Modifier.width(EwmTheme.size.dockPanel + EwmTheme.space.space48),
         )
     }
@@ -292,11 +302,11 @@ private fun SegmentedSamples() = SectionColumn {
 // region ChoiceChips
 
 private val sampleTemplates = listOf(
-    EwmChip(1, "仅供xx 申办xxx之用 他用无效"),
-    EwmChip(2, "仅限本次投递"),
-    EwmChip(3, "图片仅供测试\n请勿作其他用途"),
-    EwmChip(4, "身份证复印件仅用于办理银行开户业务，再次复印无效"),
-    EwmChip(5, "样张"),
+    EwmChoiceChip(1, "仅供xx 申办xxx之用 他用无效"),
+    EwmChoiceChip(2, "仅限本次投递"),
+    EwmChoiceChip(3, "图片仅供测试\n请勿作其他用途"),
+    EwmChoiceChip(4, "身份证复印件仅用于办理银行开户业务，再次复印无效"),
+    EwmChoiceChip(5, "样张"),
 )
 
 @Composable
@@ -305,9 +315,9 @@ private fun ChipsSamples() = SectionColumn {
     Group("Scroll (end fade) with 添加 — live") {
         EwmChoiceChips(
             sampleTemplates,
-            selectedKey = chosen,
+            selected = chosen,
             onSelect = { chosen = it },
-            label = "模板",
+            contentDescription = "模板",
             modifier = Modifier.widthIn(max = EwmTheme.size.inspectorM),
             onAdd = {},
         )
@@ -315,11 +325,11 @@ private fun ChipsSamples() = SectionColumn {
     Group("Wrap") {
         EwmChoiceChips(
             sampleTemplates,
-            selectedKey = chosen,
+            selected = chosen,
             onSelect = { chosen = it },
-            label = "模板",
+            contentDescription = "模板",
             modifier = Modifier.widthIn(max = EwmTheme.size.inspectorM),
-            layout = EwmChipsLayout.Wrap,
+            layout = EwmChoiceChipsLayout.Wrap,
             onAdd = {},
         )
     }
@@ -328,17 +338,17 @@ private fun ChipsSamples() = SectionColumn {
             Demo.entries.forEach { demo ->
                 Labeled(demo.title) {
                     EwmChoiceChips(
-                        listOf(EwmChip(1, "仅限本次投递")),
-                        selectedKey = null,
+                        listOf(EwmChoiceChip(1, "仅限本次投递")),
+                        selected = null,
                         onSelect = {},
-                        label = "模板",
-                        layout = EwmChipsLayout.Wrap,
+                        contentDescription = "模板",
+                        layout = EwmChoiceChipsLayout.Wrap,
                         interactionSources = listOf(demoSource(demo)),
                     )
                 }
             }
-            Labeled("选中") { EwmChoiceChips(listOf(EwmChip(1, "仅限本次投递")), 1, {}, "模板", layout = EwmChipsLayout.Wrap) }
-            Labeled("禁用") { EwmChoiceChips(listOf(EwmChip(1, "仅限本次投递")), 1, {}, "模板", layout = EwmChipsLayout.Wrap, enabled = false) }
+            Labeled("选中") { EwmChoiceChips(listOf(EwmChoiceChip(1, "仅限本次投递")), 1, {}, "模板", layout = EwmChoiceChipsLayout.Wrap) }
+            Labeled("禁用") { EwmChoiceChips(listOf(EwmChoiceChip(1, "仅限本次投递")), 1, {}, "模板", layout = EwmChoiceChipsLayout.Wrap, enabled = false) }
         }
     }
 }
@@ -388,17 +398,17 @@ private fun ValueFieldSamples() = SectionColumn {
     var open by remember { mutableStateOf(false) }
     Group("Number — live (type 420 → 360; Esc restores; ↑ ↓ step)") {
         Grid {
-            Labeled("角度") { EwmValueField(degree, { degree = it }, "角度", range = 0f..360f, unit = "°") }
+            Labeled("角度") { EwmValueField(degree, { degree = it }, "角度", valueRange = 0f..360f, unit = "°") }
             Labeled("不透明度") { EwmValueField(100f, {}, "不透明度", unit = "%") }
-            Labeled("水平") { EwmValueField(500f, {}, "水平", range = 0f..500f) }
+            Labeled("水平") { EwmValueField(500f, {}, "水平", valueRange = 0f..500f) }
         }
     }
     Group("States") {
         Grid {
-            Labeled("悬停") { EwmValueField(315f, {}, "角度", range = 0f..360f, unit = "°", interactionSource = demoSource(Demo.Hover)) }
-            Labeled("焦点") { EwmValueField(315f, {}, "角度", range = 0f..360f, unit = "°", interactionSource = demoSource(Demo.Focus)) }
-            Labeled("拖动滑块时") { EwmValueField(315f, {}, "角度", range = 0f..360f, unit = "°", highlighted = true) }
-            Labeled("禁用") { EwmValueField(80f, {}, "质量", range = 20f..100f, step = 20f, enabled = false) }
+            Labeled("悬停") { EwmValueField(315f, {}, "角度", valueRange = 0f..360f, unit = "°", interactionSource = demoSource(Demo.Hover)) }
+            Labeled("焦点") { EwmValueField(315f, {}, "角度", valueRange = 0f..360f, unit = "°", interactionSource = demoSource(Demo.Focus)) }
+            Labeled("拖动滑块时") { EwmValueField(315f, {}, "角度", valueRange = 0f..360f, unit = "°", highlighted = true) }
+            Labeled("禁用") { EwmValueField(80f, {}, "质量", valueRange = 20f..100f, step = 20f, enabled = false) }
         }
     }
     Group("Hex: none · display chip · toggle chip — live") {
@@ -427,7 +437,7 @@ private fun TextFieldSamples() = SectionColumn {
             EwmTextField(text, { text = it }, "水印文字", placeholder = "水印文字")
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
                 EwmTextField(empty, { empty = it }, "水印文字", placeholder = "水印文字", modifier = Modifier.weight(1f))
-                // Slot placeholder: the beside-button is an IconButton (filled), same height.
+                // The beside-button: a filled IconButton, the same height.
                 EwmIconButton(EwmIcons.TemplateList, "模板列表", {}, variant = EwmIconButtonVariant.Filled)
             }
         }

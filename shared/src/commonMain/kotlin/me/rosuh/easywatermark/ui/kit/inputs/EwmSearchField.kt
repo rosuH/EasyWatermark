@@ -62,7 +62,7 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
  * field that has text (consumed); on an empty field Esc goes to the surrounding layer (not
  * consumed). Enter only hides the soft keyboard: filtering never waits for it.
  *
- * [placeholder] is also the field's accessible name; [clearLabel] names the clear button.
+ * [placeholder] is also the field's accessible name; [clearContentDescription] names the clear button.
  * [enabled] = false while the fonts are still loading. [clearTestTag] tags the clear button.
  */
 @Composable
@@ -70,7 +70,7 @@ fun EwmSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
-    clearLabel: String,
+    clearContentDescription: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
@@ -151,7 +151,7 @@ fun EwmSearchField(
                     Box(Modifier.width(clearSize + sp.space4 * 2), contentAlignment = Alignment.Center) {
                         if (query.isNotEmpty()) {
                             ClearButton(
-                                label = clearLabel,
+                                label = clearContentDescription,
                                 size = clearSize,
                                 icon = icon,
                                 enabled = enabled,

@@ -1,6 +1,7 @@
 package me.rosuh.easywatermark.ui.kit.foundation
 
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
@@ -32,6 +33,11 @@ fun currentEwmContentColor(): Color = LocalEwmContentColor.current.takeOrElse { 
  * The kit's text primitive, over [BasicText]. [style] is a type token (`EwmTheme.type.label`);
  * [color] defaults to the container's content colour. Font sizes are sp, so text follows the
  * system font scale (guide 10): give it room to wrap rather than a fixed height.
+ *
+ * [autoSize]: the kit's one way to fit a one-line label into a fixed share (a segment, a tool tab):
+ * `TextAutoSize.StepBased(minFontSize = …, maxFontSize = style.fontSize, stepSize = …)` with
+ * `maxLines = 1, softWrap = false`. Only labels the page lets shrink use it; text never ellipsizes
+ * unless the page says so.
  */
 @Composable
 fun EwmText(
@@ -44,6 +50,7 @@ fun EwmText(
     minLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Clip,
     softWrap: Boolean = true,
+    autoSize: TextAutoSize? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     BasicText(
@@ -55,6 +62,7 @@ fun EwmText(
         softWrap = softWrap,
         maxLines = maxLines,
         minLines = minLines,
+        autoSize = autoSize,
     )
 }
 
@@ -70,6 +78,7 @@ fun EwmText(
     minLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Clip,
     softWrap: Boolean = true,
+    autoSize: TextAutoSize? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     BasicText(
@@ -81,6 +90,7 @@ fun EwmText(
         softWrap = softWrap,
         maxLines = maxLines,
         minLines = minLines,
+        autoSize = autoSize,
     )
 }
 

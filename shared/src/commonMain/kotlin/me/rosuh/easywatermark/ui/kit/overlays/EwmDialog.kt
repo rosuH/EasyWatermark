@@ -40,6 +40,9 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmDialogExit
 import me.rosuh.easywatermark.ui.kit.foundation.ewmScrimEnter
 import me.rosuh.easywatermark.ui.kit.foundation.ewmScrimExit
 import me.rosuh.easywatermark.ui.kit.foundation.ewmShadow
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 
 /**
@@ -91,6 +94,46 @@ fun EwmDialog(
             }
         }
     }
+}
+
+/**
+ * [EwmDialog] with its specified buttons (Dialog page "操作", ADR-0046-D10): [dismissText] ("取消")
+ * as a secondary lg block button at the start, focused on open; [confirmText] (the verb) at the
+ * end as a [confirmVariant] lg block button: [EwmButtonVariant.Danger] for what cannot be undone,
+ * [EwmButtonVariant.Primary] for the 更快预览 explanation. Same order on every platform. [onConfirm]
+ * and [onDismiss] run the action; they do not close the dialog (set [visible] false in them).
+ * [onDismiss] defaults to [onDismissRequest].
+ */
+@Composable
+fun EwmDialog(
+    visible: Boolean,
+    onDismissRequest: () -> Unit,
+    title: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    dismissText: String,
+    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit = onDismissRequest,
+    confirmVariant: EwmButtonVariant = EwmButtonVariant.Danger,
+    text: String? = null,
+    icon: EwmGlyph? = null,
+) {
+    EwmDialog(
+        visible = visible,
+        onDismissRequest = onDismissRequest,
+        title = title,
+        confirmButton = { EwmDialogButton(confirmText, onConfirm, confirmVariant) },
+        dismissButton = { EwmDialogButton(dismissText, onDismiss, EwmButtonVariant.Secondary) },
+        modifier = modifier,
+        text = text,
+        icon = icon,
+    )
+}
+
+/** A Dialog action: an lg block `EwmButton` (the Dialog sets its width: half the row, or the whole row stacked). */
+@Composable
+internal fun EwmDialogButton(text: String, onClick: () -> Unit, variant: EwmButtonVariant) {
+    EwmButton(text, onClick, variant = variant, size = EwmButtonSize.Lg, fill = true)
 }
 
 @Composable

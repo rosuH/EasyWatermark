@@ -16,8 +16,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,11 +45,16 @@ import me.rosuh.easywatermark.shared.generated.resources.ewm_content_swatch_pink
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_swatch_red
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_swatch_white
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_swatches_label
+import me.rosuh.easywatermark.ui.kit.foundation.EwmGridPos
+import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
 import me.rosuh.easywatermark.ui.theme.EwmColors
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -103,7 +108,7 @@ object EwmSwatchPresets {
  * [selected] is null when the colour matches no cell. [customColor] is the last custom colour (null:
  * the well is all hue sweep). One Tab stop; arrows move by screen position and select, Home / End go
  * to the ends. Screen readers hear the colour names (and the custom value); the group is "Color".
- * [cellInteractionSources] is for the catalog's static states (index 0–7).
+ * [interactionSources] (one per cell, presets then the custom well) are for the catalog's static states.
  */
 @Composable
 fun EwmColorSwatches(
@@ -112,7 +117,7 @@ fun EwmColorSwatches(
     onSelect: (EwmSwatch) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    cellInteractionSources: (Int) -> MutableInteractionSource? = { null },
+    interactionSources: List<MutableInteractionSource>? = null,
 ) {
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
@@ -123,8 +128,8 @@ fun EwmColorSwatches(
         null -> -1
     }
     val columns = if (pointer) cellCount else ColumnsTouch
-    val positions = remember(columns) { List(cellCount) { GridPos(it / columns, it % columns) } }
-    val roving = rememberContentRovingFocus(cellCount, selectedIndex.coerceAtLeast(0))
+    val positions = remember(columns) { List(cellCount) { EwmGridPos(it / columns, it % columns) } }
+    val roving = rememberEwmRovingFocus(cellCount, ewmRovingAnchor(selectedIndex, cellCount))
     val groupLabel = stringResource(Res.string.ewm_content_swatches_label)
     val customName = if (customColor != null) {
         stringResource(Res.string.ewm_content_swatch_custom_value, "#" + ewmHexOf(customColor))
@@ -143,14 +148,14 @@ fun EwmColorSwatches(
             onClick = { onSelect(swatch) },
             contentDescription = names[index],
             enabled = enabled,
-            modifier = Modifier.contentRovingItem(
+            modifier = Modifier.ewmRovingItem(
                 roving,
                 index,
                 positions,
                 skip = { !enabled },
                 onMove = { onSelect(if (it < EwmSwatchPresets.Count) EwmSwatch.Preset(it) else EwmSwatch.Custom) },
             ),
-            interactionSource = cellInteractionSources(index),
+            interactionSource = interactionSources?.getOrNull(index),
         )
     }
 
@@ -272,7 +277,7 @@ private fun SwatchChip(fill: EwmSwatchFill, chip: Dp, modifier: Modifier = Modif
                             val inner = Size(size.width - 2 * ring, size.height - 2 * ring)
                             val r = CornerRadius((radius.toPx() - ring).coerceAtLeast(0f))
                             drawRoundRect(custom, topLeft = Offset(ring, ring), size = inner, cornerRadius = r)
-                            val hair = ContentGeometry.Hairline.toPx()
+                            val hair = EwmHairlineWidth.toPx()
                             drawRoundRect(
                                 edge,
                                 topLeft = Offset(ring + hair / 2f, ring + hair / 2f),

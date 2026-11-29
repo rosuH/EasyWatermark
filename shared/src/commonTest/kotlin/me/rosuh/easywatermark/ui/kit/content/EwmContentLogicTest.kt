@@ -63,48 +63,6 @@ class EwmContentLogicTest {
 
     // endregion
 
-    // region Grid keyboard
-
-    private val twoRowsOfFour = List(8) { GridPos(it / 4, it % 4) }
-
-    @Test
-    fun grid_leftRightFollowScreenPosition() {
-        assertEquals(2, gridNavTarget(NavKey.Right, 1, twoRowsOfFour, rtl = false))
-        assertEquals(0, gridNavTarget(NavKey.Left, 1, twoRowsOfFour, rtl = false))
-        // RTL: the cell to the right on screen is the previous one.
-        assertEquals(0, gridNavTarget(NavKey.Right, 1, twoRowsOfFour, rtl = true))
-        assertEquals(2, gridNavTarget(NavKey.Left, 1, twoRowsOfFour, rtl = true))
-        assertNull(gridNavTarget(NavKey.Right, 7, twoRowsOfFour, rtl = false))
-    }
-
-    @Test
-    fun grid_upDownKeepTheColumn_homeEndGoToTheEnds() {
-        assertEquals(6, gridNavTarget(NavKey.Down, 2, twoRowsOfFour, rtl = false))
-        assertEquals(2, gridNavTarget(NavKey.Up, 6, twoRowsOfFour, rtl = false))
-        assertNull(gridNavTarget(NavKey.Up, 2, twoRowsOfFour, rtl = false))
-        assertEquals(0, gridNavTarget(NavKey.Home, 5, twoRowsOfFour, rtl = false))
-        assertEquals(7, gridNavTarget(NavKey.End, 5, twoRowsOfFour, rtl = false))
-    }
-
-    @Test
-    fun grid_skipsUnreachableItems() {
-        val row = List(5) { GridPos(0, it) }
-        assertEquals(3, gridNavTarget(NavKey.Right, 1, row, rtl = false) { it == 2 })
-        assertEquals(1, gridNavTarget(NavKey.Home, 4, row, rtl = false) { it == 0 })
-        // A short row below: Down picks the nearest column that exists.
-        val ragged = listOf(GridPos(0, 0), GridPos(0, 1), GridPos(0, 2), GridPos(0, 3), GridPos(1, 0))
-        assertEquals(4, gridNavTarget(NavKey.Down, 3, ragged, rtl = false))
-    }
-
-    @Test
-    fun grid_singleColumnIgnoresLeftAndRight() {
-        val column = List(3) { GridPos(it, 0) }
-        assertNull(gridNavTarget(NavKey.Right, 0, column, rtl = false))
-        assertEquals(1, gridNavTarget(NavKey.Down, 0, column, rtl = false))
-    }
-
-    // endregion
-
     // region Sticker row, text helpers
 
     @Test
@@ -125,20 +83,10 @@ class EwmContentLogicTest {
     }
 
     @Test
-    fun fontSample_isOneLine() {
-        assertEquals("a b c d", fontSampleLine("a\nb\r\nc\rd"))
-    }
-
-    @Test
     fun templateText_keepsTwoLinesAndMarksTheCut() {
         assertEquals("a\nb", templateDisplayText("a\nb", 2))
         assertEquals("a\nb\u2026", templateDisplayText("a\nb\nc", 2))
         assertEquals("one long line", templateDisplayText("one long line", 2))
-    }
-
-    @Test
-    fun exportSize_readsWidthByHeight() {
-        assertEquals("1067 \u00D7 1600", exportPixelSize(1067, 1600))
     }
 
     // endregion

@@ -20,6 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.overlays.EwmConfirmPopover
 import me.rosuh.easywatermark.ui.kit.overlays.EwmPopover
@@ -27,8 +29,6 @@ import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertClickFires
 import me.rosuh.easywatermark.uitest.kit.runKitTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class EwmPopoverUiTest {
@@ -47,7 +47,7 @@ class EwmPopoverUiTest {
                         EwmPopover(
                             expanded = open,
                             onDismissRequest = { dismissed++; open = false },
-                            label = "Fonts",
+                            contentDescription = "Fonts",
                             modifier = Modifier.testTag("popover"),
                             header = { TestButton("Search", "search") },
                             footer = { TestButton("Import", "import") },

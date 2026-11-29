@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,10 +33,12 @@ import me.rosuh.easywatermark.shared.generated.resources.ewm_content_font_unavai
 import me.rosuh.easywatermark.shared.generated.resources.font_candidate_loading
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmBusyGlyph
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSingleLine
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -108,7 +110,7 @@ fun EwmFontRow(
         Column(Modifier.weight(1f)) {
             EwmText(name, style = EwmTheme.type.caption, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             EwmText(
-                fontSampleLine(sample),
+                ewmSingleLine(sample),
                 style = sampleStyle,
                 color = if (available) colors.ink else colors.ink3,
                 maxLines = 1,
@@ -118,7 +120,7 @@ fun EwmFontRow(
         }
         FontRowMark(density) {
             when {
-                loading -> ContentBusyGlyph(density.iconInline, colors.ink2)
+                loading -> EwmBusyGlyph(density.iconInline, tint = colors.ink2)
                 selected && available -> EwmIcon(EwmIcons.Check, density.iconInline, contentDescription = null, tint = colors.accentText)
             }
         }
@@ -173,8 +175,6 @@ fun EwmFontRowTrigger(
     }
 }
 
-/** The sample on one line: the watermark text's line breaks become spaces (FontRow page, `__sample`). */
-internal fun fontSampleLine(sample: String): String = sample.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
 
 @Composable
 private fun FontRowMark(density: EwmDensity, content: @Composable () -> Unit) {

@@ -34,6 +34,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.kit.inputs.EwmHexField
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
@@ -42,9 +45,6 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmValueField
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.runKitTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /** Regressions from the inputs review round: each fails on the code before its fix. */
 @OptIn(ExperimentalTestApi::class)
@@ -64,7 +64,7 @@ class EwmInputsReviewRegressionUiTest {
         val commits = mutableListOf<Float>()
         runKitTest(theme = KitTheme.DarkPointer, content = {
             Column {
-                EwmValueField(value, { commits += it; value = it }, "大小", range = 0f..100f)
+                EwmValueField(value, { commits += it; value = it }, "大小", valueRange = 0f..100f)
                 Box(Modifier.testTag("other").size(EwmTheme.size.targetPointer).focusable())
             }
         }) {
@@ -83,7 +83,7 @@ class EwmInputsReviewRegressionUiTest {
         var value by mutableFloatStateOf(20f)
         runKitTest(theme = KitTheme.DarkPointer, content = {
             Column {
-                EwmValueField(value, { value = it }, "大小", range = 0f..100f)
+                EwmValueField(value, { value = it }, "大小", valueRange = 0f..100f)
                 Box(Modifier.testTag("other").size(EwmTheme.size.targetPointer).focusable())
             }
         }) {
@@ -192,7 +192,7 @@ class EwmInputsReviewRegressionUiTest {
     fun valueField_commitsTheEnd_whenTheRangeIsNotAMultipleOfTheStep() {
         var value by mutableFloatStateOf(60f)
         runKitTest(theme = KitTheme.DarkPointer, content = {
-            EwmValueField(value, { value = it }, "步长", range = 0f..100f, step = 30f)
+            EwmValueField(value, { value = it }, "步长", valueRange = 0f..100f, step = 30f)
         }) {
             val field = onNodeWithContentDescription("步长")
             field.requestFocus()
@@ -235,7 +235,7 @@ class EwmInputsReviewRegressionUiTest {
                     listOf(EwmSegment(0, "a"), EwmSegment(1, "b")),
                     selected,
                     onSelect = { requested = it }, // accepted later, asynchronously
-                    label = "late",
+                    contentDescription = "late",
                     modifier = Modifier.width(EwmTheme.size.inspectorS),
                     itemTestTag = { "late$it" },
                 )
@@ -261,7 +261,7 @@ class EwmInputsReviewRegressionUiTest {
                 listOf(EwmSegment(0, "a"), EwmSegment(1, "b")),
                 selected,
                 onSelect = { selected = it },
-                label = "prompt",
+                contentDescription = "prompt",
                 modifier = Modifier.width(EwmTheme.size.inspectorS),
                 itemTestTag = { "p$it" },
             )

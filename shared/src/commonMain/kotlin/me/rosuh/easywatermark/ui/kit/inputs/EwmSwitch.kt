@@ -25,6 +25,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
@@ -98,6 +99,7 @@ fun EwmSwitch(
             .then(
                 if (onCheckedChange != null) {
                     Modifier
+                        .ewmTargetOverhang()
                         .toggleable(checked, source, indication = null, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
                         .ewmMinimumTarget()
                 } else {

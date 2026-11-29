@@ -8,13 +8,13 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,11 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -63,11 +63,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.round
+import kotlin.time.TimeSource
 import me.rosuh.easywatermark.ui.ewmTestTagsAsResourceId
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.foundation.EwmAnchoredPopup
+import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmPreviewInteractionSource
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
@@ -77,7 +79,6 @@ import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
-import kotlin.time.TimeSource
 
 /** Menu page, private geometry (not tokens): never narrower than this (or than the anchor) … */
 private val MenuMinWidth = 160.dp
@@ -99,9 +100,17 @@ sealed interface EwmMenuAnchor {
 
     /**
      * A context menu at [position], in the coordinates of the layout the menu is placed in: what
-     * [ewmContextMenuTrigger] reports. Its start corner sits at the point.
+     * [me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger] reports. Its start corner
+     * sits at the point.
      */
     data class At(val position: Offset) : EwmMenuAnchor
+
+    /**
+     * A context menu at [position] in window coordinates: what the kit's rows and tiles report to
+     * their `onContextMenu` (and `ewmContextMenuTrigger(inWindow = true)`), so the host may place
+     * the menu anywhere.
+     */
+    data class AtWindow(val position: Offset) : EwmMenuAnchor
 }
 
 /**
@@ -112,19 +121,19 @@ sealed interface EwmMenuAnchor {
  * - Drive it with [expanded]; [onDismissRequest] runs on Esc, Tab, a press outside, a window
  *   resize, and after an item is chosen (the item's own handler runs first).
  * - Place it in the same layout as its trigger (a `Box` around both); [anchor] picks below the
- *   trigger, below a window rect, or at a point ([ewmContextMenuTrigger]). It stays `space-8`
+ *   trigger, below a window rect, or at a point (`ewmContextMenuTrigger`, a row's `onContextMenu`). It stays `space-8`
  *   inside the window; width at least 160 and the anchor's, at most 320.
  * - On open, focus goes to the checked item, else the first enabled one. Keys: ↑ ↓ move and wrap,
  *   Home / End, a typed letter jumps to the next item starting with it (letters within half a
  *   second form one word), Enter / Space choose. Disabled items are skipped. The pointer makes
  *   the item under it current.
- * - [label] names the menu for screen readers: the object it acts on ("照片 2").
+ * - [contentDescription] names the menu for screen readers: the object it acts on ("照片 2").
  */
 @Composable
 fun EwmMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
-    label: String,
+    contentDescription: String,
     modifier: Modifier = Modifier,
     anchor: EwmMenuAnchor = EwmMenuAnchor.Trigger,
     content: @Composable EwmMenuScope.() -> Unit,
@@ -136,11 +145,12 @@ fun EwmMenu(
         EwmMenuAnchor.Trigger -> null
         is EwmMenuAnchor.Bounds -> anchor.rect
         is EwmMenuAnchor.At -> parent?.let { IntRect(it.topLeft + anchor.position.round(), IntSize.Zero) }
+        is EwmMenuAnchor.AtWindow -> IntRect(anchor.position.round(), IntSize.Zero)
     }
     val anchorWidthPx = when (anchor) {
         EwmMenuAnchor.Trigger -> parent?.width ?: 0
         is EwmMenuAnchor.Bounds -> anchor.rect.width
-        is EwmMenuAnchor.At -> 0
+        is EwmMenuAnchor.At, is EwmMenuAnchor.AtWindow -> 0
     }
 
     // Menu page "关闭": a window resize closes it.
@@ -164,7 +174,7 @@ fun EwmMenu(
         MenuColumn(
             scope,
             modifier.widthIn(min = min(maxOf(MenuMinWidth, anchorWidth), MenuMaxWidth), max = MenuMaxWidth),
-            label,
+            contentDescription,
             content,
         )
         LaunchedEffect(Unit) { scope.focusInitial() }
@@ -384,7 +394,7 @@ fun EwmMenuScope.EwmMenuSeparator(modifier: Modifier = Modifier) {
         modifier
             .padding(vertical = EwmTheme.space.space4)
             .fillMaxWidth()
-            .height(1.dp)
+            .height(EwmHairlineWidth)
             // Across the menu's own space-4 inset, edge to edge (the menu clips to its shape).
             .drawBehind {
                 val b = bleed.toPx()
@@ -396,12 +406,12 @@ fun EwmMenuScope.EwmMenuSeparator(modifier: Modifier = Modifier) {
 /** Static menu for the catalog: the open menu drawn in place, without a popup. */
 @Composable
 internal fun EwmMenuPanel(
-    label: String,
+    contentDescription: String,
     modifier: Modifier = Modifier,
     content: @Composable EwmMenuScope.() -> Unit,
 ) {
     val scope = remember { EwmMenuScope() }
     StaticLayer(Modifier) {
-        MenuColumn(scope, modifier.widthIn(min = MenuMinWidth, max = MenuMaxWidth), label, content)
+        MenuColumn(scope, modifier.widthIn(min = MenuMinWidth, max = MenuMaxWidth), contentDescription, content)
     }
 }

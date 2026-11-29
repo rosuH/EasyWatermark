@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -26,9 +26,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -36,6 +36,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.kit.content.EwmExportBatchStatus
 import me.rosuh.easywatermark.ui.kit.content.EwmExportItemState
 import me.rosuh.easywatermark.ui.kit.content.EwmExportList
@@ -62,8 +64,6 @@ import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 class KitContentListsUiTest {
 
@@ -229,10 +229,10 @@ class KitContentListsUiTest {
     }) {
         onNodeWithText("Exported 1 / 3 (1 failed)").assertIsDisplayed()
         onNodeWithText("Retry failed").assertIsDisplayed()
-        onNode(hasContentDescription("fuji.jpg, 1600 × 1067, Exported")).assertIsDisplayed()
-        onNode(hasContentDescription("tower.jpg, 1067 × 1600, Exporting")).assertIsDisplayed()
+        onNode(hasContentDescription("fuji.jpg, 1600\u00A0×\u00A01067, Exported")).assertIsDisplayed()
+        onNode(hasContentDescription("tower.jpg, 1067\u00A0×\u00A01600, Exporting")).assertIsDisplayed()
         onNode(hasContentDescription("card.png, Storage problem., Export failed")).assertIsDisplayed()
-        onNode(hasContentDescription("wait.png, 10 × 10, Waiting to export")).assertIsDisplayed()
+        onNode(hasContentDescription("wait.png, 10\u00A0×\u00A010, Waiting to export")).assertIsDisplayed()
     }
 
     @Test

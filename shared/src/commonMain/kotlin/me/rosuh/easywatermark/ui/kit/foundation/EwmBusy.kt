@@ -1,4 +1,4 @@
-package me.rosuh.easywatermark.ui.kit.content
+package me.rosuh.easywatermark.ui.kit.foundation
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -8,10 +8,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,20 +25,20 @@ import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionAllowsDecorativeLoop
 
 /**
- * The turning `busy` glyph (`.ewm-spinner`, guide 05 "加载"): one turn per `dur-spin`, linear. A loop,
- * so it plays only under Full motion; Reduced and Off show the resting frame (still visible: the
- * spinner is a state). Decorative: the owning control states busy in its own semantics.
- *
- * Content group private: the foundation has no spinner yet (reported); move it there when it does.
+ * The turning `busy` glyph (`.ewm-spinner`, guide 05 "加载"): one turn per `dur-spin`, linear. A
+ * loop, so it turns only under Full motion; Reduced and Off show it standing still (still shown:
+ * busy is a state). Decorative: the owning control says busy in its own semantics. The one
+ * spinner of the kit: the loading Button, Progress's busy mark, the font row, the sticker import
+ * tile, the export row and the filmstrip draw this.
  */
 @Composable
-internal fun ContentBusyGlyph(size: Dp, tint: Color, modifier: Modifier = Modifier) {
+fun EwmBusyGlyph(size: Dp, modifier: Modifier = Modifier, tint: Color = currentEwmContentColor()) {
     val turning = motionAllowsDecorativeLoop(LocalMotionPolicy.current)
     // Read in the layer block, so the turn redraws without recomposing.
     val angle: State<Float> = if (turning) {
         rememberInfiniteTransition(label = "ewm-busy").animateFloat(
             initialValue = 0f,
-            targetValue = 360f,
+            targetValue = FullTurn,
             animationSpec = infiniteRepeatable(
                 tween(EwmTheme.motion.durSpin, easing = EwmTheme.motion.easeLinear),
                 RepeatMode.Restart,
@@ -58,11 +58,11 @@ internal fun ContentBusyGlyph(size: Dp, tint: Color, modifier: Modifier = Modifi
 }
 
 /**
- * Guide 05 `delay-loading`: true once [active] has held for 400 ms, so work that finishes sooner never
- * shows a spinner. A wait, not an animation: no motion policy shortens it.
+ * Guide 05 `delay-loading`: true once [active] has held for `delay-loading`, so work that ends
+ * sooner never shows a spinner. A wait, not an animation: no motion policy shortens it.
  */
 @Composable
-internal fun rememberAfterLoadingDelay(active: Boolean): Boolean {
+fun rememberEwmDelayedBusy(active: Boolean): Boolean {
     var shown by remember { mutableStateOf(false) }
     val wait = EwmTheme.motion.delayLoading
     LaunchedEffect(active) {
@@ -75,3 +75,5 @@ internal fun rememberAfterLoadingDelay(active: Boolean): Boolean {
     }
     return active && shown
 }
+
+private const val FullTurn = 360f

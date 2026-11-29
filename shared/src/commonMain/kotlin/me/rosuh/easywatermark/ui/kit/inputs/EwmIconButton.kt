@@ -24,7 +24,11 @@ import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltipPopup
+import me.rosuh.easywatermark.ui.kit.overlays.ewmTooltipTrigger
+import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmTooltipState
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -44,8 +48,12 @@ enum class EwmIconButtonSize { Regular, Small }
  * - [expanded]: the panel it opens is open; looks like on.
  * - Disabled keeps its own ground (filled stays `field`, on stays `selected`), glyph `ink-3`.
  *
- * The tooltip is not drawn here: wrap the button in the overlays group's `EwmTooltip(label,
- * shortcut)`, which also owns the Touch long press (shows the tooltip, swallows the click).
+ * It shows its own tooltip ([label], then [shortcut] such as `⌘O` in `ink-2`): on Pointer after
+ * `delay-tooltip` of hover or at once on keyboard focus; on Touch while a long press holds, and that
+ * press does not run [onClick]. Do not wrap it in `EwmTooltip`. [tooltip] false leaves it out, for
+ * a button whose name is already written beside it. The hit area reaches the density's target
+ * without growing the layout (the page's `::after`): 40 boxes `space-8` apart in a bar keep
+ * targets that touch but do not overlap.
  */
 @Composable
 fun EwmIconButton(
@@ -58,6 +66,8 @@ fun EwmIconButton(
     checked: Boolean? = null,
     expanded: Boolean = false,
     enabled: Boolean = true,
+    shortcut: String? = null,
+    tooltip: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
@@ -90,9 +100,12 @@ fun EwmIconButton(
     } else {
         Modifier.clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
     }
+    val tip = if (tooltip) rememberEwmTooltipState(enabled) else null
     Box(
         modifier
             .semantics { contentDescription = label }
+            .ewmTargetOverhang()
+            .then(if (tip != null) Modifier.ewmTooltipTrigger(tip, enabled, touchLongPress = true) else Modifier)
             .then(gesture)
             .ewmMinimumTarget()
             .size(metrics.box)
@@ -102,6 +115,7 @@ fun EwmIconButton(
         contentAlignment = Alignment.Center,
     ) {
         EwmIcon(icon, metrics.icon, contentDescription = null, tint = ink)
+        if (tip != null) EwmTooltipPopup(tip, label, shortcut)
     }
 }
 

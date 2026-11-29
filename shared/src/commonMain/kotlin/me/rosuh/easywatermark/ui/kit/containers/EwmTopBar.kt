@@ -11,17 +11,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -35,17 +34,28 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.cd_back
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmEdge
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
+import me.rosuh.easywatermark.ui.kit.foundation.ewmHairline
+import me.rosuh.easywatermark.ui.kit.foundation.ewmPixelSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
-import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
 
 /** The four bars of TopBar. */
 enum class EwmTopBarVariant {
@@ -82,7 +92,8 @@ data class EwmTopBarFile(
  * given by the window); gaps `space-8` touch, `space-4` pointer. The bar has no state, no shadow
  * and never changes ground on scroll.
  *
- * Slots (other kit groups' components; this group does not import them):
+ * Slots, each with its specified button in [EwmTopBarDefaults] (use those: they get the variant,
+ * the size and the one-line label right):
  * - [navigation]: `EwmIconButton(Back, Strong)` (Typing: the `取消` text Button md).
  * - [action]: Editor `EwmIconButton(AddPhotos)`; Toolbar the `添加图片` text Button md with its icon,
  *   asked for `iconOnly = true` when the toolbar gives way (the name then lives in its Tooltip and
@@ -120,13 +131,9 @@ fun EwmTopBar(
     val minHeight = if (variant == EwmTopBarVariant.Toolbar || pointer) EwmTheme.size.barPointer else EwmTheme.size.barTouch
     val gap = if (pointer) space.space4 else space.space8
     val ground = if (variant == EwmTopBarVariant.Toolbar) {
-        val line = colors.line
         Modifier
             .background(colors.surface)
-            .drawBehind {
-                val y = size.height - Hairline.toPx() / 2f
-                drawLine(line, Offset(0f, y), Offset(size.width, y), Hairline.toPx())
-            }
+            .ewmHairline(EwmEdge.Bottom, colors.line)
     } else {
         Modifier
     }
@@ -206,6 +213,86 @@ fun EwmTopBar(
 }
 
 /**
+ * The specified buttons of [EwmTopBar]'s slots (TopBar page "变体与尺寸"): one height per bar
+ * (Button md beside IconButton), labels on one line, 导出 always with its icon. Texts come from the
+ * caller (`stringResource`); the back button's name defaults to `cd_back`. [shortcut]s are display
+ * text for the Pointer tooltip (`⌘O`, `Ctrl+S`).
+ */
+object EwmTopBarDefaults {
+    /** [EwmTopBar.navigation]: ‹ back, `EwmIconButton(Back, Strong)`. */
+    @Composable
+    fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = stringResource(Res.string.cd_back)) {
+        EwmIconButton(EwmIcons.Back, label, onClick, modifier, variant = EwmIconButtonVariant.Strong)
+    }
+
+    /** Editor bar [EwmTopBar.action]: 添加图片 as an `EwmIconButton(AddPhotos)` (phone bars use the icon). */
+    @Composable
+    fun AddPhotosIconButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, shortcut: String? = null) {
+        EwmIconButton(EwmIcons.AddPhotos, label, onClick, modifier, shortcut = shortcut)
+    }
+
+    /**
+     * Toolbar [EwmTopBar.action]: 添加图片 as a `Text` Button md with its icon; [iconOnly] is the
+     * slot's argument (the toolbar gives way).
+     */
+    @Composable
+    fun AddPhotosButton(text: String, onClick: () -> Unit, iconOnly: Boolean, modifier: Modifier = Modifier, shortcut: String? = null) {
+        EwmButton(
+            text,
+            onClick,
+            modifier,
+            variant = EwmButtonVariant.Text,
+            size = EwmButtonSize.Md,
+            icon = EwmIcons.AddPhotos,
+            singleLine = true,
+            iconOnly = iconOnly,
+            shortcut = shortcut,
+        )
+    }
+
+    /**
+     * [EwmTopBar.primaryAction]: 导出, the bar's one primary Button md with the export icon.
+     * [expanded] while the export sheet or page is open; [iconOnly] is the slot's argument.
+     */
+    @Composable
+    fun ExportButton(
+        text: String,
+        onClick: () -> Unit,
+        iconOnly: Boolean,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        expanded: Boolean = false,
+        shortcut: String? = null,
+    ) {
+        EwmButton(
+            text,
+            onClick,
+            modifier,
+            variant = EwmButtonVariant.Primary,
+            size = EwmButtonSize.Md,
+            icon = EwmIcons.Export,
+            enabled = enabled,
+            expanded = expanded,
+            singleLine = true,
+            iconOnly = iconOnly,
+            shortcut = shortcut,
+        )
+    }
+
+    /** Typing bar [EwmTopBar.navigation]: 取消, a `Text` Button md (restores the text). */
+    @Composable
+    fun CancelButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+        EwmButton(text, onClick, modifier, variant = EwmButtonVariant.Text, size = EwmButtonSize.Md, singleLine = true)
+    }
+
+    /** Typing bar [EwmTopBar.primaryAction]: 完成, a `TextAccent` Button md, disabled while the text is empty. */
+    @Composable
+    fun DoneButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+        EwmButton(text, onClick, modifier, variant = EwmButtonVariant.TextAccent, size = EwmButtonSize.Md, enabled = enabled, singleLine = true)
+    }
+}
+
+/**
  * The file stem, cut to the width it is given with a trailing "…" (TopBar: the stem gives way,
  * the extension stays right after it). The cut is computed here rather than by the text's own
  * ellipsis, whose line is laid out at the full given width (a gap before the extension) and whose
@@ -275,9 +362,6 @@ internal fun ewmEllipsize(text: String, maxWidth: Int, measure: (String) -> Text
 
 private const val Ellipsis = "\u2026"
 
-/** `1067 × 1600` with no-break spaces, so the size never breaks across lines. */
-fun ewmTopBarPixelSize(widthPx: Int, heightPx: Int): String = "$widthPx × $heightPx"
-
 /** The toolbar's file pieces: stem (ellipsized), extension and size, all left to right. */
 @Composable
 private fun FileParts(file: EwmTopBarFile) {
@@ -294,7 +378,7 @@ private fun FileParts(file: EwmTopBarFile) {
         }
         Box(Modifier.layoutId(Slot.Size)) {
             EwmText(
-                ewmTopBarPixelSize(file.widthPx, file.heightPx),
+                ewmPixelSize(file.widthPx, file.heightPx),
                 style = EwmTheme.type.valueSm.copy(textDirection = TextDirection.Ltr),
                 color = ink2,
                 maxLines = 1,
@@ -308,9 +392,6 @@ private enum class Slot { Nav, Counter, CounterCompact, Title, Action, ActionCom
 
 /** TopBar page: `--ewm-top-bar-stem-min`, private (about 12 characters of caption). */
 private val ToolbarStemMin = 80.dp
-
-/** The toolbar's lower edge: a 1 px `line`. */
-private val Hairline = 1.dp
 
 private class TopBarSpec(
     val variant: EwmTopBarVariant,

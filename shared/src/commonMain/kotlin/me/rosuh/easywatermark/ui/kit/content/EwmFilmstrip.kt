@@ -1,9 +1,7 @@
 package me.rosuh.easywatermark.ui.kit.content
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.indication
@@ -33,12 +31,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -50,6 +49,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_export_busy
@@ -62,11 +62,20 @@ import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_pendin
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_remove
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmBusyGlyph
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
+import me.rosuh.easywatermark.ui.kit.foundation.ewmColumnPositions
+import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmDelayedBusy
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -93,12 +102,12 @@ enum class EwmFilmstripExportMark { Busy, Done, Failed }
  * plus the bar (under the thumbnail, or on the end side in [Orientation.Vertical]); never an outline.
  *
  * Pointer: hovering shows the `close` remove badge on the top-end corner ([onRemove]: from this batch
- * only, the file stays); touch: [onLongClick] opens the Menu. A secondary click calls [onContextMenu].
+ * only, the file stays). A secondary click, or a touch long press, calls [onContextMenu] with the
+ * press in window coordinates (Menu 移除 at `EwmMenuAnchor.AtWindow`).
  * [exportMark] adds the mark disc at the thumbnail's lower end corner. [contentDescription] is the
  * position ("照片 2，共 3 张"); the state (preparing, import failed, exporting…) is added as the state
  * description. Switching photos is a hard cut: nothing here animates but the fill.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EwmFilmstripCell(
     selected: Boolean,
@@ -108,9 +117,8 @@ fun EwmFilmstripCell(
     status: EwmFilmstripStatus = EwmFilmstripStatus.Ready,
     exportMark: EwmFilmstripExportMark? = null,
     orientation: Orientation = Orientation.Horizontal,
-    onLongClick: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
-    onContextMenu: (() -> Unit)? = null,
+    onContextMenu: ((Offset) -> Unit)? = null,
     thumbnail: (@Composable () -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
 ) {
@@ -135,10 +143,7 @@ fun EwmFilmstripCell(
         else -> null
     }
     val gesture = when {
-        failed -> Modifier.combinedClickable(source, indication = null, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
-        onLongClick != null && !pending -> Modifier
-            .semantics { this.selected = showSelected }
-            .combinedClickable(source, indication = null, role = Role.RadioButton, onLongClick = onLongClick, onClick = onClick)
+        failed -> Modifier.clickable(source, indication = null, role = Role.Button, onClick = onClick)
         else -> Modifier.selectable(showSelected, source, indication = null, enabled = !pending, role = Role.RadioButton, onClick = onClick)
     }
     val itemHovered by itemHover.collectIsHoveredAsState()
@@ -146,7 +151,13 @@ fun EwmFilmstripCell(
     Box(modifier.hoverable(itemHover)) {
         Box(
             Modifier
-                .contentContextClick(if (!pending) onContextMenu else null)
+                .then(
+                    if (onContextMenu != null) {
+                        Modifier.ewmContextMenuTrigger(!pending, inWindow = true, onOpen = onContextMenu)
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(gesture)
                 .semantics {
                     this.contentDescription = contentDescription
@@ -185,7 +196,7 @@ fun EwmFilmstripCell(
                         .clearAndSetSemantics {},
                 ) {
                     when (exportMark) {
-                        EwmFilmstripExportMark.Busy -> ContentBusyGlyph(EwmTheme.size.iconBadge, colors.ink2)
+                        EwmFilmstripExportMark.Busy -> EwmBusyGlyph(EwmTheme.size.iconBadge, tint = colors.ink2)
                         EwmFilmstripExportMark.Done -> EwmIcon(EwmIcons.Check, EwmTheme.size.iconBadge, contentDescription = null, tint = colors.success)
                         EwmFilmstripExportMark.Failed -> EwmIcon(EwmIcons.Close, EwmTheme.size.iconBadge, contentDescription = null, tint = colors.danger)
                     }
@@ -284,13 +295,13 @@ fun EwmFilmstrip(
     val pointer = density == EwmDensity.Pointer
     val metrics = filmstripMetrics(density)
     val vertical = orientation == Orientation.Vertical
-    val positions = remember(count, vertical) { List(count) { if (vertical) GridPos(it, 0) else GridPos(0, it) } }
-    val roving = rememberContentRovingFocus(count, selected.coerceIn(0, (count - 1).coerceAtLeast(0)))
+    val positions = remember(count, vertical) { if (vertical) ewmColumnPositions(count) else ewmRowPositions(count) }
+    val roving = rememberEwmRovingFocus(count, ewmRovingAnchor(selected, count) { !isSelectable(it) })
     val label = stringResource(Res.string.ewm_content_film_label)
     val gap = EwmTheme.space.space4
     val thickness = if (pointer) EwmTheme.size.filmstripPointer else EwmTheme.size.filmstripTouch
     val itemModifier: @Composable (Int) -> Modifier = { index ->
-        Modifier.contentRovingItem(
+        Modifier.ewmRovingItem(
             roving,
             index,
             positions,
@@ -332,7 +343,7 @@ fun EwmFilmstrip(
 
 /**
  * The counter (`--counter`) short compact windows fold the strip into: [previous] and [next] (the
- * inputs group's IconButtons, `caret-left` / `caret-right`, "上一张" / "下一张", disabled at the ends)
+ * `EwmIconButton`s, `caret-left` / `caret-right`, "上一张" / "下一张", disabled at the ends)
  * around "2 / 3" (`value`, pointer `value-sm`; digits always left to right). It never shrinks inside a
  * bar. [showCount] false lets the count give way when the bar runs out of room: the arrows stay and
  * the count is still read out through [contentDescription] of the group ("照片 2，共 3 张").
@@ -354,7 +365,8 @@ fun EwmFilmstripCounter(
             EwmText(
                 "$index\u00A0/\u00A0$count",
                 Modifier.widthIn(min = EwmTheme.space.space8 * CounterMinWidthSteps).clearAndSetSemantics {},
-                style = if (pointer) EwmTheme.type.valueSm else EwmTheme.type.value,
+                // Digits always left to right: in RTL the no-break spaces would otherwise reorder 2 / 3 into 3 / 2.
+                style = (if (pointer) EwmTheme.type.valueSm else EwmTheme.type.value).copy(textDirection = TextDirection.Ltr),
                 color = EwmTheme.colors.ink,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -363,6 +375,34 @@ fun EwmFilmstripCounter(
         }
         next()
     }
+}
+
+/**
+ * [EwmFilmstripCounter] with its specified arrows (Filmstrip `--counter`): `EwmIconButton`s
+ * `caret-left` [previousLabel] ("上一张") and `caret-right` [nextLabel] ("下一张"), mirrored in
+ * right-to-left, disabled at the ends. [index] is 1-based.
+ */
+@Composable
+fun EwmFilmstripCounter(
+    index: Int,
+    count: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    previousLabel: String,
+    nextLabel: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    showCount: Boolean = true,
+) {
+    EwmFilmstripCounter(
+        index = index,
+        count = count,
+        previous = { EwmIconButton(EwmIcons.CaretLeft, previousLabel, onPrevious, enabled = index > 1) },
+        next = { EwmIconButton(EwmIcons.CaretRight, nextLabel, onNext, enabled = index < count) },
+        contentDescription = contentDescription,
+        modifier = modifier,
+        showCount = showCount,
+    )
 }
 
 /** The count's minimum width: `4 × space-8` (bundle.css `.ewm-filmstrip__count`). */
@@ -387,7 +427,7 @@ private fun FilmstripThumb(size: Dp, status: EwmFilmstripStatus, thumbnail: (@Co
     val radius = EwmTheme.radius.radiusXs
     val shape = RoundedCornerShape(radius)
     val pending = status == EwmFilmstripStatus.Pending
-    val showBusy = rememberAfterLoadingDelay(pending)
+    val showBusy = rememberEwmDelayedBusy(pending)
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         val dim = Modifier.alpha(if (pending) EwmTheme.opacity.opacityFilmPending else 1f)
         if (thumbnail != null && status != EwmFilmstripStatus.Failed) {
@@ -399,6 +439,6 @@ private fun FilmstripThumb(size: Dp, status: EwmFilmstripStatus, thumbnail: (@Co
                 }
             }
         }
-        if (showBusy) ContentBusyGlyph(LocalEwmDensity.current.iconInline, colors.ink2)
+        if (showBusy) EwmBusyGlyph(LocalEwmDensity.current.iconInline, tint = colors.ink2)
     }
 }

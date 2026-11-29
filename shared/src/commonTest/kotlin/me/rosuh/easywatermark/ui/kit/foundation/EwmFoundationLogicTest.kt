@@ -5,12 +5,13 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.theme.EwmDarkShadows
 import me.rosuh.easywatermark.ui.theme.EwmMotion
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class EwmFoundationLogicTest {
     private val window = IntSize(1000, 800)
@@ -120,4 +121,72 @@ class EwmFoundationLogicTest {
         assertEquals((quick * 0.4f).toInt(), ewmTween<Float>(MotionPolicy.Reduced, quick).durationMillis)
         assertEquals(0, ewmTween<Float>(MotionPolicy.Off, quick).durationMillis)
     }
+
+    // region Roving focus (the one-of-many keyboard model)
+
+    private val twoRowsOfFour = List(8) { EwmGridPos(it / 4, it % 4) }
+
+    @Test
+    fun roving_leftRightFollowScreenPosition_stopAtTheEdge() {
+        assertEquals(2, ewmRovingTarget(EwmNavKey.Right, 1, twoRowsOfFour, rtl = false))
+        assertEquals(0, ewmRovingTarget(EwmNavKey.Left, 1, twoRowsOfFour, rtl = false))
+        // RTL: the cell to the right on screen is the previous one.
+        assertEquals(0, ewmRovingTarget(EwmNavKey.Right, 1, twoRowsOfFour, rtl = true))
+        assertEquals(2, ewmRovingTarget(EwmNavKey.Left, 1, twoRowsOfFour, rtl = true))
+        // At the edge the key is the group's (consumed) but nothing moves: no wrap.
+        assertEquals(7, ewmRovingTarget(EwmNavKey.Right, 7, twoRowsOfFour, rtl = false))
+    }
+
+    @Test
+    fun roving_upDownKeepTheColumn_homeEndGoToTheEnds() {
+        assertEquals(6, ewmRovingTarget(EwmNavKey.Down, 2, twoRowsOfFour, rtl = false))
+        assertEquals(2, ewmRovingTarget(EwmNavKey.Up, 6, twoRowsOfFour, rtl = false))
+        assertEquals(2, ewmRovingTarget(EwmNavKey.Up, 2, twoRowsOfFour, rtl = false))
+        assertEquals(0, ewmRovingTarget(EwmNavKey.Home, 5, twoRowsOfFour, rtl = false))
+        assertEquals(7, ewmRovingTarget(EwmNavKey.End, 5, twoRowsOfFour, rtl = false))
+    }
+
+    @Test
+    fun roving_skipsRejectedItems() {
+        val row = ewmRowPositions(5)
+        assertEquals(3, ewmRovingTarget(EwmNavKey.Right, 1, row, rtl = false) { it == 2 })
+        assertEquals(1, ewmRovingTarget(EwmNavKey.Home, 4, row, rtl = false) { it == 0 })
+        // A short row below: Down picks the nearest column that exists.
+        val ragged = listOf(EwmGridPos(0, 0), EwmGridPos(0, 1), EwmGridPos(0, 2), EwmGridPos(0, 3), EwmGridPos(1, 0))
+        assertEquals(4, ewmRovingTarget(EwmNavKey.Down, 3, ragged, rtl = false))
+    }
+
+    @Test
+    fun roving_crossAxisKeysAreNotTheGroups() {
+        // A single row lets Up / Down move focus on; a single column does the same with Left / Right.
+        assertNull(ewmRovingTarget(EwmNavKey.Up, 1, ewmRowPositions(3), rtl = false))
+        val column = ewmColumnPositions(3)
+        assertNull(ewmRovingTarget(EwmNavKey.Right, 0, column, rtl = false))
+        assertEquals(1, ewmRovingTarget(EwmNavKey.Down, 0, column, rtl = false))
+    }
+
+    @Test
+    fun rovingAnchor_isTheChosenItem_elseTheFirstReachable() {
+        assertEquals(2, ewmRovingAnchor(2, 4))
+        assertEquals(0, ewmRovingAnchor(-1, 4))
+        assertEquals(1, ewmRovingAnchor(0, 4) { it == 0 })
+        assertEquals(-1, ewmRovingAnchor(0, 2) { true })
+    }
+
+    // endregion
+
+    // region Text formats
+
+    @Test
+    fun pixelSize_readsWidthByHeight_withNoBreakSpaces() {
+        assertEquals("1067\u00A0\u00D7\u00A01600", ewmPixelSize(1067, 1600))
+    }
+
+    @Test
+    fun singleLine_showsLineBreaksAsSpaces() {
+        assertEquals("图片仅供测试 请勿作其他用途", ewmSingleLine("图片仅供测试\n请勿作其他用途"))
+        assertEquals("a b c d", ewmSingleLine("a\nb\r\nc\rd"))
+    }
+
+    // endregion
 }

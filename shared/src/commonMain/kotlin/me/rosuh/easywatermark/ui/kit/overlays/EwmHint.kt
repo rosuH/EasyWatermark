@@ -30,13 +30,14 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeOut
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import org.jetbrains.compose.resources.stringResource
 
 /** Where a hint sits (Hint page "变体"). */
 enum class EwmHintVariant {
     /** Lists and pages: start-aligned, above the content it explains. */
-    Default,
+    Plain,
 
     /**
      * `--stage`: centred in the stage's foot band under the photo, still centred when it wraps.
@@ -50,7 +51,7 @@ enum class EwmHintVariant {
  * in `ink-2`, an optional 16 [icon] (`note`, `warning`, or the subject's own glyph) aligned with
  * the first line. It wraps, never truncates, and is not a warning.
  *
- * [onDismiss] non-null adds the bare 16 `close` glyph (`ink-2` → `ink` on hover and press) with
+ * [onDismissRequest] non-null adds the bare 16 `close` glyph (`ink-2` → `ink` on hover and press) with
  * the density's full target and the label "关闭"; remembering the dismissal is the caller's.
  * [visible] fades it in (`dur-quick`, also on first show) and out (`dur-fast`); hidden, it takes
  * no space, so a host that must keep its band height reserves it itself.
@@ -60,15 +61,15 @@ fun EwmHint(
     text: String,
     modifier: Modifier = Modifier,
     visible: Boolean = true,
-    variant: EwmHintVariant = EwmHintVariant.Default,
+    variant: EwmHintVariant = EwmHintVariant.Plain,
     icon: EwmGlyph? = null,
-    onDismiss: (() -> Unit)? = null,
+    onDismissRequest: (() -> Unit)? = null,
     dismissInteractionSource: MutableInteractionSource? = null,
 ) {
     val state = remember { MutableTransitionState(false) }
     state.targetState = visible
     AnimatedVisibility(state, modifier, enter = ewmFadeIn(), exit = ewmFadeOut()) {
-        HintRow(text, variant, icon, onDismiss, dismissInteractionSource)
+        HintRow(text, variant, icon, onDismissRequest, dismissInteractionSource)
     }
 }
 
@@ -77,7 +78,7 @@ private fun HintRow(
     text: String,
     variant: EwmHintVariant,
     icon: EwmGlyph?,
-    onDismiss: (() -> Unit)?,
+    onDismissRequest: (() -> Unit)?,
     dismissInteractionSource: MutableInteractionSource?,
 ) {
     val colors = EwmTheme.colors
@@ -102,7 +103,7 @@ private fun HintRow(
                 textAlign = if (stage) TextAlign.Center else TextAlign.Start,
             )
         }
-        if (onDismiss != null) {
+        if (onDismissRequest != null) {
             val source = dismissInteractionSource ?: remember { MutableInteractionSource() }
             val shape = RoundedCornerShape(EwmTheme.radius.radiusXs)
             val label = stringResource(Res.string.ewm_overlays_close)
@@ -111,7 +112,9 @@ private fun HintRow(
                 Modifier
                     .padding(start = space.space4)
                     .semantics { contentDescription = label }
-                    .clickable(source, indication = null, role = Role.Button, onClick = onDismiss)
+                    // The hit area reaches the target without growing the caption row (Hint page `__dismiss`).
+                    .ewmTargetOverhang()
+                    .clickable(source, indication = null, role = Role.Button, onClick = onDismissRequest)
                     .ewmMinimumTarget(),
                 contentAlignment = Alignment.Center,
             ) {

@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBar
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarFile
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarVariant
@@ -31,8 +33,6 @@ import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertClickFires
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class EwmTopBarUiTest {

@@ -55,17 +55,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.ewm_overlays_close
 import me.rosuh.easywatermark.ui.ewmTestTagsAsResourceId
+import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmContentColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmScrimEnter
 import me.rosuh.easywatermark.ui.kit.foundation.ewmScrimExit
+import me.rosuh.easywatermark.ui.kit.foundation.ewmShadow
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSheetEnter
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSheetExit
-import me.rosuh.easywatermark.ui.kit.foundation.ewmShadow
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
+import org.jetbrains.compose.resources.stringResource
 
 /** Sheet page, private geometry (not tokens): the grabber bar. */
 private val GrabberWidth = 32.dp
@@ -87,9 +93,9 @@ internal fun ewmSheetDragDismisses(dragged: Float, panelHeight: Int): Boolean =
  *
  * - [onDismissRequest] runs on: dragging the grabber or title down past 30 % of the panel height,
  *   a press on the scrim, system back / Esc. None of them work while [locked] (an export is
- *   running): the grabber hides and back is swallowed. [closeButton] is the header's close: a
- *   `--strong` `EwmIconButton` with `close`, label "关闭" (`ewm_overlays_close` exists for it),
- *   `enabled = !locked`, `onClick = onDismissRequest`.
+ *   running): the grabber hides and back is swallowed. [closeButton] is the header's close; the
+ *   default is the specified one, [EwmSheetCloseButton] (`--strong` `close` "关闭", disabled
+ *   while [locked], calling [onDismissRequest]): replace it only to tag or test it.
  * - [content] is the body, the only part that scrolls, and the component does not scroll it: put
  *   a `LazyColumn` or a `Modifier.verticalScroll` column there. [actions] are full-width lg
  *   `EwmButton`s, one primary at a time ("导出", or a secondary "取消导出" while locked), stacked
@@ -107,9 +113,9 @@ fun EwmSheet(
     visible: Boolean,
     onDismissRequest: () -> Unit,
     title: String,
-    closeButton: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     locked: Boolean = false,
+    closeButton: @Composable () -> Unit = { EwmSheetCloseButton(onDismissRequest, enabled = !locked) },
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -280,13 +286,29 @@ private fun SheetPanel(
     }
 }
 
+/**
+ * The Sheet header's close (Sheet page): `EwmIconButton(close, Strong)` named "关闭"; [enabled]
+ * false while the sheet is locked (an export runs).
+ */
+@Composable
+fun EwmSheetCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    EwmIconButton(
+        EwmIcons.Close,
+        stringResource(Res.string.ewm_overlays_close),
+        onClick,
+        modifier,
+        variant = EwmIconButtonVariant.Strong,
+        enabled = enabled,
+    )
+}
+
 /** Static panel for the catalog: the open sheet drawn in place, without a window or scrim. */
 @Composable
 internal fun EwmSheetPanel(
     title: String,
-    closeButton: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     locked: Boolean = false,
+    closeButton: @Composable () -> Unit = { EwmSheetCloseButton({}, enabled = !locked) },
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {

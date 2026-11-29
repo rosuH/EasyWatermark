@@ -15,7 +15,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
@@ -25,8 +27,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeRight
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.onFirst
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.kit.inputs.EwmHexChip
 import me.rosuh.easywatermark.ui.kit.inputs.EwmHexField
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSlider
@@ -37,9 +40,6 @@ import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class EwmSliderUiTest {
@@ -120,7 +120,7 @@ class EwmSliderUiTest {
     fun valueField_correctsOnCommit_andEscRestores() {
         var degree = 315f
         runKitTestInEveryTheme(content = {
-            EwmValueField(degree, { degree = it }, "角度", range = 0f..360f, unit = "°")
+            EwmValueField(degree, { degree = it }, "角度", valueRange = 0f..360f, unit = "°")
         }) {
             val field = onNodeWithContentDescription("角度")
             field.requestFocus()
@@ -138,7 +138,7 @@ class EwmSliderUiTest {
     @Test
     fun valueField_arrowsStepAndCommit() = runKitTest(theme = KitTheme.LightPointer, content = {
         var v by remember { mutableFloatStateOf(80f) }
-        EwmValueField(v, { v = it }, "质量", range = 20f..100f, step = 20f)
+        EwmValueField(v, { v = it }, "质量", valueRange = 20f..100f, step = 20f)
         lastValue = v
     }) {
         val field = onNodeWithContentDescription("质量")

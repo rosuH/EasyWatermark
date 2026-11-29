@@ -19,10 +19,13 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.icons.EwmIcons
-import me.rosuh.easywatermark.ui.kit.inputs.EwmChip
-import me.rosuh.easywatermark.ui.kit.inputs.EwmChipsLayout
+import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChip
 import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChips
+import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChipsLayout
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentGlyph
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
@@ -33,9 +36,6 @@ import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class EwmChoiceUiTest {
@@ -77,7 +77,7 @@ class EwmChoiceUiTest {
                 listOf(EwmSegment(0, "JPEG"), EwmSegment(1, "PNG")),
                 selected = 0,
                 onSelect = { chosen = it; clicks++ },
-                label = "格式",
+                contentDescription = "格式",
                 modifier = Modifier.width(EwmTheme.size.inspectorS),
                 itemTestTag = tag,
             )
@@ -148,15 +148,15 @@ class EwmChoiceUiTest {
         runKitTestInEveryTheme(content = {
             Column {
                 EwmChoiceChips(
-                    listOf(EwmChip(1, "仅限本次投递"), EwmChip(2, "图片仅供测试\n请勿作其他用途")),
-                    selectedKey = 1,
+                    listOf(EwmChoiceChip(1, "仅限本次投递"), EwmChoiceChip(2, "图片仅供测试\n请勿作其他用途")),
+                    selected = 1,
                     onSelect = { chosen = it; clicks++ },
-                    label = "模板",
+                    contentDescription = "模板",
                     onAdd = { adds++ },
                     addLabel = "添加",
                     itemTestTag = { "chip$it" },
                 )
-                EwmChoiceChips(listOf(EwmChip(3, "wrap")), null, {}, "模板", layout = EwmChipsLayout.Wrap)
+                EwmChoiceChips(listOf(EwmChoiceChip(3, "wrap")), null, {}, "模板", layout = EwmChoiceChipsLayout.Wrap)
             }
         }) { theme ->
             onNodeWithTag("chip1").assertIsSelected().assertRole(Role.RadioButton)
@@ -170,7 +170,7 @@ class EwmChoiceUiTest {
     fun chips_disabled_ignoreClicks() {
         var clicks = 0
         runKitTestInEveryTheme(content = {
-            EwmChoiceChips(listOf(EwmChip(1, "a")), null, { clicks++ }, "模板", enabled = false, itemTestTag = { "chip$it" })
+            EwmChoiceChips(listOf(EwmChoiceChip(1, "a")), null, { clicks++ }, "模板", enabled = false, itemTestTag = { "chip$it" })
         }) {
             onNodeWithTag("chip1").assertClickIgnored { clicks }
         }

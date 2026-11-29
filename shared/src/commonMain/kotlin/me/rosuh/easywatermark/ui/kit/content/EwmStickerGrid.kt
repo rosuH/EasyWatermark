@@ -17,27 +17,40 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
+import kotlin.math.max
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_grid_label
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmGridPos
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.inputs.EwmCheckbox
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSelectionMark
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.max
 
 /**
  * One sticker for [EwmStickerGrid]: plain values, no domain type. [key] identifies it in callbacks
@@ -88,9 +101,10 @@ class EwmStickerGridLabels(
  * Manage mode is [manage] non-null (the ticked keys): the user's own stickers become checkboxes, every
  * other tile goes inert, [manageBar] replaces the 我的 label row (pass it where the pencil sits on that
  * row: the inspector; the dock replaces its own title instead) and [deleteFoot] is pinned under the
- * tiles. Slots: [mineAction] the pencil IconButton at the end of the 我的 row (inspector only);
- * [manageBar] an [EwmStickerManageBar]; [deleteFoot] the danger block Button "删除（n）"; [mark] the
- * Checkbox `--mark` for ticked / unticked tiles.
+ * tiles. Slots, each with its specified part: [mineAction] the pencil at the end of the 我的 row
+ * (inspector only; [EwmStickerGridDefaults.ManageButton]); [manageBar] an [EwmStickerManageBar];
+ * [deleteFoot] the danger block Button "删除（n）" ([EwmStickerGridDefaults.DeleteButton]); [mark]
+ * the Checkbox `--mark` for ticked / unticked tiles (default [EwmSelectionMark]).
  *
  * Keyboard: outside manage mode the choice tiles (无 and the stickers) are one Tab stop with 2-D
  * arrows; 导入 and 全部 are Tab stops of their own.
@@ -111,12 +125,12 @@ fun EwmStickerGrid(
     onToggle: (Any) -> Unit = {},
     onEnterManage: ((Any) -> Unit)? = null,
     onRemove: ((Any) -> Unit)? = null,
-    onContextMenu: ((Any) -> Unit)? = null,
+    onContextMenu: ((key: Any, position: Offset) -> Unit)? = null,
     scrollState: ScrollState? = null,
     mineAction: (@Composable RowScope.() -> Unit)? = null,
     manageBar: (@Composable () -> Unit)? = null,
     deleteFoot: (@Composable () -> Unit)? = null,
-    mark: (@Composable (checked: Boolean) -> Unit)? = null,
+    mark: @Composable (checked: Boolean) -> Unit = { EwmSelectionMark(it) },
 ) {
     val groupLabel = stringResource(Res.string.ewm_content_sticker_grid_label)
     when (layout) {
@@ -149,6 +163,50 @@ fun EwmStickerManageBar(
         selectAll()
         EwmText(count, Modifier.weight(1f), style = EwmTheme.type.label, color = EwmTheme.colors.ink)
         done()
+    }
+}
+
+/**
+ * [EwmStickerManageBar] with its specified controls (StickerGrid "管理"): the tri-state Checkbox
+ * [selectAllLabel] ("全选") showing [selectAll] (none / some / all ticked) and calling
+ * [onSelectAll] (the caller decides what a click means), the count sentence, and the
+ * `EwmIconButton(check)` [doneLabel] ("完成管理") calling [onDone].
+ */
+@Composable
+fun EwmStickerManageBar(
+    count: String,
+    selectAll: ToggleableState,
+    onSelectAll: () -> Unit,
+    selectAllLabel: String,
+    onDone: () -> Unit,
+    doneLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    EwmStickerManageBar(
+        count = count,
+        selectAll = {
+            EwmCheckbox(selectAll, onSelectAll, Modifier.semantics { contentDescription = selectAllLabel })
+        },
+        done = { EwmIconButton(EwmIcons.Check, doneLabel, onDone) },
+        modifier = modifier,
+    )
+}
+
+/** The specified buttons of [EwmStickerGrid]'s slots (StickerGrid page). */
+object EwmStickerGridDefaults {
+    /**
+     * [EwmStickerGrid.mineAction] (and the dock library's header action): the pencil
+     * `EwmIconButton(edit)` [label] ("管理贴纸") that enters manage mode; `--small` on Pointer rows.
+     */
+    @Composable
+    fun ManageButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: EwmIconButtonSize = EwmIconButtonSize.Small) {
+        EwmIconButton(EwmIcons.Edit, label, onClick, modifier, size = size)
+    }
+
+    /** [EwmStickerGrid.deleteFoot]: 删除（n）, a danger lg block `EwmButton`, disabled while nothing is ticked. */
+    @Composable
+    fun DeleteButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+        EwmButton(text, onClick, modifier, variant = EwmButtonVariant.Danger, size = EwmButtonSize.Lg, fill = true, enabled = enabled)
     }
 }
 
@@ -210,12 +268,12 @@ private fun StickerLibrary(
     onToggle: (Any) -> Unit,
     onEnterManage: ((Any) -> Unit)?,
     onRemove: ((Any) -> Unit)?,
-    onContextMenu: ((Any) -> Unit)?,
+    onContextMenu: ((Any, Offset) -> Unit)?,
     scrollState: ScrollState?,
     mineAction: (@Composable RowScope.() -> Unit)?,
     manageBar: (@Composable () -> Unit)?,
     deleteFoot: (@Composable () -> Unit)?,
-    mark: (@Composable (Boolean) -> Unit)?,
+    mark: @Composable (Boolean) -> Unit,
     groupLabel: String,
     modifier: Modifier,
 ) {
@@ -229,20 +287,20 @@ private fun StickerLibrary(
 
     // Roving focus over the choice tiles (无 and every sticker), positioned by line and column.
     val choiceCells = mutableListOf<LibraryCell>()
-    val positions = mutableListOf<GridPos>()
+    val positions = mutableListOf<EwmGridPos>()
     lines.forEachIndexed { lineIndex, line ->
         if (line is LibraryLine.Tiles) {
             line.cells.forEachIndexed { col, cell ->
                 if (cell !is LibraryCell.Import) {
                     choiceCells += cell
-                    positions += GridPos(lineIndex, col)
+                    positions += EwmGridPos(lineIndex, col)
                 }
             }
         }
     }
     val appliedChoice = choiceCells.indexOfFirst { it is LibraryCell.Sticker && it.item.key == applied }
         .let { if (it < 0) choiceCells.indexOf(LibraryCell.None) else it }
-    val roving = rememberContentRovingFocus(choiceCells.size, appliedChoice.coerceAtLeast(0))
+    val roving = rememberEwmRovingFocus(choiceCells.size, appliedChoice.coerceAtLeast(0))
     val skip: (Int) -> Boolean = { (choiceCells.getOrNull(it) as? LibraryCell.Sticker)?.item?.busy == true }
     val moveTo: (Int) -> Unit = { index ->
         when (val cell = choiceCells.getOrNull(index)) {
@@ -315,7 +373,7 @@ private fun StickerLibrary(
                             val cellModifier = Modifier.weight(1f)
                             val thisChoice = if (cell is LibraryCell.Import) -1 else choiceIndex++
                             val focus = if (!managing && thisChoice >= 0) {
-                                Modifier.contentRovingItem(roving, thisChoice, positions, skip, moveTo)
+                                Modifier.ewmRovingItem(roving, thisChoice, positions, skip, moveTo)
                             } else {
                                 Modifier
                             }
@@ -352,8 +410,8 @@ private fun LibraryTile(
     onToggle: (Any) -> Unit,
     onEnterManage: ((Any) -> Unit)?,
     onRemove: ((Any) -> Unit)?,
-    onContextMenu: ((Any) -> Unit)?,
-    mark: (@Composable (Boolean) -> Unit)?,
+    onContextMenu: ((Any, Offset) -> Unit)?,
+    mark: @Composable (Boolean) -> Unit,
     modifier: Modifier,
 ) {
     val managing = manage != null
@@ -381,7 +439,7 @@ private fun LibraryTile(
                 busy = item.busy,
                 onLongClick = if (cell.mine && onEnterManage != null) ({ onEnterManage(item.key) }) else null,
                 onRemove = if (cell.mine && onRemove != null) ({ onRemove(item.key) }) else null,
-                onContextMenu = if (cell.mine && onContextMenu != null) ({ onContextMenu(item.key) }) else null,
+                onContextMenu = if (cell.mine && onContextMenu != null) ({ at -> onContextMenu(item.key, at) }) else null,
                 mark = mark,
             )
         }
@@ -423,7 +481,7 @@ private fun StickerRow(
     onImport: () -> Unit,
     onOpenAll: () -> Unit,
     onEnterManage: ((Any) -> Unit)?,
-    onContextMenu: ((Any) -> Unit)?,
+    onContextMenu: ((Any, Offset) -> Unit)?,
     groupLabel: String,
     modifier: Modifier,
 ) {
@@ -454,7 +512,7 @@ private fun StickerRow(
                     busy = item.busy,
                     shape = shape,
                     onLongClick = if (own && onEnterManage != null) ({ onEnterManage(item.key) }) else null,
-                    onContextMenu = if (own && onContextMenu != null) ({ onContextMenu(item.key) }) else null,
+                    onContextMenu = if (own && onContextMenu != null) ({ at -> onContextMenu(item.key, at) }) else null,
                 )
             }
             EwmStickerActionTile(

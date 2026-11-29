@@ -26,12 +26,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenu
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuAnchor
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuItem
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuSeparator
-import me.rosuh.easywatermark.ui.kit.overlays.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertClickFires
@@ -39,8 +41,6 @@ import me.rosuh.easywatermark.uitest.kit.assertClickIgnored
 import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class EwmMenuUiTest {
@@ -58,7 +58,7 @@ class EwmMenuUiTest {
                 content = {
                     Box {
                         TestButton("Menu", "trigger") { open = true }
-                        EwmMenu(open, { open = false }, label = "Template") {
+                        EwmMenu(open, { open = false }, contentDescription = "Template") {
                             EwmMenuItem("Edit", { edits++ }, Modifier.testTag("edit"), icon = EwmIcons.Edit, shortcut = "⌘E")
                             EwmMenuItem("Copy", { copies++ }, Modifier.testTag("copy"), enabled = false)
                             EwmMenuSeparator()
@@ -86,7 +86,7 @@ class EwmMenuUiTest {
         content = {
             Box {
                 TestButton("Format", "trigger")
-                EwmMenu(true, {}, label = "Format") {
+                EwmMenu(true, {}, contentDescription = "Format") {
                     EwmMenuItem("JPEG", {}, Modifier.testTag("jpeg"), checked = false)
                     EwmMenuItem("PNG", {}, Modifier.testTag("png"), checked = true)
                 }
@@ -106,7 +106,7 @@ class EwmMenuUiTest {
             content = {
                 Box {
                     TestButton("Menu", "trigger")
-                    EwmMenu(open, { open = false }, label = "Photo") {
+                    EwmMenu(open, { open = false }, contentDescription = "Photo") {
                         EwmMenuItem("Retry", {}, Modifier.testTag("retry"))
                         EwmMenuItem("Copy", {}, Modifier.testTag("copy"), enabled = false)
                         EwmMenuItem("Remove", {}, Modifier.testTag("remove"))
@@ -141,7 +141,7 @@ class EwmMenuUiTest {
             motion = MotionPolicy.Off,
             content = {
                 Box(Modifier.testTag("area").size(200.dp).ewmContextMenuTrigger { at = EwmMenuAnchor.At(it) }) {
-                    EwmMenu(at != null, { at = null }, label = "Photo", anchor = at ?: EwmMenuAnchor.Trigger) {
+                    EwmMenu(at != null, { at = null }, contentDescription = "Photo", anchor = at ?: EwmMenuAnchor.Trigger) {
                         EwmMenuItem("Remove", {})
                     }
                 }
@@ -162,7 +162,7 @@ class EwmMenuUiTest {
             content = {
                 Box(Modifier.ewmContextMenuTrigger { open = true }) {
                     TestButton("Photo 2", "cell") { clicks++ }
-                    EwmMenu(open, { open = false }, label = "Photo 2") { EwmMenuItem("Remove", {}) }
+                    EwmMenu(open, { open = false }, contentDescription = "Photo 2") { EwmMenuItem("Remove", {}) }
                 }
             },
         ) {

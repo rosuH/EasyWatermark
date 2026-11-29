@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_inputs_color_picker
+import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmIndication
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
@@ -79,11 +80,11 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * A number you can read exactly and type (ValueField page): the end of a slider row on Pointer
  * density. Mono digits, [unit] (`°`, `%`) after the number. Enter or leaving the field commits;
- * the input is corrected to the nearest valid value in [range] on [step] (never an error) and
+ * the input is corrected to the nearest valid value in [valueRange] on [step] (never an error) and
  * [onCommit] gets it, then the text is selected for the next entry. Esc restores the committed
  * text; ↑ ↓ step (⇧ ten steps) and commit at once.
  *
- * [label] is the accessible name, the same as the slider row's. [highlighted]: the slider is being
+ * [contentDescription] is the accessible name, the same as the slider row's label. [highlighted]: the slider is being
  * dragged, the digits go `accent-text`. A new [value] from outside (the slider moved) replaces
  * the text unless the user has typed into it since the last commit; only typed text is committed
  * when focus leaves.
@@ -92,9 +93,9 @@ import org.jetbrains.compose.resources.stringResource
 fun EwmValueField(
     value: Float,
     onCommit: (Float) -> Unit,
-    label: String,
+    contentDescription: String,
     modifier: Modifier = Modifier,
-    range: ClosedFloatingPointRange<Float> = 0f..100f,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..100f,
     step: Float? = 1f,
     unit: String? = null,
     enabled: Boolean = true,
@@ -105,17 +106,17 @@ fun EwmValueField(
     CommitField(
         committedText = ewmFormatValue(value, step),
         correct = { text ->
-            val corrected = ewmCorrectValueInput(text, current, range, step)
+            val corrected = ewmCorrectValueInput(text, current, valueRange, step)
             if (corrected != current) onCommit(corrected)
             ewmFormatValue(corrected, step)
         },
         stepBy = { text, units ->
-            val base = ewmCorrectValueInput(text, current, range, step)
-            val next = ewmStepValue(base, range, step, units)
+            val base = ewmCorrectValueInput(text, current, valueRange, step)
+            val next = ewmStepValue(base, valueRange, step, units)
             if (next != current) onCommit(next)
             ewmFormatValue(next, step)
         },
-        label = label,
+        contentDescription = contentDescription,
         modifier = modifier,
         digits = NumberDigits,
         textAlign = TextAlign.End,
@@ -153,7 +154,7 @@ sealed interface EwmHexChip {
 fun EwmHexField(
     color: Color,
     onCommit: (Color) -> Unit,
-    label: String,
+    contentDescription: String,
     modifier: Modifier = Modifier,
     chip: EwmHexChip = EwmHexChip.None,
     enabled: Boolean = true,
@@ -169,7 +170,7 @@ fun EwmHexField(
             ewmFormatHex(parsed ?: currentRgb)
         },
         stepBy = null,
-        label = label,
+        contentDescription = contentDescription,
         modifier = modifier,
         digits = HexDigits,
         textAlign = TextAlign.Start,
@@ -193,8 +194,6 @@ fun EwmHexField(
 private const val NumberDigits = 5
 private const val HexDigits = 7
 
-/** The chip's edge: the spec's 1 px `swatch-edge` inset line. A hairline, not a token. */
-private val ChipEdge = 1.dp
 
 private class ChipSpec(val color: Color, val toggle: EwmHexChip.Toggle?)
 
@@ -208,7 +207,7 @@ private fun CommitField(
     committedText: String,
     correct: (String) -> String,
     stepBy: ((String, Int) -> String)?,
-    label: String,
+    contentDescription: String,
     modifier: Modifier,
     digits: Int,
     textAlign: TextAlign,
@@ -302,7 +301,7 @@ private fun CommitField(
                     },
                     modifier = Modifier
                         .fillMaxSize()
-                        .semantics { contentDescription = label }
+                        .semantics { this.contentDescription = contentDescription }
                         .onFocusChanged { state ->
                             if (state.isFocused && !focused) {
                                 focused = true
@@ -407,7 +406,7 @@ private fun Chip(chip: ChipSpec, size: Dp, enabled: Boolean, modifier: Modifier)
 
 /** The 1 px edge drawn inside the chip after its fill, so it shows on any colour. */
 private fun Modifier.drawEdge(color: Color, radius: Dp): Modifier = drawBehind {
-    val w = ChipEdge.toPx()
+    val w = EwmHairlineWidth.toPx()
     val half = w / 2f
     drawRoundRect(
         color = color,

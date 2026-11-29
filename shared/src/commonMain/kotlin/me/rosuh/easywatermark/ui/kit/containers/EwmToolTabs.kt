@@ -15,29 +15,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
@@ -46,9 +34,8 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_containers_tools
@@ -59,7 +46,11 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -91,16 +82,8 @@ fun <T> EwmToolTabs(
     val space = EwmTheme.space
     val selectedIndex = tabs.indexOfFirst { it.value == selected }
     // The one tab that takes keyboard focus: the selected one, or the first when none is.
-    val focusIndex = if (selectedIndex >= 0) selectedIndex else 0
-    val requesters = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
-    var moveFocus by remember { mutableStateOf(false) }
-    LaunchedEffect(focusIndex, moveFocus) {
-        if (moveFocus) {
-            requesters.getOrNull(focusIndex)?.requestFocus()
-            moveFocus = false
-        }
-    }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val positions = remember(tabs.size) { ewmRowPositions(tabs.size) }
+    val roving = rememberEwmRovingFocus(tabs.size, ewmRovingAnchor(selectedIndex, tabs.size))
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -116,22 +99,7 @@ fun <T> EwmToolTabs(
                     this.contentDescription = contentDescription
                     collectionInfo = CollectionInfo(rowCount = 1, columnCount = tabs.size)
                 }
-                .selectableGroup()
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown || tabs.isEmpty()) return@onKeyEvent false
-                    val next = when (event.key) {
-                        Key.DirectionRight -> focusIndex + if (rtl) -1 else 1
-                        Key.DirectionLeft -> focusIndex + if (rtl) 1 else -1
-                        Key.MoveHome -> 0
-                        Key.MoveEnd -> tabs.lastIndex
-                        else -> return@onKeyEvent false
-                    }.coerceIn(0, tabs.lastIndex)
-                    if (next != focusIndex || selectedIndex < 0) {
-                        moveFocus = true
-                        onSelect(tabs[next].value)
-                    }
-                    true
-                },
+                .selectableGroup(),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -143,8 +111,7 @@ fun <T> EwmToolTabs(
                     onClick = { onSelect(tab.value) },
                     modifier = Modifier
                         .width(fifth)
-                        .focusRequester(requesters[index])
-                        .focusProperties { canFocus = index == focusIndex }
+                        .ewmRovingItem(roving, index, positions, onMove = { onSelect(tabs[it].value) })
                         .semantics {
                             collectionItemInfo = CollectionItemInfo(
                                 rowIndex = 0,
@@ -211,7 +178,7 @@ fun EwmToolTabItem(
         ) {
             EwmIcon(icon, iconSize, contentDescription = null, tint = ink)
         }
-        StepFitLabel(label, EwmTheme.type.labelSm, ink)
+        FitLabel(label, EwmTheme.type.labelSm, ink)
     }
 }
 
@@ -224,40 +191,19 @@ private val LabelFontStep = 1.sp
 
 /**
  * The tab name: one line at `label-sm`, stepping down to [LabelMinFontSize] while it does not fit
- * its tab; still too long at the floor, it overhangs its tab evenly on both sides (never cut, never
- * wrapped).
+ * its tab (never cut with "…", never wrapped).
  */
 @Composable
-private fun StepFitLabel(text: String, style: TextStyle, color: Color) {
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val maxPx = constraints.maxWidth
-        val fontSize = remember(text, style, maxPx) {
-            ewmStepFontSize(style.fontSize, LabelMinFontSize, LabelFontStep) { size ->
-                measurer.measure(text, style.copy(fontSize = size), maxLines = 1, softWrap = false).size.width <= maxPx
-            }
-        }
-        EwmText(
-            text,
-            Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true),
-            style = style.copy(fontSize = fontSize),
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-/**
- * The largest size from [max] down to [min] in [step]s for which [fits] holds; [min] when none
- * does. Sizes must share a unit (sp).
- */
-internal fun ewmStepFontSize(max: TextUnit, min: TextUnit, step: TextUnit, fits: (TextUnit) -> Boolean): TextUnit {
-    var size = max.value
-    while (size > min.value) {
-        val candidate = size.sp
-        if (fits(candidate)) return candidate
-        size -= step.value
-    }
-    return min
+private fun FitLabel(text: String, style: TextStyle, color: Color) {
+    EwmText(
+        text,
+        Modifier.fillMaxWidth(),
+        style = style,
+        color = color,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Visible,
+        autoSize = TextAutoSize.StepBased(minFontSize = LabelMinFontSize, maxFontSize = style.fontSize, stepSize = LabelFontStep),
+    )
 }

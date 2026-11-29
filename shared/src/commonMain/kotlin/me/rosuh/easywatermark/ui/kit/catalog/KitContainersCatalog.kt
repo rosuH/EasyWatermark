@@ -1,10 +1,10 @@
 package me.rosuh.easywatermark.ui.kit.catalog
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -26,20 +26,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import me.rosuh.easywatermark.ui.icons.EwmGlyph
-import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmBusyMark
 import me.rosuh.easywatermark.ui.kit.containers.EwmDock
+import me.rosuh.easywatermark.ui.kit.containers.EwmDockDefaults
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRowLabel
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRowSpan
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockState
 import me.rosuh.easywatermark.ui.kit.containers.EwmEmptyState
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspector
+import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorDefaults
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorLabel
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorList
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorPage
@@ -58,12 +57,39 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmToolTab
 import me.rosuh.easywatermark.ui.kit.containers.EwmToolTabItem
 import me.rosuh.easywatermark.ui.kit.containers.EwmToolTabs
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBar
+import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarDefaults
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarFile
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarVariant
+import me.rosuh.easywatermark.ui.kit.content.EwmColorSwatches
+import me.rosuh.easywatermark.ui.kit.content.EwmExportItemState
+import me.rosuh.easywatermark.ui.kit.content.EwmExportList
+import me.rosuh.easywatermark.ui.kit.content.EwmExportListDefaults
+import me.rosuh.easywatermark.ui.kit.content.EwmExportListItem
+import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripCounter
+import me.rosuh.easywatermark.ui.kit.content.EwmFontRowTrigger
+import me.rosuh.easywatermark.ui.kit.content.EwmStickerGrid
+import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridDefaults
+import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridItem
+import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLabels
+import me.rosuh.easywatermark.ui.kit.content.EwmSwatch
+import me.rosuh.easywatermark.ui.kit.content.EwmSwatchPresets
+import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRow
+import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRowDefaults
 import me.rosuh.easywatermark.ui.kit.foundation.EwmPreviewState
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
-import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmContentColor
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmPreviewInteractionSource
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSlider
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSliderVariant
+import me.rosuh.easywatermark.ui.kit.inputs.EwmTextField
+import me.rosuh.easywatermark.ui.kit.inputs.EwmValueField
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -72,9 +98,8 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
  * Catalog sections of the kit's containers group, one per component, in component order. Owned by the
  * containers group: append `EwmCatalogSection("Ewm…", { … })` here; [EwmCatalogScreen] lists it.
  *
- * Slots that take another group's component (buttons, icon buttons, switches, sliders, segmented
- * controls) show plain placeholders drawn here, named `Placeholder…`: the groups are built at the
- * same time and do not import each other yet.
+ * Every slot shows the component the page puts there, built through the components' own defaults
+ * where they have them ([EwmTopBarDefaults], the Switch row's default switch).
  */
 val kitContainersCatalog: List<EwmCatalogSection> = listOf(
     EwmCatalogSection("EwmTopBar") { TopBarSamples() },
@@ -117,81 +142,18 @@ private val sections = textTools.map { EwmInspectorSection(it.value, it.label, i
 @Composable
 private fun pointer() = LocalEwmDensity.current == EwmDensity.Pointer
 
-/** Stands in for `EwmIconButton` (40 / 32 box, the density's icon). */
+/** A row control that brings its own label: the Slider. */
 @Composable
-private fun PlaceholderIconButton(glyph: EwmGlyph, label: String) {
-    val box = if (pointer()) EwmTheme.size.controlPointer else EwmTheme.size.controlMdTouch
-    Box(
-        Modifier.clickable(role = Role.Button, onClickLabel = label) {}.size(box),
-        contentAlignment = Alignment.Center,
-    ) { EwmIcon(glyph, LocalEwmDensity.current.icon, contentDescription = label) }
+private fun RowScope.SliderRow(label: String, initial: Float, variant: EwmSliderVariant = EwmSliderVariant.Plain, range: ClosedFloatingPointRange<Float> = 0f..100f, unit: String? = null) {
+    var value by remember { mutableStateOf(initial) }
+    EwmSlider(label, value, { value = it }, Modifier.weight(1f), valueRange = range, unit = unit, variant = variant)
 }
 
-/** Stands in for `EwmButton(size = Md)`: primary (accent), text, or icon only. */
+/** The compact way-of-working control at the end of an inspector title row. */
 @Composable
-private fun PlaceholderButton(text: String, icon: EwmGlyph? = null, primary: Boolean = false, iconOnly: Boolean = false, accentText: Boolean = false) {
-    val colors = EwmTheme.colors
-    val height = if (pointer()) EwmTheme.size.controlPointer else EwmTheme.size.controlMdTouch
-    val shape = RoundedCornerShape(EwmTheme.radius.radiusMd)
-    val ink = when {
-        primary -> colors.onAccent
-        accentText -> colors.accentText
-        else -> colors.ink
-    }
-    CompositionLocalProvider(LocalEwmContentColor provides ink) {
-        Row(
-            Modifier
-                .clickable(role = Role.Button, onClickLabel = text) {}
-                .height(height)
-                .then(if (iconOnly) Modifier.width(height) else Modifier)
-                .background(if (primary) colors.accent else Color.Transparent, shape)
-                .then(if (iconOnly) Modifier else Modifier.padding(horizontal = EwmTheme.space.space12)),
-            horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space4, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) EwmIcon(icon, LocalEwmDensity.current.iconInline, contentDescription = if (iconOnly) text else null)
-            if (!iconOnly) {
-                EwmText(text, style = if (pointer()) EwmTheme.type.actionSm else EwmTheme.type.action, maxLines = 1, softWrap = false)
-            }
-        }
-    }
-}
-
-/** Stands in for a control that fills a row (Slider, SegmentedControl): a `field` bar with its name. */
-@Composable
-private fun RowScope.PlaceholderControl(text: String) {
-    Box(
-        Modifier
-            .weight(1f)
-            .height(if (pointer()) EwmTheme.size.controlSmPointer else EwmTheme.size.controlSmTouch)
-            .background(EwmTheme.colors.field, RoundedCornerShape(LocalEwmDensity.current.radius))
-            .padding(horizontal = EwmTheme.space.space8),
-        contentAlignment = Alignment.CenterStart,
-    ) { EwmText(text, style = EwmTheme.type.labelSm, color = EwmTheme.colors.ink2) }
-}
-
-/** Stands in for the compact SegmentedControl at the end of an inspector title row. */
-@Composable
-private fun PlaceholderSegments(text: String) {
-    Box(
-        Modifier
-            .height(if (pointer()) EwmTheme.size.controlSmPointer else EwmTheme.size.controlMdTouch)
-            .background(EwmTheme.colors.field, RoundedCornerShape(LocalEwmDensity.current.radius))
-            .padding(horizontal = EwmTheme.space.space8),
-        contentAlignment = Alignment.Center,
-    ) { EwmText(text, style = EwmTheme.type.labelSm, color = EwmTheme.colors.ink2) }
-}
-
-/** Stands in for `EwmSwitch` (drawn only; the row toggles). */
-@Composable
-private fun PlaceholderSwitch(checked: Boolean) {
-    val colors = EwmTheme.colors
-    val p = pointer()
-    Box(
-        Modifier
-            .size(if (p) EwmTheme.space.space32 else EwmTheme.space.space48, if (p) EwmTheme.space.space20 else EwmTheme.space.space32)
-            .background(if (checked) colors.accent else colors.lineStrong, RoundedCornerShape(EwmTheme.radius.radiusFull)),
-    )
+private fun WaySegments(first: String, second: String, fill: Boolean = false) {
+    var chosen by remember { mutableStateOf(0) }
+    EwmSegmentedControl(listOf(EwmSegment(0, first), EwmSegment(1, second)), chosen, { chosen = it }, "$first / $second", fill = fill)
 }
 
 @Composable
@@ -216,9 +178,9 @@ private fun TopBarSamples() {
         Stage(EwmTheme.size.inspectorL) {
             EwmTopBar(
                 EwmTopBarVariant.Editor,
-                navigation = { PlaceholderIconButton(EwmIcons.Back, "Back") },
-                action = { PlaceholderIconButton(EwmIcons.AddPhotos, "Add photos") },
-                primaryAction = { PlaceholderButton("Export", EwmIcons.Export, primary = true, iconOnly = it) },
+                navigation = { EwmTopBarDefaults.BackButton({}) },
+                action = { EwmTopBarDefaults.AddPhotosIconButton("Add photos", {}) },
+                primaryAction = { EwmTopBarDefaults.ExportButton("Export", {}, iconOnly = it) },
             )
         }
         Caption("Editor · compact short: ‹ 2 / 3 › counter; at 320 the count gives way, long languages drop the export label")
@@ -226,16 +188,12 @@ private fun TopBarSamples() {
             Stage(w) {
                 EwmTopBar(
                     EwmTopBarVariant.Editor,
-                    navigation = { PlaceholderIconButton(EwmIcons.Back, "Back") },
+                    navigation = { EwmTopBarDefaults.BackButton({}) },
                     counter = { showCount ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            PlaceholderIconButton(EwmIcons.CaretLeft, "Previous")
-                            if (showCount) EwmText("2 / 3", style = EwmTheme.type.value)
-                            PlaceholderIconButton(EwmIcons.CaretRight, "Next")
-                        }
+                        EwmFilmstripCounter(2, 3, {}, {}, "Previous", "Next", "Photo 2 of 3", showCount = showCount)
                     },
-                    action = { PlaceholderIconButton(EwmIcons.AddPhotos, "Add photos") },
-                    primaryAction = { PlaceholderButton(export, EwmIcons.Export, primary = true, iconOnly = it) },
+                    action = { EwmTopBarDefaults.AddPhotosIconButton("Add photos", {}) },
+                    primaryAction = { EwmTopBarDefaults.ExportButton(export, {}, iconOnly = it) },
                 )
             }
         }
@@ -245,8 +203,8 @@ private fun TopBarSamples() {
                 EwmTopBar(
                     EwmTopBarVariant.Typing,
                     title = title,
-                    navigation = { PlaceholderButton("Cancel") },
-                    primaryAction = { PlaceholderButton("Done", accentText = true) },
+                    navigation = { EwmTopBarDefaults.CancelButton("Cancel", {}) },
+                    primaryAction = { EwmTopBarDefaults.DoneButton("Done", {}) },
                 )
             }
         }
@@ -257,26 +215,26 @@ private fun TopBarSamples() {
                 EwmTopBar(
                     EwmTopBarVariant.Toolbar,
                     file = file,
-                    navigation = { PlaceholderIconButton(EwmIcons.Back, "Back") },
-                    action = { PlaceholderButton("Add photos", EwmIcons.AddPhotos, iconOnly = it) },
-                    primaryAction = { PlaceholderButton("Export", EwmIcons.Export, primary = true) },
+                    navigation = { EwmTopBarDefaults.BackButton({}) },
+                    action = { EwmTopBarDefaults.AddPhotosButton("Add photos", {}, iconOnly = it, shortcut = "⌘O") },
+                    primaryAction = { EwmTopBarDefaults.ExportButton("Export", {}, iconOnly = it, shortcut = "⌘S") },
                 )
             }
         }
-        Caption("Toolbar · macOS start inset (traffic lights), unknown file name")
+        Caption("Toolbar · macOS start inset (traffic lights), unknown file name, export page open (expanded)")
         Box(Modifier.width(EwmTheme.size.popoverMaxHeight)) {
             EwmTopBar(
                 EwmTopBarVariant.Toolbar,
                 file = EwmTopBarFile(null, null, 4032, 3024),
                 startInset = EwmTheme.space.space48 + EwmTheme.space.space24,
-                navigation = { PlaceholderIconButton(EwmIcons.Back, "Back") },
-                action = { PlaceholderButton("Add photos", EwmIcons.AddPhotos, iconOnly = it) },
-                primaryAction = { PlaceholderButton("Export", EwmIcons.Export, primary = true) },
+                navigation = { EwmTopBarDefaults.BackButton({}) },
+                action = { EwmTopBarDefaults.AddPhotosButton("Add photos", {}, iconOnly = it) },
+                primaryAction = { EwmTopBarDefaults.ExportButton("Export", {}, iconOnly = it, expanded = true) },
             )
         }
         Caption("Page · back + title; title alone on the gutter")
         Box(Modifier.width(EwmTheme.size.inspectorL)) {
-            EwmTopBar(EwmTopBarVariant.Page, title = "About", navigation = { PlaceholderIconButton(EwmIcons.Back, "Back") })
+            EwmTopBar(EwmTopBarVariant.Page, title = "About", navigation = { EwmTopBarDefaults.BackButton({}) })
         }
         Box(Modifier.width(EwmTheme.size.inspectorL)) { EwmTopBar(EwmTopBarVariant.Page, title = "Recovery") }
     }
@@ -306,9 +264,9 @@ private fun ToolTabsSamples() {
 
 @Composable
 private fun AdjustPanel() {
-    EwmDockRow { PlaceholderControl("Slider · Size") }
-    EwmDockRow { PlaceholderControl("Slider · Opacity") }
-    EwmDockRow(span = EwmDockRowSpan.LastWithScale) { PlaceholderControl("Slider ruler · Angle") }
+    EwmDockRow { SliderRow("Size", 40f) }
+    EwmDockRow { SliderRow("Opacity", 80f, unit = "%") }
+    EwmDockRow(span = EwmDockRowSpan.LastWithScale) { SliderRow("Angle", 315f, EwmSliderVariant.Ruler, 0f..360f, "°") }
 }
 
 @Composable
@@ -321,7 +279,7 @@ private fun DockSamples() {
                 if (tool == Tool.Adjust) {
                     AdjustPanel()
                 } else {
-                    EwmDockRow { EwmDockRowLabel("Label"); PlaceholderControl("Control") }
+                    EwmDockRow { EwmDockRowLabel("Mode"); Box(Modifier.weight(1f)) { WaySegments("Repeat", "Single", fill = true) } }
                 }
             })
         }
@@ -335,9 +293,9 @@ private fun DockSamples() {
                 state = EwmDockState.Expanded,
                 windowHeight = EwmTheme.breakpoint.bpShort,
                 libraryTitle = "Stickers",
-                libraryActions = { PlaceholderIconButton(EwmIcons.Edit, "Manage stickers") },
-                libraryClose = { PlaceholderIconButton(EwmIcons.Close, "Close sticker library") },
-                library = { EwmText("StickerGrid (scrolls itself)", style = EwmTheme.type.bodySm, color = EwmTheme.colors.ink2) },
+                libraryActions = { EwmStickerGridDefaults.ManageButton("Manage stickers", {}, size = EwmIconButtonSize.Regular) },
+                libraryClose = { EwmDockDefaults.LibraryCloseButton("Close sticker library", {}) },
+                library = { DockLibrary() },
             )
         }
         Caption("Typing · input bar; template list where the keyboard was")
@@ -349,9 +307,9 @@ private fun DockSamples() {
                 panel = {},
                 state = EwmDockState.Typing(templatesOpen = true),
                 keyboardHeight = EwmTheme.size.dockPanel,
-                templatesToggle = { PlaceholderIconButton(EwmIcons.TemplateList, "Template list") },
-                input = { Row { PlaceholderControl("TextField") } },
-                templates = { repeat(3) { EwmText("TemplateRow ${it + 1}", Modifier.padding(vertical = EwmTheme.space.space12)) } },
+                templatesToggle = { EwmDockDefaults.TemplatesToggle("Template list", open = true, onClick = {}) },
+                input = { WatermarkTextField() },
+                templates = { listOf("Only for this submission", "Sample", "For testing only").forEach { TemplateRow(it) } },
             )
         }
         Caption("Float (split screen) · only the tabs; the open tool's panel rises over the stage")
@@ -370,21 +328,21 @@ private fun InspectorSamples() {
     fun Controls(tool: Tool) {
         when (tool) {
             Tool.Content -> {
-                EwmInspectorRow { PlaceholderControl("TextField") }
-                EwmInspectorSubhead("Templates", action = { PlaceholderIconButton(EwmIcons.Plus, "Add template") })
+                EwmInspectorRow { Box(Modifier.weight(1f)) { WatermarkTextField() } }
+                EwmInspectorSubhead("Templates", action = { EwmInspectorDefaults.SubheadButton(EwmIcons.Plus, "Add template", {}) })
                 EwmInspectorList(revealScrollMark = true) {
-                    repeat(7) { EwmText("Template ${it + 1}", Modifier.padding(vertical = EwmTheme.space.space8), style = EwmTheme.type.bodySm) }
+                    repeat(7) { TemplateRow("Template ${it + 1}") }
                 }
             }
-            Tool.Font -> EwmInspectorRow { PlaceholderControl("FontRow") }
-            Tool.Color -> EwmInspectorRow { PlaceholderControl("Swatches · #FFB800") }
+            Tool.Font -> EwmInspectorRow { EwmFontRowTrigger("Geist", {}, "Choose watermark font: Geist", Modifier.weight(1f)) }
+            Tool.Color -> EwmInspectorRow { EwmColorSwatches(EwmSwatch.Preset(EwmSwatchPresets.DefaultIndex), null, {}) }
             Tool.Adjust -> {
-                EwmInspectorRow { PlaceholderControl("Slider · Size") }
-                EwmInspectorRow { EwmInspectorLabel("Target"); PlaceholderControl("Value") }
+                EwmInspectorRow { SliderRow("Size", 40f) }
+                EwmInspectorRow { EwmInspectorLabel("Target"); EwmValueField(500f, {}, "Target", valueRange = 0f..500f) }
             }
             Tool.Tile -> {
-                EwmInspectorRow { PlaceholderControl("Slider · Horizontal") }
-                EwmInspectorRow { PlaceholderControl("Slider · Vertical") }
+                EwmInspectorRow { SliderRow("Horizontal", 30f) }
+                EwmInspectorRow { SliderRow("Vertical", 30f) }
             }
         }
     }
@@ -397,8 +355,8 @@ private fun InspectorSamples() {
                     isExpanded = { it != Tool.Font },
                     revealScrollMark = true,
                     headerTrailing = { tool ->
-                        if (tool == Tool.Content) PlaceholderSegments("Text / Sticker")
-                        if (tool == Tool.Tile) PlaceholderSegments("Repeat / Single")
+                        if (tool == Tool.Content) WaySegments("Text", "Sticker")
+                        if (tool == Tool.Tile) WaySegments("Repeat", "Single")
                     },
                 ) { Controls(it) }
             }
@@ -415,12 +373,21 @@ private fun InspectorSamples() {
                 EwmInspector(sections, pageKey = "export", page = {
                     EwmInspectorPage(
                         "Export",
-                        navigation = { PlaceholderIconButton(EwmIcons.CaretLeft, "Back") },
+                        navigation = { EwmInspectorDefaults.PageBackButton({}) },
                         footer = {
-                            EwmLinearProgress({ 2 / 3f }, valueText = "2 / 3", contentDescription = "Export progress")
-                            Row { PlaceholderControl("Button · Cancel export") }
+                            EwmButton("Cancel export", {}, variant = EwmButtonVariant.Secondary, size = EwmButtonSize.Lg, fill = true)
                         },
-                    ) { EwmText("ExportList", Modifier.padding(horizontal = LocalEwmDensity.current.gutter), color = EwmTheme.colors.ink2) }
+                    ) {
+                        EwmExportList(
+                            "Exporting 2 / 3",
+                            Modifier.padding(horizontal = LocalEwmDensity.current.gutter),
+                            progress = { EwmExportListDefaults.Progress(2, 3, contentDescription = "Export progress: 2 of 3") },
+                        ) {
+                            EwmExportListItem("fuji-landscape", ".jpg", 1600, 1067, EwmExportItemState.Done, thumbnail = { FakePhoto(0) })
+                            EwmExportListItem("tower-portrait", ".jpg", 1067, 1600, EwmExportItemState.Busy, thumbnail = { FakePhoto(1) })
+                            EwmExportListItem("id-card", ".png", 640, 480, EwmExportItemState.Waiting, thumbnail = { FakePhoto(2) })
+                        }
+                    }
                 }) { Controls(it) }
             }
         }
@@ -431,7 +398,7 @@ private fun InspectorSamples() {
                     textTools,
                     Tool.Adjust,
                     {},
-                    footer = { Row { PlaceholderControl("Button lg · Export") } },
+                    footer = { EwmInspectorDefaults.ExportButton("Export", {}) },
                 ) { Controls(it) }
             }
         }
@@ -459,8 +426,9 @@ private fun ListRowSamples() {
                 EwmListRow("Changelog", icon = EwmIcons.Changelog, trailing = EwmListRowTrailing.External, onClick = {})
             }
             EwmListRowGroup(title = "Settings") {
-                EwmListSwitchRow("Follow wallpaper colour", checked = wallpaper, onCheckedChange = { wallpaper = it }, switch = { PlaceholderSwitch(wallpaper) })
-                EwmListSwitchRow("Show watermark bounds", checked = false, onCheckedChange = {}, switch = { PlaceholderSwitch(false) })
+                EwmListSwitchRow("Follow wallpaper colour", checked = wallpaper, onCheckedChange = { wallpaper = it }, icon = EwmIcons.Color)
+                EwmListSwitchRow("Show watermark bounds", checked = false, onCheckedChange = {})
+                EwmListSwitchRow("Disabled", checked = true, onCheckedChange = {}, enabled = false)
             }
         }
         Column(Modifier.width(EwmTheme.size.inspectorS), verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
@@ -485,10 +453,10 @@ private fun EmptyStateSamples() {
     FlowRowSamples {
         Box(Modifier.width(EwmTheme.size.inspectorS)) { EwmEmptyState("No matching fonts", icon = EwmIcons.Search, announce = true) }
         Box(Modifier.width(EwmTheme.size.inspectorS)) {
-            EwmEmptyState("No imported fonts yet", icon = EwmIcons.Font) { PlaceholderButton("Import from folder", EwmIcons.Folder) }
+            EwmEmptyState("No imported fonts yet", icon = EwmIcons.Font) { EwmButton("Import from folder", {}, size = EwmButtonSize.Sm, icon = EwmIcons.Folder) }
         }
         Box(Modifier.widthIn(max = EwmTheme.size.dockPanel + EwmTheme.space.space48)) {
-            EwmEmptyState("Noch keine Vorlagen gespeichert", icon = EwmIcons.TemplateList) { PlaceholderButton("Hinzufügen", EwmIcons.Plus) }
+            EwmEmptyState("Noch keine Vorlagen gespeichert", icon = EwmIcons.TemplateList) { EwmButton("Hinzufügen", {}, variant = EwmButtonVariant.Text, size = EwmButtonSize.Sm, icon = EwmIcons.Plus) }
         }
         Box(Modifier.width(EwmTheme.size.inspectorS)) { EwmEmptyState("No templates yet") }
     }
@@ -518,4 +486,37 @@ private fun ProgressSamples() {
             }
         }
     }
+}
+
+@Composable
+private fun WatermarkTextField() {
+    var text by remember { mutableStateOf("Only for this submission") }
+    EwmTextField(text, { text = it }, "Watermark text")
+}
+
+@Composable
+private fun TemplateRow(text: String) {
+    EwmTemplateRow(text, {}, actions = {
+        EwmTemplateRowDefaults.EditButton("Edit template", {})
+        EwmTemplateRowDefaults.DeleteButton("Delete template", {})
+    })
+}
+
+@Composable
+private fun ColumnScope.DockLibrary() {
+    val art = stickerPainters()
+    val builtIns = art.take(8).mapIndexed { i, p -> EwmStickerGridItem("b$i", "Built-in $i", p, familyStart = i % 4 == 0) }
+    val labels = EwmStickerGridLabels(none = "None", import = "Import", all = "All", allDescription = "All stickers", mine = "Mine", builtIn = "Built-in")
+    var applied by remember { mutableStateOf<Any?>("b1") }
+    EwmStickerGrid(
+        mine = emptyList(),
+        builtIns = builtIns,
+        applied = applied,
+        labels = labels,
+        onApply = { applied = it },
+        onClear = { applied = null },
+        onImport = {},
+        modifier = Modifier.weight(1f),
+        scrollState = rememberScrollState(),
+    )
 }

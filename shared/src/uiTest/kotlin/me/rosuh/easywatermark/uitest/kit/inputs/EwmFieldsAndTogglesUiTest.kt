@@ -1,5 +1,6 @@
 package me.rosuh.easywatermark.uitest.kit.inputs
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -25,6 +26,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.kit.inputs.EwmCheckbox
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSearchField
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSelectionMark
@@ -38,8 +41,6 @@ import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class EwmFieldsAndTogglesUiTest {
@@ -120,8 +121,9 @@ class EwmFieldsAndTogglesUiTest {
     @Test
     fun checkbox_threeStates_roleTargetClick_inEveryTheme() {
         var clicks = 0
-        runKitTestInEveryTheme(content = {
-            Column {
+        runKitTestInEveryTheme(content = { theme ->
+            // The hit area hangs over the layout (the page's `::after`): keep the boxes a target apart.
+            Column(verticalArrangement = Arrangement.spacedBy(theme.density.target)) {
                 EwmCheckbox(ToggleableState.Indeterminate, { clicks++ }, Modifier.testTag("all"))
                 EwmCheckbox(ToggleableState.On, {}, Modifier.testTag("on"))
                 EwmCheckbox(ToggleableState.Off, {}, Modifier.testTag("off"), enabled = false)

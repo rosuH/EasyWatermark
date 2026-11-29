@@ -5,12 +5,9 @@ import androidx.compose.ui.unit.dp
 /**
  * Geometry the component pages fix as private to their component ("私有几何" / `--ewm-*` custom
  * properties in `bundle.css`), not as tokens. Kept in one place so the lead can see every number the
- * content group draws that is not in `tokens.json`; each is reported as a token gap.
+ * content components draw that is not in `tokens.json`; each is reported as a token gap.
  */
 internal object ContentGeometry {
-    /** The 1 px hairlines the pages draw: `swatch-edge` content edges, crop marks, knob halos. */
-    val Hairline = 1.dp
-
     /** Selection bars (ColorSwatches, StickerTile, Filmstrip): `block-size: 2px`. */
     val BarThickness = 2.dp
 

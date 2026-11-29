@@ -24,6 +24,8 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmContentColor
 import me.rosuh.easywatermark.ui.theme.EwmColors
 import me.rosuh.easywatermark.ui.theme.EwmDarkColors
@@ -32,8 +34,6 @@ import me.rosuh.easywatermark.ui.theme.EwmLightColors
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * The four theme combinations every kit component must work in: colour set × input density.

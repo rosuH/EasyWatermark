@@ -36,6 +36,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmContentColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSwitch
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -117,20 +118,22 @@ fun EwmListRow(
 
 /**
  * A switch row (ListRow "开关行"): the whole row is one switch named by [title]; a tap anywhere
- * toggles it, Space on pointer. [switch] draws the kit's `EwmSwitch` with `onCheckedChange = null`
- * (the row handles input) and the given interaction source, so the switch draws the keyboard focus
- * ring (the row draws none). The row keeps its height: on touch the 32 switch overlaps the row's
- * padding by 4 above and below.
+ * toggles it, Space on pointer. [switch] defaults to the specified one: the kit's `EwmSwitch` with
+ * `onCheckedChange = null` (the row handles input) and the row's interaction source, so the switch
+ * draws the keyboard focus ring (the row draws none). The row keeps its height: on touch the 32
+ * switch overlaps the row's padding by 4 above and below.
  */
 @Composable
 fun EwmListSwitchRow(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    switch: @Composable (interactionSource: MutableInteractionSource) -> Unit,
     modifier: Modifier = Modifier,
     icon: EwmGlyph? = null,
     enabled: Boolean = true,
+    switch: @Composable (interactionSource: MutableInteractionSource) -> Unit = { source ->
+        EwmSwitch(checked, onCheckedChange = null, enabled = enabled, interactionSource = source)
+    },
     interactionSource: MutableInteractionSource? = null,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }

@@ -1,6 +1,5 @@
 package me.rosuh.easywatermark.ui.kit.inputs
 
-import androidx.compose.ui.input.key.Key
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -56,35 +55,6 @@ class EwmInputsLogicTest {
         assertEquals("FFB800", ewmFormatHex(0xFFB800))
         assertEquals("00000A", ewmFormatHex(0x0A))
         assertEquals("FFB800", ewmFormatHex(0xFFFFB800.toInt()))
-    }
-
-    @Test
-    fun chipText_showsLineBreaksAsSpaces() {
-        assertEquals("图片仅供测试 请勿作其他用途", ewmChipDisplayText("图片仅供测试\n请勿作其他用途"))
-        assertEquals("a b c", ewmChipDisplayText("a\r\nb\rc"))
-    }
-
-    @Test
-    fun choiceKeys_moveAndSkipDisabled_mirrorInRtl() {
-        val all: (Int) -> Boolean = { true }
-        assertEquals(1, ewmChoiceKeyTarget(Key.DirectionRight, 0, 3, rtl = false, enabled = all))
-        assertEquals(0, ewmChoiceKeyTarget(Key.DirectionLeft, 1, 3, rtl = false, enabled = all))
-        // Right-to-left: ← goes forward.
-        assertEquals(1, ewmChoiceKeyTarget(Key.DirectionLeft, 0, 3, rtl = true, enabled = all))
-        // Skips a disabled item, and stops at the ends (no wrap).
-        assertEquals(2, ewmChoiceKeyTarget(Key.DirectionRight, 0, 3, rtl = false) { it != 1 })
-        assertNull(ewmChoiceKeyTarget(Key.DirectionRight, 2, 3, rtl = false, enabled = all))
-        assertEquals(0, ewmChoiceKeyTarget(Key.MoveHome, 2, 3, rtl = false, enabled = all))
-        assertEquals(2, ewmChoiceKeyTarget(Key.MoveEnd, 0, 3, rtl = false, enabled = all))
-        assertNull(ewmChoiceKeyTarget(Key.Tab, 0, 3, rtl = false, enabled = all))
-    }
-
-    @Test
-    fun choiceTabStop_isTheChosenItem_elseTheFirstEnabled() {
-        assertEquals(2, ewmChoiceTabStop(2, 4) { true })
-        assertEquals(0, ewmChoiceTabStop(-1, 4) { true })
-        assertEquals(1, ewmChoiceTabStop(0, 4) { it != 0 })
-        assertEquals(-1, ewmChoiceTabStop(0, 2) { false })
     }
 
     @Test

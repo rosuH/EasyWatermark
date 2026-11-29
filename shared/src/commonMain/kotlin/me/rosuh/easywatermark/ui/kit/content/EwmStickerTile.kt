@@ -26,11 +26,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
@@ -49,12 +50,15 @@ import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_rem
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmBusyGlyph
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
+import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSelectionMark
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -87,10 +91,12 @@ enum class EwmStickerTileShape { Square, Row }
  * Touch: tap applies (the library stays open); [onLongClick] (the user's own stickers) enters manage
  * mode. Pointer: hovering one of the user's stickers ([onRemove] non-null) shows the `delete` badge
  * on its top-end corner, which asks before deleting (the host anchors a Popover to it); a secondary
- * click calls [onContextMenu] (Menu "删除").
+ * click calls [onContextMenu] with the pointer in window coordinates (Menu "删除" at
+ * `EwmMenuAnchor.AtWindow`).
  *
- * In manage mode ([manage] ≠ Off) the user's own stickers become checkboxes carrying [mark] (the
- * Checkbox `--mark` of the inputs group, given whether the tile is ticked); every other tile is Inert.
+ * In manage mode ([manage] ≠ Off) the user's own stickers become checkboxes carrying [mark] (by
+ * default the Checkbox `--mark`, [EwmSelectionMark], given whether the tile is ticked); every
+ * other tile is Inert.
  * [busy] (an import in progress): `field` ground, the turning `busy` glyph, no input.
  */
 @Composable
@@ -105,8 +111,8 @@ fun EwmStickerTile(
     shape: EwmStickerTileShape = EwmStickerTileShape.Square,
     onLongClick: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
-    onContextMenu: (() -> Unit)? = null,
-    mark: (@Composable (checked: Boolean) -> Unit)? = null,
+    onContextMenu: ((Offset) -> Unit)? = null,
+    mark: @Composable (checked: Boolean) -> Unit = { EwmSelectionMark(it) },
     interactionSource: MutableInteractionSource? = null,
 ) {
     StickerCell(
@@ -199,7 +205,7 @@ private fun StickerCell(
     radio: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
-    onContextMenu: (() -> Unit)? = null,
+    onContextMenu: ((Offset) -> Unit)? = null,
     mark: (@Composable (Boolean) -> Unit)? = null,
     interactionSource: MutableInteractionSource?,
     content: @Composable (contentColor: Color) -> Unit,
@@ -250,7 +256,14 @@ private fun StickerCell(
         val wrapperHovered by wrapperSource.collectIsHoveredAsState()
         BoxWithConstraints(
             Modifier
-                .contentContextClick(if (enabled) onContextMenu else null)
+                .then(
+                    if (onContextMenu != null) {
+                        // Touch long press is the tile's own (manage mode); only the right click opens the menu.
+                        Modifier.ewmContextMenuTrigger(enabled, touchLongPress = false, inWindow = true, onOpen = onContextMenu)
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(gesture)
                 .semantics {
                     if (contentDescription != null) this.contentDescription = contentDescription
@@ -277,7 +290,7 @@ private fun StickerCell(
             }
             Box(Modifier.fillMaxSize().padding(horizontal = pad, vertical = padV), contentAlignment = Alignment.Center) {
                 if (busy) {
-                    ContentBusyGlyph(density.icon, colors.ink2)
+                    EwmBusyGlyph(density.icon, tint = colors.ink2)
                 } else {
                     content(contentColor)
                 }

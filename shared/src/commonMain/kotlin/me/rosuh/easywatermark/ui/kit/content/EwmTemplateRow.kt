@@ -1,9 +1,8 @@
 package me.rosuh.easywatermark.ui.kit.content
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -22,41 +21,49 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
+import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonSize
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 
 /**
  * TemplateRow (design system v21): one saved watermark text. Pressing the text applies it at once (no
- * confirm); [actions] sit at the end: the edit and delete IconButtons of the inputs group (`edit`,
+ * confirm); [actions] sit at the end: the edit and delete `EwmIconButton`s (`edit`,
  * `delete`, `--small` on Pointer, labelled "编辑模板" / "删除模板"). Touch shows them always; Pointer shows
  * them while the row is hovered or holds keyboard focus (they stay in composition and reachable by Tab).
  *
  * The text keeps its line breaks and stops at [maxLines] (2) with an ellipsis; the full text belongs
  * in the pointer Tooltip and is read by screen readers. Hover fills the whole row `hover`, pressing the
  * text fills it `pressed`; disabled (an export running) turns the text `ink-3` with no fill (disable the
- * action buttons the same way). A secondary click or a touch long-press calls [onContextMenu] (Menu
- * 编辑 · 删除). No lines between rows: the list spaces them.
+ * action buttons the same way). A secondary click or a touch long-press calls [onContextMenu] with the
+ * press in window coordinates (Menu 编辑 · 删除 at `EwmMenuAnchor.AtWindow`). No lines between rows:
+ * the list spaces them. [EwmTemplateRowDefaults] builds the two actions.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EwmTemplateRow(
     text: String,
@@ -64,7 +71,7 @@ fun EwmTemplateRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     maxLines: Int = ContentGeometry.TemplateLines,
-    onContextMenu: (() -> Unit)? = null,
+    onContextMenu: ((Offset) -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     interactionSource: MutableInteractionSource? = null,
 ) {
@@ -106,15 +113,14 @@ fun EwmTemplateRow(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .contentContextClick(if (enabled) onContextMenu else null)
-                .combinedClickable(
-                    interactionSource = source,
-                    indication = null,
-                    enabled = enabled,
-                    role = Role.Button,
-                    onLongClick = if (!pointer && onContextMenu != null) onContextMenu else null,
-                    onClick = onApply,
+                .then(
+                    if (onContextMenu != null) {
+                        Modifier.ewmContextMenuTrigger(enabled, inWindow = true, onOpen = onContextMenu)
+                    } else {
+                        Modifier
+                    },
                 )
+                .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onApply)
                 // The name is the whole template; the drawn text may be cut (two lines, "…").
                 .semantics { contentDescription = text }
                 // Inset: the list around the rows clips.
@@ -140,7 +146,7 @@ fun EwmTemplateRow(
 
 /**
  * A TemplateRow while it is edited in place (the inspector; a new template is the same row placed first
- * with an empty [field]): [field] is the multi-line TextField of the inputs group (ring on, Enter adds a
+ * with an empty [field]): [field] is the multi-line `EwmTextField` (ring on, Enter adds a
  * line), [actions] the "取消" and "完成" text Buttons (`--sm`, 完成 `--accent` and disabled while empty),
  * end-aligned under it. Esc should cancel: the host wires it on the field.
  */
@@ -157,6 +163,33 @@ fun EwmTemplateRowEditor(
     ) {
         field()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = actions)
+    }
+}
+
+/** The specified buttons of [EwmTemplateRow] and [EwmTemplateRowEditor] (TemplateRow page). */
+object EwmTemplateRowDefaults {
+    /** In [EwmTemplateRow.actions]: 编辑模板, `EwmIconButton(edit)`, `--small` on Pointer. */
+    @Composable
+    fun EditButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+        EwmIconButton(EwmIcons.Edit, label, onClick, modifier, size = EwmIconButtonSize.Small, enabled = enabled)
+    }
+
+    /** In [EwmTemplateRow.actions]: 删除模板, `EwmIconButton(delete)`, `--small` on Pointer. */
+    @Composable
+    fun DeleteButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+        EwmIconButton(EwmIcons.Delete, label, onClick, modifier, size = EwmIconButtonSize.Small, enabled = enabled)
+    }
+
+    /** In [EwmTemplateRowEditor.actions]: 取消, a `Text` sm Button (Esc does the same). */
+    @Composable
+    fun CancelButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+        EwmButton(text, onClick, modifier, variant = EwmButtonVariant.Text, size = EwmButtonSize.Sm)
+    }
+
+    /** In [EwmTemplateRowEditor.actions]: 完成, a `TextAccent` sm Button, disabled while the text is empty. */
+    @Composable
+    fun DoneButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+        EwmButton(text, onClick, modifier, variant = EwmButtonVariant.TextAccent, size = EwmButtonSize.Sm, enabled = enabled)
     }
 }
 

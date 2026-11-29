@@ -66,6 +66,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
@@ -75,8 +78,6 @@ import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** [Plain] for size, opacity, gaps and quality; [Ruler] only for the angle (a tick every 1/24 of the range, a long tick and a number every 1/8). */
 enum class EwmSliderVariant { Plain, Ruler }
@@ -92,7 +93,7 @@ enum class EwmSliderVariant { Plain, Ruler }
  * arrows one step (⇧ ten), PageUp / PageDown ten, Home / End the ends; ← → swap in right-to-left,
  * where the minimum is on the right and the value text stays left to right.
  *
- * [unit] follows the number ("°", "%", ""), never the label. Opacity is shown 0–100: convert the
+ * [unit] follows the number ("°", "%"; null for none), never the label. Opacity is shown 0–100: convert the
  * stored byte before passing it. [labelWidth]: a panel whose widest label is longer than the
  * column gives every row the same width so the tracks still line up.
  */
@@ -105,7 +106,7 @@ fun EwmSlider(
     onValueChangeFinished: (() -> Unit)? = null,
     valueRange: ClosedFloatingPointRange<Float> = 0f..100f,
     step: Float? = 1f,
-    unit: String = "",
+    unit: String? = null,
     variant: EwmSliderVariant = EwmSliderVariant.Plain,
     enabled: Boolean = true,
     labelWidth: Dp? = null,
@@ -144,7 +145,7 @@ fun EwmSlider(
         emit(ewmStepValue(latest[0], currentRange, currentStep, units))
         finished?.invoke()
     }
-    val valueText = ewmFormatValue(value, step) + unit
+    val valueText = ewmFormatValue(value, step) + unit.orEmpty()
 
     Row(
         modifier.heightIn(min = controlHeight),
@@ -190,10 +191,10 @@ fun EwmSlider(
                         emit(v)
                         finished?.invoke()
                     },
-                    label = label,
-                    range = valueRange,
+                    contentDescription = label,
+                    valueRange = valueRange,
                     step = step,
-                    unit = unit.ifEmpty { null },
+                    unit = unit?.ifEmpty { null },
                     enabled = enabled,
                     highlighted = dragging,
                 )
@@ -245,9 +246,6 @@ private class SliderGeometry(
     companion object {
         val Touch = SliderGeometry(2.dp, 16.dp, 24.dp, 3.dp, 8.dp, 64.dp, 48.dp, 4.dp, 8.dp, 4.dp)
         val Pointer = SliderGeometry(2.dp, 12.dp, 16.dp, 2.dp, 6.dp, 56.dp, 48.dp, 3.dp, 6.dp, 4.dp)
-
-        /** Ruler ticks are 1 px hairlines (`repeating-linear-gradient … 0 1px`). */
-        val Hairline = 1.dp
     }
 }
 
@@ -523,7 +521,7 @@ private fun SliderControl(
                 if (fillWidth > 0f) drawRoundRect(fillColor, Offset(fillLeft, y - track / 2f), Size(fillWidth, track), corner)
                 if (ruler) {
                     val tickTop = y + trackTopGap.toPx() + track
-                    val hair = SliderGeometry.Hairline.toPx()
+                    val hair = EwmHairlineWidth.toPx() // ruler ticks: `repeating-linear-gradient … 0 1px`
                     for (i in 0..24) {
                         val f = i / 24f
                         val x = (if (rtl) w * (1f - f) else w * f).coerceIn(0f, w - hair)

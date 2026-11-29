@@ -26,7 +26,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +34,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import me.rosuh.easywatermark.ui.icons.EwmIcon
-import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmBusyGlyph
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -151,8 +149,6 @@ fun EwmBusyMark(
 ) {
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
-    val motion = EwmTheme.motion
-    val policy = LocalMotionPolicy.current
     Row(
         modifier.clearAndSetSemantics {
             contentDescription = label
@@ -161,23 +157,7 @@ fun EwmBusyMark(
         horizontalArrangement = Arrangement.spacedBy(if (pointer) EwmTheme.space.space4 else EwmTheme.space.space8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val angle: State<Float>? = if (motionAllowsDecorativeLoop(policy)) {
-            rememberInfiniteTransition(label = "EwmBusyMark").animateFloat(
-                initialValue = 0f,
-                targetValue = FullTurn,
-                animationSpec = infiniteRepeatable(tween(motion.durSpin, easing = motion.easeLinear), RepeatMode.Restart),
-                label = "EwmBusyMarkAngle",
-            )
-        } else {
-            null
-        }
-        EwmIcon(
-            EwmIcons.Busy,
-            density.iconInline,
-            contentDescription = null,
-            modifier = if (angle != null) Modifier.graphicsLayer { rotationZ = angle.value } else Modifier,
-            tint = color,
-        )
+        EwmBusyGlyph(density.iconInline, tint = color)
         if (showLabel) {
             EwmText(label, style = if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body, color = color)
         }
@@ -190,4 +170,3 @@ private val ProgressTrackHeight = 4.dp
 /** Progress page, private (`--ewm-progress-sweep`): the indeterminate segment is 40 % of the track. */
 private const val SweepShare = 0.4f
 
-private const val FullTurn = 360f

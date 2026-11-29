@@ -4,9 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
@@ -35,8 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -56,22 +51,32 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.cd_back
 import me.rosuh.easywatermark.shared.generated.resources.ewm_containers_collapsed
 import me.rosuh.easywatermark.shared.generated.resources.ewm_containers_expanded
 import me.rosuh.easywatermark.shared.generated.resources.ewm_containers_inspector
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.foundation.EwmEdge
+import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.ewmDrillTransform
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmHairline
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmPanelSwitch
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -112,11 +117,13 @@ class EwmInspectorSection<out T>(val value: T, val title: String, val icon: EwmG
  *   for the session). Folding is instant; opening fades the content in over `dur-quick` and the
  *   groups below move at once; the caret turns over `dur-quick`. Wide windows: plain headers.
  * - [headerTrailing]: the group's way of working at the end of its title row (内容: 文字 / 贴纸,
- *   平铺: 重复 / 单个 — an `EwmSegmentedControl`, not filling); emit nothing for other groups.
+ *   平铺: 重复 / 单个 — an `EwmSegmentedControl(fill = false)`); emit nothing for other groups.
  * - [content]: the group's rows ([EwmInspectorRow], [EwmInspectorSubhead], [EwmInspectorList]).
  * - Take-over: while [pageKey] is not null, [page] (an [EwmInspectorPage]: export, or the touch
  *   font list) replaces the groups, coming in `space-16` from the end; back brings the groups in
  *   from the start (`dur-panel`); the level that is left goes at once.
+ *
+ * [EwmInspectorDefaults] builds the page back button, a subhead's action and the 导出 commit slot.
  *
  * [width] is one of the three; a width in [modifier] wins (the touch tabbed variant uses 320 minus
  * the safe area). [revealScrollMark] shows the scroll mark at rest (static previews only).
@@ -198,7 +205,7 @@ fun <T> EwmInspectorTabbed(
                 ) {
                     AnimatedContent(
                         targetState = selected,
-                        transitionSpec = { (panelSwitch.targetContentEnter togetherWith panelSwitch.initialContentExit) using null },
+                        transitionSpec = { panelSwitch },
                         label = "EwmInspectorTabbedPanel",
                     ) { tool ->
                         Column(
@@ -242,10 +249,7 @@ fun EwmInspectorPage(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = if (density == EwmDensity.Pointer) EwmTheme.size.barPointer else EwmTheme.size.barTouch)
-                .drawBehind {
-                    val y = size.height - Hairline.toPx() / 2f
-                    drawLine(line, Offset(0f, y), Offset(size.width, y), Hairline.toPx())
-                }
+                .ewmHairline(EwmEdge.Bottom, line)
                 // The back icon button sits space-8 from the edge, its glyph on the gutter.
                 .padding(start = if (navigation != null) space.space8 else density.gutter, end = space.space4),
             horizontalArrangement = Arrangement.spacedBy(space.space4),
@@ -267,6 +271,40 @@ fun EwmInspectorPage(
     }
 }
 
+/** The specified buttons of the inspector's slots (Inspector page). */
+object EwmInspectorDefaults {
+    /**
+     * [EwmInspectorPage.navigation]: ‹ back, `EwmIconButton(caret-left, Strong)`; [enabled] false
+     * while an export runs (then Esc cancels the export: the host's).
+     */
+    @Composable
+    fun PageBackButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, label: String = stringResource(Res.string.cd_back)) {
+        EwmIconButton(EwmIcons.CaretLeft, label, onClick, modifier, variant = EwmIconButtonVariant.Strong, enabled = enabled)
+    }
+
+    /** [EwmInspectorSubhead.action]: an `EwmIconButton` `--small` ("添加模板" with `plus`). */
+    @Composable
+    fun SubheadButton(icon: EwmGlyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+        EwmIconButton(icon, label, onClick, modifier, size = EwmIconButtonSize.Small)
+    }
+
+    /** The commit slot of [EwmInspectorTabbed.footer] and of an export page: 导出, a primary lg block `EwmButton` with its icon. */
+    @Composable
+    fun ExportButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shortcut: String? = null) {
+        EwmButton(
+            text,
+            onClick,
+            modifier,
+            variant = EwmButtonVariant.Primary,
+            size = EwmButtonSize.Lg,
+            fill = true,
+            icon = EwmIcons.Export,
+            enabled = enabled,
+            shortcut = shortcut,
+        )
+    }
+}
+
 /** The inspector's pinned bottom (export progress and cancel, the short window's 导出): `line` above, `space-12` top, gutter elsewhere, items `space-12` apart. */
 @Composable
 fun EwmInspectorFooter(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -276,10 +314,7 @@ fun EwmInspectorFooter(modifier: Modifier = Modifier, content: @Composable Colum
     Column(
         modifier
             .fillMaxWidth()
-            .drawBehind {
-                val y = Hairline.toPx() / 2f
-                drawLine(line, Offset(0f, y), Offset(size.width, y), Hairline.toPx())
-            }
+            .ewmHairline(EwmEdge.Top, line)
             .padding(start = gutter, end = gutter, top = space.space12, bottom = gutter),
         verticalArrangement = Arrangement.spacedBy(space.space12),
         content = content,
@@ -360,9 +395,6 @@ fun EwmInspectorList(
 /** Inspector page, private: the template list shows five rows. */
 private const val InspectorListRows = 5
 
-/** Inspector lines (start edge, between groups, page bar, footer): 1 px `line`. */
-private val Hairline = 1.dp
-
 /** Rows stacked like a Column; its min intrinsic height is the first [rows] rows (the capped viewport). */
 private class CappedRowsPolicy(private val rows: Int) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
@@ -407,12 +439,8 @@ private fun InspectorFrame(modifier: Modifier, width: EwmInspectorWidth, content
             .semantics { contentDescription = label }
             .hoverable(source)
             .background(colors.surface)
-            .drawBehind {
-                val w = Hairline.toPx()
-                val x = if (layoutDirection == LayoutDirection.Ltr) w / 2f else size.width - w / 2f
-                drawLine(line, Offset(x, 0f), Offset(x, size.height), w)
-            }
-            .padding(start = Hairline),
+            .ewmHairline(EwmEdge.Start, line)
+            .padding(start = EwmHairlineWidth),
     ) { content(hovered) }
 }
 
@@ -422,15 +450,12 @@ private fun InspectorFrame(modifier: Modifier, width: EwmInspectorWidth, content
  */
 @Composable
 private fun DrillSwitch(pageKey: Any?, page: @Composable () -> Unit, groups: @Composable () -> Unit) {
-    val forward = ewmDrillTransform(forward = true).targetContentEnter
-    val back = ewmDrillTransform(forward = false).targetContentEnter
-    // Foundation's drill transform keeps the old level (ExitTransition.None) until the new one has
-    // arrived; the spec has it give way at once, so it leaves with an instant fade.
-    val gone = fadeOut(snap())
+    val forward = ewmDrillTransform(forward = true)
+    val back = ewmDrillTransform(forward = false)
     AnimatedContent(
         targetState = pageKey,
         modifier = Modifier.fillMaxSize(),
-        transitionSpec = { ((if (targetState != null) forward else back) togetherWith gone) using null },
+        transitionSpec = { if (targetState != null) forward else back },
         label = "EwmInspectorDrill",
     ) { key ->
         if (key != null) page() else groups()
@@ -458,10 +483,7 @@ private fun <T> InspectorGroup(
                 if (last) {
                     Modifier
                 } else {
-                    Modifier.drawBehind {
-                        val y = size.height - Hairline.toPx() / 2f
-                        drawLine(line, Offset(0f, y), Offset(size.width, y), Hairline.toPx())
-                    }
+                    Modifier.ewmHairline(EwmEdge.Bottom, line)
                 },
             )
             .padding(bottom = if (!expanded) 0.dp else if (pointer) space.space12 else space.space16),

@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcon
+import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -54,7 +55,7 @@ internal fun ContentSelectionBar(visible: Boolean, length: Dp, modifier: Modifie
  */
 internal fun Modifier.contentEdge(color: Color, radius: Dp): Modifier = drawWithContent {
     drawContent()
-    val stroke = ContentGeometry.Hairline.toPx()
+    val stroke = EwmHairlineWidth.toPx()
     drawRoundRect(
         color = color,
         topLeft = Offset(stroke / 2f, stroke / 2f),
@@ -75,7 +76,7 @@ internal fun ContentBadgeDisc(modifier: Modifier = Modifier, ground: Color = Ewm
         modifier
             .size(EwmTheme.size.iconPointer)
             .drawBehind {
-                val ring = ContentGeometry.Hairline.toPx()
+                val ring = EwmHairlineWidth.toPx()
                 drawCircle(edge, radius = size.minDimension / 2f + ring / 2f, style = Stroke(ring))
             }
             .background(ground, CircleShape),

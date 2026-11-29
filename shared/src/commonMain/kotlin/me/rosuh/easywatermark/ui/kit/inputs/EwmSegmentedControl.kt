@@ -7,17 +7,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -31,7 +30,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,7 +41,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
@@ -53,7 +50,11 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
+import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.EwmType
@@ -82,13 +83,15 @@ class EwmSegment<K>(
 )
 
 /**
- * One choice out of 2–4 always-visible options (SegmentedControl page): a `field` track, the
+ * One choice out of 2–4 always-visible items (SegmentedControl page): a `field` track, the
  * chosen segment a `selected` block with `accent-text`; colours change over `dur-quick`, nothing
- * slides. [label] is the group's accessible name. Keyboard: one Tab stop, ← → choose, Home / End.
+ * slides. [contentDescription] is the group's accessible name. Keyboard: one Tab stop, ← → choose, Home / End.
  *
  * Fills the width it is given, segments sharing it equally. Long labels never cut: each steps
  * down to 10 sp; when even that cannot fit side by side the whole group stacks, one segment per
- * row (`--stacked`). The component is a full target tall (48 on Touch) with the visible track
+ * row (`--stacked`). [fill] false (the way of working at the end of an inspector group's title
+ * row, the page's "no `ewm-grow`"): each segment takes its own width, at least a target, and the
+ * group never stacks. The component is a full target tall (48 on Touch) with the visible track
  * centred in it, so every segment's hit area is the full target without overlapping its neighbours.
  *
  * [itemTestTag] tags each segment for tests; [interactionSources] (one per option) are for the
@@ -96,11 +99,12 @@ class EwmSegment<K>(
  */
 @Composable
 fun <K> EwmSegmentedControl(
-    options: List<EwmSegment<K>>,
+    items: List<EwmSegment<K>>,
     selected: K,
     onSelect: (K) -> Unit,
-    label: String,
+    contentDescription: String,
     modifier: Modifier = Modifier,
+    fill: Boolean = true,
     enabled: Boolean = true,
     itemTestTag: ((K) -> String)? = null,
     interactionSources: List<MutableInteractionSource>? = null,
@@ -116,12 +120,12 @@ fun <K> EwmSegmentedControl(
     val iconSize = density.iconInline
     val gap = if (pointer) sp.space4 else sp.space8
     val padH = sp.space8
-    val count = options.size
-    val selectedIndex = options.indexOfFirst { it.key == selected }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val itemEnabled: (Int) -> Boolean = { enabled && options[it].enabled }
-    val tabStop = ewmChoiceTabStop(selectedIndex, count, itemEnabled)
-    val focus = rememberEwmChoiceGroupFocus(count, selectedIndex)
+    val count = items.size
+    val selectedIndex = items.indexOfFirst { it.key == selected }
+    val itemEnabled: (Int) -> Boolean = { enabled && items[it].enabled }
+    // Stacked or not, ← → move through the segments (reading order).
+    val positions = remember(count) { ewmRowPositions(count) }
+    val roving = rememberEwmRovingFocus(count, ewmRovingAnchor(selectedIndex, count) { !itemEnabled(it) })
     val sources = interactionSources ?: remember(count) { List(count) { MutableInteractionSource() } }
     val type = EwmTheme.type
     val localDensity = LocalDensity.current
@@ -133,17 +137,17 @@ fun <K> EwmSegmentedControl(
 
     BoxWithConstraints(
         modifier.semantics {
-            contentDescription = label
+            this.contentDescription = contentDescription
             if (!enabled) disabled()
         },
     ) {
-        val bounded = constraints.hasBoundedWidth
+        val bounded = fill && constraints.hasBoundedWidth
         // Side by side every segment gets an equal share; stack when a label at the smallest step
         // still overflows its share.
-        val stacked = remember(options, maxWidth, labelStyle, localDensity, bounded) {
+        val stacked = remember(items, maxWidth, labelStyle, localDensity, bounded) {
             if (!bounded) return@remember false
             val share = (maxWidth - inset * 2) / count
-            options.any { option ->
+            items.any { option ->
                 if (!option.showLabel) return@any false
                 val leadPx = when {
                     option.icon != null -> with(localDensity) { (iconSize + gap).toPx() }
@@ -167,7 +171,7 @@ fun <K> EwmSegmentedControl(
 
         @Composable
         fun SegmentAt(index: Int, layout: Modifier, stackedRow: Boolean) {
-            val option = options[index]
+            val option = items[index]
             Segment(
                 option = option,
                 selected = index == selectedIndex,
@@ -184,7 +188,7 @@ fun <K> EwmSegmentedControl(
                 source = sources[index],
                 modifier = layout
                     .then(if (itemTestTag != null) Modifier.testTag(itemTestTag(option.key)) else Modifier)
-                    .ewmChoiceItem(focus, index, index == tabStop, count, rtl, itemEnabled) { onSelect(options[it].key) },
+                    .ewmRovingItem(roving, index, positions, skip = { !itemEnabled(it) }, onMove = { onSelect(items[it].key) }),
                 onClick = { onSelect(option.key) },
             )
         }
@@ -276,10 +280,12 @@ private fun Segment(
                 if (stackedRow) {
                     EwmText(option.label, style = labelStyle, color = ink, textAlign = TextAlign.Start)
                 } else {
-                    // EwmText has no auto-size; BasicText steps the label down to 10 sp to fit its share.
-                    BasicText(
+                    // Steps the label down to 10 sp to fit its share; the group stacks before it would cut.
+                    EwmText(
                         option.label,
-                        style = labelStyle.merge(TextStyle(color = ink, textAlign = TextAlign.Center)),
+                        style = labelStyle,
+                        color = ink,
+                        textAlign = TextAlign.Center,
                         maxLines = 1,
                         softWrap = false,
                         autoSize = TextAutoSize.StepBased(minFontSize = MinLabelSize, maxFontSize = labelStyle.fontSize),
