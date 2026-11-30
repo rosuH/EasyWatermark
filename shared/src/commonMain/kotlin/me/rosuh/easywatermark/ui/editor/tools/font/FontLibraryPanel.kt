@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,6 +88,7 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmSearchField
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
 import me.rosuh.easywatermark.ui.kit.overlays.EwmHint
+import me.rosuh.easywatermark.ui.kit.overlays.requestFocusSafely
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -229,10 +232,31 @@ internal fun fontListLoading(fonts: FontPanelUiState): Boolean = when (fonts.sou
     FontSourceTab.Imported -> fonts.importedLoading && fonts.importedFonts.isEmpty()
 }
 
-/** Search, System / Imported, and the notes about the source (unavailable fonts, Android's restricted system list). */
+/**
+ * Search, System / Imported, and the notes about the source (unavailable fonts, Android's restricted
+ * system list). [focusSearchWhenReady] (the pointer Popover, which focuses the search as it opens):
+ * when the list opened still loading, the disabled search missed that focus, so it takes it once it
+ * is enabled.
+ */
 @Composable
-internal fun FontListControls(fonts: FontPanelUiState, state: FontLibraryState, send: (FontPanelEvent) -> Unit, loading: Boolean) {
+internal fun FontListControls(
+    fonts: FontPanelUiState,
+    state: FontLibraryState,
+    send: (FontPanelEvent) -> Unit,
+    loading: Boolean,
+    focusSearchWhenReady: Boolean = false,
+) {
     val tab = fonts.sourceTab
+    val searchFocus = remember { FocusRequester() }
+    if (focusSearchWhenReady) {
+        var awaiting by remember(state) { mutableStateOf(loading) }
+        LaunchedEffect(awaiting, loading) {
+            if (awaiting && !loading) {
+                awaiting = false
+                searchFocus.requestFocusSafely()
+            }
+        }
+    }
     EwmSearchField(
         query = state.query,
         onQueryChange = { next ->
@@ -241,7 +265,7 @@ internal fun FontListControls(fonts: FontPanelUiState, state: FontLibraryState, 
         },
         placeholder = stringResource(Res.string.font_search_placeholder),
         clearContentDescription = stringResource(Res.string.cd_font_search_clear),
-        modifier = Modifier.fillMaxWidth().testTag(FontTags.Search),
+        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus).testTag(FontTags.Search),
         enabled = !loading,
         clearTestTag = FontTags.SearchClear,
     )

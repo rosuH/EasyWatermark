@@ -69,6 +69,7 @@ class EditorInspectorFinishUiTest {
     private val desktop = DpSize(1280.dp, 800.dp)
     private val tablet = DpSize(1024.dp, 1366.dp)
     private val phone = DpSize(390.dp, 844.dp)
+    private val wide = DpSize(1600.dp, 800.dp)
     private val photos = listOf(
         ImageInfoUi(MediaRef("/tmp/finish-1.jpg"), width = 4000, height = 3000),
         ImageInfoUi(MediaRef("/tmp/finish-2.jpg"), width = 3000, height = 4000),
@@ -84,6 +85,7 @@ class EditorInspectorFinishUiTest {
         var resets = 0
         val removed = mutableListOf<MediaRef>()
         var backEnabled = false
+        var modal = false
     }
 
     @Composable
@@ -132,7 +134,9 @@ class EditorInspectorFinishUiTest {
             overlayBackHandler = { enabled, _ -> host.backEnabled = enabled },
             legacyEditor = false,
             resetViewRequest = host.resetRequest,
-            onRemovePhoto = { host.removed += it.uri },
+            // The host's live selection: the second photo.
+            onRemoveCurrentPhoto = { host.removed += photos[1].uri },
+            onModalLayerChange = { host.modal = it },
         )
     }
 
@@ -292,6 +296,64 @@ class EditorInspectorFinishUiTest {
         assertTrue(isRemovePhotoKey(Key.Backspace, modified = false))
         assertFalse(isRemovePhotoKey(Key.Delete, modified = true))
         assertFalse(isRemovePhotoKey(Key.A, modified = false))
+    }
+
+    // endregion
+
+    // region 5-R: the modal-layer signal (item 5), a breakpoint that folds a Popover's group (item 6)
+
+    /** A popover, a dialog or the typing state tells the host the keyboard is the layer's; closing tells it again. */
+    @Test
+    fun theHostHearsWhileALayerHoldsTheKeyboard() = run(desktop, KitTheme.DarkPointer) { host ->
+        assertFalse(host.modal, "nothing open")
+        tagged("editorFontEntryRow").performScrollTo().performClick()
+        waitForIdle()
+        tagged(fontList).assertExists()
+        assertTrue(host.modal, "the font Popover holds the keyboard")
+        tagged("editorFontSearch").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        tagged(fontList).assertDoesNotExist()
+        assertFalse(host.modal, "closed again")
+    }
+
+    @Test
+    fun theTypingStateHoldsTheKeyboard() = run(phone, KitTheme.DarkPointer) { host ->
+        assertFalse(host.modal)
+        tagged(EditorTestTags.panelControl(EditorTool.Content, "text")).performClick()
+        waitForIdle()
+        tagged(EditorTestTags.TypingCancel).assertExists()
+        assertTrue(host.modal, "typing")
+        tagged(EditorTestTags.TypingCancel).performClick()
+        waitForIdle()
+        assertFalse(host.modal)
+    }
+
+    /**
+     * Font folded below 1440, the window widened (every group shows), the Popover opened, the window
+     * narrowed again: the saved fold hides the group, and its Popover goes with it, not left expanded
+     * with nothing drawn.
+     */
+    @Test
+    fun narrowingBelowWideHidesAFoldedGroup_itsPopoverCloses() = run(desktop, KitTheme.DarkPointer, window = wide) { host ->
+        header(EditorTool.Font, "Font").performScrollTo().performClick()
+        waitForIdle()
+        tagged(EditorTestTags.panel(EditorTool.Font)).assertDoesNotExist()
+        runOnIdle { host.size = wide }
+        waitForIdle()
+        tagged("editorFontEntryRow").performScrollTo().performClick()
+        waitForIdle()
+        tagged(fontList).assertExists()
+        assertTrue(host.backEnabled)
+        runOnIdle { host.size = desktop }
+        waitForIdle()
+        tagged(EditorTestTags.panel(EditorTool.Font)).assertDoesNotExist()
+        tagged(fontList).assertDoesNotExist()
+        assertFalse(host.backEnabled, "no list stays expanded behind the hidden group")
+        assertFalse(host.modal)
+        header(EditorTool.Font, "Font").performScrollTo().performClick()
+        waitForIdle()
+        tagged(EditorTestTags.panel(EditorTool.Font)).assertExists()
+        tagged(fontList).assertDoesNotExist()
     }
 
     // endregion

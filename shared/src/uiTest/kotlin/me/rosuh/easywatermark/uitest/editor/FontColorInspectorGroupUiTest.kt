@@ -52,6 +52,7 @@ import me.rosuh.easywatermark.data.model.TextPaintStyle
 import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
+import me.rosuh.easywatermark.font.FontEntry
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.FontPanelEvent
@@ -220,6 +221,21 @@ class FontColorInspectorGroupUiTest {
         waitForIdle()
         tagged(popover).assertDoesNotExist()
         assertEquals(FontPanelEvent.Dismiss, shell.lastFontIntent())
+    }
+
+    /** 5-R item 8: the Popover opened while the first list loads (search disabled); the search takes focus once it is enabled. */
+    @Test
+    fun pointer_fontList_aSlowFirstLoad_focusesTheSearchWhenReady() = run(
+        shell = FontColorShell().apply { fonts = fonts.copy(systemFonts = emptyList(), systemLoading = true) },
+    ) { shell, _ ->
+        open("editorFontEntryRow")
+        tagged(popover).assertExists()
+        runOnIdle { shell.fonts = shell.fonts.copy(systemFonts = listOf(FontEntry(FontColorShell.Georgia, "Georgia")), systemLoading = false) }
+        waitForIdle()
+        tagged("editorFontSearch").assertIsFocused()
+        tagged("editorFontSearch").performTextInput("Geo")
+        waitForIdle()
+        assertEquals(FontPanelEvent.SearchQuery("Geo"), shell.lastFontIntent())
     }
 
     @Test

@@ -66,6 +66,7 @@ import me.rosuh.easywatermark.render.RasteredWatermarkCell
 import me.rosuh.easywatermark.render.drawWatermarkTiles
 import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
 import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
+import me.rosuh.easywatermark.ui.editor.StageNudgeOrigin
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmStageRemoveTarget
 import me.rosuh.easywatermark.ui.kit.content.EwmStageTools
@@ -706,6 +707,8 @@ internal fun InteractiveOverlayPreview(
             val boxForSink by rememberUpdatedState(box)
             SideEffect { selectionSink.single = nudgeable }
             DisposableEffect(selectionSink) {
+                // Presses faster than the overlay shows each commit build on the previous step.
+                val origin = StageNudgeOrigin()
                 val nudge: (Float, Float) -> Boolean = nudge@{ dx, dy ->
                     val o = currentOverlay
                     val size = currentPhotoSize
@@ -713,8 +716,10 @@ internal fun InteractiveOverlayPreview(
                     if (selected == null || dragging || transforming || draft != null || !current.watermarkGestures) return@nudge false
                     if (o.tileMode == WatermarkTileMode.REPEAT || o.alpha <= .01f || size.width <= 0 || size.height <= 0) return@nudge false
                     if (config.markMode == WatermarkMode.Text && config.text.isBlank()) return@nudge false
+                    val shown = Offset(o.offsetX, o.offsetY)
+                    val from = origin.start(current.identity, shown)
                     val half = Offset(o.logicalWidth / 2f, o.logicalHeight / 2f)
-                    val center = Offset(o.offsetX * size.width, o.offsetY * size.height) + half
+                    val center = Offset(from.x * size.width, from.y * size.height) + half
                     val moved = clampSingleWatermarkCenter(
                         center = center + Offset(dx * size.width, dy * size.height),
                         photoSize = size,
@@ -725,7 +730,10 @@ internal fun InteractiveOverlayPreview(
                     val x = (moved.x - half.x) / size.width
                     val y = (moved.y - half.y) / size.height
                     // At the edge the clamp leaves it where it is: nothing to commit.
-                    if (abs(x - o.offsetX) > 1e-6f || abs(y - o.offsetY) > 1e-6f) currentCommit(x, y)
+                    if (abs(x - from.x) > 1e-6f || abs(y - from.y) > 1e-6f) {
+                        origin.committed(shown, Offset(x, y))
+                        currentCommit(x, y)
+                    }
                     true
                 }
                 val frame: () -> Rect? = frame@{

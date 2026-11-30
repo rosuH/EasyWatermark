@@ -203,9 +203,18 @@ internal fun InspectorTemplateList(context: EditorToolPanelContext) {
     }
 
     if (!pointer) {
-        UseTemplateDialog(state.confirmUse, onDismiss = { state.confirmUse = null }, onUse = context.events.onUseTemplate)
+        UseTemplateDialog(state.confirmUse, onDismiss = { state.confirmUse = null }, onUse = context::useTemplate)
         DeleteTemplateDialog(state.confirmDelete, onDismiss = state::dismissDelete, onDelete = context.events.onDeleteTemplate)
     }
+}
+
+/**
+ * Applies [template]. The group's text field takes its text at once: edits the field sent and the
+ * host has not shown yet do not win over the template (the host's text alone cannot tell them apart).
+ */
+private fun EditorToolPanelContext.useTemplate(template: Template) {
+    template.content?.let { inspector?.replaceWatermarkText(it) }
+    events.onUseTemplate(template)
 }
 
 /** One saved template; on Pointer it also holds its two confirmation Popovers so they follow the row. */
@@ -254,7 +263,7 @@ private fun TemplateListRow(context: EditorToolPanelContext, state: InspectorTem
             UseConfirmPopover(
                 expanded = state.confirmUse?.id == id,
                 onDismiss = { state.confirmUse = null },
-                onUse = { context.events.onUseTemplate(template) },
+                onUse = { context.useTemplate(template) },
             )
             DeleteConfirmPopover(
                 expanded = state.confirmDelete?.id == id && state.deleteFromMenu,

@@ -109,6 +109,8 @@ fun EwmAnchoredPopup(
     val state = remember { MutableTransitionState(false) }
     state.targetState = visible
     if (!state.currentState && !state.targetState && state.isIdle) return
+    // A layer that can be dismissed (Popover, Menu) holds the keyboard while shown; a Tooltip never.
+    EwmModalLayerMark(visible && onDismissRequest != null)
 
     val padded = ewmPopupClipsToContent
     val density = LocalDensity.current

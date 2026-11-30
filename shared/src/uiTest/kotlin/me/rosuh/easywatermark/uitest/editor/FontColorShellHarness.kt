@@ -24,6 +24,7 @@ import me.rosuh.easywatermark.font.FontEntry
 import me.rosuh.easywatermark.font.FontSourceTab
 import me.rosuh.easywatermark.font.FontStyleCapability
 import me.rosuh.easywatermark.ui.EditorLayoutClass
+import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.FontPanelEvent
@@ -111,13 +112,13 @@ internal fun runFontColorShell(
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     block: ComposeUiTest.(FontColorShell) -> Unit,
 ) = runComposeUiTest {
-    setContent { KitTestHost(theme, size, MotionPolicy.Off, layoutDirection) { FontColorShellContent(shell) } }
+    setContent { KitTestHost(theme, size, MotionPolicy.Off, layoutDirection) { FontColorShellContent(shell, editorLayoutClass(size.width.value, size.height.value)) } }
     waitForIdle()
     block(shell)
 }
 
 @Composable
-internal fun FontColorShellContent(shell: FontColorShell) {
+internal fun FontColorShellContent(shell: FontColorShell, layoutClass: EditorLayoutClass = EditorLayoutClass.Compact) {
     EditorScreen(
         imageList = listOf(photo),
         waterMark = shell.waterMark,
@@ -145,7 +146,7 @@ internal fun FontColorShellContent(shell: FontColorShell) {
         onAddTemplate = {},
         onUpdateTemplate = {},
         onDeleteTemplate = {},
-        layoutClass = EditorLayoutClass.Compact,
+        layoutClass = layoutClass,
         fontPanelState = shell.fonts,
         onFontPanelEvent = shell::onFontEvent,
         overlayBackHandler = { enabled, onBack ->

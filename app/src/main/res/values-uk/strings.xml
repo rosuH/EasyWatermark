@@ -281,4 +281,13 @@
     <string name="sticker_label_poster_no_repost">Будь ласка, не репостьте</string>
     <string name="sticker_label_user">Мій стікер %1$d</string>
     <string name="font_style_reset_to">Цей шрифт не підтримує попереднє накреслення. Вибрано: %1$s.</string>
+    <string name="editor_watermark_selected">Водяний знак, вибрано</string>
+    <string name="editor_watermark_move_up">Перемістити вгору</string>
+    <string name="editor_watermark_move_down">Перемістити вниз</string>
+    <string name="editor_watermark_move_left">Перемістити вліво</string>
+    <string name="editor_watermark_move_right">Перемістити вправо</string>
+    <string name="desktop_menu_file">Файл</string>
+    <string name="desktop_menu_add_images">Додати зображення…</string>
+    <string name="desktop_menu_export">Експорт…</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
 </resources>

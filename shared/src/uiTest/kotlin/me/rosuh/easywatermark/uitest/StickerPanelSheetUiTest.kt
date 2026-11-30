@@ -336,7 +336,12 @@ private fun runInspector(block: ComposeUiTest.() -> Unit) =
 @Composable
 private fun PhoneEditor(harness: StickerHarness, size: DpSize = PhoneWindow) {
     KitTestHost(KitTheme.DarkTouch, size, MotionPolicy.Off) {
-        EditorScreenUnderTest(harness = harness, photo = PhonePhoto, modifier = Modifier.width(size.width).height(size.height))
+        EditorScreenUnderTest(
+            harness = harness,
+            photo = PhonePhoto,
+            modifier = Modifier.width(size.width).height(size.height),
+            layoutClass = editorLayoutClass(size.width.value, size.height.value),
+        )
     }
 }
 

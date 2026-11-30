@@ -306,4 +306,13 @@
     <string name="sticker_label_poster_no_repost">Graag niet doorplaatsen</string>
     <string name="sticker_label_user">Mijn sticker %1$d</string>
     <string name="font_style_reset_to">Dit lettertype ondersteunt de vorige stijl niet. De stijl is op %1$s gezet.</string>
+    <string name="editor_watermark_selected">Watermerk, geselecteerd</string>
+    <string name="editor_watermark_move_up">Omhoog verplaatsen</string>
+    <string name="editor_watermark_move_down">Omlaag verplaatsen</string>
+    <string name="editor_watermark_move_left">Naar links verplaatsen</string>
+    <string name="editor_watermark_move_right">Naar rechts verplaatsen</string>
+    <string name="desktop_menu_file">Bestand</string>
+    <string name="desktop_menu_add_images">Afbeeldingen toevoegen…</string>
+    <string name="desktop_menu_export">Exporteren…</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
 </resources>

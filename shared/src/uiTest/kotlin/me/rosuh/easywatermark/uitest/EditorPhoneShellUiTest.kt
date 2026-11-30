@@ -41,6 +41,7 @@ import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.ui.EditorLayoutClass
+import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.EditorMediaSlot
 import me.rosuh.easywatermark.ui.EditorMediaSlotState
 import me.rosuh.easywatermark.ui.EditorProgressiveSlotPresentation
@@ -84,16 +85,21 @@ class EditorPhoneShellUiTest {
         val back = BackCapture()
     }
 
-    private fun runShell(size: DpSize = phone, shell: Shell = Shell(), block: ComposeUiTest.(Shell) -> Unit) = runComposeUiTest {
+    private fun runShell(
+        size: DpSize = phone,
+        shell: Shell = Shell(),
+        layoutClass: EditorLayoutClass = editorLayoutClass(size.width.value, size.height.value),
+        block: ComposeUiTest.(Shell) -> Unit,
+    ) = runComposeUiTest {
         setContent {
-            KitTestHost(KitTheme.DarkTouch, size, MotionPolicy.Off) { ShellContent(shell) }
+            KitTestHost(KitTheme.DarkTouch, size, MotionPolicy.Off) { ShellContent(shell, layoutClass) }
         }
         waitForIdle()
         block(shell)
     }
 
     @Composable
-    private fun ShellContent(shell: Shell) {
+    private fun ShellContent(shell: Shell, layoutClass: EditorLayoutClass) {
         EditorScreen(
             imageList = listOf(photo),
             waterMark = shell.waterMark,
@@ -125,7 +131,7 @@ class EditorPhoneShellUiTest {
             onAddTemplate = {},
             onUpdateTemplate = {},
             onDeleteTemplate = {},
-            layoutClass = EditorLayoutClass.Compact,
+            layoutClass = layoutClass,
             overlayBackHandler = { enabled, onBack ->
                 shell.back.enabled = enabled
                 shell.back.onBack = onBack
@@ -266,7 +272,7 @@ class EditorPhoneShellUiTest {
         val shell = Shell()
         setContent {
             KitTestHost(KitTheme.DarkTouch, phone, MotionPolicy.Off) {
-                CompositionLocalProvider(LocalEditorProgressiveSlotPresentation provides presentation) { ShellContent(shell) }
+                CompositionLocalProvider(LocalEditorProgressiveSlotPresentation provides presentation) { ShellContent(shell, EditorLayoutClass.Compact) }
             }
         }
         waitForIdle()
@@ -317,6 +323,7 @@ class EditorPhoneShellUiTest {
                     onImageSelected = {},
                     onTemplatesWanted = {},
                     overlayBackHandler = { _, _ -> },
+                    layoutClass = EditorLayoutClass.Compact,
                     tools = tools,
                 )
             }
@@ -332,6 +339,17 @@ class EditorPhoneShellUiTest {
         // The panel never grows for it: the notice lives in the stage band.
         assertTrue(node(EditorTestTags.StageNotice).getBoundsInRoot().bottom <= node("sharedComposeWatermarkPreview").getBoundsInRoot().bottom)
     }
+
+    /**
+     * 5-R item 1: the shell takes the host's class of the window (sized without the soft keyboard),
+     * not its own box: a phone whose box the keyboard shortened keeps the fixed dock and filmstrip.
+     */
+    @Test
+    fun theHostsClassDecides_aBoxTheKeyboardShortenedKeepsTheFixedDock() =
+        runShell(size = DpSize(390.dp, 520.dp), layoutClass = EditorLayoutClass.Compact) { _ ->
+            node(EditorTestTags.FilmstripCounter).assertDoesNotExist()
+            node("editorMainFilmstrip").assertExists()
+        }
 
     @Test
     fun shortWindowFloatsThePanel_andFoldsTheFilmstripIntoTheTopBar() = runShell(size = DpSize(390.dp, 520.dp)) { shell ->

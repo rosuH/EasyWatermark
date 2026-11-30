@@ -73,6 +73,7 @@ import me.rosuh.easywatermark.shared.generated.resources.tips_low_resolution_sou
 import me.rosuh.easywatermark.shared.generated.resources.tips_no_image_selected
 import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
 import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_text
+import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.FontPanelUiState
 import me.rosuh.easywatermark.ui.LocalEditorProgressiveSlotPresentation
 import me.rosuh.easywatermark.ui.LocalEditorPreviewTextDraft
@@ -113,10 +114,11 @@ import org.jetbrains.compose.resources.stringResource
  * expanded list or input bar, over the tool tabs). Everything inside a tool's panel comes from
  * [tools] through the contract in `ui/editor/tools/EditorToolPanels.kt`.
  *
- * Window facts (compact and short = the floating panel and the filmstrip counter) come from this
- * screen's own constraints; layout never asks the platform. Back and Esc close the top dock layer
- * through [overlayBackHandler] (Android system Back) and a key handler (Esc); with nothing to close
- * they fall through to the host (the exit confirm).
+ * Window facts (compact and short = the floating panel and the filmstrip counter) come from
+ * [layoutClass], the host's class of the window without the soft keyboard (a phone must not turn
+ * into the floating dock because the keyboard opened); layout never asks the platform. Back and
+ * Esc close the top dock layer through [overlayBackHandler] (Android system Back) and a key handler
+ * (Esc); with nothing to close they fall through to the host (the exit confirm).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -138,6 +140,7 @@ internal fun EditorPhoneScreen(
     onImageSelected: (ImageInfoUi) -> Unit,
     onTemplatesWanted: (Boolean) -> Unit,
     overlayBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit,
+    layoutClass: EditorLayoutClass,
     modifier: Modifier = Modifier,
     tools: EditorPhoneToolSet = EditorPhoneToolSet.Default,
     stickers: EditorStickerBinding = EditorStickerBinding.Empty,
@@ -227,7 +230,7 @@ internal fun EditorPhoneScreen(
             ) {
                 // Guide 04 "紧凑、矮" (under 600 wide and under 560 high, phone split screen): the panel
                 // floats and the filmstrip folds into the top bar, as the window's layout spec says.
-                val layoutSpec = editorLayoutSpec(maxWidth.value, maxHeight.value)
+                val layoutSpec = EditorLayoutSpec.of(layoutClass, maxWidth.value)
                 val compactShort = layoutSpec.dock == EditorDockPlacement.Floating
                 val windowHeight = maxHeight
                 val view = dock.viewState(compactShort, waterMark.markMode, photoReady)

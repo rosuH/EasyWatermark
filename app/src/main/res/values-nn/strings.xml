@@ -304,4 +304,13 @@
     <string name="sticker_label_poster_no_repost">Ver venleg og ikkje del vidare</string>
     <string name="sticker_label_user">Klistremerket mitt %1$d</string>
     <string name="font_style_reset_to">Denne skrifta støttar ikkje den førre stilen. Stilen vart sett til %1$s.</string>
+    <string name="editor_watermark_selected">Vassmerke, vald</string>
+    <string name="editor_watermark_move_up">Flytt opp</string>
+    <string name="editor_watermark_move_down">Flytt ned</string>
+    <string name="editor_watermark_move_left">Flytt til venstre</string>
+    <string name="editor_watermark_move_right">Flytt til høgre</string>
+    <string name="desktop_menu_file">Fil</string>
+    <string name="desktop_menu_add_images">Legg til bilete …</string>
+    <string name="desktop_menu_export">Før ut …</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
 </resources>

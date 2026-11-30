@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.ui
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -69,8 +70,9 @@ class DesktopFileMenuTest {
 
     /**
      * UI refresh 5-Z item 5 (guide 07 "桌面"): ⌘0 / Ctrl+0 resets the stage's view through
-     * `EditorScreen(resetViewRequest)`; Delete reaches the window through `onRemovePhoto`, which
-     * takes the photo out of the batch (never its last one) and makes the next one current.
+     * `EditorScreen(resetViewRequest)`; Delete reaches the window through `onRemoveCurrentPhoto`,
+     * which takes the Session's current photo (read when the key arrives, 5-R) out of the batch
+     * (never its last one) and makes the next one current.
      */
     @Test
     fun editorKeys_resetViewAndRemovePhoto() {
@@ -83,11 +85,51 @@ class DesktopFileMenuTest {
         assertTrue(handler.contains("productRoute == ProductShellNav.Route.Editor && isDesktopResetViewChord(event)"))
         assertTrue(handler.contains("resetViewRequest += 1"))
         assertTrue(window.contains("resetViewRequest = resetViewRequest,"))
-        assertTrue(window.contains("onRemovePhoto = { info -> removePhotoFromBatch(info.uri) }"))
+        assertTrue(window.contains("onRemoveCurrentPhoto = { removeCurrentPhoto() }"))
+        val current = window.substringAfter("fun removeCurrentPhoto(").substringBefore("\n    }\n")
+        assertTrue(current.contains("session.launchScreenUiStateFlow.value.curImageInfo?.uri"), "the live selection, not a composed photo")
         val remove = window.substringAfter("fun removePhotoFromBatch(").substringBefore("\n    }\n")
-        assertTrue(remove.contains("if (busy) return"), "nothing while an import or export runs")
+        assertTrue(remove.contains("if (fileJobs > 0) return"), "nothing while an import or export runs")
         assertTrue(remove.contains("desktopBatchWithout(session.launchScreenUiStateFlow.value.selectedImageList)"))
         assertTrue(remove.contains("AppIntent.SelectCurrent(next.uri)"))
+    }
+
+    /**
+     * UI refresh 5-R item 4: import and export are counted apart from the short template writes, so a
+     * template save that ends mid-import never ends the import's busy, and photo removal waits for
+     * the import and export jobs only.
+     */
+    @Test
+    fun importAndExportAreCountedApartFromTemplateWrites() {
+        assertTrue(window.contains("val busy by remember { derivedStateOf { fileJobs > 0 || templateJobs > 0 } }"))
+        val import = window.substringAfter("fun openImageFilesBatch(").substringBefore("\n    }\n")
+        assertTrue(import.contains("fileJobs += 1") && import.contains("fileJobs -= 1"))
+        val saveAs = window.substringAfter("fun saveAsExactPath(").substringBefore("\n    }\n")
+        assertTrue(saveAs.contains("fileJobs += 1") && saveAs.contains("fileJobs -= 1"))
+        val export = window.substringAfter("val runBatchExport: () -> Unit = {").substringBefore("SaveExportSheetShell(")
+        assertTrue(export.contains("fileJobs += 1") && export.contains("fileJobs -= 1"))
+        listOf("onAddTemplate = {", "onUpdateTemplate = {", "onDeleteTemplate = {").forEach { start ->
+            val op = window.substringAfter(start).substringBefore("\n                        },\n")
+            assertTrue(op.contains("templateJobs += 1") && op.contains("templateJobs -= 1"), "$start counts as a template write")
+        }
+        assertFalse(Regex("""\bbusy = (true|false)""").containsMatchIn(window), "no write to a shared busy flag is left")
+    }
+
+    /**
+     * UI refresh 5-R item 5: while an editor layer holds the keyboard (`EditorScreen(onModalLayerChange)`),
+     * the window's handler leaves every key to it (⌘O, ⌘S, ⌘0) and the File menu's items are disabled.
+     */
+    @Test
+    fun aModalEditorLayerHoldsTheWindowsCommands() {
+        assertTrue(window.contains("onModalLayerChange = { editorModalLayer = it }"))
+        val handler = window.substringAfter("onPreviewKeyEvent = preview@{").substringBefore("MenuBar {")
+        val gate = handler.indexOf("if (productRoute == ProductShellNav.Route.Editor && editorModalLayer) return@preview false")
+        assertTrue(gate >= 0, "the layer gate")
+        assertTrue(gate < handler.indexOf("isDesktopResetViewChord(event)") && gate < handler.indexOf("DesktopFileCommand.of(event)"), "before ⌘0, ⌘O and ⌘S")
+        val file = window.substringAfter("MenuBar {").substringBefore("if (!isMac)")
+        assertTrue(window.contains("val layerOpen = inEditor && editorModalLayer"))
+        assertTrue(file.contains("enabled = !layerOpen,"), "Add images…")
+        assertEquals(2, Regex("""enabled = inEditor && !layerOpen,""").findAll(file).count(), "Export… and Save As…")
     }
 
     private fun read(path: String): String {

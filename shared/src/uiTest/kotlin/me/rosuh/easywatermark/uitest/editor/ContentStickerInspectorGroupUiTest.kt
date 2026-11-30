@@ -546,6 +546,32 @@ class ContentStickerInspectorGroupUiTest {
         assertFalse(appliedShows(), "unfolding the group is not opening the library")
     }
 
+    /**
+     * 5-R item 8: Content folded below 1440, the window widened (every group shows whatever its saved
+     * fold), then the switch to Sticker: the group shows, so the applied row is revealed.
+     */
+    @Test
+    fun aSwitchWhereEveryGroupShows_revealsDespiteASavedFold() = run(
+        Host(short, listOf(sticker("a"), sticker("b"), sticker("c")), mode = WatermarkMode.Text).also {
+            it.waterMark = it.waterMark.copy(iconUri = it.builtInRef(BuiltInSticker.PosterNoRepost))
+        },
+        KitTheme.DarkTouch,
+        window = DpSize(1440.dp, 600.dp),
+    ) { host ->
+        val header = onNode(hasText("Content") and hasClickAction() and hasAnyAncestor(hasTestTag(EditorTestTags.inspectorGroup(EditorTool.Content))))
+        header.performClick()
+        waitForIdle()
+        runOnIdle { host.size = DpSize(1440.dp, 600.dp) }
+        waitForIdle()
+        node("${EditorTestTags.ContentModeRow}-sticker").performClick()
+        waitForIdle()
+        assertEquals(WatermarkMode.Image, host.waterMark.markMode)
+        val view = bounds(EditorTestTags.Inspector)
+        val applied = node(builtIn("poster_no_repost")).getUnclippedBoundsInRoot()
+        assertTrue(applied.top >= view.top && applied.bottom <= view.bottom, "the applied row is revealed: $applied in $view")
+        assertTrue(node(EditorTestTags.inspectorGroup(EditorTool.Content)).getUnclippedBoundsInRoot().top < view.top, "the inspector scrolled to it")
+    }
+
     /** Item 2 (5-Z): a switch to sticker mode made with the group folded is not revealed when it unfolds later. */
     @Test
     fun aSwitchWhileFolded_isNotRevealedOnUnfolding() = run(

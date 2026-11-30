@@ -141,7 +141,7 @@ private fun FontPopover(context: EditorToolPanelContext, open: Boolean, anchorWi
             .testTag(EditorTestTags.library(EditorDockList.Fonts)),
         header = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(space.space4)) {
-                FontListControls(fonts, state, send, loading)
+                FontListControls(fonts, state, send, loading, focusSearchWhenReady = true)
             }
         },
         footer = { FontImportFoot(fonts, state, send) },

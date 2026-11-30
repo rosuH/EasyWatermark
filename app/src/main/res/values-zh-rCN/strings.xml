@@ -318,4 +318,13 @@
     <string name="sticker_label_poster_no_repost">请勿转发</string>
     <string name="sticker_label_user">我的贴纸 %1$d</string>
     <string name="font_style_reset_to">该字体不支持之前的样式，已改为%1$s。</string>
+    <string name="editor_watermark_selected">水印，已选中</string>
+    <string name="editor_watermark_move_up">上移</string>
+    <string name="editor_watermark_move_down">下移</string>
+    <string name="editor_watermark_move_left">左移</string>
+    <string name="editor_watermark_move_right">右移</string>
+    <string name="desktop_menu_file">文件</string>
+    <string name="desktop_menu_add_images">添加图片…</string>
+    <string name="desktop_menu_export">导出…</string>
+    <string name="desktop_window_title">简单水印</string>
 </resources>

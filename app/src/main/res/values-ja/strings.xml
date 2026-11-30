@@ -307,4 +307,13 @@
     <string name="sticker_label_poster_no_repost">転載はご遠慮ください</string>
     <string name="sticker_label_user">マイステッカー %1$d</string>
     <string name="font_style_reset_to">このフォントは以前のスタイルに対応していないため、スタイルを%1$sにしました。</string>
+    <string name="editor_watermark_selected">ウォーターマーク、選択中</string>
+    <string name="editor_watermark_move_up">上へ移動</string>
+    <string name="editor_watermark_move_down">下へ移動</string>
+    <string name="editor_watermark_move_left">左へ移動</string>
+    <string name="editor_watermark_move_right">右へ移動</string>
+    <string name="desktop_menu_file">ファイル</string>
+    <string name="desktop_menu_add_images">画像を追加…</string>
+    <string name="desktop_menu_export">エクスポート…</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
 </resources>

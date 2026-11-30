@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -181,6 +182,9 @@ fun AndroidEditorScreen(
         }
     }
     // I1: host feeds window size in Dp → pure EditorLayoutClass (no Android types in commonMain).
+    // Measured without the keyboard (the product root leaves the editor route unpadded): focusing a
+    // field must not turn the window Short / CompactShort, which would take the focused field out of
+    // composition and close the keyboard. The editor is laid out above the keyboard (`imePadding`).
     BoxWithConstraints(modifier = modifier) {
         val layoutClass = remember(maxWidth, maxHeight) {
             editorLayoutClass(maxWidth.value, maxHeight.value)
@@ -285,7 +289,7 @@ fun AndroidEditorScreen(
             onAddTemplate = onAddTemplate,
             onUpdateTemplate = onUpdateTemplate,
             onDeleteTemplate = onDeleteTemplate,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().imePadding(),
             layoutClass = layoutClass,
             onTemplateSheetVisibilityChange = onTemplateSheetVisibilityChange,
             forcedBottomTab = forcedBottomTab,

@@ -306,4 +306,13 @@
     <string name="sticker_label_poster_no_repost">தயவுசெய்து மறுபதிவு செய்ய வேண்டாம்</string>
     <string name="sticker_label_user">என் ஸ்டிக்கர் %1$d</string>
     <string name="font_style_reset_to">இந்த எழுத்துரு முந்தைய பாணியை ஆதரிக்காது. பாணி %1$s என மாற்றப்பட்டது.</string>
+    <string name="editor_watermark_selected">வாட்டர்மார்க், தேர்வுசெய்யப்பட்டது</string>
+    <string name="editor_watermark_move_up">மேலே நகர்த்து</string>
+    <string name="editor_watermark_move_down">கீழே நகர்த்து</string>
+    <string name="editor_watermark_move_left">இடப்புறம் நகர்த்து</string>
+    <string name="editor_watermark_move_right">வலப்புறம் நகர்த்து</string>
+    <string name="desktop_menu_file">கோப்பு</string>
+    <string name="desktop_menu_add_images">படங்களைச் சேர்…</string>
+    <string name="desktop_menu_export">ஏற்றுமதி…</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
 </resources>

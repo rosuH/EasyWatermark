@@ -24,7 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.movableContentOf
@@ -66,6 +68,7 @@ import me.rosuh.easywatermark.ui.editor.EditorShellSwitch
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.rememberEditorDockController
+import me.rosuh.easywatermark.ui.editor.EditorDockController
 import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
@@ -80,6 +83,8 @@ import me.rosuh.easywatermark.ui.editor.StageSelectionSink
 import me.rosuh.easywatermark.ui.editor.editorShellFor
 import me.rosuh.easywatermark.ui.editor.isRemovePhotoKey
 import me.rosuh.easywatermark.ui.editor.rememberEditorInspectorMemory
+import me.rosuh.easywatermark.ui.kit.foundation.EwmModalLayers
+import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmModalLayers
 import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -300,11 +305,20 @@ fun EditorScreen(
      */
     resetViewRequest: Int = 0,
     /**
-     * UI refresh 5-Z, host callback (Desktop Delete / Backspace, guide 07 "桌面"): remove this photo
-     * (the current one) from the batch. Called on a bare Delete or Backspace that nothing focused in
-     * the editor used (text fields use both), never while typing. Null (the default) binds no key.
+     * UI refresh 5-Z, host callback (Desktop Delete / Backspace, guide 07 "桌面"): remove the current
+     * photo from the batch. The host resolves which photo that is when it is called, from its live
+     * selection: a filmstrip pick may have landed before this composition shows it. Called on a bare
+     * Delete or Backspace that nothing focused in the editor used (text fields use both), never while
+     * typing or while a popover, menu or dialog is open. Null (the default) binds no key.
      */
-    onRemovePhoto: ((ImageInfoUi) -> Unit)? = null,
+    onRemoveCurrentPhoto: (() -> Unit)? = null,
+    /**
+     * UI refresh 5-R: true while a layer of the editor holds the keyboard (a popover, a menu, a
+     * dialog or sheet, the typing state), false otherwise and when the editor leaves. The host's
+     * window-level commands (Desktop ⌘O, ⌘S, ⌘0 and its File menu), which see a key before the focused
+     * layer does, do nothing meanwhile.
+     */
+    onModalLayerChange: (Boolean) -> Unit = {},
 ) {
     // Above the branch, so a window that crosses a breakpoint (fold / unfold, a Desktop resize, iPad
     // multitasking) keeps them: the dock's tool, expanded list and typing session; the inspector's
@@ -338,14 +352,17 @@ fun EditorScreen(
         LaunchedEffect(resetViewRequest) {
             if (resetViewRequest > 0) stageSelection.resetView?.invoke()
         }
-        val removeCurrent by rememberUpdatedState(onRemovePhoto?.let { remove -> { (selectedImage ?: imageList.firstOrNull())?.let(remove) } })
+        // The kit's popovers, menus and dialogs inside the editor count here (they take the keyboard).
+        val modalLayers = remember { EwmModalLayers() }
+        ReportModalLayer(modalLayers, phoneDock, onModalLayerChange)
+        val removeCurrent by rememberUpdatedState(onRemoveCurrentPhoto)
         // Bubbling: a focused text field (or a sticker tile, which deletes its sticker) has had the key.
-        val shellModifier = if (onRemovePhoto == null) {
+        val shellModifier = if (onRemoveCurrentPhoto == null) {
             modifier
         } else {
             modifier.onKeyEvent { event ->
                 val remove = removeCurrent
-                if (remove == null || phoneDock.typing != null || !isRemovePhotoKey(event)) return@onKeyEvent false
+                if (remove == null || phoneDock.typing != null || modalLayers.any || !isRemovePhotoKey(event)) return@onKeyEvent false
                 remove()
                 true
             }
@@ -361,6 +378,7 @@ fun EditorScreen(
         )
         val hostSlots = EditorHostOptionSlots(colorOption = colorOption, iconOption = iconOption)
         // ADR-0042-D3: the editor and everything opened inside it stays Dark.
+        CompositionLocalProvider(LocalEwmModalLayers provides modalLayers) {
         EwmScreenTheme(EwmColorMode.Dark) {
             if (shell == EditorShellKind.Dock) {
                 EditorPhoneScreen(
@@ -381,6 +399,7 @@ fun EditorScreen(
                     onImageSelected = onImageSelected,
                     onTemplatesWanted = onTemplateSheetVisibilityChange,
                     overlayBackHandler = overlayBackHandler,
+                    layoutClass = layoutClass,
                     modifier = shellModifier.padding(top = titleBar.top),
                     stickers = stickers.withHandoff(stickerHandoff),
                     typingCommit = typingCommit,
@@ -416,6 +435,7 @@ fun EditorScreen(
                     shortcuts = shortcuts,
                 )
             }
+        }
         }
         return
     }
@@ -758,6 +778,19 @@ fun EditorScreen(
     }
     }
     } // EwmScreenTheme
+}
+
+/**
+ * Tells the host ([EditorScreen]'s `onModalLayerChange`) whether a layer holds the keyboard: an open
+ * kit layer in [layers] or the dock's typing state. Its own scope, so a layer opening or closing
+ * recomposes only this.
+ */
+@Composable
+private fun ReportModalLayer(layers: EwmModalLayers, dock: EditorDockController, report: (Boolean) -> Unit) {
+    val latest by rememberUpdatedState(report)
+    val held = layers.any || dock.typing != null
+    SideEffect { latest(held) }
+    DisposableEffect(Unit) { onDispose { latest(false) } }
 }
 
 /** Filmstrip under primary preview — F1 single ownership. */

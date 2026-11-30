@@ -389,6 +389,17 @@ interface EditorInspectorActions {
      */
     val textFieldFocus: FocusRequester
 
+    /**
+     * Another control is about to replace the watermark text with [text] (a template applied, the
+     * stage's remove target): the Content group's text field takes it at once and drops the edits it
+     * has sent and not seen back, so the replacement wins over them. Call it just before sending.
+     */
+    fun replaceWatermarkText(text: String)
+
+    /** The Content group's text field hears every [replaceWatermarkText] through [onReplace] while composed. */
+    @Composable
+    fun WatermarkTextReplacements(onReplace: (String) -> Unit)
+
     /** Scroll the inspector so [tool]'s group header stands at the top (or as far as it can go), unfolding it. */
     fun reveal(tool: EditorTool)
 

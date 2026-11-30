@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import me.rosuh.easywatermark.ui.kit.foundation.EwmModalLayerMark
 
 /**
  * The full-window modal layer under [EwmDialog] and [EwmSheet]: a platform `Dialog` that covers
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 @Composable
 internal fun EwmModalWindow(onBack: (() -> Unit)?, content: @Composable () -> Unit) {
     val back = rememberUpdatedState(onBack)
+    EwmModalLayerMark(true)
     EwmPlatformModalWindow(onBack) {
         // Esc is handled here as well as by the platform, in the bubbling phase: a child that
         // uses Esc keeps it, and an unused one never slips past a modal layer (a locked sheet or

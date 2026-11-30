@@ -82,3 +82,41 @@ internal fun stageNudgeFor(key: Key, shift: Boolean): Offset? {
         else -> null
     }
 }
+
+/**
+ * Where the next arrow step of the selected watermark starts. The preview shows a committed offset
+ * a frame or more after the commit (the host's Session, then the overlay), so two presses inside one
+ * frame would both start from the shown offset and move one step: until the shown offset catches up,
+ * steps start from the last offset this sink committed. A shown offset that is none of those (a drag,
+ * another photo [identity]) starts afresh from it.
+ */
+internal class StageNudgeOrigin {
+    /** Offsets committed and not yet shown, oldest first. */
+    private val sent = ArrayDeque<Offset>()
+
+    /** What showed when the first of [sent] was committed. */
+    private var shownBefore: Offset? = null
+    private var identity: String? = null
+
+    /** The offset the next step starts from, for the photo [identity] that shows [shown]. */
+    fun start(identity: String, shown: Offset): Offset {
+        if (identity != this.identity) {
+            this.identity = identity
+            sent.clear()
+        }
+        val seen = sent.indexOf(shown)
+        if (seen >= 0) {
+            repeat(seen + 1) { sent.removeFirst() }
+            shownBefore = shown
+        } else if (shown != shownBefore) {
+            sent.clear()
+        }
+        return sent.lastOrNull() ?: shown
+    }
+
+    /** A step from [shown] committed [to]. */
+    fun committed(shown: Offset, to: Offset) {
+        if (sent.isEmpty()) shownBefore = shown
+        sent.addLast(to)
+    }
+}

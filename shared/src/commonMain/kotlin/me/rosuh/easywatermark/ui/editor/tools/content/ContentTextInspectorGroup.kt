@@ -59,6 +59,8 @@ private fun InspectorWatermarkTextField(context: EditorToolPanelContext) {
     val hostText = context.waterMark.text
     val state = remember { InspectorTextFieldState(hostText) }
     LaunchedEffect(hostText) { state.hostChanged(hostText) }
+    // A template applied or the stage's remove target: the field takes the text before the host shows it.
+    context.inspector?.WatermarkTextReplacements(state::replace)
     val events by rememberUpdatedState(context.events)
     val name = stringResource(Res.string.editor_watermark_text)
     val focus = context.inspector?.textFieldFocus
@@ -81,8 +83,13 @@ private fun InspectorWatermarkTextField(context: EditorToolPanelContext) {
 /**
  * The field's own text and caret against the host's text, which arrives a moment after each change
  * is sent. The host's echo of a sent change never moves the caret or drops keys typed since; any
- * other change of the host's text (a template applied, the stage's remove target) replaces the
- * field's text with the caret at its end.
+ * other change of the host's text replaces the field's text with the caret at its end.
+ *
+ * The host conflates: it may never show a text this field sent (A, AB, A shows A throughout), so a
+ * sent text can stay unacknowledged here. Another control replacing the text (a template applied,
+ * the stage's remove target) therefore says so through [replace] instead of relying on the host's
+ * text: the field takes the new text at once and forgets its pending edits, and until the host
+ * shows the replacement, echoes of the edits sent before it are not news.
  */
 @Stable
 internal class InspectorTextFieldState(initial: String) {
@@ -91,6 +98,19 @@ internal class InspectorTextFieldState(initial: String) {
 
     /** Texts sent to the host and not yet seen back, oldest first. */
     private val inFlight = ArrayDeque<String>()
+
+    /** The host's text as last seen. */
+    private var host = initial
+
+    /** A text another control set and the host has not shown yet. */
+    private var replacing: String? = null
+
+    /** Another control is replacing the watermark text with [text] (it sends it next). */
+    fun replace(text: String) {
+        field = TextFieldValue(text, TextRange(text.length))
+        inFlight.clear()
+        replacing = text.takeIf { it != host }
+    }
 
     /** The user changed the field; true when the text changed (send it). */
     fun edit(next: TextFieldValue): Boolean {
@@ -102,15 +122,21 @@ internal class InspectorTextFieldState(initial: String) {
 
     /** The host's text is now [text]. */
     fun hostChanged(text: String) {
+        host = text
         if (text == field.text) {
             inFlight.clear()
+            replacing = null
             return
         }
+        // Edits typed after a replacement are only sent after it: seeing one, the host has passed it.
         val echo = inFlight.indexOf(text)
         if (echo >= 0) {
             repeat(echo + 1) { inFlight.removeFirst() }
+            replacing = null
             return
         }
+        // An echo of an edit sent before the replacement: the replacement is still on its way.
+        if (replacing != null) return
         inFlight.clear()
         field = TextFieldValue(text, TextRange(text.length))
     }

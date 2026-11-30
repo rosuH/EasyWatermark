@@ -320,4 +320,13 @@
     <string name="sticker_label_poster_no_repost">Vennligst ikke del videre</string>
     <string name="sticker_label_user">Mitt klistremerke %1$d</string>
     <string name="font_style_reset_to">Denne skriften støtter ikke den forrige stilen. Stilen ble satt til %1$s.</string>
+    <string name="editor_watermark_selected">Vannmerke, valgt</string>
+    <string name="editor_watermark_move_up">Flytt opp</string>
+    <string name="editor_watermark_move_down">Flytt ned</string>
+    <string name="editor_watermark_move_left">Flytt til venstre</string>
+    <string name="editor_watermark_move_right">Flytt til høyre</string>
+    <string name="desktop_menu_file">Fil</string>
+    <string name="desktop_menu_add_images">Legg til bilder…</string>
+    <string name="desktop_menu_export">Eksporter…</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
 </resources>

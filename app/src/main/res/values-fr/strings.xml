@@ -306,4 +306,13 @@
     <string name="sticker_label_poster_no_repost">Merci de ne pas repartager</string>
     <string name="sticker_label_user">Mon autocollant %1$d</string>
     <string name="font_style_reset_to">Cette police ne prend pas en charge le style précédent. Le style est passé à %1$s.</string>
+    <string name="editor_watermark_selected">Filigrane, sélectionné</string>
+    <string name="editor_watermark_move_up">Déplacer vers le haut</string>
+    <string name="editor_watermark_move_down">Déplacer vers le bas</string>
+    <string name="editor_watermark_move_left">Déplacer vers la gauche</string>
+    <string name="editor_watermark_move_right">Déplacer vers la droite</string>
+    <string name="desktop_menu_file">Fichier</string>
+    <string name="desktop_menu_add_images">Ajouter des images…</string>
+    <string name="desktop_menu_export">Exporter…</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
 </resources>

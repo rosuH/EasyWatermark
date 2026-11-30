@@ -321,4 +321,13 @@
     <string name="sticker_label_poster_no_repost">Non ripubblicare</string>
     <string name="sticker_label_user">Mio sticker %1$d</string>
     <string name="font_style_reset_to">Questo carattere non supporta lo stile precedente. Lo stile è stato impostato su %1$s.</string>
+    <string name="editor_watermark_selected">Filigrana, selezionata</string>
+    <string name="editor_watermark_move_up">Sposta su</string>
+    <string name="editor_watermark_move_down">Sposta giù</string>
+    <string name="editor_watermark_move_left">Sposta a sinistra</string>
+    <string name="editor_watermark_move_right">Sposta a destra</string>
+    <string name="desktop_menu_file">File</string>
+    <string name="desktop_menu_add_images">Aggiungi immagini…</string>
+    <string name="desktop_menu_export">Esporta…</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
 </resources>

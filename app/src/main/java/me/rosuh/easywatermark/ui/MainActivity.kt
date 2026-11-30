@@ -576,7 +576,9 @@ class MainActivity : ComponentActivity() {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .imePadding(),
+                                    // The editor pads for the keyboard itself, inside the box it sizes the
+                                    // window by (AndroidEditorScreen): the keyboard never changes its layout class.
+                                    .then(if (productRoute == ProductShellNav.Route.Editor) Modifier else Modifier.imePadding()),
                             ) {
                                 ProductShellHost(
                                     route = productRoute,

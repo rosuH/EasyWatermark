@@ -271,6 +271,29 @@ class ContentTextInspectorGroupUiTest {
         assertEquals("A123", host.pending.last())
     }
 
+    /**
+     * 5-R item 3: a host that conflates never showed "AB" typed and taken back, so the field still
+     * waits for it; a template "AB" applied later is not that echo: the template wins.
+     */
+    @Test
+    fun aTemplateWinsOverEditsTheHostNeverShowed() = run(templates = listOf(Template(7, "AB", null, null))) { host ->
+        host.applyText = false
+        textField().performTextInput("B")
+        waitForIdle()
+        textField().performTextReplacement("A")
+        waitForIdle()
+        assertEquals(listOf("AB", "A"), host.pending)
+        apply(7, "AB").performClick()
+        waitForIdle()
+        click("templateUseConfirm")
+        runOnIdle { assertEquals("AB", host.waterMark.text) }
+        textField().assertTextEquals("AB", includeEditableText = true)
+        // The next key builds on the template's text.
+        textField().performTextInput("C")
+        waitForIdle()
+        assertEquals("ABC", host.pending.last())
+    }
+
     /** ADR-0040-A5: the second tap on the selected text watermark puts the caret in this field. */
     @Test
     fun secondTapOnTheWatermarkFocusesTheField() = run {

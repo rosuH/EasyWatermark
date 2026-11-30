@@ -216,8 +216,6 @@ internal fun EditorInspectorScreen(
     val textFieldFocus = remember { FocusRequester() }
     val feet = remember { mutableStateListOf<PinnedFootEntry>() }
     val actions = remember { InspectorActionsImpl(textFieldFocus, feet, memory) }
-    // ADR-0041-A7: a library that opens with the five-group inspector reveals its applied row once.
-    if (!rail) memory.noteFirstShowing(waterMark.markMode == WatermarkMode.Image)
     fun reveal(tool: EditorTool, animate: Boolean) {
         memory.setExpanded(tool, true)
         scope.launch {
@@ -272,7 +270,10 @@ internal fun EditorInspectorScreen(
             when {
                 waterMark.markMode == WatermarkMode.Image -> events.onClearWatermark()
                 typingWatermark != null -> dock.editDraft("")
-                else -> events.onConfigChange(WatermarkConfigChange.Text(""))
+                else -> {
+                    actions.replaceWatermarkText("")
+                    events.onConfigChange(WatermarkConfigChange.Text(""))
+                }
             }
         },
     )
@@ -346,6 +347,19 @@ internal fun EditorInspectorScreen(
             val spec = EditorLayoutSpec.of(layoutClass, maxWidth.value)
             val windowHeight = maxHeight
             actions.width = spec.inspectorWidth ?: EwmInspectorWidth.S
+            // Whether [tool]'s group shows its rows: every group from `bp-wide` on, whatever its saved fold.
+            fun groupShown(tool: EditorTool) = !spec.inspectorCollapsible || memory.isExpanded(tool)
+            // ADR-0041-A7: a library that opens with the five-group inspector reveals its applied row once.
+            if (!rail) memory.noteFirstShowing(waterMark.markMode == WatermarkMode.Image, groupShown(EditorTool.Content))
+            // A list a group presents inside itself (its Popover, its inline rows) goes when the group
+            // does not show its rows: folded, or a narrower window brought a saved fold back.
+            val listOfHiddenGroup = view.expandedList?.takeIf { list ->
+                !rail && !groupShown(list.owner) &&
+                    groups.group(list.owner, markMode).listPresentation(list, ewmDensity) != EditorInspectorListPresentation.Page
+            }
+            LaunchedEffect(listOfHiddenGroup) {
+                if (listOfHiddenGroup != null && dock.expandedList == listOfHiddenGroup) dock.collapse()
+            }
             fun context(inspector: EditorInspectorActions?) = EditorToolPanelContext(
                 waterMark = waterMark,
                 templates = templates,
@@ -519,7 +533,7 @@ internal fun EditorInspectorScreen(
                                         if (tool == EditorTool.Content) {
                                             ContentModeControl(markMode, groupContext, Modifier, fill = false, onSwitch = { next ->
                                                 // ADR-0041-A7: only the user's switch to Sticker reveals the applied row.
-                                                if (next == WatermarkMode.Image) memory.requestStickerReveal() else memory.dropStickerReveal()
+                                                if (next == WatermarkMode.Image) memory.requestStickerReveal(groupShown(EditorTool.Content)) else memory.dropStickerReveal()
                                             })
                                         } else {
                                             with(groups.group(tool, markMode)) { HeaderTrailing(groupContext) }
@@ -826,6 +840,22 @@ private class InspectorActionsImpl(
     override fun reveal(tool: EditorTool) = revealTool(tool)
 
     override fun takeStickerReveal(): Boolean = memory.takeStickerReveal()
+
+    private var textReplacements: ((String) -> Unit)? = null
+
+    override fun replaceWatermarkText(text: String) {
+        textReplacements?.invoke(text)
+    }
+
+    @Composable
+    override fun WatermarkTextReplacements(onReplace: (String) -> Unit) {
+        val latest by rememberUpdatedState(onReplace)
+        DisposableEffect(this) {
+            val listener: (String) -> Unit = { latest(it) }
+            textReplacements = listener
+            onDispose { if (textReplacements === listener) textReplacements = null }
+        }
+    }
 
     override fun revealInGroup(tool: EditorTool, node: LayoutCoordinates, top: Float, bottom: Float) =
         revealSpan(tool, node, top, bottom)

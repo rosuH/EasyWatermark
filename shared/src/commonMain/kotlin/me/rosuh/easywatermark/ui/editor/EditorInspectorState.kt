@@ -45,18 +45,22 @@ class EditorInspectorMemory internal constructor(folded: Collection<EditorTool>)
 
     /**
      * The five-group inspector's first showing in this editor session: a library that opens with it
-     * (sticker mode, the Content group unfolded) reveals its applied row once.
+     * (sticker mode, the Content group shown unfolded: [contentShown], which at `bp-wide` holds even
+     * for a saved fold) reveals its applied row once.
      */
-    internal fun noteFirstShowing(stickerMode: Boolean) {
+    internal fun noteFirstShowing(stickerMode: Boolean, contentShown: Boolean) {
         if (firstShowingNoted) return
         firstShowingNoted = true
-        stickerRevealPending = stickerMode && isExpanded(EditorTool.Content)
+        stickerRevealPending = stickerMode && contentShown
     }
 
-    /** The user switched Content to Sticker with the group unfolded: the library reveals its applied row once. */
-    internal fun requestStickerReveal() {
+    /**
+     * The user switched Content to Sticker with the group shown unfolded ([contentShown], the
+     * effective state, not the saved fold): the library reveals its applied row once.
+     */
+    internal fun requestStickerReveal(contentShown: Boolean) {
         firstShowingNoted = true
-        stickerRevealPending = isExpanded(EditorTool.Content)
+        stickerRevealPending = contentShown
     }
 
     /** Folding the Content group (or switching back to text) drops a reveal nobody took. */

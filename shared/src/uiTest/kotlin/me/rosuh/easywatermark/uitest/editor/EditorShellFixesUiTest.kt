@@ -488,6 +488,7 @@ class EditorShellFixesUiTest {
                     onImageSelected = {},
                     onTemplatesWanted = {},
                     overlayBackHandler = { _, _ -> },
+                    layoutClass = EditorLayoutClass.Compact,
                     tools = tools,
                 )
             }

@@ -321,4 +321,13 @@
     <string name="sticker_label_poster_no_repost">Por favor, não republique</string>
     <string name="sticker_label_user">Meu adesivo %1$d</string>
     <string name="font_style_reset_to">Esta fonte não suporta o estilo anterior. O estilo foi alterado para %1$s.</string>
+    <string name="editor_watermark_selected">Marca de água, selecionada</string>
+    <string name="editor_watermark_move_up">Mover para cima</string>
+    <string name="editor_watermark_move_down">Mover para baixo</string>
+    <string name="editor_watermark_move_left">Mover para a esquerda</string>
+    <string name="editor_watermark_move_right">Mover para a direita</string>
+    <string name="desktop_menu_file">Arquivo</string>
+    <string name="desktop_menu_add_images">Adicionar imagens…</string>
+    <string name="desktop_menu_export">Exportar…</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
 </resources>

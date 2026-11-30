@@ -24,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -403,6 +405,9 @@ fun launchDesktopWindow() = application {
     var filmstripSwitchJob by remember { mutableStateOf<Job?>(null) }
     // ⌘0 / Ctrl+0 bumps it: the editor restores the stage's full view (EditorScreen(resetViewRequest)).
     var resetViewRequest by remember { mutableStateOf(0) }
+    // A popover, menu, dialog or the typing state of the editor holds the keyboard
+    // (EditorScreen(onModalLayerChange)): the window's commands and the File menu wait meanwhile.
+    var editorModalLayer by remember { mutableStateOf(false) }
     val previewImages = remember {
         PreviewImageRepository<ImageBitmap>(
             ownerScope = scope,
@@ -430,7 +435,12 @@ fun launchDesktopWindow() = application {
             status = "Session export ${exportJobState.completedCount}/${exportJobState.totalCount}…"
         }
     }
-    var busy by remember { mutableStateOf(false) }
+    // Import, Save As and batch export: long, and an import appends to the batch it read when it
+    // began, so photo removal waits for them. Template writes are short and never touch the batch:
+    // counted apart, so one ending never ends the other's busy.
+    var fileJobs by remember { mutableIntStateOf(0) }
+    var templateJobs by remember { mutableIntStateOf(0) }
+    val busy by remember { derivedStateOf { fileJobs > 0 || templateJobs > 0 } }
     // Last REAL save only (explicit Export / Save As). Never Preview temp, never Open/Drop import.
     var lastSavedFile by remember { mutableStateOf<File?>(null) }
     // packaged Desktop launches do not have the repository as their working directory. Keep the
@@ -889,7 +899,7 @@ fun launchDesktopWindow() = application {
     fun openImageFilesBatch(files: List<File>, append: Boolean = false) {
         if (files.isEmpty()) return
         scope.launch {
-            busy = true
+            fileJobs += 1
             status = sharedString(Res.string.desktop_importing, files.size)
             try {
                 val prior = session.launchScreenUiStateFlow.value.selectedImageList
@@ -923,7 +933,7 @@ fun launchDesktopWindow() = application {
                     toasts.show(msg, EwmToastKind.Failure)
                 }
             } finally {
-                busy = false
+                fileJobs -= 1
             }
         }
     }
@@ -969,7 +979,7 @@ fun launchDesktopWindow() = application {
      * The batch's only photo stays (an empty batch is Back's). Nothing while an import or export runs.
      */
     fun removePhotoFromBatch(ref: MediaRef) {
-        if (busy) return
+        if (fileJobs > 0) return
         val (rest, next) = desktopBatchWithout(session.launchScreenUiStateFlow.value.selectedImageList) { it.uri == ref } ?: return
         filmstripSwitchJob?.cancel()
         filmstripSwitchJob = scope.launch {
@@ -986,6 +996,12 @@ fun launchDesktopWindow() = application {
             refreshPreviewLight(gen = gen, isDraft = false)
             if (gen == offsetPreviewGeneration) prefetchNeighborWatermarked(next.uri.value, gen)
         }
+    }
+
+    /** Delete / Backspace: the photo the Session holds as current now, not the one the last composition showed. */
+    fun removeCurrentPhoto() {
+        val ref = session.launchScreenUiStateFlow.value.curImageInfo?.uri ?: return
+        removePhotoFromBatch(ref)
     }
 
     fun openExportSheet() {
@@ -1111,7 +1127,7 @@ fun launchDesktopWindow() = application {
         val name = dialog.file ?: return
         val userChosen = File(dir, name)
         scope.launch {
-            busy = true
+            fileJobs += 1
             try {
                 // Immutable job snapshot before filesystem IO (C2 attempt 2):
                 // same-item path+offset + config + prefs → DesktopRenderRequest, then IO only reads
@@ -1153,7 +1169,7 @@ fun launchDesktopWindow() = application {
                 status = sharedString(Res.string.desktop_save_as_failed, t.message ?: "")
                 toasts.show(status, EwmToastKind.Failure)
             } finally {
-                busy = false
+                fileJobs -= 1
             }
         }
     }
@@ -1195,6 +1211,9 @@ fun launchDesktopWindow() = application {
             applyProductWindowChrome(composeWindow, windowChromeColor)
         },
         onPreviewKeyEvent = preview@{ event ->
+            // This handler sees a key before the focused layer does: while an editor layer holds the
+            // keyboard, every key is the layer's.
+            if (productRoute == ProductShellNav.Route.Editor && editorModalLayer) return@preview false
             // Guide 07 "桌面": ⌘0 / Ctrl+0 restores the stage's full view in the editor (a text field
             // has no use for the chord). Delete is the editor's own, after the focused control.
             if (productRoute == ProductShellNav.Route.Editor && isDesktopResetViewChord(event)) {
@@ -1225,24 +1244,27 @@ fun launchDesktopWindow() = application {
         // Add images… · Export… · Save As…; About is the app menu's (macOS) or Help's (Windows, Linux).
         val isMac = isMacOs()
         val inEditor = productRoute == ProductShellNav.Route.Editor
+        // An editor layer holding the keyboard disables the File menu too (its accelerators with it).
+        val layerOpen = inEditor && editorModalLayer
         val saveAsDialogTitle = stringResource(Res.string.desktop_save_as_dialog_title)
         MenuBar {
             Menu(stringResource(Res.string.desktop_menu_file), mnemonic = 'F') {
                 Item(
                     stringResource(Res.string.desktop_menu_add_images),
+                    enabled = !layerOpen,
                     shortcut = DesktopFileCommand.AddImages.keyShortcut(isMac),
                     onClick = { addImagesFromMenu(window) },
                 )
                 // Export and Save As act on the editor's batch: nothing to act on elsewhere.
                 Item(
                     stringResource(Res.string.desktop_menu_export),
-                    enabled = inEditor,
+                    enabled = inEditor && !layerOpen,
                     shortcut = DesktopFileCommand.Export.keyShortcut(isMac),
                     onClick = { openExportSheet() },
                 )
                 Item(
                     stringResource(Res.string.desktop_save_as),
-                    enabled = inEditor,
+                    enabled = inEditor && !layerOpen,
                     shortcut = DesktopFileCommand.SaveAs.keyShortcut(isMac),
                     onClick = { saveAsExactPath(window, dialogTitle = saveAsDialogTitle) },
                 )
@@ -1797,7 +1819,7 @@ fun launchDesktopWindow() = application {
                         },
                         onAddTemplate = { text ->
                             scope.launch {
-                                busy = true
+                                templateJobs += 1
                                 status = withContext(Dispatchers.IO) {
                                     try {
                                         templateEditor.add(text)
@@ -1806,12 +1828,12 @@ fun launchDesktopWindow() = application {
                                         "Failed: ${t.message}"
                                     }
                                 }
-                                busy = false
+                                templateJobs -= 1
                             }
                         },
                         onUpdateTemplate = { template ->
                             scope.launch {
-                                busy = true
+                                templateJobs += 1
                                 status = withContext(Dispatchers.IO) {
                                     try {
                                         templateEditor.update(template)
@@ -1820,12 +1842,12 @@ fun launchDesktopWindow() = application {
                                         "Failed: ${t.message}"
                                     }
                                 }
-                                busy = false
+                                templateJobs -= 1
                             }
                         },
                         onDeleteTemplate = { template ->
                             scope.launch {
-                                busy = true
+                                templateJobs += 1
                                 status = withContext(Dispatchers.IO) {
                                     try {
                                         templateEditor.delete(template)
@@ -1834,7 +1856,7 @@ fun launchDesktopWindow() = application {
                                         "Failed: ${t.message}"
                                     }
                                 }
-                                busy = false
+                                templateJobs -= 1
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -1853,7 +1875,8 @@ fun launchDesktopWindow() = application {
                             export = DesktopFileCommand.Export.label(),
                         ),
                         resetViewRequest = resetViewRequest,
-                        onRemovePhoto = { info -> removePhotoFromBatch(info.uri) },
+                        onRemoveCurrentPhoto = { removeCurrentPhoto() },
+                        onModalLayerChange = { editorModalLayer = it },
                         initialInspectorTab = e2eInspectorTab,
                         forcedOptionIndex = if (
                             System.getProperty("ewm.desktop.forceMarkMode")
@@ -2001,7 +2024,7 @@ fun launchDesktopWindow() = application {
                 }
                 val runBatchExport: () -> Unit = {
                     scope.launch {
-                        busy = true
+                        fileJobs += 1
                         try {
                             if (exportItems.isNotEmpty()) {
                                 withContext(Dispatchers.IO) {
@@ -2039,7 +2062,7 @@ fun launchDesktopWindow() = application {
                             // I0: never surface raw Throwable.message in product chrome.
                             status = exportErrorGeneric
                         } finally {
-                            busy = false
+                            fileJobs -= 1
                         }
                     }
                 }
