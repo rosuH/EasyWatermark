@@ -101,8 +101,9 @@ import org.jetbrains.compose.resources.stringResource
  * [AboutScreen], with [SaveExportSheetShell] overlaid like the Desktop host.
  *
  * The editor is the product's: the phone shell (tool tabs, dock, typing state; UI refresh phase 4)
- * on Compact / Medium, the old inspector on Expanded and wider until phase 5. The phone shell's
- * sticker panels read [L1Session.stickers] through an [EditorStickerBinding] as the hosts do.
+ * on Compact / Medium, the five-group inspector shell (phase 5) on Expanded and wider; never the
+ * legacy editor. The sticker panels and groups read [L1Session.stickers] through an
+ * [EditorStickerBinding] as the hosts do.
  *
  * Watermark config is the real [WaterMarkRepository] + [WatermarkConfigEditor] over
  * [InMemoryPreferencesDataStore]. UI and test assertions read [repo.waterMark].

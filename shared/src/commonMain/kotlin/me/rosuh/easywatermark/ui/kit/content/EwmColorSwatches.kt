@@ -111,6 +111,10 @@ object EwmSwatchPresets {
  * to the ends. Screen readers hear the colour names (and the custom value); the group is "Color".
  * [interactionSources] (one per cell, presets then the custom well) are for the catalog's static states.
  * [itemTestTag] tags each cell (tests, testmap triggers and agent scripts name them).
+ *
+ * [includeCustom] false leaves the custom well out (the inspector's colour group, EditorDesktopColor
+ * "这里没有自定义格": the hex value's chip is the custom colour there): seven cells, Touch rows of
+ * four then three; [selected] [EwmSwatch.Custom] then selects nothing.
  */
 @Composable
 fun EwmColorSwatches(
@@ -121,13 +125,14 @@ fun EwmColorSwatches(
     enabled: Boolean = true,
     interactionSources: List<MutableInteractionSource>? = null,
     itemTestTag: ((EwmSwatch) -> String)? = null,
+    includeCustom: Boolean = true,
 ) {
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
-    val cellCount = EwmSwatchPresets.Count + 1
+    val cellCount = EwmSwatchPresets.Count + if (includeCustom) 1 else 0
     val selectedIndex = when (selected) {
         is EwmSwatch.Preset -> selected.index.coerceIn(0, EwmSwatchPresets.Count - 1)
-        EwmSwatch.Custom -> EwmSwatchPresets.Count
+        EwmSwatch.Custom -> if (includeCustom) EwmSwatchPresets.Count else -1
         null -> -1
     }
     val columns = if (pointer) cellCount else ColumnsTouch
@@ -169,9 +174,9 @@ fun EwmColorSwatches(
         }
     } else {
         Column(group) {
-            repeat(cellCount / ColumnsTouch) { row ->
+            repeat((cellCount + ColumnsTouch - 1) / ColumnsTouch) { row ->
                 Row(Modifier.height(density.row), verticalAlignment = Alignment.CenterVertically) {
-                    repeat(ColumnsTouch) { col ->
+                    repeat(minOf(ColumnsTouch, cellCount - row * ColumnsTouch)) { col ->
                         Box(Modifier.width(density.target), contentAlignment = Alignment.Center) { cell(row * ColumnsTouch + col) }
                     }
                 }

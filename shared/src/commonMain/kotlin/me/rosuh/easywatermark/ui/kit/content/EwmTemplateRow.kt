@@ -47,6 +47,9 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonSize
+import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltipPopup
+import me.rosuh.easywatermark.ui.kit.overlays.ewmTooltipTrigger
+import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmTooltipState
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -57,8 +60,9 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
  * `delete`, `--small` on Pointer, labelled "编辑模板" / "删除模板"). Touch shows them always; Pointer shows
  * them while the row is hovered or holds keyboard focus (they stay in composition and reachable by Tab).
  *
- * The text keeps its line breaks and stops at [maxLines] (2) with an ellipsis; the full text belongs
- * in the pointer Tooltip and is read by screen readers. Hover fills the whole row `hover`, pressing the
+ * The text keeps its line breaks and stops at [maxLines] (2) with an ellipsis; the row then shows
+ * the full text in its own Tooltip on Pointer (only when the text is actually cut: a short text has
+ * none), and screen readers always read the full text. Hover fills the whole row `hover`, pressing the
  * text fills it `pressed`; disabled (an export running) turns the text `ink-3` with no fill (disable the
  * action buttons the same way). A secondary click or a touch long-press calls [onContextMenu] with the
  * press in window coordinates (Menu 编辑 · 删除 at `EwmMenuAnchor.AtWindow`). No lines between rows:
@@ -96,6 +100,11 @@ fun EwmTemplateRow(
         },
     )
     val actionsShown = !pointer || hovered || focusWithin || applyFocused
+    val display = templateDisplayText(text, maxLines)
+    // Whether the drawn text is cut (lines dropped, or wrapping past maxLines): only then the full
+    // text gets a Tooltip, and only on Pointer (the touch long press is the row's menu).
+    var cut by remember(display) { mutableStateOf(display != text) }
+    val tooltip = rememberEwmTooltipState(enabled && pointer && cut)
     val actionsAlpha by animateFloatAsState(if (actionsShown) 1f else 0f, ewmTween(EwmTheme.motion.durFast), label = "ewm-template-actions")
     Row(
         modifier
@@ -120,6 +129,7 @@ fun EwmTemplateRow(
                         Modifier
                     },
                 )
+                .ewmTooltipTrigger(tooltip, enabled && pointer && cut, touchLongPress = false)
                 .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onApply)
                 // The name is the whole template; the drawn text may be cut (two lines, "…").
                 .semantics { contentDescription = text }
@@ -132,13 +142,18 @@ fun EwmTemplateRow(
             contentAlignment = Alignment.CenterStart,
         ) {
             EwmText(
-                templateDisplayText(text, maxLines),
+                display,
                 Modifier.clearAndSetSemantics {},
                 style = if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body,
                 color = if (enabled) colors.ink else colors.ink3,
                 maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { layout ->
+                    val last = layout.lineCount - 1
+                    cut = display != text || layout.hasVisualOverflow || (last >= 0 && layout.isLineEllipsized(last))
+                },
             )
+            EwmTooltipPopup(tooltip, text, null)
         }
         Row(Modifier.alpha(actionsAlpha), verticalAlignment = Alignment.CenterVertically, content = actions)
     }

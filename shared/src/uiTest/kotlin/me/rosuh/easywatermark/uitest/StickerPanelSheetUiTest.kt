@@ -2,11 +2,8 @@ package me.rosuh.easywatermark.uitest
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -31,13 +28,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEqualTo
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -46,6 +43,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onChildAt
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -53,11 +51,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -71,11 +67,9 @@ import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.render.WatermarkIconCache
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.shared.generated.resources.preview_selection_done
 import me.rosuh.easywatermark.shared.generated.resources.sticker_all_open
 import me.rosuh.easywatermark.shared.generated.resources.sticker_delete_batch_confirm
 import me.rosuh.easywatermark.shared.generated.resources.sticker_delete_selected
-import me.rosuh.easywatermark.shared.generated.resources.sticker_deselect_all
 import me.rosuh.easywatermark.shared.generated.resources.sticker_import
 import me.rosuh.easywatermark.shared.generated.resources.sticker_selected_count
 import me.rosuh.easywatermark.shared.generated.resources.sticker_delete_title
@@ -85,8 +79,8 @@ import me.rosuh.easywatermark.ui.EditorOptionItem
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.SharedProductDrawables
+import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.compose.BuiltInSticker
-import me.rosuh.easywatermark.ui.compose.StickerPanelOnIcon
 import me.rosuh.easywatermark.ui.compose.toStickerBitmap
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
@@ -94,9 +88,7 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.iconPainter
 import me.rosuh.easywatermark.ui.label
-import me.rosuh.easywatermark.ui.theme.AppTheme
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
-import me.rosuh.easywatermark.ui.usesLargeScreenDialog
 import me.rosuh.easywatermark.uitest.kit.KitTestHost
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import org.jetbrains.compose.resources.stringResource
@@ -105,8 +97,10 @@ import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker as PhoneBui
 /**
  * Sticker contracts outside the phone tool's own suite (UI refresh phase 4-Z).
  *
- * - C2 and the inspector (1.4): the old `StickerPanelOnIcon` and its 12-sticker catalog, which the
- *   Expanded / Wide inspector still uses until phase 5.
+ * - C2: the old 12-sticker catalog and `toStickerBitmap` (the old editor still ships them until phase 7).
+ * - The inspector (1.4): the old inline inspector's intents, moved to the five-group inspector's
+ *   sticker group (UI refresh 5D) and run through `EditorScreen` without the legacy routing; the
+ *   group's own suite is `ContentStickerInspectorGroupUiTest`.
  * - Phone editor: the intents the old rail and docked sheet proved that `EditorStickerToolUiTest`
  *   (the phone tool's suite) does not, rewritten for the content row and the library dock.
  *
@@ -131,7 +125,7 @@ import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker as PhoneBui
 // Harness
 // ---------------------------------------------------------------------------------------------
 
-/** Live sticker state plus a recorder for every sticker callback (the old icon slot and the phone binding). */
+/** Live sticker state plus a recorder for every sticker callback of the binding the hosts hand the editor. */
 internal class StickerHarness(
     icon: MediaRef = MediaRef.Empty,
     stickers: List<Sticker> = emptyList(),
@@ -142,15 +136,11 @@ internal class StickerHarness(
     var stickers by mutableStateOf(stickers)
     var adds = 0
     var clears = 0
-    val appliedBuiltIns = mutableListOf<BuiltInSticker>()
     val appliedPhoneBuiltIns = mutableListOf<PhoneBuiltInSticker>()
     val appliedUsers = mutableListOf<Sticker>()
-    val deletedSingles = mutableListOf<Sticker>()
     val deletedBatches = mutableListOf<List<Sticker>>()
     var backEnabled = false
     var onBack: () -> Unit = {}
-
-    fun builtInRef(builtIn: BuiltInSticker) = MediaRef("/tmp/icon-builtin-${builtIn.key}.png")
 
     /** The file the hosts write a phone built-in to (the name its `storageKey` gives). */
     fun phoneBuiltInRef(builtIn: PhoneBuiltInSticker) = MediaRef("/tmp/icon-builtin-${builtIn.storageKey}.png")
@@ -166,7 +156,7 @@ internal class StickerHarness(
         mark = mark.copy(iconUri = MediaRef.Empty)
     }
 
-    /** What the hosts hand the phone shell (the inspector keeps the old icon slot). */
+    /** What the hosts hand the editor (the phone dock and the inspector alike). */
     val binding: EditorStickerBinding
         get() = EditorStickerBinding(
             stickers = stickers,
@@ -184,45 +174,9 @@ internal class StickerHarness(
         )
 }
 
-@Composable
-internal fun StickerPanelHost(
-    harness: StickerHarness,
-    useLargeDialog: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    StickerPanelOnIcon(
-        waterMark = harness.mark,
-        userStickers = harness.stickers,
-        modifier = modifier,
-        useLargeDialog = useLargeDialog,
-        onAdd = { harness.adds += 1 },
-        onApplyBuiltIn = { builtIn, _ ->
-            harness.appliedBuiltIns += builtIn
-            harness.mark = harness.mark.copy(iconUri = harness.builtInRef(builtIn))
-        },
-        onApplyUser = { sticker ->
-            harness.appliedUsers += sticker
-            harness.mark = harness.mark.copy(iconUri = sticker.icon)
-        },
-        onDeleteUser = { sticker ->
-            harness.deletedSingles += sticker
-            harness.stickers = harness.stickers - sticker
-        },
-        onDeleteUsers = { targets ->
-            harness.deletedBatches += targets
-            val ids = targets.map { it.id }.toSet()
-            harness.stickers = harness.stickers.filterNot { it.id in ids }
-        },
-        onClear = {
-            harness.clears += 1
-            harness.mark = harness.mark.copy(iconUri = MediaRef.Empty)
-        },
-    )
-}
-
 /**
- * The real editor: the phone shell with the host's sticker binding on Compact / Medium, the old
- * inspector with the Icon option forced open on Expanded and wider (until phase 5).
+ * The real editor with the host's sticker binding: the phone shell on Compact / Medium, the
+ * five-group inspector on Expanded and wider (UI refresh 5D: no legacy routing any more).
  */
 @Composable
 internal fun EditorScreenUnderTest(
@@ -269,13 +223,7 @@ internal fun EditorScreenUnderTest(
                 )
             },
             colorOption = { _, _, _ -> },
-            iconOption = { optionModifier, _, _ ->
-                StickerPanelHost(
-                    harness = harness,
-                    useLargeDialog = usesLargeScreenDialog(layoutClass),
-                    modifier = optionModifier,
-                )
-            },
+            iconOption = { _, _, _ -> },
             onBack = {},
             onAddMoreImages = {},
             onShowSaveDialog = {},
@@ -289,15 +237,12 @@ internal fun EditorScreenUnderTest(
             onUpdateTemplate = {},
             onDeleteTemplate = {},
             layoutClass = layoutClass,
-            // The inspector opens on Content → Icon; the phone shell starts on Content in sticker mode.
+            // Both shells start on Content in sticker mode.
             forcedBottomTab = 0,
             forcedOptionIndex = 1,
             onClearWatermark = harness::clear,
             overlayBackHandler = overlayBackHandler,
-            // UI refresh 5-0: the inspector's sticker group is still a placeholder (its tool worker
-            // replaces it next), so the inspector cases here keep running on the legacy editor's
-            // dual pane, whose inline panel they pin; phone windows run the new dock.
-            legacyEditor = usesLargeScreenDialog(layoutClass),
+            legacyEditor = false,
             stickers = harness.binding,
         )
     }
@@ -334,15 +279,20 @@ private fun ComposeUiTest.awaitNoLibrary() = waitUntil(timeoutMillis = 5_000) {
     onAllNodesWithTag(StickerLibraryTag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
 }
 
-private fun SemanticsNodeInteractionsProvider.inInlinePanel(tag: String) =
-    onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag("stickerInlinePanel")), useUnmergedTree = true)
+internal val StickerManageDeleteTag = EditorTestTags.panelControl(EditorTool.Content, "stickers-delete")
 
-/** The tagged node's own text, or the text of a node inside it (button label vs tagged Text). */
-private fun SemanticsNodeInteractionsProvider.textIn(tag: String, text: String) =
-    onNode(
-        hasText(text) and (hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag))),
-        useUnmergedTree = true,
-    )
+/** The inspector library's tiles (the grid tags each tile once, with the panel name). */
+private val InspectorNone = EditorTestTags.panelControl(EditorTool.Content, "sticker-none")
+private val InspectorImport = EditorTestTags.panelControl(EditorTool.Content, "sticker-import")
+private fun inspectorBuiltIn(key: String) = EditorTestTags.panelControl(EditorTool.Content, "sticker-$key")
+private fun inspectorUser(sticker: Sticker) = EditorTestTags.panelControl(EditorTool.Content, "sticker-user-${sticker.id}")
+
+/** The inspector's library inside the Content group, under the old inspector's tag. */
+private fun SemanticsNodeInteractionsProvider.inspectorLibrary() =
+    onNode(hasTestTag("stickerInlinePanel") and hasAnyAncestor(hasTestTag(EditorTestTags.panel(EditorTool.Content))), useUnmergedTree = true)
+
+/** A grid tile's own node (selection, toggle state) under its tagged wrapper. */
+private fun SemanticsNodeInteractionsProvider.tileCell(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).onChildAt(0)
 
 /** The tagged node and everything inside it (a kit tile's semantics may sit under its tagged wrapper). */
 private fun SemanticsNodeInteractionsProvider.atOrUnder(tag: String): List<SemanticsNode> =
@@ -362,6 +312,25 @@ private val PhonePhoto = ImageInfoUi(MediaRef("/tmp/photo.jpg"), width = 400, he
 private val PhoneWindow = DpSize(390.dp, 844.dp)
 
 private fun user(n: Int) = Sticker(id = "user-$n", icon = MediaRef("/tmp/icon-user-$n.png"))
+
+/** The inspector editor in a 1024 × 768 window (Expanded, `inspector-s`), Touch unless [theme] says otherwise. */
+@Composable
+private fun InspectorEditor(harness: StickerHarness, theme: KitTheme = KitTheme.DarkTouch, size: DpSize = InspectorWindow) {
+    KitTestHost(theme, size, MotionPolicy.Off) {
+        EditorScreenUnderTest(
+            harness = harness,
+            photo = PhonePhoto,
+            modifier = Modifier.width(size.width).height(size.height),
+            layoutClass = editorLayoutClass(size.width.value, size.height.value),
+        )
+    }
+}
+
+private val InspectorWindow = DpSize(1024.dp, 768.dp)
+
+@OptIn(ExperimentalTestApi::class)
+private fun runInspector(block: ComposeUiTest.() -> Unit) =
+    runSkikoComposeUiTest(size = Size(InspectorWindow.width.value, InspectorWindow.height.value), density = Density(1f)) { block() }
 
 /** The phone editor as the product composes it: Touch, dark, motion off. */
 @Composable
@@ -712,49 +681,54 @@ class StickerPanelSheetUiTest {
     }
 
     // -----------------------------------------------------------------------------------------
-    // 1.4 — inspector (expanded / wide)
+    // 1.4 — inspector (expanded / wide): the old inline inspector's intents on the five-group
+    // inspector's sticker group (UI refresh 5D; its own suite is ContentStickerInspectorGroupUiTest)
     // -----------------------------------------------------------------------------------------
 
+    /**
+     * The library sits inline in the Content group (ADR-0041 "the inspector's inline body"): no
+     * title row, no 全部, no page, no hover badge without a pointer; 我的 and 内置 label their
+     * sections; 无 holds the choice while nothing is applied; a built-in applies and the library
+     * stays; 无 clears.
+     */
     @Test
-    fun inspectorEmbedsTheBodyWithoutTitleRowOrRemoveAction() = runComposeUiTest {
-        val userOne = Sticker(id = "user-1", icon = MediaRef("/tmp/icon-user-1.png"))
-        val harness = StickerHarness(stickers = listOf(userOne))
-        setContent {
-            AppTheme {
-                Box(modifier = Modifier.width(360.dp)) {
-                    StickerPanelHost(harness = harness, useLargeDialog = true)
-                }
-            }
-        }
-        tag("stickerInlinePanel").assertIsDisplayed()
-        tag("stickerInlineTitle").assertDoesNotExist()
-        tag("stickerSelectedBadge").assertDoesNotExist()
-        tag("stickerExpand").assertDoesNotExist()
-        tag("stickerPanelSheet").assertDoesNotExist()
-        // Corner delete only shows under pointer hover.
-        tag("stickerDelete_user-1").assertDoesNotExist()
-
-        tag("stickerSectionMine").assertIsDisplayed()
-        tag("stickerSectionBuiltIn").assertIsDisplayed()
-
-        // None is always present and holds the selection while nothing is applied.
-        tag("stickerClear").assertIsDisplayed().assertIsSelected()
-        tag("stickerBuiltIn_verified").performClick()
-        runOnIdle { assertEquals(listOf(BuiltInSticker.Verified), harness.appliedBuiltIns) }
+    fun inspectorEmbedsTheLibraryWithoutTitleRowOrExpand() = runInspector {
+        val harness = StickerHarness(stickers = listOf(user(1)))
+        setContent { InspectorEditor(harness) }
         waitForIdle()
-        tag("stickerInlinePanel").assertIsDisplayed()
-        tag("stickerBuiltIn_verified").assertIsSelected()
-        tag("stickerClear").assertIsNotSelected()
+        inspectorLibrary().assertIsDisplayed()
+        onNodeWithText("Stickers", useUnmergedTree = true).assertDoesNotExist()
+        tag("stickerExpand").assertDoesNotExist()
+        tag(EditorTestTags.inspectorPage(EditorDockList.Stickers.key)).assertDoesNotExist()
+        onNode(hasContentDescription("Delete sticker"), useUnmergedTree = true).assertDoesNotExist()
 
-        tag("stickerClear").performClick()
+        onNodeWithText("Mine", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("Built-in", useUnmergedTree = true).assertIsDisplayed()
+
+        tileCell(InspectorNone).assertIsDisplayed().assertIsSelected()
+        tag(inspectorBuiltIn("hand_signature")).performClick()
+        runOnIdle { assertEquals(listOf(PhoneBuiltInSticker.HandSignature), harness.appliedPhoneBuiltIns) }
+        waitForIdle()
+        inspectorLibrary().assertIsDisplayed()
+        tileCell(inspectorBuiltIn("hand_signature")).assertIsSelected()
+        tileCell(InspectorNone).assertIsNotSelected()
+
+        tag(InspectorNone).performClick()
         runOnIdle { assertEquals(1, harness.clears) }
-        tag("stickerClear").assertIsDisplayed().assertIsSelected()
+        tileCell(InspectorNone).assertIsDisplayed().assertIsSelected()
     }
 
+    /**
+     * A long press enters manage mode in place (the 我的 row becomes the manage bar) with that
+     * sticker ticked; 删除（n）is pinned at the inspector's bottom, under every group (EditorDesktopSticker,
+     * ADR-0041-A6), and asks once (Dialog on touch). Confirming leaves manage mode with a sticker
+     * still left; back in through the pencil the button is inert until something is ticked, and
+     * emptying the list leaves manage mode and the 我的 section.
+     */
     @Test
-    fun inspectorLongPressEntersSelectionModeInPlaceWithDeleteUnderTheMineGrid() = runComposeUiTest {
-        val userOne = Sticker(id = "user-1", icon = MediaRef("/tmp/icon-user-1.png"))
-        val userTwo = Sticker(id = "user-2", icon = MediaRef("/tmp/icon-user-2.png"))
+    fun inspectorLongPressEntersManageModeInPlaceWithDeletePinnedUnderTheGroups() = runInspector {
+        val userOne = user(1)
+        val userTwo = user(2)
         val harness = StickerHarness(icon = userOne.icon, stickers = listOf(userOne, userTwo))
         lateinit var selectedOne: String
         lateinit var deleteOne: String
@@ -762,41 +736,35 @@ class StickerPanelSheetUiTest {
         lateinit var confirmOne: String
         lateinit var confirmLabel: String
         setContent {
-            AppTheme {
-                selectedOne = stringResource(Res.string.sticker_selected_count, 1)
-                deleteOne = stringResource(Res.string.sticker_delete_selected, 1)
-                deleteTitle = stringResource(Res.string.sticker_delete_title)
-                confirmOne = stringResource(Res.string.sticker_delete_batch_confirm, 1)
-                confirmLabel = stringResource(Res.string.template_delete)
-                Box(modifier = Modifier.width(360.dp)) {
-                    StickerPanelHost(harness = harness, useLargeDialog = true)
-                }
-            }
+            selectedOne = stringResource(Res.string.sticker_selected_count, 1)
+            deleteOne = stringResource(Res.string.sticker_delete_selected, 1)
+            deleteTitle = stringResource(Res.string.sticker_delete_title)
+            confirmOne = stringResource(Res.string.sticker_delete_batch_confirm, 1)
+            confirmLabel = stringResource(Res.string.template_delete)
+            InspectorEditor(harness)
         }
-        tag("stickerUser_user-2").performTouchInput { longClick() }
+        waitForIdle()
+        tag(inspectorUser(userTwo)).performTouchInput { longClick() }
         waitForIdle()
 
-        // The Mine label row becomes count / select all / done, in place.
-        textIn("stickerSelectedCount", selectedOne).assertIsDisplayed()
-        tag("stickerManageSelectAll").assertIsDisplayed()
-        tag("stickerManageDone").assertIsDisplayed()
-        tag("stickerSectionMine").assertDoesNotExist()
-        textIn("stickerManageDeleteSelected", deleteOne).assertIsDisplayed()
+        onNodeWithText(selectedOne, useUnmergedTree = true).assertIsDisplayed()
+        tag(StickerManageSelectAllTag).assertIsDisplayed()
+        tag(StickerManageDoneTag).assertIsDisplayed()
+        onNodeWithText("Mine", useUnmergedTree = true).assertDoesNotExist()
+        tag("stickerManageDeleteSelected").assertIsDisplayed()
+        onNode(hasText(deleteOne) and hasAnyAncestor(hasTestTag("stickerManageDeleteSelected")), useUnmergedTree = true).assertIsDisplayed()
 
-        // The delete button sits between the Mine grid and the Built-in section.
-        val mineTile = tag("stickerUser_user-2").getUnclippedBoundsInRoot()
-        val builtInLabel = tag("stickerSectionBuiltIn").getUnclippedBoundsInRoot()
+        // Pinned under the groups, outside the Content group.
         val deleteButton = tag("stickerManageDeleteSelected").getUnclippedBoundsInRoot()
         assertTrue(
-            deleteButton.top >= mineTile.bottom,
-            "delete must sit under the Mine grid, got ${deleteButton.top.value}dp vs ${mineTile.bottom.value}dp",
+            deleteButton.top >= tag(EditorTestTags.inspectorGroup(EditorTool.Tile)).getBoundsInRoot().bottom - 1.dp,
+            "delete must be pinned under the groups, got ${deleteButton.top.value}dp",
         )
-        assertTrue(
-            deleteButton.bottom <= builtInLabel.top,
-            "delete must sit above the Built-in section, got ${deleteButton.bottom.value}dp vs ${builtInLabel.top.value}dp",
-        )
+        onNode(hasTestTag("stickerManageDeleteSelected") and hasAnyAncestor(hasTestTag(EditorTestTags.panel(EditorTool.Content))), useUnmergedTree = true)
+            .assertDoesNotExist()
 
         tag("stickerManageDeleteSelected").performClick()
+        waitForIdle()
         onNodeWithText(deleteTitle, useUnmergedTree = true).assertIsDisplayed()
         onNodeWithText(confirmOne, useUnmergedTree = true).assertIsDisplayed()
         onNodeWithText(confirmLabel, useUnmergedTree = true).performClick()
@@ -806,151 +774,90 @@ class StickerPanelSheetUiTest {
         }
         waitForIdle()
 
-        // Confirming a delete leaves selection mode (spec 1.3), even with a sticker still left:
-        // the Mine label row and its Manage button come back.
-        tag("stickerSelectedCount").assertDoesNotExist()
-        tag("stickerManageBatchBar").assertDoesNotExist()
-        tag("stickerManageSelect_user-1").assertDoesNotExist()
-        tag("stickerSectionMine").assertIsDisplayed()
+        onNodeWithText(selectedOne, useUnmergedTree = true).assertDoesNotExist()
+        tag("stickerManageDeleteSelected").assertDoesNotExist()
+        onNodeWithText("Mine", useUnmergedTree = true).assertIsDisplayed()
         tag("stickerManageToggle").assertIsDisplayed()
 
-        // Back in via Manage: with an empty selection the one delete button is inert, and
-        // emptying the list leaves selection mode too.
         tag("stickerManageToggle").performClick()
         waitForIdle()
-        tag("stickerManageDeleteSelected").assertIsDisplayed().assertIsNotEnabled()
-        tag("stickerManageSelectAll").assertIsDisplayed().performClick()
+        tag(StickerManageDeleteTag).assertIsDisplayed().assertIsNotEnabled()
+        tag(StickerManageSelectAllTag).assertIsDisplayed().performClick()
+        waitForIdle()
         tag("stickerManageDeleteSelected").performClick()
+        waitForIdle()
         onNodeWithText(confirmLabel, useUnmergedTree = true).performClick()
         runOnIdle { assertTrue(harness.stickers.isEmpty()) }
         waitForIdle()
-        tag("stickerSelectedCount").assertDoesNotExist()
-        tag("stickerManageBatchBar").assertDoesNotExist()
-        tag("stickerSectionMine").assertDoesNotExist()
-        tag("stickerSectionBuiltIn").assertIsDisplayed()
-        tag("stickerClear").assertIsDisplayed()
+        tag(StickerManageSelectAllTag).assertDoesNotExist()
+        tag("stickerManageDeleteSelected").assertDoesNotExist()
+        onNodeWithText("Mine", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("Built-in", useUnmergedTree = true).assertDoesNotExist()
+        tag(InspectorNone).assertIsDisplayed()
     }
 
     /**
-     * The inspector hands the panel a modifier that already carries `editorControl-Icon`, so both
-     * tags only survive while `stickerInlinePanel` sits on a node of its own.
+     * The expanded editor reaches the inspector's library through `EditorScreen` (no legacy
+     * routing): `stickerInlinePanel` stays on it inside the Content group, and 导入 is one cell like
+     * 无, the built-ins starting on the next row (ADR-0041-A4: the wide Import is gone).
      */
     @Test
-    fun expandedEditorKeepsTheInlinePanelTagReachableAndSpansImportAcrossTheRestOfTheRow() =
-        runSkikoComposeUiTest(size = Size(1024f, 768f), density = Density(1f)) {
-            val photo = ImageInfoUi(MediaRef("/tmp/photo.jpg"), width = 400, height = 300)
-            val harness = StickerHarness()
-            setContent {
-                AppTheme {
-                    EditorScreenUnderTest(
-                        harness = harness,
-                        photo = photo,
-                        modifier = Modifier.width(900.dp).height(700.dp),
-                        layoutClass = EditorLayoutClass.Expanded,
-                    )
-                }
-            }
-            waitForIdle()
+    fun expandedEditorKeepsTheInlinePanelTagReachable_andImportIsOneCell() = runInspector {
+        val harness = StickerHarness()
+        setContent { InspectorEditor(harness, KitTheme.DarkPointer) }
+        waitForIdle()
+        tag("editorLayoutExpanded").assertExists()
+        inspectorLibrary().assertExists()
+        onNode(hasTestTag(InspectorNone) and hasAnyAncestor(hasTestTag("stickerInlinePanel")), useUnmergedTree = true).assertExists()
+        onNode(hasTestTag(inspectorBuiltIn("tape_do_not_copy")) and hasAnyAncestor(hasTestTag("stickerInlinePanel")), useUnmergedTree = true)
+            .assertExists()
+        tag("stickerInlineRail").assertDoesNotExist()
 
-            // Both tags survive because they now sit on two nodes: the option control the inspector
-            // hands down, and the panel inside it.
-            tag("editorControl-Icon").assertExists()
-            tag("stickerInlinePanel").assertExists()
-            onNode(
-                hasTestTag("stickerInlinePanel") and
-                    hasAnyAncestor(hasTestTag("editorControl-Icon")),
-                useUnmergedTree = true,
-            ).assertExists()
-            // The tag is on the panel itself, not on some node beside the body.
-            inInlinePanel("stickerSectionBuiltIn").assertExists()
-            inInlinePanel("stickerBuiltIn_verified").assertExists()
-            tag("stickerInlineRail").assertDoesNotExist()
-
-            // Empty library: Import takes columns 2…4 of the first row, one cell high.
-            val none = inInlinePanel("stickerClear").getUnclippedBoundsInRoot()
-            val importTile = inInlinePanel("stickerAdd").getUnclippedBoundsInRoot()
-            val cell = none.right - none.left
-            (importTile.right - importTile.left).assertIsEqualTo(
-                cell * 3f + 4.dp * 2f,
-                "inspector Import spans the rest of the row (3 of 4 columns)",
-                tolerance = 1.5.dp,
-            )
-            (importTile.bottom - importTile.top).assertIsEqualTo(
-                none.bottom - none.top,
-                "wide Import stays exactly one cell high",
-                tolerance = 1.5.dp,
-            )
-        }
+        val none = tag(InspectorNone).getUnclippedBoundsInRoot()
+        val importTile = tag(InspectorImport).getUnclippedBoundsInRoot()
+        (importTile.right - importTile.left).assertIsEqualTo(none.right - none.left, "Import is one cell wide", tolerance = 1.5.dp)
+        (importTile.bottom - importTile.top).assertIsEqualTo(none.bottom - none.top, "Import is one cell high", tolerance = 1.5.dp)
+        importTile.top.assertIsEqualTo(none.top, "Import sits beside None", tolerance = 0.5.dp)
+        assertTrue(tag(inspectorBuiltIn("tape_do_not_copy")).getUnclippedBoundsInRoot().top > none.bottom, "the built-ins start on the next row")
+    }
 
     /**
-     * The inspector's inline selection row runs the same priority rule, at its narrowest realistic
-     * width (under the 360 dp expanded inspector pane minus its padding) and font scale 2.
+     * The manage bar at the inspector's narrowest width (`inspector-s` 320) and font scale 2, all
+     * ticked: the check that leaves manage mode, the select-all box and the count stay inside the
+     * inspector, the check at full target size, no control on another's centre; the check still works.
      */
     @Test
-    fun inspectorSelectionRowKeepsDoneUsableAtItsNarrowestWidth() = runComposeUiTest {
-        val users = listOf(
-            Sticker(id = "user-1", icon = MediaRef("/tmp/icon-user-1.png")),
-            Sticker(id = "user-2", icon = MediaRef("/tmp/icon-user-2.png")),
-        )
-        val harness = StickerHarness(stickers = users)
-        lateinit var deselectAll: String
+    fun inspectorManageBarKeepsDoneUsableAtItsNarrowestWidth() = runInspector {
+        val harness = StickerHarness(stickers = listOf(user(1), user(2)))
+        lateinit var countAll: String
         setContent {
-            AppTheme {
-                CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
-                    deselectAll = stringResource(Res.string.sticker_deselect_all)
-                    Column {
-                        // The compact (12 sp) Done label, unsqueezed.
-                        Box(modifier = Modifier.requiredWidth(400.dp)) {
-                            Text(
-                                text = stringResource(Res.string.preview_selection_done),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                modifier = Modifier.testTag("testDoneLabelReference"),
-                            )
-                        }
-                        Box(modifier = Modifier.width(300.dp)) {
-                            StickerPanelHost(harness = harness, useLargeDialog = true)
-                        }
-                    }
-                }
-            }
+            countAll = stringResource(Res.string.sticker_selected_count, 2)
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) { InspectorEditor(harness) }
         }
-        tag("stickerUser_user-2").performTouchInput { longClick() }
         waitForIdle()
-        tag("stickerManageSelectAll").performClick()
+        tag(inspectorUser(user(2))).performTouchInput { longClick() }
         waitForIdle()
-        textIn("stickerManageSelectAll", deselectAll).assertExists()
-
-        val row = tag("stickerInlinePanel").getUnclippedBoundsInRoot()
-        val done = tag("stickerManageDone").assertWidthIsAtLeast(48.dp).getUnclippedBoundsInRoot()
-        val selectAll = tag("stickerManageSelectAll").getUnclippedBoundsInRoot()
-        val count = tag("stickerSelectedCount").getUnclippedBoundsInRoot()
-        val reference = tag("testDoneLabelReference").getUnclippedBoundsInRoot()
-
-        assertTrue(
-            done.left >= row.left && done.right <= row.right,
-            "Done (${done.left.value}..${done.right.value}dp) must stay inside the inspector row " +
-                "(${row.left.value}..${row.right.value}dp)",
-        )
-        assertTrue(
-            selectAll.right <= done.left + 0.5.dp,
-            "select-all (${selectAll.right.value}dp) must not overlap Done (${done.left.value}dp)",
-        )
-        assertTrue(
-            (done.right - done.left) >= (reference.right - reference.left) + 24.dp - 1.dp,
-            "Done (${(done.right - done.left).value}dp) must fit its label " +
-                "(${(reference.right - reference.left).value}dp + 24dp padding)",
-        )
-        tag("stickerManageDone").assertHeightIsEqualTo(40.dp)
-        assertTrue(
-            (count.bottom - count.top) <= 40.dp,
-            "the count must stay on one line, got ${(count.bottom - count.top).value}dp",
-        )
-
-        tag("stickerManageDone").performClick()
+        tag(StickerManageSelectAllTag).performClick()
         waitForIdle()
-        tag("stickerSelectedCount").assertDoesNotExist()
+
+        val inspector = tag(EditorTestTags.Inspector).box()
+        assertEquals(320f, inspector.right - inspector.left, 0.5f)
+        val done = tag(StickerManageDoneTag).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).box()
+        val selectAll = tag(StickerManageSelectAllTag).box()
+        val count = onNodeWithText(countAll, useUnmergedTree = true).box()
+        for ((name, r) in listOf("Done" to done, "select-all" to selectAll, "count" to count)) {
+            assertTrue(
+                r.left >= inspector.left - 0.5f && r.right <= inspector.right + 0.5f,
+                "$name (${r.left}..${r.right}) must stay inside the inspector (${inspector.left}..${inspector.right})",
+            )
+        }
+        assertFalse(done.holdsCentreOf(selectAll) || selectAll.holdsCentreOf(done), "select-all $selectAll must not sit on Done $done")
+        assertFalse(done.holdsCentreOf(count) || count.holdsCentreOf(done), "the count $count must not sit on Done $done")
+        assertFalse(selectAll.holdsCentreOf(count) || count.holdsCentreOf(selectAll), "the count $count must not sit on select-all $selectAll")
+
+        tag(StickerManageDoneTag).performClick()
+        waitForIdle()
+        onNodeWithText(countAll, useUnmergedTree = true).assertDoesNotExist()
         tag("stickerManageToggle").assertIsDisplayed()
     }
 

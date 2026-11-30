@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +52,8 @@ private val ConfirmMaxWidth = 320.dp
  *
  * Place it in the same layout as its trigger (a `Box` around both): it opens `space-4` below the
  * trigger, start-aligned, flips above when there is no room and more room above, and stays
- * `space-8` inside the window. Or pass [anchorBounds] in window coordinates. Width at least the
+ * `space-8` inside the window. Or pass [anchorBounds] in window coordinates. Closed, it adds no
+ * node to the layout it is placed in (no gap in a `spacedBy` column). Width at least the
  * anchor's, at most `popover-max`; height at most `popover-max-height` and the room on the side it
  * opens. On open, focus moves into the first focusable control of [header], else [body], else
  * [footer]; on close it returns to the trigger through the platform's focus owner.
@@ -70,12 +74,11 @@ fun EwmPopover(
     footer: (@Composable () -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit,
 ) {
-    val anchor = rememberEwmAnchorBounds()
-    anchor.Probe()
-    val bounds = anchorBounds ?: anchor.bounds
-    val room = rememberPopoverRoom(bounds)
+    // The layout it is placed in, as the popup reports it while open (no probe node of its own).
+    var placedIn by remember { mutableStateOf<IntRect?>(null) }
+    val room = rememberPopoverRoom(anchorBounds ?: placedIn)
     val focus = remember { FocusRequester() }
-    PopoverLayer(expanded, onDismissRequest, anchorBounds, focus) {
+    PopoverLayer(expanded, onDismissRequest, anchorBounds, focus, onAnchorBounds = { if (it != placedIn) placedIn = it }) {
         PopoverParts(
             modifier
                 .widthIn(min = min(room.anchorWidth, room.maxWidth), max = room.maxWidth)
@@ -107,12 +110,10 @@ fun EwmConfirmPopover(
     text: String? = null,
     anchorBounds: IntRect? = null,
 ) {
-    val anchor = rememberEwmAnchorBounds()
-    anchor.Probe()
-    val bounds = anchorBounds ?: anchor.bounds
-    val room = rememberPopoverRoom(bounds)
+    var placedIn by remember { mutableStateOf<IntRect?>(null) }
+    val room = rememberPopoverRoom(anchorBounds ?: placedIn)
     val focus = remember { FocusRequester() }
-    PopoverLayer(expanded, onDismissRequest, anchorBounds, focus) {
+    PopoverLayer(expanded, onDismissRequest, anchorBounds, focus, onAnchorBounds = { if (it != placedIn) placedIn = it }) {
         ConfirmParts(
             modifier
                 .widthIn(max = min(ConfirmMaxWidth, room.maxWidth))
@@ -130,8 +131,11 @@ fun EwmConfirmPopover(
 /**
  * [EwmConfirmPopover] with its specified buttons (Popover page `--confirm`, ADR-0046-D10):
  * [dismissText] ("取消", a secondary md button) first and focused on open, [confirmText] (the
- * verb, a danger md button) last, both end-aligned. [onConfirm] and [onDismiss] run the action and
- * should close the popover; [onDismiss] defaults to [onDismissRequest].
+ * verb) last as a [confirmVariant] md button ([EwmButtonVariant.Danger] for what cannot be undone,
+ * [EwmButtonVariant.Primary] for a choice that only replaces something, as `EwmDialog` has it),
+ * both end-aligned. [onConfirm] and [onDismiss] run the action and should close the popover;
+ * [onDismiss] defaults to [onDismissRequest]. [confirmTestTag] / [dismissTestTag] tag the two
+ * buttons (tests and agent scripts match on tags, never on the localised labels).
  */
 @Composable
 fun EwmConfirmPopover(
@@ -145,13 +149,20 @@ fun EwmConfirmPopover(
     onDismiss: () -> Unit = onDismissRequest,
     text: String? = null,
     anchorBounds: IntRect? = null,
+    confirmVariant: EwmButtonVariant = EwmButtonVariant.Danger,
+    confirmTestTag: String? = null,
+    dismissTestTag: String? = null,
 ) {
     EwmConfirmPopover(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         title = title,
-        confirmButton = { EwmButton(confirmText, onConfirm, variant = EwmButtonVariant.Danger, size = EwmButtonSize.Md) },
-        dismissButton = { EwmButton(dismissText, onDismiss, variant = EwmButtonVariant.Secondary, size = EwmButtonSize.Md) },
+        confirmButton = {
+            EwmButton(confirmText, onConfirm, confirmTestTag.asTestTag(), variant = confirmVariant, size = EwmButtonSize.Md)
+        },
+        dismissButton = {
+            EwmButton(dismissText, onDismiss, dismissTestTag.asTestTag(), variant = EwmButtonVariant.Secondary, size = EwmButtonSize.Md)
+        },
         modifier = modifier,
         text = text,
         anchorBounds = anchorBounds,
@@ -193,6 +204,7 @@ private fun PopoverLayer(
     onDismissRequest: () -> Unit,
     explicitAnchor: IntRect?,
     focus: FocusRequester,
+    onAnchorBounds: (IntRect) -> Unit,
     content: @Composable () -> Unit,
 ) {
     EwmAnchoredPopup(
@@ -202,6 +214,7 @@ private fun PopoverLayer(
         color = EwmTheme.colors.surface,
         modifier = Modifier.ewmTestTagsAsResourceId(),
         anchorRect = explicitAnchor,
+        onAnchorBounds = onAnchorBounds,
     ) {
         val dismiss = rememberUpdatedState(onDismissRequest)
         // Bubbling, so a search field inside clears its query with Esc before Esc closes this.

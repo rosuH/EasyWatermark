@@ -35,13 +35,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.awtTransferable
@@ -61,7 +55,6 @@ import androidx.compose.ui.awt.SwingWindow
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import androidx.compose.ui.input.key.KeyShortcut
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -157,6 +150,13 @@ import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.desktop_menu_help
+import me.rosuh.easywatermark.shared.generated.resources.desktop_menu_add_images
+import me.rosuh.easywatermark.shared.generated.resources.desktop_menu_export
+import me.rosuh.easywatermark.shared.generated.resources.desktop_menu_file
+import me.rosuh.easywatermark.shared.generated.resources.desktop_window_title
+import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_add
+import me.rosuh.easywatermark.shared.generated.resources.sticker_import
+import me.rosuh.easywatermark.shared.generated.resources.tips_pick_image
 import me.rosuh.easywatermark.shared.generated.resources.ic_app_icon_window
 import me.rosuh.easywatermark.ui.about.AboutScreen
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
@@ -401,6 +401,8 @@ fun launchDesktopWindow() = application {
         )
     }
     var filmstripSwitchJob by remember { mutableStateOf<Job?>(null) }
+    // ⌘0 / Ctrl+0 bumps it: the editor restores the stage's full view (EditorScreen(resetViewRequest)).
+    var resetViewRequest by remember { mutableStateOf(0) }
     val previewImages = remember {
         PreviewImageRepository<ImageBitmap>(
             ownerScope = scope,
@@ -926,8 +928,12 @@ fun launchDesktopWindow() = application {
         }
     }
 
+    // The file dialog's title: Launch's 选择图片 with no batch yet, else the editor's 添加图片 (guide 07 "桌面" ⌘O).
+    val addImagesDialogTitle = stringResource(Res.string.ewm_content_film_add)
+    val chooseImagesDialogTitle = stringResource(Res.string.tips_pick_image)
+
     fun pickOpenImages(owner: java.awt.Frame, append: Boolean = false) {
-        val dialog = FileDialog(owner, if (append) "Add images" else "Open image", FileDialog.LOAD).apply {
+        val dialog = FileDialog(owner, if (append) addImagesDialogTitle else chooseImagesDialogTitle, FileDialog.LOAD).apply {
             isMultipleMode = true
             setFilenameFilter { _, fileName ->
                 fileName.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
@@ -946,6 +952,40 @@ fun launchDesktopWindow() = application {
         }
         val files = DesktopSaveDecision.supportedImageFiles(dialog.files.toList(), IMAGE_EXTENSIONS)
         if (files.isNotEmpty()) openImageFilesBatch(files, append = append)
+    }
+
+    /**
+     * ⌘O / Ctrl+O and File › Add images… (ADR-0046-D9): always adds to the batch; with no batch yet
+     * (Launch) it is Launch's "Choose images" and enters the editor. Replacing the whole batch means
+     * going back to Launch.
+     */
+    fun addImagesFromMenu(owner: java.awt.Frame) {
+        pickOpenImages(owner, append = session.launchScreenUiStateFlow.value.selectedImageList.isNotEmpty())
+    }
+
+    /**
+     * Delete / Backspace in the editor (guide 07 "桌面"): [ref] leaves the batch (the file stays where
+     * it is) and the next photo, else the one before, becomes current, as a filmstrip switch does.
+     * The batch's only photo stays (an empty batch is Back's). Nothing while an import or export runs.
+     */
+    fun removePhotoFromBatch(ref: MediaRef) {
+        if (busy) return
+        val (rest, next) = desktopBatchWithout(session.launchScreenUiStateFlow.value.selectedImageList) { it.uri == ref } ?: return
+        filmstripSwitchJob?.cancel()
+        filmstripSwitchJob = scope.launch {
+            clearLiveLayers()
+            // The same objects go back in: the session keeps their offsets (EnterEditor continuing).
+            session.dispatchAndAwait(
+                AppIntent.EnterEditor(selected = rest, gallerySnapshot = DesktopSessionImport.galleryRows(rest), waterMark = repo.waterMark.first()),
+            )
+            session.dispatchAndAwait(AppIntent.SelectCurrent(next.uri))
+            recomputeCommittedPreviewBucket()
+            previewGeneration++
+            offsetPreviewGeneration += 1
+            val gen = offsetPreviewGeneration
+            refreshPreviewLight(gen = gen, isDraft = false)
+            if (gen == offsetPreviewGeneration) prefetchNeighborWatermarked(next.uri.value, gen)
+        }
     }
 
     fun openExportSheet() {
@@ -1147,7 +1187,7 @@ fun launchDesktopWindow() = application {
     }
     SwingWindow(
         onCloseRequest = ::closeDesktopWindow,
-        title = "EasyWatermark — Desktop",
+        title = stringResource(Res.string.desktop_window_title),
         icon = painterResource(Res.drawable.ic_app_icon_window),
         state = windowState,
         init = { composeWindow ->
@@ -1155,20 +1195,21 @@ fun launchDesktopWindow() = application {
             applyProductWindowChrome(composeWindow, windowChromeColor)
         },
         onPreviewKeyEvent = preview@{ event ->
-            if (event.type != KeyEventType.KeyDown) return@preview false
-            val chord = event.isMetaPressed || event.isCtrlPressed
-            if (!chord) return@preview false
-            when (event.key) {
-                Key.O -> {
-                    // Open / add images (Launch or Editor). Frame from content SideEffect.
-                    val frame = desktopFrame
-                    if (frame != null) {
-                        pickOpenImages(frame, append = productRoute == ProductShellNav.Route.Editor)
-                    }
+            // Guide 07 "桌面": ⌘0 / Ctrl+0 restores the stage's full view in the editor (a text field
+            // has no use for the chord). Delete is the editor's own, after the focused control.
+            if (productRoute == ProductShellNav.Route.Editor && isDesktopResetViewChord(event)) {
+                resetViewRequest += 1
+                return@preview true
+            }
+            // H6: the window also answers ⌘O and ⌘S itself (the menu carries the same accelerators).
+            // ⌘⇧S is left to the menu's Save As… accelerator: before, it was swallowed here as ⌘S.
+            when (DesktopFileCommand.of(event)) {
+                DesktopFileCommand.AddImages -> {
+                    // Frame from content SideEffect.
+                    desktopFrame?.let { addImagesFromMenu(it) }
                     true
                 }
-                Key.S -> {
-                    // Save / export entry (H6).
+                DesktopFileCommand.Export -> {
                     if (productRoute == ProductShellNav.Route.Editor) {
                         openExportSheet()
                         true
@@ -1176,23 +1217,35 @@ fun launchDesktopWindow() = application {
                         false
                     }
                 }
-                else -> false
+                DesktopFileCommand.SaveAs, null -> false
             }
         },
     ) {
-        // H6: MenuBar + KeyShortcut (Cmd/Ctrl). Window onKeyEvent also handles O/S.
-        val isMac = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
-        fun accel(key: Key, shift: Boolean = false) =
-            if (isMac) KeyShortcut(key, meta = true, shift = shift)
-            else KeyShortcut(key, ctrl = true, shift = shift)
+        // H6: MenuBar + KeyShortcut (Cmd/Ctrl) from DesktopFileCommand. Guide 07 "桌面": File holds
+        // Add images… · Export… · Save As…; About is the app menu's (macOS) or Help's (Windows, Linux).
+        val isMac = isMacOs()
+        val inEditor = productRoute == ProductShellNav.Route.Editor
+        val saveAsDialogTitle = stringResource(Res.string.desktop_save_as_dialog_title)
         MenuBar {
-            Menu("File", mnemonic = 'F') {
-                Item("Open…", shortcut = accel(Key.O), onClick = { pickOpenImages(window, append = false) })
-                Item("Add images…", shortcut = accel(Key.O, shift = true), onClick = { pickOpenImages(window, append = true) })
-                Item("Export…", shortcut = accel(Key.S), onClick = { openExportSheet() })
-                Item("Save As…", shortcut = accel(Key.S, shift = true), onClick = {
-                    saveAsExactPath(window, dialogTitle = "Save As")
-                })
+            Menu(stringResource(Res.string.desktop_menu_file), mnemonic = 'F') {
+                Item(
+                    stringResource(Res.string.desktop_menu_add_images),
+                    shortcut = DesktopFileCommand.AddImages.keyShortcut(isMac),
+                    onClick = { addImagesFromMenu(window) },
+                )
+                // Export and Save As act on the editor's batch: nothing to act on elsewhere.
+                Item(
+                    stringResource(Res.string.desktop_menu_export),
+                    enabled = inEditor,
+                    shortcut = DesktopFileCommand.Export.keyShortcut(isMac),
+                    onClick = { openExportSheet() },
+                )
+                Item(
+                    stringResource(Res.string.desktop_save_as),
+                    enabled = inEditor,
+                    shortcut = DesktopFileCommand.SaveAs.keyShortcut(isMac),
+                    onClick = { saveAsExactPath(window, dialogTitle = saveAsDialogTitle) },
+                )
             }
             // ADR-0046-D5: About lives in the application menu; macOS gets it from the about handler below.
             if (!isMac) {
@@ -1292,7 +1345,7 @@ fun launchDesktopWindow() = application {
                         markAccess = launchMarkAccess,
                         dropTarget = true,
                         dragOver = launchDragOver,
-                        pickShortcut = if (isMac) "⌘O" else "Ctrl+O",
+                        pickShortcut = DesktopFileCommand.AddImages.label(isMac),
                         modifier = Modifier
                             .fillMaxSize()
                             .dragAndDropTarget(shouldStartDragAndDrop = { hasFileList(it) }, target = launchDrop),
@@ -1412,8 +1465,9 @@ fun launchDesktopWindow() = application {
                             }
                         }
                     }
+                    val importStickerDialogTitle = stringResource(Res.string.sticker_import)
                     fun importSticker() {
-                        val dialog = FileDialog(window, "Open icon", FileDialog.LOAD).apply {
+                        val dialog = FileDialog(window, importStickerDialogTitle, FileDialog.LOAD).apply {
                             setFilenameFilter { _, fileName ->
                                 fileName.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
                             }
@@ -1793,11 +1847,13 @@ fun launchDesktopWindow() = application {
                         } else {
                             me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets.None
                         },
-                        // The File menu's accelerators as they are today (Add images… is ⇧O).
+                        // ADR-0046-D12: the toolbar tooltips show the File menu's real accelerators.
                         shortcuts = me.rosuh.easywatermark.ui.editor.EditorShortcutLabels(
-                            addImages = if (isMacOs()) "⌘⇧O" else "Ctrl+Shift+O",
-                            export = if (isMacOs()) "⌘S" else "Ctrl+S",
+                            addImages = DesktopFileCommand.AddImages.label(),
+                            export = DesktopFileCommand.Export.label(),
                         ),
+                        resetViewRequest = resetViewRequest,
+                        onRemovePhoto = { info -> removePhotoFromBatch(info.uri) },
                         initialInspectorTab = e2eInspectorTab,
                         forcedOptionIndex = if (
                             System.getProperty("ewm.desktop.forceMarkMode")

@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.Popup
@@ -76,7 +77,13 @@ internal expect fun ewmPopupProperties(focusable: Boolean, dismissible: Boolean,
  *   for a display-only layer (Tooltip): it takes no focus and, on Android, no touches.
  * - [modifier] applies to the visible box (width limits, semantics, test tags); the content is
  *   clipped to [shape]; content colour inside is `ink`.
- * - Place it inside the anchor's layout, or pass [anchorRect] in window coordinates.
+ * - Place it inside the anchor's layout, or pass [anchorRect] in window coordinates, or
+ *   [anchorPoint] (a zero-size anchor at that offset inside the layout it is placed in).
+ * - [onAnchorBounds] hears the window bounds of the layout it is placed in at each placement, for
+ *   sizing against the anchor (Popover, Menu) without a probe node of the caller's own.
+ * - While closed (and its exit has ended) it emits no layout node at all, so it never takes part in
+ *   the arrangement of the layout it is placed in (a zero-size child inside `spacedBy` adds a gap).
+ *   While open, the platform `Popup` keeps one zero-size node there; place it beside its trigger.
  *
  * Where popups clip (Android) the popup is padded by the shadow's outsets, a tap in that padding
  * counts as outside, and placement keeps clear of the system bars and the keyboard. Focus in and
@@ -95,6 +102,8 @@ fun EwmAnchoredPopup(
     anchorRect: IntRect? = null,
     focusable: Boolean = onDismissRequest != null,
     shadow: EwmShadowSpec = EwmTheme.shadow.shadowPopover,
+    anchorPoint: IntOffset? = null,
+    onAnchorBounds: ((IntRect) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val state = remember { MutableTransitionState(false) }
@@ -117,12 +126,13 @@ fun EwmAnchoredPopup(
     } else {
         EwmPopupInsets.None
     }
-    val anchor = if (anchorRect != null && ewmPopupAnchorExcludesSystemBars) {
+    val barsShift = if (ewmPopupAnchorExcludesSystemBars) {
         val bars = WindowInsets.systemBars
-        anchorRect.translate(-bars.getLeft(density, direction), -bars.getTop(density))
+        IntOffset(bars.getLeft(density, direction), bars.getTop(density))
     } else {
-        anchorRect
+        IntOffset.Zero
     }
+    val anchor = anchorRect?.translate(-barsShift.x, -barsShift.y)
     val provider = rememberPopupPositionProvider(
         side = side,
         align = align,
@@ -131,7 +141,10 @@ fun EwmAnchoredPopup(
         shadow = if (padded) shadow else null,
         anchorRect = anchor,
         unusable = unusable,
+        pointInParent = anchorPoint,
+        parentShift = barsShift,
     )
+    provider.onParentBounds = onAnchorBounds
     val leaving = rememberUpdatedState(!visible)
     val dismiss = rememberUpdatedState(onDismissRequest)
     val dismissible = onDismissRequest != null && visible

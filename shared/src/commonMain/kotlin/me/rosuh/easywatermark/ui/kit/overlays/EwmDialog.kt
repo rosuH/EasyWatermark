@@ -141,7 +141,7 @@ internal fun EwmDialogButton(text: String, onClick: () -> Unit, variant: EwmButt
     EwmButton(text, onClick, modifier, variant = variant, size = EwmButtonSize.Lg, fill = true)
 }
 
-private fun String?.asTestTag(): Modifier = if (this != null) Modifier.testTag(this) else Modifier
+internal fun String?.asTestTag(): Modifier = if (this != null) Modifier.testTag(this) else Modifier
 
 @Composable
 private fun DialogPanel(

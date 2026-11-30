@@ -1,16 +1,13 @@
 package me.rosuh.easywatermark.ui.editor.tools.sticker
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -19,42 +16,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.state.ToggleableState
 import me.rosuh.easywatermark.data.model.Sticker
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.cd_sticker_close
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_grid_label
-import me.rosuh.easywatermark.shared.generated.resources.preview_selection_done
-import me.rosuh.easywatermark.shared.generated.resources.sticker_delete_batch_confirm
-import me.rosuh.easywatermark.shared.generated.resources.sticker_delete_selected
-import me.rosuh.easywatermark.shared.generated.resources.sticker_delete_title
-import me.rosuh.easywatermark.shared.generated.resources.sticker_label_user
-import me.rosuh.easywatermark.shared.generated.resources.sticker_manage
-import me.rosuh.easywatermark.shared.generated.resources.sticker_select_all
 import me.rosuh.easywatermark.shared.generated.resources.sticker_selected_count
-import me.rosuh.easywatermark.shared.generated.resources.template_delete
-import me.rosuh.easywatermark.shared.generated.resources.tips_cancel_dialog
 import me.rosuh.easywatermark.ui.editor.tools.EditorDockLibraryPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
-import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGrid
-import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridDefaults
-import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridItem
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLayout
-import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridTile
-import me.rosuh.easywatermark.ui.kit.content.EwmStickerManageBar
-import me.rosuh.easywatermark.ui.kit.inputs.EwmCheckbox
-import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonSize
-import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
-import me.rosuh.easywatermark.ui.kit.overlays.EwmMenu
-import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuAnchor
-import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuItem
 import me.rosuh.easywatermark.ui.theme.EwmDensity
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -128,42 +100,14 @@ object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
     override fun RowScope.HeaderActions(context: EditorToolPanelContext, state: StickerLibraryState) {
         // The pencil exists only while there is something to manage (ADR-0041-A5); manage mode has its own header.
         if (state.manage != null || context.stickers.stickers.isEmpty()) return
-        Box(Modifier.testTag(StickerTags.Manage)) {
-            EwmStickerGridDefaults.ManageButton(
-                stringResource(Res.string.sticker_manage),
-                { state.manage = emptySet() },
-                Modifier.testTag(StickerTags.OldManage),
-                size = EwmIconButtonSize.Regular,
-            )
-        }
+        StickerManageButton({ state.manage = emptySet() }, EwmIconButtonSize.Regular)
     }
 
     @Composable
     override fun header(context: EditorToolPanelContext, state: StickerLibraryState): (@Composable RowScope.() -> Unit)? {
         val manage = state.manage ?: return null
-        val ids = context.stickers.stickers.map { it.id }
-        val selectAll = when {
-            manage.isEmpty() -> ToggleableState.Off
-            ids.all { it in manage } -> ToggleableState.On
-            else -> ToggleableState.Indeterminate
-        }
-        val count = stringResource(Res.string.sticker_selected_count, manage.size)
-        val selectAllLabel = stringResource(Res.string.sticker_select_all)
-        val doneLabel = stringResource(Res.string.preview_selection_done)
-        return {
-            EwmStickerManageBar(
-                count = count,
-                selectAll = {
-                    EwmCheckbox(
-                        selectAll,
-                        onClick = { state.manage = if (selectAll == ToggleableState.On) emptySet() else ids.toSet() },
-                        modifier = Modifier.testTag(StickerTags.SelectAll).semantics { contentDescription = selectAllLabel },
-                    )
-                },
-                done = { EwmIconButton(EwmIcons.Check, doneLabel, { state.manage = null }, Modifier.testTag(StickerTags.ManageDone)) },
-                modifier = Modifier.weight(1f),
-            )
-        }
+        val mine = context.stickers.stickers
+        return { StickerManageBar(manage, mine, { state.manage = it }, Modifier.weight(1f)) }
     }
 
     @Composable
@@ -175,12 +119,7 @@ object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
 
         val reload by rememberUpdatedState(binding.onReload)
         LaunchedEffect(Unit) { reload() }
-        // Ticks follow the list: deleted stickers drop out, and manage mode ends with the last one.
-        LaunchedEffect(mine) {
-            val manage = state.manage ?: return@LaunchedEffect
-            val ids = mine.mapTo(HashSet()) { it.id }
-            state.manage = if (ids.isEmpty()) null else manage.filterTo(HashSet()) { it in ids }
-        }
+        KeepManageInStep(mine, { state.manage }, { state.manage = it })
         // The first import adds the 我的 row above 无 · 导入: show it (the imported sticker is first there
         // and applied, so this agrees with the reveal on opening). Later imports keep the position.
         var hadMine by remember { mutableStateOf(mine.isNotEmpty()) }
@@ -190,36 +129,25 @@ object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
         }
         context.dock.BackLayer(enabled = state.manage != null) { state.manage = null }
 
-        val builtInPainters = BuiltInSticker.entries.associateWith { painterResource(it.drawable) }
-        val builtIns = BuiltInSticker.entries.map { sticker ->
-            EwmStickerGridItem(sticker, stringResource(sticker.label), builtInPainters[sticker], familyStart = sticker.familyStart)
-        }
-        val mineItems = mine.mapIndexed { index, sticker ->
-            key(sticker.id) {
-                EwmStickerGridItem(sticker.id, stringResource(Res.string.sticker_label_user, index + 1), rememberUserStickerPainter(sticker.icon))
-            }
-        }
+        val content = stickerGridContent(mine)
         val manage = state.manage
         val ticked = manage?.size ?: 0
 
         EwmStickerGrid(
-            mine = mineItems,
-            builtIns = builtIns,
+            mine = content.mine,
+            builtIns = content.builtIns,
             // Manage mode draws no applied highlight, and it never scrolls (StickerGrid): a library
             // opened straight into manage mode (a long press in the row) stays at its top, on 我的,
             // because the kit's reveal-on-opening treats "nothing applied" as the top.
             applied = if (manage != null) null else appliedStickerKey(context.waterMark, mine),
             labels = stickerGridLabels(),
-            onApply = { key -> binding.apply(key, (key as? BuiltInSticker)?.let { builtInPainters[it] }, mine) },
+            onApply = { key -> binding.apply(key, content.painter(key), mine) },
             onClear = context.events.onClearWatermark,
             onImport = binding.onImport,
             modifier = Modifier.fillMaxSize(),
             layout = EwmStickerGridLayout.Library,
             manage = manage,
-            onToggle = { key ->
-                val current = state.manage
-                if (current != null && key is String) state.manage = if (key in current) current - key else current + key
-            },
+            onToggle = { key -> state.manage = state.manage?.toggled(key) },
             onEnterManage = { key ->
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 state.manage = setOfNotNull(key as? String)
@@ -228,53 +156,23 @@ object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
             onRemove = if (pointer) ({ key -> state.askDelete(mine.filter { it.id == key }) }) else null,
             onContextMenu = if (pointer) ({ key, at -> (key as? String)?.let { state.menu = it to at } }) else null,
             scrollState = state.scroll,
-            itemTestTag = { tile ->
-                when (tile) {
-                    EwmStickerGridTile.None -> StickerTags.None
-                    EwmStickerGridTile.Import -> StickerTags.Import
-                    EwmStickerGridTile.All -> StickerTags.All
-                    is EwmStickerGridTile.Sticker -> StickerTags.tile(tile.key)
-                }
-            },
+            itemTestTag = stickerGridTileTag,
             deleteFoot = {
-                Box(Modifier.fillMaxWidth().testTag(StickerTags.OldDelete)) {
-                    EwmStickerGridDefaults.DeleteButton(
-                        stringResource(Res.string.sticker_delete_selected, ticked),
-                        { state.askDelete(mine.filter { it.id in (state.manage ?: emptySet()) }) },
-                        Modifier.testTag(StickerTags.Delete),
-                        enabled = ticked > 0,
-                    )
-                }
+                StickerDeleteButton(ticked) { state.askDelete(mine.filter { it.id in (state.manage ?: emptySet()) }) }
             },
         )
 
-        val menu = state.menu
-        val deleteText = stringResource(Res.string.template_delete)
-        EwmMenu(
-            expanded = menu != null,
-            onDismissRequest = { state.menu = null },
-            contentDescription = stringResource(Res.string.ewm_content_sticker_grid_label),
-            anchor = EwmMenuAnchor.AtWindow(menu?.second ?: Offset.Zero),
-        ) {
-            EwmMenuItem(deleteText, onClick = {
-                val id = state.menu?.first
-                state.menu = null
-                state.askDelete(mine.filter { it.id == id })
-            }, danger = true)
-        }
+        StickerContextMenu(state.menu, onDismiss = { state.menu = null }) { id, _ -> state.askDelete(mine.filter { it.id == id }) }
 
-        EwmDialog(
+        StickerDeleteDialog(
             visible = state.confirmVisible,
-            onDismissRequest = { state.confirmVisible = false },
-            title = stringResource(Res.string.sticker_delete_title),
-            text = stringResource(Res.string.sticker_delete_batch_confirm, state.confirmTargets.size),
-            confirmText = deleteText,
+            count = state.confirmTargets.size,
+            onDismiss = { state.confirmVisible = false },
             onConfirm = {
                 state.confirmVisible = false
                 state.manage = null
                 binding.onDelete(state.confirmTargets)
             },
-            dismissText = stringResource(Res.string.tips_cancel_dialog),
         )
     }
 }

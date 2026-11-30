@@ -64,10 +64,6 @@ import me.rosuh.easywatermark.shared.generated.resources.font_system_loading
 import me.rosuh.easywatermark.shared.generated.resources.font_tab_imported
 import me.rosuh.easywatermark.shared.generated.resources.font_tab_system
 import me.rosuh.easywatermark.shared.generated.resources.font_unavailable
-import me.rosuh.easywatermark.shared.generated.resources.text_typeface_bold
-import me.rosuh.easywatermark.shared.generated.resources.text_typeface_bold_italic
-import me.rosuh.easywatermark.shared.generated.resources.text_typeface_italic
-import me.rosuh.easywatermark.shared.generated.resources.text_typeface_normal
 import me.rosuh.easywatermark.ui.FontNameQuery
 import me.rosuh.easywatermark.ui.FontPanelEvent
 import me.rosuh.easywatermark.ui.FontPanelUiState
@@ -108,9 +104,11 @@ class FontLibraryState internal constructor() {
 }
 
 /**
- * The font list as the expanded dock (EditorPhoneLists "字体列表", ADR-0035-A3): search, System /
- * Imported, font rows (System default first, each sampling the watermark text in its own face),
- * "Import from folder" pinned at the bottom. Picking applies at once and the list stays open; a font
+ * The font list as the expanded dock (EditorPhoneLists "字体列表", ADR-0035-A3) and the touch
+ * inspector's drill-in page (ADR-0035-A2, EditorTablet): search, System / Imported, font rows (System
+ * default first, each sampling the watermark text in its own face), then "Import from folder" with
+ * the import progress as the list's [foot] (under the body in the dock, in the page's footer on the
+ * inspector). Picking applies at once and the list stays open; a font
  * that must load first shows its row busy and turns selected when it lands. Sends
  * `FontPanelEvent.Open` once per opening and `Dismiss` when it closes, as the old sheet host did.
  *
@@ -121,11 +119,7 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
     @Composable
     override fun rememberState(context: EditorToolPanelContext): FontLibraryState {
         val state = remember { FontLibraryState() }
-        val events by rememberUpdatedState(context.events)
-        DisposableEffect(Unit) {
-            events.onFontPanelEvent(FontPanelEvent.Open)
-            onDispose { events.onFontPanelEvent(FontPanelEvent.Dismiss) }
-        }
+        FontListOpenEvents(context)
         return state
     }
 
@@ -146,75 +140,19 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
         val fonts = context.fontPanel
         val send = context.events.onFontPanelEvent
         val waterMark = context.waterMark
-        // The notice names the style that was applied: the repository falls back to the nearest style
-        // the font has, which is not always Normal.
-        val resetNotices = Typefaces.associateWith { stringResource(Res.string.font_style_reset_to, stringResource(typefaceLabel(it))) }
-
-        // The repository writes the font and its fallback weight in one edit: when the pick lands with
-        // a different weight than before, the weight was reset.
-        LaunchedEffect(waterMark.fontRef, waterMark.textTypeface) {
-            val awaiting = state.awaitingRef ?: return@LaunchedEffect
-            if (waterMark.fontRef != awaiting) return@LaunchedEffect
-            state.awaitingRef = null
-            if (waterMark.textTypeface != state.weightBefore) resetNotices[waterMark.textTypeface]?.let(context.stageNotices::show)
-        }
-        val pick: (WatermarkFontRef) -> Unit = { ref ->
-            context.stageNotices.clear()
-            if (ref != waterMark.fontRef) {
-                state.awaitingRef = ref
-                state.weightBefore = waterMark.textTypeface
-            }
-            send(FontPanelEvent.Select(ref))
-        }
-
-        val tab = fonts.sourceTab
-        val loading = when (tab) {
-            FontSourceTab.System -> fonts.systemLoading && fonts.systemFonts.isEmpty()
-            FontSourceTab.Imported -> fonts.importedLoading && fonts.importedFonts.isEmpty()
-        }
-        val controls: @Composable () -> Unit = {
-            EwmSearchField(
-                query = state.query,
-                onQueryChange = { next ->
-                    state.query = next
-                    send(if (next.isEmpty()) FontPanelEvent.ClearSearch else FontPanelEvent.SearchQuery(next))
-                },
-                placeholder = stringResource(Res.string.font_search_placeholder),
-                clearContentDescription = stringResource(Res.string.cd_font_search_clear),
-                modifier = Modifier.fillMaxWidth().testTag(FontTags.Search),
-                enabled = !loading,
-                clearTestTag = FontTags.SearchClear,
-            )
-            EwmSegmentedControl(
-                items = listOf(
-                    EwmSegment(FontSourceTab.System, stringResource(Res.string.font_tab_system)),
-                    EwmSegment(FontSourceTab.Imported, stringResource(Res.string.font_tab_imported)),
-                ),
-                selected = tab,
-                onSelect = { if (it != tab) send(FontPanelEvent.SourceTab(it)) },
-                contentDescription = stringResource(Res.string.editor_font_source),
-                modifier = Modifier.fillMaxWidth().testTag(FontTags.SourceTabs),
-                itemTestTag = { FontTags.source(it == FontSourceTab.Imported) },
-            )
-            if (fonts.unavailableMessage != null) {
-                // The reason itself is an exception text (guide 11: never shown); the sentence says what to do.
-                EwmHint(stringResource(Res.string.font_unavailable), Modifier.testTag(FontTags.Unavailable), icon = EwmIcons.Warning)
-            }
-            if (tab == FontSourceTab.System && fonts.systemListRestricted) {
-                EwmHint(stringResource(Res.string.font_android_legacy_system), Modifier.testTag(FontTags.LegacyNote), icon = EwmIcons.Note)
-            }
-        }
+        val pick = rememberFontPick(context, state)
+        val loading = fontListLoading(fonts)
         val space = EwmTheme.space
         BoxWithConstraints(Modifier.fillMaxSize().testTag(FontTags.Panel)) {
             // EditorPhoneLists: only the list scrolls, search and source stay. A short window (split
-            // screen, 360 high) leaves the list no room under them and the pinned import foot: then
-            // search and source scroll with the rows, so at least the rows are reachable. "No room"
-            // = less than two rows once the two controls and the foot have their targets.
+            // screen, 360 high) leaves the list no room under them (the import foot is outside this
+            // body): then search and source scroll with the rows, so at least the rows are
+            // reachable. "No room" = less than two rows once the two controls have their targets.
             val target = context.density.target
-            val fixed = target * 2 + space.space8 * 2 + target + space.space8
+            val fixed = target * 2 + space.space8
             val scrollControls = maxHeight < fixed + target * 2
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(space.space8)) {
-                if (!scrollControls) controls()
+                if (!scrollControls) FontListControls(fonts, state, send, loading)
                 FontList(
                     fonts = fonts,
                     query = state.query,
@@ -229,15 +167,101 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
                             Column(
                                 Modifier.fillMaxWidth().padding(bottom = space.space8).testTag(FontTags.ScrollingControls),
                                 verticalArrangement = Arrangement.spacedBy(space.space8),
-                            ) { controls() }
+                            ) { FontListControls(fonts, state, send, loading) }
                         }
                     } else {
                         null
                     },
                 )
-                ImportFoot(fonts, state, send)
             }
         }
+    }
+
+    /** "Import from folder" (or "Cancel import") with the import's progress and result above it. */
+    @Composable
+    override fun foot(context: EditorToolPanelContext, state: FontLibraryState): (@Composable ColumnScope.() -> Unit) =
+        { FontImportFoot(context.fontPanel, state, context.events.onFontPanelEvent) }
+}
+
+// The list's parts, shared by the dock's expanded list and the touch inspector's drill-in page
+// (FontLibraryPanel above) and the pointer inspector's Popover (FontInspectorGroup).
+
+/** Sends `FontPanelEvent.Open` when it enters composition and `Dismiss` when it leaves: once per opening of the list. */
+@Composable
+internal fun FontListOpenEvents(context: EditorToolPanelContext) {
+    val events by rememberUpdatedState(context.events)
+    DisposableEffect(Unit) {
+        events.onFontPanelEvent(FontPanelEvent.Open)
+        onDispose { events.onFontPanelEvent(FontPanelEvent.Dismiss) }
+    }
+}
+
+/**
+ * Picking a font: clears the stage notice and sends `Select`. When the pick lands with another
+ * weight than before (the repository writes the font and its fallback weight in one edit), the
+ * notice `font_style_reset_to` goes to the stage band (guide 07), never into the list. It names the
+ * style that was applied: the repository falls back to the nearest style the font has.
+ */
+@Composable
+internal fun rememberFontPick(context: EditorToolPanelContext, state: FontLibraryState): (WatermarkFontRef) -> Unit {
+    val waterMark = context.waterMark
+    val send = context.events.onFontPanelEvent
+    val resetNotices = Typefaces.associateWith { stringResource(Res.string.font_style_reset_to, stringResource(fontWeightLabel(it))) }
+    LaunchedEffect(waterMark.fontRef, waterMark.textTypeface) {
+        val awaiting = state.awaitingRef ?: return@LaunchedEffect
+        if (waterMark.fontRef != awaiting) return@LaunchedEffect
+        state.awaitingRef = null
+        if (waterMark.textTypeface != state.weightBefore) resetNotices[waterMark.textTypeface]?.let(context.stageNotices::show)
+    }
+    return { ref ->
+        context.stageNotices.clear()
+        if (ref != waterMark.fontRef) {
+            state.awaitingRef = ref
+            state.weightBefore = waterMark.textTypeface
+        }
+        send(FontPanelEvent.Select(ref))
+    }
+}
+
+/** The shown source's list is still loading and has nothing yet (search waits for it). */
+internal fun fontListLoading(fonts: FontPanelUiState): Boolean = when (fonts.sourceTab) {
+    FontSourceTab.System -> fonts.systemLoading && fonts.systemFonts.isEmpty()
+    FontSourceTab.Imported -> fonts.importedLoading && fonts.importedFonts.isEmpty()
+}
+
+/** Search, System / Imported, and the notes about the source (unavailable fonts, Android's restricted system list). */
+@Composable
+internal fun FontListControls(fonts: FontPanelUiState, state: FontLibraryState, send: (FontPanelEvent) -> Unit, loading: Boolean) {
+    val tab = fonts.sourceTab
+    EwmSearchField(
+        query = state.query,
+        onQueryChange = { next ->
+            state.query = next
+            send(if (next.isEmpty()) FontPanelEvent.ClearSearch else FontPanelEvent.SearchQuery(next))
+        },
+        placeholder = stringResource(Res.string.font_search_placeholder),
+        clearContentDescription = stringResource(Res.string.cd_font_search_clear),
+        modifier = Modifier.fillMaxWidth().testTag(FontTags.Search),
+        enabled = !loading,
+        clearTestTag = FontTags.SearchClear,
+    )
+    EwmSegmentedControl(
+        items = listOf(
+            EwmSegment(FontSourceTab.System, stringResource(Res.string.font_tab_system)),
+            EwmSegment(FontSourceTab.Imported, stringResource(Res.string.font_tab_imported)),
+        ),
+        selected = tab,
+        onSelect = { if (it != tab) send(FontPanelEvent.SourceTab(it)) },
+        contentDescription = stringResource(Res.string.editor_font_source),
+        modifier = Modifier.fillMaxWidth().testTag(FontTags.SourceTabs),
+        itemTestTag = { FontTags.source(it == FontSourceTab.Imported) },
+    )
+    if (fonts.unavailableMessage != null) {
+        // The reason itself is an exception text (guide 11: never shown); the sentence says what to do.
+        EwmHint(stringResource(Res.string.font_unavailable), Modifier.testTag(FontTags.Unavailable), icon = EwmIcons.Warning)
+    }
+    if (tab == FontSourceTab.System && fonts.systemListRestricted) {
+        EwmHint(stringResource(Res.string.font_android_legacy_system), Modifier.testTag(FontTags.LegacyNote), icon = EwmIcons.Note)
     }
 }
 
@@ -247,8 +271,14 @@ private class FontListItem(val ref: WatermarkFontRef, val name: String, val fami
 /** What the list says besides its rows (alone and centred when there are none, else after them). */
 private class FontListStatus(val text: String, val tag: String, val busy: Boolean = false, val announce: Boolean = false, val icon: Boolean = false)
 
+/**
+ * The font rows of the shown source (System default first in the system list), each sampling
+ * [sample] in its own face, with the list's status (loading, error, empty, no match) alone and
+ * centred or after the rows. One Tab stop: ↑ ↓ move and pick, Home / End, unavailable rows skipped.
+ * [header] scrolls with the rows (short windows). It scrolls itself: give it a bounded height.
+ */
 @Composable
-private fun FontList(
+internal fun FontList(
     fonts: FontPanelUiState,
     query: String,
     loading: Boolean,
@@ -370,12 +400,12 @@ private fun StatusLine(status: FontListStatus, modifier: Modifier = Modifier) {
 
 /** The import progress and result above the pinned "Import from folder" (or "Cancel import" while it runs). */
 @Composable
-private fun ImportFoot(fonts: FontPanelUiState, state: FontLibraryState, send: (FontPanelEvent) -> Unit) {
+internal fun FontImportFoot(fonts: FontPanelUiState, state: FontLibraryState, send: (FontPanelEvent) -> Unit, modifier: Modifier = Modifier) {
     val progress = fonts.importProgress
     val importing = progress is FontImportProgress.Running
     val done = progress as? FontImportProgress.Done
     Column(
-        Modifier.fillMaxWidth().padding(top = EwmTheme.space.space8),
+        modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space8),
     ) {
         if (importing && rememberEwmDelayedBusy(true)) {
@@ -425,14 +455,6 @@ private fun ImportFoot(fonts: FontPanelUiState, state: FontLibraryState, send: (
 }
 
 private val Typefaces = listOf(TextTypeface.Normal, TextTypeface.Bold, TextTypeface.Italic, TextTypeface.BoldItalic)
-
-/** The weight's name (FontToolPanel's segment labels). */
-private fun typefaceLabel(typeface: TextTypeface) = when (typeface) {
-    TextTypeface.Normal -> Res.string.text_typeface_normal
-    TextTypeface.Bold -> Res.string.text_typeface_bold
-    TextTypeface.Italic -> Res.string.text_typeface_italic
-    TextTypeface.BoldItalic -> Res.string.text_typeface_bold_italic
-}
 
 /** As the old panel: at most eight failed files listed. */
 private const val MaxFailureLines = 8

@@ -121,7 +121,7 @@ Empty `cases: []` rows are honest gaps.
 | `launch-to-about` | normal | real (11) | real (11) | real (9) | 13 |
 | `editor-to-about` | normal | real (3) | real (3) | real (3) | 3 |
 | `launch-to-gallery` | normal | real (13) | none (13) | none (13) | 13 |
-| `editor-to-template-sheet` | normal | real (4) | real (5) | real (4) | 5 |
+| `editor-to-template-sheet` | normal | real (4) | real (5) | real (6) | 7 |
 | `editor-to-text-edit-sheet` | normal | real (1) | real (2) | real (1) | 2 |
 | `editor-to-custom-color-sheet` | edge | real (9) | real (9) | real (9) | 9 |
 | `editor-to-save-export-sheet` | core | real (6) | real (3) | real (2) | 7 |
@@ -194,7 +194,7 @@ Covered: 29 / 30.
 | `launch-to-about` | all | 1 |
 | `editor-to-about` | all | 1 |
 | `launch-to-gallery` | all | 1 |
-| `editor-to-template-sheet` | all | 1 |
+| `editor-to-template-sheet` | all | 3 |
 | `editor-to-text-edit-sheet` | all | 1 |
 | `editor-to-custom-color-sheet` | all | 1 |
 | `editor-to-save-export-sheet` | all | 1 |
@@ -416,7 +416,7 @@ Covered: 3 / 30.
 
 - Path: `editor` → `template_sheet`
 - Trigger: `tag` `watermarkTextTemplateIcon`
-- Drive: android `real`; ios `real`; desktop `real`
+- Drive: android `real`; ios `real`; desktop `real` via inspector windows (>= 800 wide, every Desktop window by default): no trigger, the template list stands inline in the Content group (templateListSheet, ADR-0026-A7); narrow windows use the phone dock's watermarkTextTemplateIcon
 - Owners: `shared/ui`, `shared/domain`
 - L0:
   - Template dialogs update editor UI state (`SessionReducerTest.templateDialogs_updateUiState`)
@@ -424,6 +424,8 @@ Covered: 3 / 30.
   - Template editor sees a present DAO as available (`TemplateEditorTest.isDaoNull_false_when_dao_present`)
 - L1:
   - Save, apply, then delete a template (`L1ProductUiTest.templateSaveApplyDelete`)
+  - Inspector window: the template list stands inline in the Content group (`ContentTextInspectorGroupUiTest.templatesAreInline_anExpandedListCollapsesIntoTheGroup`) (desktop)
+  - Inspector window: a template row asks in a Popover, then applies (`ContentTextInspectorGroupUiTest.pointer_aRowAsksInAPopover_thenUses`) (desktop)
 - L2:
   - Templates can be saved, applied, and deleted on device (`PickerFlowUITests.testTemplatesSaveApplyDelete`) (ios)
 

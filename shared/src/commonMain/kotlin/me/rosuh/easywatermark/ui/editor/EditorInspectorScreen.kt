@@ -48,11 +48,16 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -206,9 +211,13 @@ internal fun EditorInspectorScreen(
     val scope = rememberCoroutineScope()
     val groupsScroll = rememberScrollState()
     val groupSpans = remember { mutableStateMapOf<EditorTool, InspectorGroupSpan>() }
+    // Each group's own box, for revealing a span inside it (read on demand, never drawn from).
+    val groupCoords = remember { HashMap<EditorTool, LayoutCoordinates>() }
     val textFieldFocus = remember { FocusRequester() }
     val feet = remember { mutableStateListOf<PinnedFootEntry>() }
-    val actions = remember { InspectorActionsImpl(textFieldFocus, feet) }
+    val actions = remember { InspectorActionsImpl(textFieldFocus, feet, memory) }
+    // ADR-0041-A7: a library that opens with the five-group inspector reveals its applied row once.
+    if (!rail) memory.noteFirstShowing(waterMark.markMode == WatermarkMode.Image)
     fun reveal(tool: EditorTool, animate: Boolean) {
         memory.setExpanded(tool, true)
         scope.launch {
@@ -219,6 +228,21 @@ internal fun EditorInspectorScreen(
         }
     }
     actions.revealTool = { reveal(it, animate = true) }
+    actions.revealSpan = reveal@{ tool, node, top, bottom ->
+        val group = groupCoords[tool]?.takeIf { it.isAttached } ?: return@reveal
+        val span = groupSpans[tool] ?: return@reveal
+        if (!node.isAttached) return@reveal
+        val viewport = groupsScroll.viewportSize.toFloat()
+        if (viewport <= 0f) return@reveal
+        val y = span.top + group.localPositionOf(node, Offset(0f, top)).y
+        val h = bottom - top
+        val viewTop = groupsScroll.value.toFloat()
+        if (y >= viewTop - 0.5f && y + h <= viewTop + viewport + 0.5f) return@reveal
+        // Half the span above it where the room allows (StickerGrid reveal), as a jump.
+        val above = max(0f, min(h / 2f, viewport - h))
+        val target = (y - above).roundToInt().coerceIn(0, groupsScroll.maxValue)
+        scope.launch { groupsScroll.scrollTo(target) }
+    }
 
     // The second tap on a selected text watermark (ADR-0040-A5): the five-group inspector focuses
     // the Content group's field; without one (and in the rail layout) it opens the typing page.
@@ -475,12 +499,28 @@ internal fun EditorInspectorScreen(
                                     width = spec.inspectorWidth ?: EwmInspectorWidth.S,
                                     collapsible = spec.inspectorCollapsible,
                                     isExpanded = memory::isExpanded,
-                                    onExpandedChange = memory::setExpanded,
+                                    onExpandedChange = { tool, expanded ->
+                                        memory.setExpanded(tool, expanded)
+                                        if (!expanded) {
+                                            // A list the group presents inside itself (its Popover, its inline
+                                            // rows) goes with it; a page is the shell's and stays.
+                                            val list = dock.expandedList
+                                            if (list != null && list.owner == tool &&
+                                                groups.group(tool, markMode).listPresentation(list, ewmDensity) != EditorInspectorListPresentation.Page
+                                            ) {
+                                                dock.collapse()
+                                            }
+                                            if (tool == EditorTool.Content) memory.dropStickerReveal()
+                                        }
+                                    },
                                     pageKey = page,
                                     scrollState = groupsScroll,
                                     headerTrailing = { tool ->
                                         if (tool == EditorTool.Content) {
-                                            ContentModeControl(markMode, groupContext, Modifier, fill = false)
+                                            ContentModeControl(markMode, groupContext, Modifier, fill = false, onSwitch = { next ->
+                                                // ADR-0041-A7: only the user's switch to Sticker reveals the applied row.
+                                                if (next == WatermarkMode.Image) memory.requestStickerReveal() else memory.dropStickerReveal()
+                                            })
                                         } else {
                                             with(groups.group(tool, markMode)) { HeaderTrailing(groupContext) }
                                         }
@@ -491,6 +531,7 @@ internal fun EditorInspectorScreen(
                                             .onPlaced { c ->
                                                 val top = c.positionInParent().y.toInt()
                                                 groupSpans[tool] = InspectorGroupSpan(top, top + c.size.height)
+                                                groupCoords[tool] = c
                                             }
                                     },
                                     footer = if (foot != null) {
@@ -706,6 +747,8 @@ private fun InspectorPage(
                 actions = binding.actions,
                 titleContent = binding.header,
                 contentScrolls = false,
+                // The list's foot sits in the page's footer (EditorTablet "底部": `line` above).
+                footer = binding.foot,
             ) {
                 Column(
                     Modifier
@@ -769,16 +812,23 @@ private fun InspectorPage(
     }
 }
 
-/** [EditorInspectorActions] for the five-group inspector; [revealTool] and [width] are set by the shell each composition. */
+/** [EditorInspectorActions] for the five-group inspector; [revealTool], [revealSpan] and [width] are set by the shell each composition. */
 @Stable
 private class InspectorActionsImpl(
     override val textFieldFocus: FocusRequester,
     private val feet: MutableList<PinnedFootEntry>,
+    private val memory: EditorInspectorMemory,
 ) : EditorInspectorActions {
     override var width: EwmInspectorWidth by mutableStateOf(EwmInspectorWidth.S)
     var revealTool: (EditorTool) -> Unit = {}
+    var revealSpan: (EditorTool, LayoutCoordinates, Float, Float) -> Unit = { _, _, _, _ -> }
 
     override fun reveal(tool: EditorTool) = revealTool(tool)
+
+    override fun takeStickerReveal(): Boolean = memory.takeStickerReveal()
+
+    override fun revealInGroup(tool: EditorTool, node: LayoutCoordinates, top: Float, bottom: Float) =
+        revealSpan(tool, node, top, bottom)
 
     @Composable
     override fun PinnedFoot(enabled: Boolean, content: @Composable ColumnScope.() -> Unit) {

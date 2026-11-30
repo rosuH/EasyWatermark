@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import kotlin.math.max
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_grid_label
@@ -123,6 +124,12 @@ class EwmStickerGridLabels(
  *
  * [enabled] false makes every tile inert (`opacity-inert`, no input), as manage mode does to the
  * tiles it does not tick. [itemTestTag] tags each tile, the special ones included.
+ *
+ * [onRemoveAt] (Library layout): like [onRemove], with what the confirmation should stand against in
+ * window coordinates (the hover badge, or the tile for the Delete key and the screen-reader action;
+ * see `EwmStickerTile`). [onAppliedRowPlaced] (Library layout): where the row holding [applied]
+ * sits, top and bottom in pixels from the grid's top, each time it is placed; for a host whose
+ * column scrolls the library (the inspector) and reveals that row itself.
  */
 @Composable
 fun EwmStickerGrid(
@@ -148,6 +155,8 @@ fun EwmStickerGrid(
     mark: @Composable (checked: Boolean) -> Unit = { EwmSelectionMark(it) },
     enabled: Boolean = true,
     itemTestTag: ((EwmStickerGridTile) -> String)? = null,
+    onRemoveAt: ((key: Any, bounds: IntRect) -> Unit)? = null,
+    onAppliedRowPlaced: ((top: Float, bottom: Float) -> Unit)? = null,
 ) {
     val groupLabel = stringResource(Res.string.ewm_content_sticker_grid_label)
     val tag: (EwmStickerGridTile) -> Modifier = { tile -> if (itemTestTag != null) Modifier.testTag(itemTestTag(tile)) else Modifier }
@@ -159,6 +168,7 @@ fun EwmStickerGrid(
         EwmStickerGridLayout.Library -> StickerLibrary(
             mine, builtIns, applied, labels, onApply, onClear, onImport, manage, onToggle, onEnterManage, onRemove,
             onContextMenu, scrollState, mineAction, manageBar, deleteFoot, mark, groupLabel, modifier, enabled, tag,
+            onRemoveAt, onAppliedRowPlaced,
         )
     }
 }
@@ -297,6 +307,8 @@ private fun StickerLibrary(
     modifier: Modifier,
     enabled: Boolean,
     tag: (EwmStickerGridTile) -> Modifier,
+    onRemoveAt: ((Any, IntRect) -> Unit)?,
+    onAppliedRowPlaced: ((Float, Float) -> Unit)?,
 ) {
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
@@ -389,6 +401,7 @@ private fun StickerLibrary(
                             if (line.cells.any { it is LibraryCell.Sticker && it.item.key == applied }) {
                                 val top = coords.positionInParent().y
                                 appliedRow = top to top + coords.size.height
+                                onAppliedRowPlaced?.invoke(top, top + coords.size.height)
                             }
                         },
                         horizontalArrangement = Arrangement.spacedBy(gap),
@@ -410,7 +423,7 @@ private fun StickerLibrary(
                             )
                             LibraryTile(
                                 cell, applied, labels, manage, onApply, onClear, onImport, onToggle, onEnterManage, onRemove,
-                                onContextMenu, mark, cellModifier.then(cellTag).then(focus), enabled,
+                                onContextMenu, mark, cellModifier.then(cellTag).then(focus), enabled, onRemoveAt,
                             )
                         }
                         repeat(columns - line.cells.size) { Spacer(Modifier.weight(1f)) }
@@ -445,6 +458,7 @@ private fun LibraryTile(
     mark: @Composable (Boolean) -> Unit,
     modifier: Modifier,
     enabled: Boolean,
+    onRemoveAt: ((Any, IntRect) -> Unit)?,
 ) {
     val managing = manage != null
     when (cell) {
@@ -474,6 +488,7 @@ private fun LibraryTile(
                 onRemove = if (cell.mine && onRemove != null) ({ onRemove(item.key) }) else null,
                 onContextMenu = if (cell.mine && onContextMenu != null) ({ at -> onContextMenu(item.key, at) }) else null,
                 mark = mark,
+                onRemoveAt = if (cell.mine && onRemoveAt != null) ({ bounds -> onRemoveAt(item.key, bounds) }) else null,
             )
         }
     }

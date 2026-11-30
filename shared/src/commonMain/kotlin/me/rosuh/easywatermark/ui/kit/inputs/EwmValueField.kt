@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
@@ -148,7 +149,8 @@ sealed interface EwmHexChip {
  * The colour's hex value (ValueField `--hex`): `#` and six digits, upper case, read from the start,
  * with an optional colour [chip]. Input is corrected on commit: `#`, `0x` and spaces dropped, three
  * digits expanded (3a7 → 33AA77); anything else restores the committed colour. [color]'s alpha is
- * ignored (the picker has no alpha channel); [onCommit] receives an opaque colour.
+ * ignored (the picker has no alpha channel); [onCommit] receives an opaque colour. [chipTestTag]
+ * tags the chip itself (the button that opens the picker), apart from [modifier]'s field.
  */
 @Composable
 fun EwmHexField(
@@ -159,6 +161,7 @@ fun EwmHexField(
     chip: EwmHexChip = EwmHexChip.None,
     enabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
+    chipTestTag: String? = null,
 ) {
     val rgb = color.toArgb() and 0xFFFFFF
     val currentRgb by rememberUpdatedState(rgb)
@@ -185,7 +188,7 @@ fun EwmHexField(
         selectedGround = chip is EwmHexChip.Toggle && chip.expanded,
         unit = null,
         prefix = "#",
-        chip = if (chip == EwmHexChip.None) null else ChipSpec(Color(0xFF000000.toInt() or rgb), chip as? EwmHexChip.Toggle),
+        chip = if (chip == EwmHexChip.None) null else ChipSpec(Color(0xFF000000.toInt() or rgb), chip as? EwmHexChip.Toggle, chipTestTag),
         interactionSource = interactionSource,
     )
 }
@@ -195,7 +198,7 @@ private const val NumberDigits = 5
 private const val HexDigits = 7
 
 
-private class ChipSpec(val color: Color, val toggle: EwmHexChip.Toggle?)
+private class ChipSpec(val color: Color, val toggle: EwmHexChip.Toggle?, val testTag: String? = null)
 
 /**
  * The shared box of both fields: the input is the ground (focus ring, hover), unit / prefix / chip
@@ -376,13 +379,14 @@ private fun Chip(chip: ChipSpec, size: Dp, enabled: Boolean, modifier: Modifier)
     val edge = EwmTheme.colors.swatchEdge
     val shape = RoundedCornerShape(EwmTheme.radius.radiusXs)
     val toggle = chip.toggle
+    val tag = if (chip.testTag != null) Modifier.testTag(chip.testTag) else Modifier
     val swatch = Modifier
         .size(size)
         .alpha(if (enabled) 1f else EwmTheme.opacity.opacityDisabled)
         .background(chip.color, shape)
         .drawEdge(edge, EwmTheme.radius.radiusXs)
     if (toggle == null) {
-        Box(modifier.padding(start = sp.space8).then(swatch))
+        Box(modifier.then(tag).padding(start = sp.space8).then(swatch))
         return
     }
     val source = remember { MutableInteractionSource() }
@@ -392,6 +396,7 @@ private fun Chip(chip: ChipSpec, size: Dp, enabled: Boolean, modifier: Modifier)
         modifier
             // Centre the target on the chip; the field's own box limits it on the start side.
             .offset(x = sp.space8 - (target - size) / 2)
+            .then(tag)
             .semantics {
                 contentDescription = label
                 if (toggle.expanded) collapse { toggle.onToggle(); true } else expand { toggle.onToggle(); true }

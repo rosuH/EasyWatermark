@@ -748,6 +748,34 @@ internal fun InteractiveOverlayPreview(
                 }
             }
         }
+        // Reset view: the stage button, and the host's ⌘0 / Ctrl+0 through the selection sink (UI
+        // refresh 5-Z). Back to the full view over the reset duration, keeping the selection; false
+        // when the view is already full or a gesture or a reset runs.
+        fun resetView(): Boolean {
+            if (dragging || transforming || resetting || (zoom == 1f && pan == Offset.Zero)) return false
+            val fromZoom = zoom
+            val fromPan = pan
+            resetting = true
+            resetJob = scope.launch {
+                try {
+                    animate(0f, 1f, animationSpec = tween(resetMs, easing = FastOutSlowInEasing)) { value, _ ->
+                        zoom = fromZoom + (1f - fromZoom) * value
+                        pan = fromPan * (1f - value)
+                    }
+                    zoom = 1f; pan = Offset.Zero
+                } finally { resetting = false }
+            }
+            return true
+        }
+        if (selectionSink != null) {
+            val resetNow: () -> Boolean = { resetView() }
+            val latestReset by rememberUpdatedState(resetNow)
+            DisposableEffect(selectionSink) {
+                val reset: () -> Boolean = { latestReset() }
+                selectionSink.resetView = reset
+                onDispose { if (selectionSink.resetView === reset) selectionSink.resetView = null }
+            }
+        }
         Column(Modifier.fillMaxSize()) {
             // Keep controls outside the photo and reserve their height across selection changes.
             // UI refresh 4C: drawn with the kit's Stage tools (filled IconButtons in two fixed slots,
@@ -763,20 +791,7 @@ internal fun InteractiveOverlayPreview(
                         EwmIconButton(
                             EwmIcons.ResetView,
                             stringResource(Res.string.preview_reset_view),
-                            onClick = {
-                                val fromZoom = zoom
-                                val fromPan = pan
-                                resetting = true
-                                resetJob = scope.launch {
-                                    try {
-                                        animate(0f, 1f, animationSpec = tween(resetMs, easing = FastOutSlowInEasing)) { value, _ ->
-                                            zoom = fromZoom + (1f - fromZoom) * value
-                                            pan = fromPan * (1f - value)
-                                        }
-                                        zoom = 1f; pan = Offset.Zero
-                                    } finally { resetting = false }
-                                }
-                            },
+                            onClick = { resetView() },
                             modifier = Modifier.testTag("previewResetView"),
                             variant = EwmIconButtonVariant.Filled,
                             enabled = !dragging && !transforming && !resetting,

@@ -355,5 +355,9 @@
     <!-- ui-refresh phase 5 5A: keys of worker 5A go directly below this line -->
     <!-- ui-refresh phase 5 5B: keys of worker 5B go directly below this line -->
     <!-- ui-refresh phase 5 5C: keys of worker 5C go directly below this line -->
+    <string name="desktop_menu_file">File</string>
+    <string name="desktop_menu_add_images">Add images…</string>
+    <string name="desktop_menu_export">Export…</string>
+    <string name="desktop_window_title">EasyWatermark — Desktop</string>
     <!-- ui-refresh phase 5 5D: keys of worker 5D go directly below this line -->
 </resources>

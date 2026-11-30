@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,12 +21,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.cd_font_selected
@@ -58,6 +61,10 @@ import org.jetbrains.compose.resources.stringResource
  *
  * A radio button in the host's list (`Modifier.selectableGroup()` on the list; arrows, Home / End and
  * skipping unavailable rows are the list's). Focus ring inside the row (the list clips).
+ *
+ * Height (FontRow "变体与尺寸"): each line is exactly its type token's line height (`caption` 16,
+ * then `body-sm` 20 on Pointer, `body` 22 on Touch) whatever the sample font's own metrics, plus
+ * `space-4` (Pointer) or `space-8` (Touch) above and below: 44 and 54 at the default font scale.
  */
 @Composable
 fun EwmFontRow(
@@ -89,8 +96,15 @@ fun EwmFontRow(
         selected -> stringResource(Res.string.cd_font_selected)
         else -> null
     }
+    // Fixed line boxes: a font with tall metrics (or a script the interface face lacks) never
+    // stretches or squeezes the row, and the glyphs sit centred in their line.
+    val nameStyle = EwmTheme.type.caption.copy(lineHeightStyle = FontRowLineStyle)
     val sampleStyle = (if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body)
+        .copy(lineHeightStyle = FontRowLineStyle)
         .let { if (sampleFamily != null) it.merge(TextStyle(fontFamily = sampleFamily)) else it }
+    val localDensity = LocalDensity.current
+    val nameLine = with(localDensity) { nameStyle.lineHeight.toDp() }
+    val sampleLine = with(localDensity) { sampleStyle.lineHeight.toDp() }
     Row(
         modifier
             .fillMaxWidth()
@@ -108,9 +122,18 @@ fun EwmFontRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            EwmText(name, style = EwmTheme.type.caption, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+            EwmText(
+                name,
+                Modifier.fillMaxWidth().height(nameLine),
+                style = nameStyle,
+                color = nameColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
             EwmText(
                 ewmSingleLine(sample),
+                Modifier.fillMaxWidth().height(sampleLine),
                 style = sampleStyle,
                 color = if (available) colors.ink else colors.ink3,
                 maxLines = 1,
@@ -175,6 +198,9 @@ fun EwmFontRowTrigger(
     }
 }
 
+
+/** One line box per text line, the glyphs centred in it, no trimming (FontRow heights). */
+private val FontRowLineStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 @Composable
 private fun FontRowMark(density: EwmDensity, content: @Composable () -> Unit) {

@@ -228,6 +228,12 @@ cases:
   L1ProductUiTest.templateSaveApplyDelete:
     en: "Save, apply, then delete a template"
     zh: 保存、套用、再删除一条模板
+  ContentTextInspectorGroupUiTest.templatesAreInline_anExpandedListCollapsesIntoTheGroup:
+    en: "Inspector window: the template list stands inline in the Content group"
+    zh: 检查器窗口：模板列表就在内容分组里
+  ContentTextInspectorGroupUiTest.pointer_aRowAsksInAPopover_thenUses:
+    en: "Inspector window: a template row asks in a Popover, then applies"
+    zh: 检查器窗口：点模板行先在浮层里确认，再套用
   L1ProductUiTest.textEditSheetUpdatesWatermark:
     en: Typing the text and Done changes the watermark wording
     zh: 输入文字后点完成，水印文案随之改变

@@ -1,11 +1,5 @@
 package me.rosuh.easywatermark.ui.kit.overlays
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -15,38 +9,11 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.round
 
-// Pieces shared by the overlays: the anchor's window bounds that Popover and Menu size
-// themselves against, and the inert and Esc handling of modal layers. The long press and the
-// context trigger live in the foundation (EwmContextTrigger.kt).
-
-/**
- * Window bounds of the layout this is placed in, which is also the anchor a `Popup` placed there
- * uses. Compose [Probe] as a sibling of the popup; read [bounds] (null until first placed).
- */
-internal class EwmAnchorBounds {
-    var bounds: IntRect? by mutableStateOf(null)
-        private set
-
-    @Composable
-    fun Probe() {
-        Spacer(
-            Modifier.onGloballyPositioned { c ->
-                val parent = c.parentLayoutCoordinates ?: return@onGloballyPositioned
-                val rect = IntRect(parent.positionInWindow().round(), parent.size)
-                if (rect != bounds) bounds = rect
-            },
-        )
-    }
-}
-
-@Composable
-internal fun rememberEwmAnchorBounds(): EwmAnchorBounds = remember { EwmAnchorBounds() }
+// Pieces shared by the overlays: the inert and Esc handling of modal layers. Popover and Menu
+// size themselves against the bounds their popup reports (no probe node in the caller's layout).
+// The long press and the context trigger live in the foundation (EwmContextTrigger.kt).
 
 /**
  * A modal layer that is leaving ([inert] true while its exit plays): it keeps drawing but takes no

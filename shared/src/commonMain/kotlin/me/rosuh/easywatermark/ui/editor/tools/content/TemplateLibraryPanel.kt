@@ -26,8 +26,6 @@ import me.rosuh.easywatermark.shared.generated.resources.editor_template_delete
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_edit
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_list_close
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_list_empty
-import me.rosuh.easywatermark.shared.generated.resources.template_delete
-import me.rosuh.easywatermark.shared.generated.resources.template_edit
 import me.rosuh.easywatermark.ui.compose.TEMPLATE_ADD_BUTTON_TAG
 import me.rosuh.easywatermark.ui.compose.TEMPLATE_LIST_SHEET_TAG
 import me.rosuh.easywatermark.ui.compose.templateDeleteButtonTag
@@ -46,10 +44,6 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
-import me.rosuh.easywatermark.ui.kit.overlays.EwmMenu
-import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuAnchor
-import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuItem
-import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuSeparator
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -149,21 +143,13 @@ object TemplateLibraryPanel : EditorDockLibraryPanel<TemplateListState> {
                 }
             }
         }
-        val menuTemplate = state.menuFor
-        EwmMenu(
-            expanded = menuTemplate != null,
-            onDismissRequest = { state.menuFor = null },
-            contentDescription = menuTemplate?.content.orEmpty(),
-            anchor = EwmMenuAnchor.AtWindow(state.menuAt),
-        ) {
-            EwmMenuItem(stringResource(Res.string.template_edit), onClick = { menuTemplate?.let { editTemplate(context, it) } })
-            EwmMenuSeparator()
-            EwmMenuItem(
-                stringResource(Res.string.template_delete),
-                onClick = { state.confirmDelete = menuTemplate },
-                danger = true,
-            )
-        }
+        TemplateRowMenu(
+            template = state.menuFor,
+            at = state.menuAt,
+            onDismiss = { state.menuFor = null },
+            onEdit = { editTemplate(context, it) },
+            onDelete = { state.confirmDelete = it },
+        )
         UseTemplateDialog(state.confirmUse, onDismiss = { state.confirmUse = null }, onUse = context.events.onUseTemplate)
         DeleteTemplateDialog(state.confirmDelete, onDismiss = { state.confirmDelete = null }, onDelete = context.events.onDeleteTemplate)
     }

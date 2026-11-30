@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
@@ -436,6 +437,8 @@ internal class LibraryBinding(
     val actions: @Composable RowScope.() -> Unit,
     val header: (@Composable RowScope.() -> Unit)?,
     val body: @Composable ColumnScope.() -> Unit,
+    /** The panel's foot ([EditorDockLibraryPanel.foot]), or null. */
+    val foot: (@Composable ColumnScope.() -> Unit)? = null,
 )
 
 @Suppress("UNCHECKED_CAST")
@@ -454,6 +457,7 @@ private fun <S> bindTypedLibrary(list: EditorDockList, panel: EditorDockLibraryP
         actions = { with(panel) { HeaderActions(context, state) } },
         header = panel.header(context, state),
         body = { with(panel) { Body(context, state) } },
+        foot = panel.foot(context, state),
     )
 }
 
@@ -524,7 +528,16 @@ private fun PhoneDock(
                         .focusRequester(libraryFocus)
                         .focusable()
                         .testTag(EditorTestTags.library(library.list)),
-                ) { library.body(this) }
+                ) {
+                    val foot = library.foot
+                    if (foot == null) {
+                        library.body(this)
+                    } else {
+                        // The body scrolls in what is left; the foot never scrolls (EditorPhoneLists "底部").
+                        Column(Modifier.weight(1f).fillMaxWidth()) { library.body(this) }
+                        Column(Modifier.fillMaxWidth().padding(top = EwmTheme.space.space16)) { foot() }
+                    }
+                }
             }
         },
         templatesToggle = {
@@ -587,7 +600,13 @@ private fun ContentModeRow(markMode: WatermarkMode, context: EditorToolPanelCont
  * the dock panel's first row ([fill]) and the inspector group's title row end (`fill = false`).
  */
 @Composable
-internal fun ContentModeControl(markMode: WatermarkMode, context: EditorToolPanelContext, modifier: Modifier, fill: Boolean) {
+internal fun ContentModeControl(
+    markMode: WatermarkMode,
+    context: EditorToolPanelContext,
+    modifier: Modifier,
+    fill: Boolean,
+    onSwitch: (WatermarkMode) -> Unit = {},
+) {
     val segments = listOf(
         EwmSegment(WatermarkMode.Text, stringResource(Res.string.water_mark_mode_text)),
         EwmSegment(WatermarkMode.Image, stringResource(Res.string.water_mark_mode_image)),
@@ -595,7 +614,12 @@ internal fun ContentModeControl(markMode: WatermarkMode, context: EditorToolPane
     EwmSegmentedControl(
         items = segments,
         selected = markMode,
-        onSelect = { if (it != markMode) context.events.onConfigChange(WatermarkConfigChange.MarkMode(it)) },
+        onSelect = {
+            if (it != markMode) {
+                onSwitch(it)
+                context.events.onConfigChange(WatermarkConfigChange.MarkMode(it))
+            }
+        },
         contentDescription = stringResource(Res.string.editor_mode_group),
         modifier = modifier.testTag(EditorTestTags.ContentModeRow),
         fill = fill,

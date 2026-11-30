@@ -25,7 +25,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -122,7 +124,8 @@ sealed interface EwmMenuAnchor {
  *   resize, and after an item is chosen (the item's own handler runs first).
  * - Place it in the same layout as its trigger (a `Box` around both); [anchor] picks below the
  *   trigger, below a window rect, or at a point (`ewmContextMenuTrigger`, a row's `onContextMenu`). It stays `space-8`
- *   inside the window; width at least 160 and the anchor's, at most 320.
+ *   inside the window; width at least 160 and the anchor's, at most 320. Closed, it adds no node
+ *   to the layout it is placed in (no gap in a `spacedBy` column).
  * - On open, focus goes to the checked item, else the first enabled one. Keys: ↑ ↓ move and wrap,
  *   Home / End, a typed letter jumps to the next item starting with it (letters within half a
  *   second form one word), Enter / Space choose. Disabled items are skipped. The pointer makes
@@ -138,17 +141,16 @@ fun EwmMenu(
     anchor: EwmMenuAnchor = EwmMenuAnchor.Trigger,
     content: @Composable EwmMenuScope.() -> Unit,
 ) {
-    val probe = rememberEwmAnchorBounds()
-    probe.Probe()
-    val parent = probe.bounds
+    // The layout it is placed in, as the popup reports it while open: no probe node of its own,
+    // so a closed menu adds nothing to that layout's arrangement.
+    var placedIn by remember { mutableStateOf<IntRect?>(null) }
     val anchorRect: IntRect? = when (anchor) {
-        EwmMenuAnchor.Trigger -> null
+        EwmMenuAnchor.Trigger, is EwmMenuAnchor.At -> null
         is EwmMenuAnchor.Bounds -> anchor.rect
-        is EwmMenuAnchor.At -> parent?.let { IntRect(it.topLeft + anchor.position.round(), IntSize.Zero) }
         is EwmMenuAnchor.AtWindow -> IntRect(anchor.position.round(), IntSize.Zero)
     }
     val anchorWidthPx = when (anchor) {
-        EwmMenuAnchor.Trigger -> parent?.width ?: 0
+        EwmMenuAnchor.Trigger -> placedIn?.width ?: 0
         is EwmMenuAnchor.Bounds -> anchor.rect.width
         is EwmMenuAnchor.At, is EwmMenuAnchor.AtWindow -> 0
     }
@@ -169,6 +171,8 @@ fun EwmMenu(
         color = EwmTheme.colors.surface,
         modifier = Modifier.ewmTestTagsAsResourceId(),
         anchorRect = anchorRect,
+        anchorPoint = (anchor as? EwmMenuAnchor.At)?.position?.round(),
+        onAnchorBounds = { if (it != placedIn) placedIn = it },
     ) {
         val anchorWidth = with(LocalDensity.current) { anchorWidthPx.toDp() }
         MenuColumn(

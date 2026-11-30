@@ -506,14 +506,16 @@ class EditorInspectorShellUiTest {
         node(EditorTestTags.TypingDone).performClick()
         waitForIdle()
         assertEquals(WatermarkConfigChange.Text("Kept draft"), host.changes.filterIsInstance<WatermarkConfigChange.Text>().single())
-        // The template list open on the phone is a page on the touch inspector.
+        // The template list open on the phone becomes the Content group's inline list (ADR-0026-A7, UI refresh 5A).
         runOnIdle { host.size = DpSize(390.dp, 760.dp) }
         waitForIdle()
         node(EditorTestTags.panelControl(EditorTool.Content, "templateList")).performClick()
         waitForIdle()
         runOnIdle { host.size = DpSize(834.dp, 1194.dp) }
         waitForIdle()
-        node(EditorTestTags.inspectorPage(EditorDockList.Templates.key)).assertExists()
+        node(EditorTestTags.inspectorPage(EditorDockList.Templates.key)).assertDoesNotExist()
+        node(EditorTestTags.panelControl(EditorTool.Content, "templateAdd")).assertExists()
+        assertFalse(host.backEnabled, "an inline list leaves no Back layer")
     }
 
     /** The live preview moves between the shells rather than being recreated: the watermark selection survives a morph. */
@@ -603,9 +605,13 @@ class EditorInspectorShellUiTest {
         node(EditorTestTags.inspectorPage("typing")).assertDoesNotExist()
     }
 
-    /** Without a field to focus (the placeholder groups), the second tap opens the typing page. */
+    /**
+     * Without a Content group field to focus, the second tap opens the typing page: the short
+     * window's tabbed inspector has none (the product's five-group Content group has one since 5A;
+     * `ContentTextInspectorGroupUiTest` covers that).
+     */
     @Test
-    fun secondTapWithoutAFieldOpensTheTypingPage() = runProduct(DpSize(1280.dp, 800.dp)) {
+    fun secondTapWithoutAFieldOpensTheTypingPage() = runProduct(DpSize(900.dp, 480.dp)) {
         clickWatermark()
         clickWatermark()
         node(EditorTestTags.inspectorPage("typing")).assertExists()

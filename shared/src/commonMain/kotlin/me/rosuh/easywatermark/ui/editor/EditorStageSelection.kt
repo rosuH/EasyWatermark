@@ -9,6 +9,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -32,7 +35,26 @@ internal class StageSelectionSink {
 
     /** The selected watermark's bounds in the preview's gesture surface (the photo frame sink's `surface`), or null. */
     var frame: (() -> Rect?)? by mutableStateOf(null)
+
+    /**
+     * Restores the full view (zoom 1, no pan) as the stage's "Reset view" button does, keeping the
+     * selection; false when there is nothing to reset or a gesture runs. Set by the preview; the
+     * host's ⌘0 / Ctrl+0 reaches it through `EditorScreen(resetViewRequest)`.
+     */
+    var resetView: (() -> Boolean)? by mutableStateOf(null)
 }
+
+/**
+ * The host key that removes the current photo from the batch (guide 07 "桌面": Delete, "焦点在输入框里时除外";
+ * Backspace too, which is the key macOS labels delete): a bare press, no modifier, key down only.
+ * Text inputs consume both keys themselves, so this only runs where the event bubbles up unused.
+ */
+internal fun isRemovePhotoKey(event: KeyEvent): Boolean =
+    event.type == KeyEventType.KeyDown && isRemovePhotoKey(event.key, event.isCtrlPressed || event.isMetaPressed || event.isAltPressed || event.isShiftPressed)
+
+/** [isRemovePhotoKey] on a bare key (pure, for tests). */
+internal fun isRemovePhotoKey(key: Key, modified: Boolean): Boolean =
+    !modified && (key == Key.Delete || key == Key.Backspace)
 
 internal val LocalStageSelectionSink = staticCompositionLocalOf<StageSelectionSink?> { null }
 

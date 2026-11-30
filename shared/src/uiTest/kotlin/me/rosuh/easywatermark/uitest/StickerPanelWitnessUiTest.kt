@@ -56,7 +56,6 @@ import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.LocalPreviewInteraction
 import me.rosuh.easywatermark.ui.PreviewInteraction
-import me.rosuh.easywatermark.ui.compose.BuiltInSticker
 import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker as PhoneBuiltInSticker
 import me.rosuh.easywatermark.ui.image.ProductThumb
 import me.rosuh.easywatermark.ui.image.buildProductImageLoader
@@ -75,7 +74,7 @@ import okio.FileSystem
  * Reuses the contract harness in `StickerPanelSheetUiTest` so the frames show the real
  * `EditorScreen`, not a mock: the phone frames are the phone shell (UI refresh phase 4-Z: the
  * content row keeps the `stickerRail*` names, the library dock the `stickerPanel*` names), the
- * inspector frames the old inspector until phase 5.
+ * inspector frames the five-group inspector's sticker group (UI refresh 5D).
  */
 @OptIn(ExperimentalTestApi::class)
 class StickerPanelWitnessUiTest {
@@ -208,7 +207,9 @@ class StickerPanelWitnessUiTest {
     fun stickerInspector() = witnessFrame(EXPANDED_WIDTH_DP, EXPANDED_HEIGHT_DP) {
         val stickers = witnessStickers()
         showEditorWitness(
-            harness = StickerHarness(icon = builtInRef(BuiltInSticker.NoAi), stickers = stickers),
+            harness = StickerHarness(stickers = stickers).also {
+                it.mark = it.mark.copy(iconUri = it.phoneBuiltInRef(PhoneBuiltInSticker.PosterNoAi))
+            },
             layoutClass = EditorLayoutClass.Expanded,
             widthDp = EXPANDED_WIDTH_DP,
             heightDp = EXPANDED_HEIGHT_DP,
@@ -227,7 +228,8 @@ class StickerPanelWitnessUiTest {
             heightDp = EXPANDED_HEIGHT_DP,
         )
         if (stickers.isNotEmpty()) {
-            tag("stickerUser_${stickers[0].id}").performTouchInput { longClick() }
+            // The inspector's tiles carry the panel's names (`editorPanel-content-sticker-user-<id>`).
+            tag("editorPanel-content-sticker-user-${stickers[0].id}").performTouchInput { longClick() }
             waitForIdle()
             tag("stickerManageDeleteSelected").assertExists()
         }
@@ -306,8 +308,6 @@ private fun witnessFrame(
 ) { this.block() }
 
 private val witnessPhoto = ImageInfoUi(MediaRef("/tmp/ewm-witness-photo.jpg"), 1200, 1600)
-
-private fun builtInRef(builtIn: BuiltInSticker) = MediaRef("/tmp/icon-builtin-${builtIn.key}.png")
 
 /** The white wordmark, so the dark logo stays idle (no fill) in the frame. */
 private fun appliedUserIcon(stickers: List<Sticker>): MediaRef =

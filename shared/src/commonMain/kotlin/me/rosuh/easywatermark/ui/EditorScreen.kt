@@ -36,6 +36,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -77,6 +78,7 @@ import me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets
 import me.rosuh.easywatermark.ui.editor.EditorTypingCommit
 import me.rosuh.easywatermark.ui.editor.StageSelectionSink
 import me.rosuh.easywatermark.ui.editor.editorShellFor
+import me.rosuh.easywatermark.ui.editor.isRemovePhotoKey
 import me.rosuh.easywatermark.ui.editor.rememberEditorInspectorMemory
 import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
@@ -292,6 +294,17 @@ fun EditorScreen(
      * Null (every host today, until phase 6): Export calls [onShowSaveDialog] on every window.
      */
     inspectorExportPage: EditorInspectorExportPage? = null,
+    /**
+     * UI refresh 5-Z, host request (Desktop ⌘0 / Ctrl+0, guide 07 "桌面"): bump to restore the
+     * stage's full view, as its "Reset view" button does (keeps the selection). 0 does nothing.
+     */
+    resetViewRequest: Int = 0,
+    /**
+     * UI refresh 5-Z, host callback (Desktop Delete / Backspace, guide 07 "桌面"): remove this photo
+     * (the current one) from the batch. Called on a bare Delete or Backspace that nothing focused in
+     * the editor used (text fields use both), never while typing. Null (the default) binds no key.
+     */
+    onRemovePhoto: ((ImageInfoUi) -> Unit)? = null,
 ) {
     // Above the branch, so a window that crosses a breakpoint (fold / unfold, a Desktop resize, iPad
     // multitasking) keeps them: the dock's tool, expanded list and typing session; the inspector's
@@ -321,6 +334,21 @@ fun EditorScreen(
         }
         LaunchedEffect(openFontSheetRequest, photoReady) {
             if (openFontSheetRequest > 0 && photoReady) phoneDock.expand(EditorDockList.Fonts)
+        }
+        LaunchedEffect(resetViewRequest) {
+            if (resetViewRequest > 0) stageSelection.resetView?.invoke()
+        }
+        val removeCurrent by rememberUpdatedState(onRemovePhoto?.let { remove -> { (selectedImage ?: imageList.firstOrNull())?.let(remove) } })
+        // Bubbling: a focused text field (or a sticker tile, which deletes its sticker) has had the key.
+        val shellModifier = if (onRemovePhoto == null) {
+            modifier
+        } else {
+            modifier.onKeyEvent { event ->
+                val remove = removeCurrent
+                if (remove == null || phoneDock.typing != null || !isRemovePhotoKey(event)) return@onKeyEvent false
+                remove()
+                true
+            }
         }
         val events = EditorToolEvents(
             onConfigChange = onConfigChange,
@@ -353,7 +381,7 @@ fun EditorScreen(
                     onImageSelected = onImageSelected,
                     onTemplatesWanted = onTemplateSheetVisibilityChange,
                     overlayBackHandler = overlayBackHandler,
-                    modifier = modifier.padding(top = titleBar.top),
+                    modifier = shellModifier.padding(top = titleBar.top),
                     stickers = stickers.withHandoff(stickerHandoff),
                     typingCommit = typingCommit,
                     stageSelection = stageSelection,
@@ -379,7 +407,7 @@ fun EditorScreen(
                     onTemplatesWanted = onTemplateSheetVisibilityChange,
                     overlayBackHandler = overlayBackHandler,
                     layoutClass = layoutClass,
-                    modifier = modifier,
+                    modifier = shellModifier,
                     stickers = stickers.withHandoff(stickerHandoff),
                     typingCommit = typingCommit,
                     stageSelection = stageSelection,

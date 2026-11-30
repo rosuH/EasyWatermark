@@ -4,6 +4,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.KeyShortcut
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.awt.Color
@@ -28,6 +38,66 @@ internal fun launchWindowFill(systemIsDark: Boolean): ComposeColor =
 /** True when running on macOS (Darwin). */
 internal fun isMacOs(): Boolean =
     System.getProperty("os.name").orEmpty().lowercase().contains("mac")
+
+/**
+ * The File menu's commands and their one accelerator each (guide 07 "桌面", ADR-0046-D9: "Open…"
+ * that replaced the batch is gone, ⌘O / Ctrl+O always adds images, Export stays ⌘S, Save As
+ * ⌘⇧S). The menu item, the window's key handler and the toolbar tooltips (ADR-0046-D12: shortcuts
+ * live in the menu bar and tooltips, never in a button) all read them from here, so they agree.
+ * ⌘ on macOS, Ctrl on Windows and Linux.
+ */
+internal enum class DesktopFileCommand(private val key: Key, private val letter: Char, private val shift: Boolean) {
+    AddImages(Key.O, 'O', shift = false),
+    Export(Key.S, 'S', shift = false),
+    SaveAs(Key.S, 'S', shift = true),
+    ;
+
+    /** The menu item's accelerator. */
+    fun keyShortcut(mac: Boolean = isMacOs()): KeyShortcut =
+        if (mac) KeyShortcut(key, meta = true, shift = shift) else KeyShortcut(key, ctrl = true, shift = shift)
+
+    /** Tooltip text, written as the design system writes it: `⌘O`, `⌘⇧S`; `Ctrl+O`, `Ctrl+Shift+S`. */
+    fun label(mac: Boolean = isMacOs()): String = when {
+        mac -> "⌘" + (if (shift) "⇧" else "") + letter
+        else -> "Ctrl+" + (if (shift) "Shift+" else "") + letter
+    }
+
+    /** Whether [event] (a press) is this command's chord: the platform's modifier, Shift as declared, nothing else. */
+    fun matches(event: KeyEvent, mac: Boolean = isMacOs()): Boolean =
+        event.type == KeyEventType.KeyDown &&
+            event.key == key &&
+            event.isShiftPressed == shift &&
+            !event.isAltPressed &&
+            (if (mac) event.isMetaPressed && !event.isCtrlPressed else event.isCtrlPressed && !event.isMetaPressed)
+
+    companion object {
+        /** The command [event] asks for, or null. */
+        fun of(event: KeyEvent, mac: Boolean = isMacOs()): DesktopFileCommand? = entries.firstOrNull { it.matches(event, mac) }
+    }
+}
+
+/**
+ * ⌘0 / Ctrl+0 (guide 07 "桌面", Stage page "键盘", EditorDesktopPlacing): restore the stage's full
+ * view. The platform's modifier and nothing else; the main row's 0 or the keypad's.
+ */
+internal fun isDesktopResetViewChord(event: KeyEvent, mac: Boolean = isMacOs()): Boolean =
+    event.type == KeyEventType.KeyDown &&
+        (event.key == Key.Zero || event.key == Key.NumPad0) &&
+        !event.isShiftPressed &&
+        !event.isAltPressed &&
+        (if (mac) event.isMetaPressed && !event.isCtrlPressed else event.isCtrlPressed && !event.isMetaPressed)
+
+/**
+ * Delete in the editor (guide 07 "桌面"): [batch] without the first item [matches] picks, and the
+ * one that becomes current (the next, else the one before). Null when nothing matches, or when it is
+ * the batch's only photo: an empty batch is Back's business (the editor never shows nothing).
+ */
+internal fun <T> desktopBatchWithout(batch: List<T>, matches: (T) -> Boolean): Pair<List<T>, T>? {
+    val index = batch.indexOfFirst(matches)
+    if (index < 0 || batch.size < 2) return null
+    val rest = batch.filterIndexed { i, _ -> i != index }
+    return rest to rest[minOf(index, rest.lastIndex)]
+}
 
 /**
  * Top inset for product content when macOS fullWindowContent is active so controls sit

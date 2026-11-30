@@ -28,15 +28,31 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
@@ -45,6 +61,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.em
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_importing
@@ -93,10 +111,16 @@ enum class EwmStickerTileShape { Square, Row }
  * readers and the Tooltip only, never drawn.
  *
  * Touch: tap applies (the library stays open); [onLongClick] (the user's own stickers) enters manage
- * mode. Pointer: hovering one of the user's stickers ([onRemove] non-null) shows the `delete` badge
- * on its top-end corner, which asks before deleting (the host anchors a Popover to it); a secondary
- * click calls [onContextMenu] with the pointer in window coordinates (Menu "删除" at
- * `EwmMenuAnchor.AtWindow`).
+ * mode. Pointer: hovering one of the user's stickers ([onRemove] or [onRemoveAt] non-null) shows the
+ * `delete` badge on its top-end corner, which asks before deleting (the host anchors a Popover to
+ * it); a secondary click calls [onContextMenu] with the pointer in window coordinates (Menu "删除"
+ * at `EwmMenuAnchor.AtWindow`).
+ *
+ * A removable tile also offers "删除" without the badge (StickerTile "键盘与读屏用「删除」操作"): a
+ * screen-reader custom action on both densities and, on Pointer, the Delete (or Backspace) key while
+ * the tile has focus, outside manage mode. Each way calls [onRemoveAt] with what the confirmation
+ * should stand against, in window coordinates: the badge's bounds for the badge, the tile's for the
+ * key and the action (else [onRemove]).
  *
  * In manage mode ([manage] ≠ Off) the user's own stickers become checkboxes carrying [mark] (by
  * default the Checkbox `--mark`, [EwmSelectionMark], given whether the tile is ticked); every
@@ -118,7 +142,13 @@ fun EwmStickerTile(
     onContextMenu: ((Offset) -> Unit)? = null,
     mark: @Composable (checked: Boolean) -> Unit = { EwmSelectionMark(it) },
     interactionSource: MutableInteractionSource? = null,
+    onRemoveAt: ((IntRect) -> Unit)? = null,
 ) {
+    val remove: ((IntRect?) -> Unit)? = when {
+        onRemoveAt != null -> { bounds -> if (bounds != null) onRemoveAt(bounds) else onRemove?.invoke() }
+        onRemove != null -> { _ -> onRemove() }
+        else -> null
+    }
     StickerCell(
         special = false,
         applied = applied,
@@ -129,7 +159,7 @@ fun EwmStickerTile(
         busy = busy,
         shape = shape,
         onLongClick = onLongClick,
-        onRemove = onRemove,
+        onRemove = remove,
         onContextMenu = onContextMenu,
         mark = mark,
         interactionSource = interactionSource,
@@ -230,7 +260,7 @@ private fun StickerCell(
     shape: EwmStickerTileShape,
     radio: Boolean = true,
     onLongClick: (() -> Unit)? = null,
-    onRemove: (() -> Unit)? = null,
+    onRemove: ((IntRect?) -> Unit)? = null,
     onContextMenu: ((Offset) -> Unit)? = null,
     mark: (@Composable (Boolean) -> Unit)? = null,
     interactionSource: MutableInteractionSource?,
@@ -264,6 +294,15 @@ private fun StickerCell(
     val alpha by animateFloatAsState(if (inert) EwmTheme.opacity.opacityInert else 1f, ewmTween(EwmTheme.motion.durQuick), label = "ewm-sticker-inert")
     val layer = if (filled || !enabled) EwmStateLayer.None else EwmStateLayer.Neutral
     val importing = stringResource(Res.string.ewm_content_sticker_importing)
+    val removeLabel = stringResource(Res.string.ewm_content_sticker_remove)
+    // Delete without the badge: the screen-reader action (both densities) and the Delete key on a
+    // focused tile (Pointer), outside manage mode; the confirmation stands against the tile.
+    val removable = onRemove != null && manage == EwmStickerManage.Off && !busy
+    var cellBounds by remember { mutableStateOf<IntRect?>(null) }
+    var badgeBounds by remember { mutableStateOf<IntRect?>(null) }
+    // A press on the badge keeps it until the release: a platform that reports the pointer leaving
+    // the tile as the press starts (iOS) must not take the badge away before its click lands.
+    var badgePressed by remember { mutableStateOf(false) }
 
     val gesture = when {
         checkable -> Modifier.toggleable(checked, source, indication = null, role = Role.Checkbox) { onClick() }
@@ -290,11 +329,24 @@ private fun StickerCell(
                         Modifier
                     },
                 )
+                .then(
+                    if (removable && density == EwmDensity.Pointer) {
+                        Modifier.onKeyEvent { event ->
+                            val delete = event.key == Key.Delete || event.key == Key.Backspace
+                            if (delete && event.type == KeyEventType.KeyDown) onRemove?.invoke(cellBounds)
+                            delete
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(gesture)
+                .onGloballyPositioned { cellBounds = it.boundsInWindow().roundToIntRect() }
                 .semantics {
                     if (contentDescription != null) this.contentDescription = contentDescription
                     if (busy) stateDescription = importing
                     if (inert) disabled()
+                    if (removable) customActions = listOf(CustomAccessibilityAction(removeLabel) { onRemove?.invoke(cellBounds); true })
                 }
                 .then(cellSize)
                 .alpha(alpha)
@@ -335,14 +387,29 @@ private fun StickerCell(
                 Box(Modifier.align(Alignment.TopEnd).padding(top = EwmTheme.space.space4, end = EwmTheme.space.space4)) { mark(checked) }
             }
         }
-        if (onRemove != null && density == EwmDensity.Pointer && manage == EwmStickerManage.Off && !busy && (hovered || wrapperHovered)) {
+        if (onRemove != null && density == EwmDensity.Pointer && manage == EwmStickerManage.Off && !busy && (hovered || wrapperHovered || badgePressed)) {
             // The disc overhangs the corner by space-4; its 28 hit box is centred on the disc.
             val reach = EwmTheme.space.space4 + (EwmTheme.size.targetPointer - EwmTheme.size.iconPointer) / 2
             ContentRemoveBadge(
                 EwmIcons.Delete,
-                stringResource(Res.string.ewm_content_sticker_remove),
-                onRemove,
-                Modifier.align(Alignment.TopEnd).offset(x = reach, y = -reach).hoverable(wrapperSource),
+                removeLabel,
+                { onRemove(badgeBounds ?: cellBounds) },
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = reach, y = -reach)
+                    .hoverable(wrapperSource)
+                    .onGloballyPositioned { badgeBounds = it.boundsInWindow().roundToIntRect() }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            badgePressed = true
+                            try {
+                                waitForUpOrCancellation(PointerEventPass.Initial)
+                            } finally {
+                                badgePressed = false
+                            }
+                        }
+                    },
             )
         }
     }

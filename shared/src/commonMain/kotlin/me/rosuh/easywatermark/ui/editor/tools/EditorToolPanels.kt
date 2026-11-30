@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Dp
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WaterMark
@@ -110,6 +111,13 @@ class EditorSessionMemory {
      * → back still finds it (ColorSwatches "自定义格"); null until there is one.
      */
     var customColor: Int? by mutableStateOf(null)
+
+    /**
+     * Whether the inspector's Color group shows its ColorPicker (EditorDesktopColor: the inspector
+     * remembers it for the editor session). Kept here, not in the group, so folding the group, a
+     * photo switch and a window crossing a breakpoint (phone dock and back) keep it.
+     */
+    var colorPickerOpen: Boolean by mutableStateOf(false)
 }
 
 /**
@@ -294,6 +302,16 @@ interface EditorDockLibraryPanel<S> {
     /** The list itself. It gets a bounded height and must scroll itself (lazy list or grid, or `verticalScroll`). */
     @Composable
     fun ColumnScope.Body(context: EditorToolPanelContext, state: S)
+
+    /**
+     * An optional foot under the body that never scrolls with it, or null (the default): the font
+     * list's "Import from folder" with its progress (ADR-0035-A2). The phone dock draws it under the
+     * body (`space-16` above it); the inspector's drill-in page puts it in the page frame's footer
+     * (`line` above, `space-12` top, gutter around: EditorTablet "底部"). Called by the shell after
+     * [rememberState], on every recomposition of the opened list.
+     */
+    @Composable
+    fun foot(context: EditorToolPanelContext, state: S): (@Composable ColumnScope.() -> Unit)? = null
 }
 
 /**
@@ -373,6 +391,22 @@ interface EditorInspectorActions {
 
     /** Scroll the inspector so [tool]'s group header stands at the top (or as far as it can go), unfolding it. */
     fun reveal(tool: EditorTool)
+
+    /**
+     * True once after the user switched Content to Sticker with the shell's Text / Sticker control,
+     * and once for the editor's first showing of the inspector in sticker mode (ADR-0041-A7);
+     * reading it clears it. Unfolding a group, scrolling, a page closing and a window crossing a
+     * breakpoint never set it, and folding the Content group drops a pending one. The sticker group
+     * reads it as it enters composition to decide whether to reveal the applied sticker's row.
+     */
+    fun takeStickerReveal(): Boolean
+
+    /**
+     * Jump (never animated) the inspector's groups so the span [top]..[bottom] of [node] (a layout
+     * inside [tool]'s group, in its own pixels) shows in full with half its height above it, where
+     * the room allows (StickerGrid "打开时看得见正在用的"); nothing when it already shows in full.
+     */
+    fun revealInGroup(tool: EditorTool, node: LayoutCoordinates, top: Float, bottom: Float)
 
     /**
      * A foot pinned to the bottom of the inspector, under the scrolling groups, while composed and

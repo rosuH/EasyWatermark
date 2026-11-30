@@ -495,6 +495,7 @@ edges:
         drive: real
       desktop:
         drive: real
+        via: "inspector windows (>= 800 wide, every Desktop window by default): no trigger, the template list stands inline in the Content group (templateListSheet, ADR-0026-A7); narrow windows use the phone dock's watermarkTextTemplateIcon"
     owners:
       - shared/ui
       - shared/domain
@@ -502,6 +503,12 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.templateSaveApplyDelete
+      - layer: L1
+        ref: ContentTextInspectorGroupUiTest.templatesAreInline_anExpandedListCollapsesIntoTheGroup
+        platform: desktop
+      - layer: L1
+        ref: ContentTextInspectorGroupUiTest.pointer_aRowAsksInAPopover_thenUses
+        platform: desktop
       - layer: L2
         ref: PickerFlowUITests.testTemplatesSaveApplyDelete
         platform: ios

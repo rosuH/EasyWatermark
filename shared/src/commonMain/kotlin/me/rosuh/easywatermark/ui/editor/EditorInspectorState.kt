@@ -37,6 +37,35 @@ class EditorInspectorMemory internal constructor(folded: Collection<EditorTool>)
 
     /** True while the export page holds the inspector (ADR-0026-A6). Only with an export page from the host. */
     var exportOpen: Boolean by mutableStateOf(false)
+
+    // ADR-0041-A7: the reveal of the applied sticker's row, one-shot (plain fields: read only as the
+    // sticker group enters composition). Not saved: after a recreation the scroll position is gone too.
+    private var stickerRevealPending = false
+    private var firstShowingNoted = false
+
+    /**
+     * The five-group inspector's first showing in this editor session: a library that opens with it
+     * (sticker mode, the Content group unfolded) reveals its applied row once.
+     */
+    internal fun noteFirstShowing(stickerMode: Boolean) {
+        if (firstShowingNoted) return
+        firstShowingNoted = true
+        stickerRevealPending = stickerMode && isExpanded(EditorTool.Content)
+    }
+
+    /** The user switched Content to Sticker with the group unfolded: the library reveals its applied row once. */
+    internal fun requestStickerReveal() {
+        firstShowingNoted = true
+        stickerRevealPending = isExpanded(EditorTool.Content)
+    }
+
+    /** Folding the Content group (or switching back to text) drops a reveal nobody took. */
+    internal fun dropStickerReveal() {
+        stickerRevealPending = false
+    }
+
+    /** Takes the pending reveal: true once. */
+    internal fun takeStickerReveal(): Boolean = stickerRevealPending.also { stickerRevealPending = false }
 }
 
 /** An inspector memory for this composition, its folded groups kept in saved-instance state. */

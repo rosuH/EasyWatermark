@@ -117,6 +117,12 @@ private fun Int.keepWithin(min: Int, max: Int): Int = if (max < min) min else co
  * The anchor is the layout the `Popup` is placed in, unless [anchorRect] (window coordinates,
  * e.g. from `onGloballyPositioned { it.boundsInWindow() }`) is given. A context menu at the
  * pointer can pass a zero-size rect at the pointer, or place the `Popup` in a zero-size box there.
+ *
+ * [pointInParent]: a zero-size anchor at this offset from the top-left of the layout the popup is
+ * placed in (a context menu at the pointer). [onParentBounds] hears the window bounds of that
+ * layout at every placement ([parentShift] added first: skiko hands the anchor shifted by the
+ * system bars): the overlays size themselves from it, so they need no probe node of their own
+ * in the caller's layout.
  */
 @Stable
 class EwmPopupPositionProvider internal constructor(
@@ -127,7 +133,12 @@ class EwmPopupPositionProvider internal constructor(
     private val insets: EwmPopupInsets,
     private val anchorRect: IntRect?,
     private val unusable: EwmPopupInsets = EwmPopupInsets.None,
+    private val pointInParent: IntOffset? = null,
+    private val parentShift: IntOffset = IntOffset.Zero,
 ) : PopupPositionProvider {
+    /** See the class KDoc. Set by the popup's composition; called during the popup's layout. */
+    internal var onParentBounds: ((IntRect) -> Unit)? = null
+
     /** The side the last placement used; [side] until the popup is first placed. */
     var placedSide: EwmPopupSide by mutableStateOf(side)
         private set
@@ -142,8 +153,10 @@ class EwmPopupPositionProvider internal constructor(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
+        onParentBounds?.invoke(anchorBounds.translate(parentShift))
+        val anchor = anchorRect ?: pointInParent?.let { IntRect(anchorBounds.topLeft + it, IntSize.Zero) } ?: anchorBounds
         val placement = placePopup(
-            anchor = anchorRect ?: anchorBounds,
+            anchor = anchor,
             window = windowSize,
             content = popupContentSize,
             direction = layoutDirection,
@@ -192,9 +205,11 @@ internal fun rememberPopupPositionProvider(
     shadow: EwmShadowSpec?,
     anchorRect: IntRect?,
     unusable: EwmPopupInsets,
+    pointInParent: IntOffset? = null,
+    parentShift: IntOffset = IntOffset.Zero,
 ): EwmPopupPositionProvider {
     val density = LocalDensity.current
-    return remember(side, align, gap, margin, shadow, anchorRect, unusable, density) {
+    return remember(side, align, gap, margin, shadow, anchorRect, unusable, pointInParent, parentShift, density) {
         val insets = if (shadow == null) {
             EwmPopupInsets.None
         } else {
@@ -202,7 +217,7 @@ internal fun rememberPopupPositionProvider(
             with(density) { EwmPopupInsets(o.left.roundToPx(), o.top.roundToPx(), o.right.roundToPx(), o.bottom.roundToPx()) }
         }
         with(density) {
-            EwmPopupPositionProvider(side, align, gap.roundToPx(), margin.roundToPx(), insets, anchorRect, unusable)
+            EwmPopupPositionProvider(side, align, gap.roundToPx(), margin.roundToPx(), insets, anchorRect, unusable, pointInParent, parentShift)
         }
     }
 }

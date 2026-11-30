@@ -55,6 +55,9 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
+import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltipPopup
+import me.rosuh.easywatermark.ui.kit.overlays.ewmTooltipTrigger
+import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmTooltipState
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.EwmType
@@ -69,7 +72,7 @@ data class EwmSegmentGlyph(val bold: Boolean = false, val italic: Boolean = fals
 
 /**
  * One segment. [label] is always the accessible name; it is drawn unless [showLabel] is false
- * (glyph-only segments: the four weights). [icon] or [glyph] lead the label; [enabled] = false
+ * (glyph-only segments: the four weights), and then on Pointer it shows as the segment's Tooltip. [icon] or [glyph] lead the label; [enabled] = false
  * disables just this segment (a weight the font does not have).
  */
 @Immutable
@@ -185,6 +188,7 @@ fun <K> EwmSegmentedControl(
                 // Side by side the block sits inside the track: hit area minus the track's slack and inset.
                 blockInset = if (stackedRow) 0.dp else (hitHeight - trackHeight) / 2 + inset,
                 stackedRow = stackedRow,
+                tooltip = pointer && !option.showLabel,
                 source = sources[index],
                 modifier = layout
                     .then(if (itemTestTag != null) Modifier.testTag(itemTestTag(option.key)) else Modifier)
@@ -243,6 +247,7 @@ private fun Segment(
     padH: Dp,
     blockInset: Dp,
     stackedRow: Boolean,
+    tooltip: Boolean,
     source: MutableInteractionSource,
     modifier: Modifier,
     onClick: () -> Unit,
@@ -257,10 +262,13 @@ private fun Segment(
         else -> ewmInteractionColor(source, rest = colors.ink2, hovered = colors.ink, pressed = colors.ink)
     }
     val layer = if (selected || !enabled) EwmStateLayer.None else EwmStateLayer.Neutral
+    // A glyph-only segment shows its name on Pointer (Tooltip page: icon-only controls are named there).
+    val tip = if (tooltip) rememberEwmTooltipState(enabled) else null
     Box(
         modifier
             // A drawn label names the segment itself; a glyph-only segment is named by its label.
             .then(if (option.showLabel) Modifier else Modifier.semantics { contentDescription = option.label })
+            .then(if (tip != null) Modifier.ewmTooltipTrigger(tip, enabled, touchLongPress = false) else Modifier)
             .selectable(selected, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = blockInset)
             .ewmFocusRing(source, shape)
@@ -293,6 +301,7 @@ private fun Segment(
                 }
             }
         }
+        if (tip != null) EwmTooltipPopup(tip, option.label, null)
     }
 }
 

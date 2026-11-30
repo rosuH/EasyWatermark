@@ -28,7 +28,8 @@ import me.rosuh.easywatermark.ui.image.productThumbCacheKey
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLabels
 import org.jetbrains.compose.resources.stringResource
 
-// Shared by the sticker row (ContentStickerToolPanel) and the library (StickerLibraryPanel).
+// Shared by the sticker row (ContentStickerToolPanel), the library (StickerLibraryPanel) and the
+// inspector group (ContentStickerInspectorGroup).
 // Grid keys: a BuiltInSticker for a built-in, the Sticker id (String) for one of the user's own.
 
 /** The applied icon is a file the library does not hold (an old built-in, a sticker deleted elsewhere): no tile, not even 无, is applied. */
@@ -121,6 +122,9 @@ internal object StickerTags {
     const val OldExpand = "stickerExpand"
     const val OldManage = "stickerManageToggle"
     const val OldDelete = "stickerManageDeleteSelected"
+
+    /** The old inspector's inline library (ADR-0041 "Expanded/Wide"), on the inspector group's library. */
+    const val OldInlinePanel = "stickerInlinePanel"
     fun oldBuiltIn(sticker: BuiltInSticker) = "stickerBuiltIn_${sticker.key}"
     fun oldUser(id: String) = "stickerUser_$id"
 }

@@ -2,18 +2,34 @@ package me.rosuh.easywatermark.ui.editor.tools.adjust
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorGroup
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorRow
 
 /**
- * The inspector's Adjust group (UI refresh phase 5). PLACEHOLDER from slice 5-0: it shows the dock
- * panel's rows ([AdjustToolPanel]) so the five-group inspector stays usable until the adjust worker
- * replaces this file (keep the object name; `EditorInspectorToolSet.Default` refers to it). The
- * real group: size, opacity and the angle ruler, each with its value field on Pointer.
+ * The inspector's Adjust group (EditorDesktop "检查器的五组", EditorDesktopInspector, Inspector,
+ * Slider, ValueField): size, opacity and the angle ruler, one `EwmInspectorRow` each, the same
+ * controls as the dock panel ([AdjustSliderControl]: same changes, ranges, snapping and tags). On
+ * Pointer every slider ends in its ValueField and takes wheel, label drag and keys; on Touch (iPad,
+ * Android tablets) it keeps the touch row and static value. Text and sticker mode alike; no title
+ * row control.
+ *
+ * The label column is the inspector's (`inspector-label` 64, or wider for a long label), shared
+ * with the Tile group so every track in the inspector starts at one line.
+ *
+ * Controls: `editorPanel-adjust-size`, `-opacity`, `-angle`; their rows keep the old editor's
+ * `editorControl-TextSize`, `editorControl-Alpha`, `editorControl-Degree`.
  */
 object AdjustInspectorGroup : EditorInspectorGroup {
     @Composable
     override fun ColumnScope.Rows(context: EditorToolPanelContext) {
-        with(AdjustToolPanel) { Rows(context) }
+        val column = rememberInspectorSliderColumn()
+        AdjustSlider.entries.forEach { slider ->
+            EwmInspectorRow(Modifier.testTag(slider.rowTag)) {
+                AdjustSliderControl(slider, context, column)
+            }
+        }
     }
 }
