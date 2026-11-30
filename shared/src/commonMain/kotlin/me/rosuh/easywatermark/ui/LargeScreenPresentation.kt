@@ -1,15 +1,21 @@
 package me.rosuh.easywatermark.ui
 
 /**
- * Shared presentation helpers for ≥800dp surfaces (export / template / about measure).
+ * Shared presentation helpers for windows that use the inspector (export / template / about measure).
  * Breakpoints stay in [editorLayoutClass] — do not re-open ADR-0026 here.
  */
 
-/** True when dual-pane / Desktop-class width should prefer dialog over phone bottom sheet. */
-fun usesLargeScreenDialog(layoutClass: EditorLayoutClass): Boolean =
-    layoutClass == EditorLayoutClass.Expanded || layoutClass == EditorLayoutClass.Wide
+/**
+ * "This window uses the inspector" (UI refresh phase 5; ADR-0026 amendment consequences): the
+ * five-group inspector (Expanded, Wide) or the short window's tabbed one (Short, ADR-0026-A2), and
+ * Medium once ADR-0026-A1 is signed. Callers that still present something themselves (export,
+ * About, the legacy editor's sheets) route large-surface checks through it, never a raw width
+ * compare: true = the large-window presentation (centred dialog, page measure), false = the phone's
+ * (bottom sheet).
+ */
+fun usesLargeScreenDialog(layoutClass: EditorLayoutClass): Boolean = layoutClass.usesInspector
 
-/** True when dual-pane form inspector path is active. */
+/** True when the legacy editor's dual-pane form inspector path is active (same windows as [usesLargeScreenDialog]). */
 fun usesFormInspectorPath(layoutClass: EditorLayoutClass): Boolean =
     usesLargeScreenDialog(layoutClass)
 

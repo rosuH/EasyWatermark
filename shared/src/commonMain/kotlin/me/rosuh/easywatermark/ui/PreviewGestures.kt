@@ -65,6 +65,7 @@ import me.rosuh.easywatermark.data.model.*
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
 import me.rosuh.easywatermark.render.drawWatermarkTiles
 import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
+import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmStageRemoveTarget
 import me.rosuh.easywatermark.ui.kit.content.EwmStageTools
@@ -691,6 +692,62 @@ internal fun InteractiveOverlayPreview(
         }
         val singleFrame: RotatedSelectionFrame? = liveSingleFrame.takeIf { selected != null }
         val hudFrame: RotatedSelectionFrame? = liveSingleFrame.takeIf { transforming || (gestureMultiTransform && !isRepeatOverlay) }
+        // UI refresh 5-0 (ADR-0040-A3 / A4): tell the editor stage when a Single watermark is
+        // selected and let it move that watermark one step through the same offset commit a
+        // finished drag makes (host Session offset + one non-draft paint). Reporting and that one
+        // commit only: gestures, drafts, hit-testing and the selection itself are untouched.
+        val selectionSink = LocalStageSelectionSink.current
+        if (selectionSink != null) {
+            val nudgeable = selected != null && isSingleOverlay && interaction.watermarkGestures &&
+                !dragging && !transforming && draft == null
+            val frameForSink by rememberUpdatedState(singleFrame)
+            val zoomForSink by rememberUpdatedState(zoom)
+            val panForSink by rememberUpdatedState(pan)
+            val boxForSink by rememberUpdatedState(box)
+            SideEffect { selectionSink.single = nudgeable }
+            DisposableEffect(selectionSink) {
+                val nudge: (Float, Float) -> Boolean = nudge@{ dx, dy ->
+                    val o = currentOverlay
+                    val size = currentPhotoSize
+                    val config = current.config
+                    if (selected == null || dragging || transforming || draft != null || !current.watermarkGestures) return@nudge false
+                    if (o.tileMode == WatermarkTileMode.REPEAT || o.alpha <= .01f || size.width <= 0 || size.height <= 0) return@nudge false
+                    if (config.markMode == WatermarkMode.Text && config.text.isBlank()) return@nudge false
+                    val half = Offset(o.logicalWidth / 2f, o.logicalHeight / 2f)
+                    val center = Offset(o.offsetX * size.width, o.offsetY * size.height) + half
+                    val moved = clampSingleWatermarkCenter(
+                        center = center + Offset(dx * size.width, dy * size.height),
+                        photoSize = size,
+                        contentWidth = o.contentWidth,
+                        contentHeight = o.contentHeight,
+                        degree = config.degree,
+                    )
+                    val x = (moved.x - half.x) / size.width
+                    val y = (moved.y - half.y) / size.height
+                    // At the edge the clamp leaves it where it is: nothing to commit.
+                    if (abs(x - o.offsetX) > 1e-6f || abs(y - o.offsetY) > 1e-6f) currentCommit(x, y)
+                    true
+                }
+                val frame: () -> Rect? = frame@{
+                    val f = frameForSink ?: return@frame null
+                    val b = boxForSink
+                    if (b.width <= 0) return@frame null
+                    val c = Offset(b.width / 2f, b.height / 2f)
+                    val corners = listOf(f.topLeftCanvas, f.topRightCanvas, f.bottomLeftCanvas, f.bottomRightCanvas)
+                        .map { (it - c) * zoomForSink + c + panForSink }
+                    Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
+                }
+                selectionSink.nudge = nudge
+                selectionSink.frame = frame
+                onDispose {
+                    if (selectionSink.nudge === nudge) {
+                        selectionSink.nudge = null
+                        selectionSink.frame = null
+                        selectionSink.single = false
+                    }
+                }
+            }
+        }
         Column(Modifier.fillMaxSize()) {
             // Keep controls outside the photo and reserve their height across selection changes.
             // UI refresh 4C: drawn with the kit's Stage tools (filled IconButtons in two fixed slots,

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.Dp
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WaterMark
@@ -20,16 +21,25 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.EditorTypingKind
 import me.rosuh.easywatermark.ui.editor.EditorTypingSession
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
+import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorWidth
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 
-// The phone editor's tool contract (UI refresh phase 4, ADR-0043).
+// The editor's tool contract (UI refresh phase 4, ADR-0043; phase 5: the inspector groups).
 //
-// The shell (`ui/editor/EditorPhoneScreen.kt`) owns the top bar, the stage, the filmstrip, the dock
-// with its tabs and states, Back / Esc, and the Content panel's first row (the Text / Sticker
-// segmented control). Every tool's own controls come from an implementation of one of the three
-// interfaces below, registered in `EditorPhoneToolSet`. Implementations live in
-// `ui/editor/tools/<tool>/` and are `object`s whose names the tool set refers to: replace the file,
-// keep the object name.
+// The shells (`ui/editor/EditorPhoneScreen.kt` for the phone dock, `ui/editor/EditorInspectorScreen.kt`
+// for windows that use the inspector) own the bars, the stage, the filmstrip, the dock or the
+// inspector frame with its tabs, groups, pages and states, Back / Esc, and the Content tool's
+// Text / Sticker segmented control (the dock panel's first row, the inspector group's title row).
+// Every tool's own controls come from an implementation of the interfaces below: the dock's
+// [EditorToolPanel], [EditorDockLibraryPanel] and [EditorTypingPanel], registered in
+// `EditorPhoneToolSet`, and the inspector's [EditorInspectorGroup], registered in
+// `EditorInspectorToolSet`. Implementations live in `ui/editor/tools/<tool>/` and are `object`s
+// whose names the tool sets refer to: replace the file, keep the object name.
+//
+// Where the two meet: the short window's tabbed inspector (ADR-0026-A2) shows the dock panels
+// ([EditorToolPanel]) one at a time and every expanded list as an inspector page; the five-group
+// inspector shows [EditorInspectorGroup]s and the lists as [EditorInspectorGroup.listPresentation]
+// says. Typing ([EditorDockActions.enterTyping]) is an inspector page on both inspectors.
 //
 // A panel sees only [EditorToolPanelContext]: never the Session, a ViewModel or a host type. It
 // writes through [EditorToolEvents] (the same typed `WatermarkConfigChange` and template / font
@@ -81,6 +91,12 @@ class EditorToolPanelContext(
      * Color panel's custom well). The shell passes one per editor; never saved or persisted.
      */
     val memory: EditorSessionMemory = EditorSessionMemory(),
+    /**
+     * The five-group inspector's extras for an [EditorInspectorGroup], or null: always null in the
+     * phone dock and in the short window's tabbed inspector (those show the dock panels). Added in
+     * phase 5; a dock panel never needs it.
+     */
+    val inspector: EditorInspectorActions? = null,
 )
 
 /**
@@ -106,6 +122,8 @@ class EditorToolEvents(
      * Any watermark change (`TextSize`, `AlphaPercent`, `Degree`, `Color`, `TextStyle`, `Typeface`,
      * `TileMode`, `HorizontalGap`, `VerticalGap`, `Icon`, `MarkMode`, …). Slider panels may send every
      * frame: the host conflates persistence. Never send `Text` while typing (the shell sends it on Done).
+     * The inspector's Content group text field is not the typing state: it may send `Text` on every
+     * change, as today's inline inspector field does (hosts apply `Text` outside the slider queue).
      */
     val onConfigChange: (WatermarkConfigChange) -> Unit,
     /** A template chip or row was tapped outside typing: the host replaces the watermark text, no confirm (ADR-0046-D8 as ruled). */
@@ -174,10 +192,19 @@ interface EditorDockActions {
      * Grow the dock upward into [list] (template-list button, font row, the sticker strip's "All").
      * The filmstrip hides; the photo shrinks above and keeps updating. Ignored unless at rest, or
      * when the list does not exist in the current mode (fonts and templates in sticker mode).
+     *
+     * On inspector windows the same call opens the list where that window shows it: the tabbed
+     * inspector always as a page over the column; the five-group inspector as its owner group's
+     * [EditorInspectorGroup.listPresentation] says (a drill-in page the shell draws from the same
+     * [EditorDockLibraryPanel], or the group's own Popover while [expandedList] is [list]).
      */
     fun expand(list: EditorDockList)
 
-    /** Collapse an expanded list (the shell already does this for its close button, Back, Esc and tab switches). */
+    /**
+     * Collapse an expanded list (the shell already does this for its close button, Back, Esc and tab
+     * switches). On inspector windows: close the list's page, or the group's Popover (call it from
+     * the Popover's `onDismissRequest`).
+     */
     fun collapse()
 
     /**
@@ -186,6 +213,8 @@ interface EditorDockActions {
      * text for [EditorTypingKind.EditWatermark], the template's text for EditTemplate, the watermark
      * text for AddTemplate. From the expanded template list, typing returns to it afterwards.
      * The shell commits on Done: `WatermarkConfigChange.Text`, `onUpdateTemplate` or `onAddTemplate`.
+     * On inspector windows the typing state is an inspector page (‹ = Cancel, Done in its foot) with
+     * [EditorTypingPanel.Input] and the template list under it.
      */
     fun enterTyping(kind: EditorTypingKind, text: String)
 
@@ -288,4 +317,111 @@ interface EditorTypingPanel {
      */
     @Composable
     fun ColumnScope.KeyboardTemplates(context: EditorToolPanelContext, session: EditorTypingSession)
+}
+
+/**
+ * How the five-group inspector shows an expanded list ([EditorDockActions.expand]) of a group
+ * (design system Inspector, EditorDesktopFonts, EditorTablet, ADR-0026-A7, ADR-0035-A1/A2). The
+ * tabbed inspector of short windows ignores it: there every list is a page.
+ */
+enum class EditorInspectorListPresentation {
+    /**
+     * A drill-in page over the groups, drawn by the shell from the dock's [EditorDockLibraryPanel]
+     * for the list (bar with ‹ and the panel's title and header actions, the panel's body). ‹,
+     * system Back and Esc close it; the groups come back at the scroll position they had. The
+     * default, and the touch font list (ADR-0035-A2).
+     */
+    Page,
+
+    /**
+     * The group always shows the list itself, inline in its rows (the template list under the
+     * text field, ADR-0026-A7; the whole sticker library, ADR-0041). The shell never keeps the
+     * dock expanded into it: when a list arrives expanded (a phone window grew into an inspector
+     * window), it collapses at once and scrolls the group into view.
+     */
+    Inline,
+
+    /**
+     * The group draws the list as its own `EwmPopover` anchored to the row that opened it, open
+     * while [EditorDockActions.expandedList] is the list, closed through
+     * [EditorDockActions.collapse] (the Popover's `onDismissRequest`). The pointer font list
+     * (ADR-0035-A1, EditorDesktopFonts). The shell draws nothing for it.
+     */
+    Popover,
+}
+
+/**
+ * What a group in the five-group inspector may ask of the inspector beyond [EditorDockActions].
+ * The inspector shell implements it and passes it as [EditorToolPanelContext.inspector]; groups
+ * only call it.
+ */
+@Stable
+interface EditorInspectorActions {
+    /**
+     * The inspector's width (S 320 for windows 600–1279, M 360 to 1919, L 400 from 1920; guide 04).
+     * The colour group reads it: its hex field wraps to the next row in S (EditorDesktopColor).
+     */
+    val width: EwmInspectorWidth
+
+    /**
+     * Attach it to the Content group's watermark text field (`Modifier.focusRequester(it)`). The
+     * shell requests focus when a second tap on the selected text watermark asks to edit the text
+     * (ADR-0040-A5 on inspector windows), after unfolding the Content group and scrolling it into
+     * view. Without a field attached the shell falls back to the typing page.
+     */
+    val textFieldFocus: FocusRequester
+
+    /** Scroll the inspector so [tool]'s group header stands at the top (or as far as it can go), unfolding it. */
+    fun reveal(tool: EditorTool)
+
+    /**
+     * A foot pinned to the bottom of the inspector, under the scrolling groups, while composed and
+     * [enabled] (sticker manage mode's 删除（n）, EditorDesktopSticker). The latest enabled foot wins.
+     * [content] is drawn in the shell's `EwmInspectorFooter` (gutter, `line` above), not where this
+     * is called; read state through it, do not lay out around it.
+     */
+    @Composable
+    fun PinnedFoot(enabled: Boolean, content: @Composable ColumnScope.() -> Unit)
+}
+
+/**
+ * A tool's group in the five-group inspector (design system Inspector, EditorDesktop,
+ * EditorDesktopInspector, EditorTablet, EditorFold, EditorWide; ADR-0026-A4). The shell draws the
+ * group's title row (the tool's glyph and name as on its tab, the fold caret below 1440, and for
+ * Content the Text / Sticker segmented control at its end), the `line` between groups, the gutter
+ * (`space-12` pointer, `space-16` touch) and the `space-4` row gap; the group fills the rows under
+ * the title.
+ *
+ * Called by the shell for every visible tool, in tab order, while the group is unfolded: Content,
+ * Font, Color, Adjust, Tile (Font and Color only in text mode; Content's body is the text or the
+ * sticker implementation by the watermark mode). [EditorToolPanelContext.inspector] is never null
+ * here.
+ */
+interface EditorInspectorGroup {
+    /**
+     * The group's way of working at the end of its title row, still shown and usable while the
+     * group is folded: `EwmSegmentedControl(fill = false)`. Tile's 重复 / 单个; Content's 文字 / 贴纸
+     * is the shell's. Default: nothing. Called by the shell inside the title row on every
+     * recomposition of the inspector.
+     */
+    @Composable
+    fun RowScope.HeaderTrailing(context: EditorToolPanelContext) {}
+
+    /**
+     * The rows under the title: `EwmInspectorRow`s (controls that bring their name fill the row
+     * with `weight(1f)`; the others follow an `EwmInspectorLabel`), `EwmInspectorSubhead` (模板列表
+     * with its +), `EwmInspectorList` (at most five rows, scrolls inside). No row limit, no fixed
+     * height: the inspector scrolls. Tag controls `EditorTestTags.panelControl(tool, name)`, the
+     * same names as in the tool's dock panel where the control is the same.
+     */
+    @Composable
+    fun ColumnScope.Rows(context: EditorToolPanelContext)
+
+    /**
+     * How [list] (one this group owns: Templates and Stickers for Content, Fonts for Font) shows
+     * when expanded on this window's [density]. Called by the shell whenever the dock is expanded
+     * into [list] on a five-group inspector. Default [EditorInspectorListPresentation.Page].
+     */
+    fun listPresentation(list: EditorDockList, density: EwmDensity): EditorInspectorListPresentation =
+        EditorInspectorListPresentation.Page
 }

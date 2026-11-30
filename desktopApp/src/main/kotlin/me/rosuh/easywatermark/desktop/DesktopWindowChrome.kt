@@ -67,7 +67,8 @@ private const val MacWindowAppearanceProperty = "apple.awt.windowAppearance"
  * window is displayable — call this from [androidx.compose.ui.awt.SwingWindow] `init`
  * (before first show), then again when [chrome] changes.
  *
- * Editor wraps **interactive** chrome with [macFullWindowContentInsets]. Launch / About /
+ * The editor takes the band itself (`EditorScreen(titleBar = …)`: the inspector toolbar merges
+ * into it, the other layouts stay below [MacFullWindowContentTopInset]). Launch / About /
  * Open Source paint edge-to-edge (olive, About halo under the lights) and inset only
  * content that would sit under the traffic lights via [macTitleBarContentPadding].
  * Title text is hidden (product surface is the brand).

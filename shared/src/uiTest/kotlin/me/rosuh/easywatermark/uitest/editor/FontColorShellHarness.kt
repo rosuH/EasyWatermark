@@ -152,6 +152,6 @@ internal fun FontColorShellContent(shell: FontColorShell) {
             shell.backEnabled = enabled
             shell.onBack = onBack
         },
-        legacyPhoneEditor = false,
+        legacyEditor = false,
     )
 }

@@ -153,7 +153,7 @@ class EditorStickerToolUiTest {
                 host.backEnabled = enabled
                 host.onBack = onBack
             },
-            legacyPhoneEditor = false,
+            legacyEditor = false,
             stickers = host.binding,
         )
     }

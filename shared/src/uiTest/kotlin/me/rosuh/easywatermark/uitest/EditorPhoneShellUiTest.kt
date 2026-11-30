@@ -130,7 +130,7 @@ class EditorPhoneShellUiTest {
                 shell.back.enabled = enabled
                 shell.back.onBack = onBack
             },
-            legacyPhoneEditor = false,
+            legacyEditor = false,
         )
     }
 

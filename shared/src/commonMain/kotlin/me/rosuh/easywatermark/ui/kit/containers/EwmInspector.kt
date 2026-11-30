@@ -127,6 +127,9 @@ class EwmInspectorSection<out T>(val value: T, val title: String, val icon: EwmG
  *
  * [width] is one of the three; a width in [modifier] wins (the touch tabbed variant uses 320 minus
  * the safe area). [revealScrollMark] shows the scroll mark at rest (static previews only).
+ * [groupModifier] goes on each group's own box (title row and rows; the screen tags it and reads
+ * where it sits in the scrolling column). [footer], when not null, is pinned under the scrolling
+ * groups in an [EwmInspectorFooter] (sticker manage mode's 删除（n）); a page covers it.
  */
 @Composable
 fun <T> EwmInspector(
@@ -140,29 +143,36 @@ fun <T> EwmInspector(
     scrollState: ScrollState = rememberScrollState(),
     revealScrollMark: Boolean = false,
     headerTrailing: @Composable RowScope.(T) -> Unit = {},
+    groupModifier: (T) -> Modifier = { Modifier },
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     page: @Composable () -> Unit = {},
     content: @Composable ColumnScope.(T) -> Unit,
 ) {
     InspectorFrame(modifier, width) { hovered ->
         DrillSwitch(pageKey, page) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .ewmScrollMark(scrollState, hovered, revealScrollMark)
-                    .verticalScroll(scrollState),
-            ) {
-                sections.forEachIndexed { index, section ->
-                    val expanded = !collapsible || isExpanded(section.value)
-                    InspectorGroup(
-                        section = section,
-                        collapsible = collapsible,
-                        expanded = expanded,
-                        last = index == sections.lastIndex,
-                        onExpandedChange = { onExpandedChange(section.value, it) },
-                        trailing = { headerTrailing(section.value) },
-                        content = { content(section.value) },
-                    )
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .ewmScrollMark(scrollState, hovered, revealScrollMark)
+                        .verticalScroll(scrollState),
+                ) {
+                    sections.forEachIndexed { index, section ->
+                        val expanded = !collapsible || isExpanded(section.value)
+                        InspectorGroup(
+                            section = section,
+                            collapsible = collapsible,
+                            expanded = expanded,
+                            last = index == sections.lastIndex,
+                            onExpandedChange = { onExpandedChange(section.value, it) },
+                            trailing = { headerTrailing(section.value) },
+                            modifier = groupModifier(section.value),
+                            content = { content(section.value) },
+                        )
+                    }
                 }
+                if (footer != null) EwmInspectorFooter(content = footer)
             }
         }
     }
@@ -173,7 +183,7 @@ fun <T> EwmInspector(
  * [EwmToolTabs] on top, one tool's [panel] (the group's content without its header; the way of
  * working goes back to the panel's first row, as on the phone), [footer] pinned below (the commit
  * slot: `EwmButton(Primary, Lg, block)` "导出"). A [page] takes the whole column, tabs and footer
- * included.
+ * included. [tabTestTag] tags each tab (the dock's `editorTool-<name>`).
  */
 @Composable
 fun <T> EwmInspectorTabbed(
@@ -186,6 +196,7 @@ fun <T> EwmInspectorTabbed(
     scrollState: ScrollState = rememberScrollState(),
     revealScrollMark: Boolean = false,
     footer: @Composable ColumnScope.() -> Unit = {},
+    tabTestTag: ((T) -> String)? = null,
     page: @Composable () -> Unit = {},
     panel: @Composable ColumnScope.(T) -> Unit,
 ) {
@@ -195,7 +206,7 @@ fun <T> EwmInspectorTabbed(
     InspectorFrame(modifier, width) { hovered ->
         DrillSwitch(pageKey, page) {
             Column(Modifier.fillMaxSize()) {
-                EwmToolTabs(tabs, selected, onSelect)
+                EwmToolTabs(tabs, selected, onSelect, itemTestTag = tabTestTag)
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -226,8 +237,14 @@ fun <T> EwmInspectorTabbed(
  * A level of the inspector over its groups (Inspector `__page`): export, or the touch font list.
  * A bar (`bar-touch` 52 / `bar-pointer` 48, `line` below) with [navigation] — the ‹ back,
  * `EwmIconButton(CaretLeft, Strong)`, `aria-disabled` while an export runs (then Esc cancels the
- * export: the host's) — and the [title]; the scrolling [content] (vertical padding `space-8`; rows
- * bring their own gutter); an optional pinned [footer] (progress, cancel).
+ * export: the host's) — the [title] and [actions] (IconButtons at its end: a list's pencil or +);
+ * the scrolling [content] (vertical padding `space-8`; rows bring their own gutter); an optional
+ * pinned [footer] (progress, cancel).
+ *
+ * [titleContent], when not null, takes the place of the title and [actions] (a list's own header,
+ * such as the sticker library's manage bar). [contentScrolls] false gives [content] the page's
+ * bounded height without the page's scrolling and padding: for content that scrolls itself (a
+ * lazy list, a dock list body).
  */
 @Composable
 fun EwmInspectorPage(
@@ -236,6 +253,9 @@ fun EwmInspectorPage(
     scrollState: ScrollState = rememberScrollState(),
     revealScrollMark: Boolean = false,
     navigation: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    titleContent: (@Composable RowScope.() -> Unit)? = null,
+    contentScrolls: Boolean = true,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -256,17 +276,26 @@ fun EwmInspectorPage(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navigation?.invoke()
-            EwmText(title, Modifier.weight(1f).semantics { heading() }, style = EwmTheme.type.title)
+            if (titleContent != null) {
+                titleContent()
+            } else {
+                EwmText(title, Modifier.weight(1f).semantics { heading() }, style = EwmTheme.type.title)
+                actions()
+            }
         }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .ewmScrollMark(scrollState, hovered, revealScrollMark)
-                .verticalScroll(scrollState)
-                .padding(vertical = space.space8),
-            content = content,
-        )
+        if (contentScrolls) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .ewmScrollMark(scrollState, hovered, revealScrollMark)
+                    .verticalScroll(scrollState)
+                    .padding(vertical = space.space8),
+                content = content,
+            )
+        } else {
+            Column(Modifier.fillMaxWidth().weight(1f), content = content)
+        }
         if (footer != null) EwmInspectorFooter(content = footer)
     }
 }
@@ -470,6 +499,7 @@ private fun <T> InspectorGroup(
     last: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     trailing: @Composable RowScope.() -> Unit,
+    modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalEwmDensity.current
@@ -477,7 +507,7 @@ private fun <T> InspectorGroup(
     val space = EwmTheme.space
     val line = EwmTheme.colors.line
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .then(
                 if (last) {

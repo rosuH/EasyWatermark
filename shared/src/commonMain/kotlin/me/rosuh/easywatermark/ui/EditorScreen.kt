@@ -27,8 +27,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -67,7 +69,15 @@ import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerHandoff
-import me.rosuh.easywatermark.ui.editor.usesPhoneEditorShell
+import me.rosuh.easywatermark.ui.editor.EditorInspectorExportPage
+import me.rosuh.easywatermark.ui.editor.EditorInspectorScreen
+import me.rosuh.easywatermark.ui.editor.EditorShellKind
+import me.rosuh.easywatermark.ui.editor.EditorShortcutLabels
+import me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets
+import me.rosuh.easywatermark.ui.editor.EditorTypingCommit
+import me.rosuh.easywatermark.ui.editor.StageSelectionSink
+import me.rosuh.easywatermark.ui.editor.editorShellFor
+import me.rosuh.easywatermark.ui.editor.rememberEditorInspectorMemory
 import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -172,6 +182,17 @@ internal fun storeCaptureTool(tab: Int, option: Int): EditorTool? = when (tab) {
     else -> null
 }
 
+/**
+ * The inspector tool for the old inspector's tab hook ([EditorScreen]'s `initialInspectorTab`, Desktop
+ * E2E `-Dewm.desktop.inspectorTab`: 0 Content, 1 Style, 2 Layout): the inspector scrolls to it (the
+ * short window's tabs select it). Null for 0 and anything unknown.
+ */
+internal fun inspectorCaptureTool(tab: Int): EditorTool? = when (tab) {
+    1 -> EditorTool.Adjust
+    2 -> EditorTool.Tile
+    else -> null
+}
+
 /** [WaterMark] with the typing [draft] as its text, for the preview only (see [LocalEditorPreviewTextDraft]). */
 fun WaterMark.withPreviewTextDraft(draft: String?): WaterMark =
     if (draft == null || draft == text) this else copy(text = draft)
@@ -250,25 +271,50 @@ fun EditorScreen(
     onClearWatermark: () -> Unit = {},
     overlayBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> },
     /**
-     * UI refresh phase 4: true forces the old phone editor on Compact / Medium windows (debug
-     * switch, see [EditorShellSwitch]; removed in phase 7). Inspector windows ignore it.
+     * UI refresh debug switch (see [EditorShellSwitch]; removed in phase 7): true forces the old
+     * editor on every window, the three-tab phone editor and the old dual-pane inspector.
      */
-    legacyPhoneEditor: Boolean = EditorShellSwitch.forceLegacyPhoneEditor,
+    legacyEditor: Boolean = EditorShellSwitch.forceLegacyEditor,
     /**
-     * UI refresh phase 4: the host's sticker library for the new phone shell's sticker panels (the
-     * old editor and the inspector still use [iconOption]).
+     * UI refresh phase 4: the host's sticker library for the new shells' sticker panels and groups
+     * (the legacy editor still uses [iconOption]).
      */
     stickers: EditorStickerBinding = EditorStickerBinding.Empty,
+    /**
+     * UI refresh phase 5: a window title bar the content runs under (macOS full-window content):
+     * the inspector's toolbar merges into it, everything else stays below it.
+     */
+    titleBar: EditorTitleBarInsets = EditorTitleBarInsets.None,
+    /** UI refresh phase 5: shortcut text for the inspector toolbar's Pointer tooltips (Desktop). */
+    shortcuts: EditorShortcutLabels = EditorShortcutLabels.None,
+    /**
+     * UI refresh phase 5 (ADR-0026-A6) routing hook: the export page that takes the inspector over.
+     * Null (every host today, until phase 6): Export calls [onShowSaveDialog] on every window.
+     */
+    inspectorExportPage: EditorInspectorExportPage? = null,
 ) {
-    // Above the branch: a window class change keeps the phone dock's tool and state.
+    // Above the branch, so a window that crosses a breakpoint (fold / unfold, a Desktop resize, iPad
+    // multitasking) keeps them: the dock's tool, expanded list and typing session; the inspector's
+    // folded groups; a typing commit still landing; and the live preview itself (moved, not
+    // recreated: its zoom, pan and watermark selection survive the change of shell).
     val phoneDock = rememberEditorDockController()
+    val inspectorMemory = rememberEditorInspectorMemory()
+    val typingCommit = remember { EditorTypingCommit() }
+    val stageSelection = remember { StageSelectionSink() }
     val stickerHandoff = remember { EditorStickerHandoff() }
-    if (usesPhoneEditorShell(layoutClass, legacyPhoneEditor)) {
-        // Store-capture hooks of the old phone editor, mapped onto the new dock: the old tab and
-        // option become the tool that holds that control now; the sheet requests open the lists.
+    val latestPreview by rememberUpdatedState(preview)
+    val movablePreview = remember { movableContentOf { previewModifier: Modifier -> latestPreview(previewModifier) } }
+    val shell = editorShellFor(layoutClass, legacyEditor)
+    if (shell != null) {
+        // Store-capture hooks of the old editor, mapped onto the new dock and inspector: the old tab
+        // and option become the tool that holds that control now (the inspector scrolls to its
+        // group); the sheet requests open the lists.
         val photoReady = (selectedImage ?: imageList.firstOrNull()) != null
         LaunchedEffect(forcedBottomTab, forcedOptionIndex) {
             storeCaptureTool(forcedBottomTab, forcedOptionIndex)?.let(phoneDock::selectTool)
+        }
+        LaunchedEffect(initialInspectorTab) {
+            inspectorCaptureTool(initialInspectorTab)?.let(phoneDock::selectTool)
         }
         LaunchedEffect(openTemplateSheetRequest, photoReady) {
             if (openTemplateSheetRequest > 0 && photoReady) phoneDock.expand(EditorDockList.Templates)
@@ -276,40 +322,76 @@ fun EditorScreen(
         LaunchedEffect(openFontSheetRequest, photoReady) {
             if (openFontSheetRequest > 0 && photoReady) phoneDock.expand(EditorDockList.Fonts)
         }
+        val events = EditorToolEvents(
+            onConfigChange = onConfigChange,
+            onUseTemplate = onUseTemplate,
+            onAddTemplate = onAddTemplate,
+            onUpdateTemplate = onUpdateTemplate,
+            onDeleteTemplate = onDeleteTemplate,
+            onFontPanelEvent = onFontPanelEvent,
+            onClearWatermark = onClearWatermark,
+        )
+        val hostSlots = EditorHostOptionSlots(colorOption = colorOption, iconOption = iconOption)
         // ADR-0042-D3: the editor and everything opened inside it stays Dark.
         EwmScreenTheme(EwmColorMode.Dark) {
-            EditorPhoneScreen(
-                imageList = imageList,
-                waterMark = waterMark,
-                selectedImage = selectedImage,
-                templates = templates,
-                fontPanelState = fontPanelState,
-                dock = phoneDock,
-                events = EditorToolEvents(
-                    onConfigChange = onConfigChange,
-                    onUseTemplate = onUseTemplate,
-                    onAddTemplate = onAddTemplate,
-                    onUpdateTemplate = onUpdateTemplate,
-                    onDeleteTemplate = onDeleteTemplate,
-                    onFontPanelEvent = onFontPanelEvent,
-                    onClearWatermark = onClearWatermark,
-                ),
-                hostSlots = EditorHostOptionSlots(colorOption = colorOption, iconOption = iconOption),
-                preview = preview,
-                thumbnail = thumbnail,
-                onBack = onBack,
-                onAddMoreImages = onAddMoreImages,
-                onShowSaveDialog = onShowSaveDialog,
-                onGoAboutScreen = onGoAboutScreen,
-                onImageSelected = onImageSelected,
-                onTemplatesWanted = onTemplateSheetVisibilityChange,
-                overlayBackHandler = overlayBackHandler,
-                modifier = modifier,
-                stickers = stickers.withHandoff(stickerHandoff),
-            )
+            if (shell == EditorShellKind.Dock) {
+                EditorPhoneScreen(
+                    imageList = imageList,
+                    waterMark = waterMark,
+                    selectedImage = selectedImage,
+                    templates = templates,
+                    fontPanelState = fontPanelState,
+                    dock = phoneDock,
+                    events = events,
+                    hostSlots = hostSlots,
+                    preview = { movablePreview(it) },
+                    thumbnail = thumbnail,
+                    onBack = onBack,
+                    onAddMoreImages = onAddMoreImages,
+                    onShowSaveDialog = onShowSaveDialog,
+                    onGoAboutScreen = onGoAboutScreen,
+                    onImageSelected = onImageSelected,
+                    onTemplatesWanted = onTemplateSheetVisibilityChange,
+                    overlayBackHandler = overlayBackHandler,
+                    modifier = modifier.padding(top = titleBar.top),
+                    stickers = stickers.withHandoff(stickerHandoff),
+                    typingCommit = typingCommit,
+                    stageSelection = stageSelection,
+                )
+            } else {
+                EditorInspectorScreen(
+                    imageList = imageList,
+                    waterMark = waterMark,
+                    selectedImage = selectedImage,
+                    templates = templates,
+                    fontPanelState = fontPanelState,
+                    dock = phoneDock,
+                    memory = inspectorMemory,
+                    events = events,
+                    hostSlots = hostSlots,
+                    preview = { movablePreview(it) },
+                    thumbnail = thumbnail,
+                    onBack = onBack,
+                    onAddMoreImages = onAddMoreImages,
+                    onShowSaveDialog = onShowSaveDialog,
+                    onGoAboutScreen = onGoAboutScreen,
+                    onImageSelected = onImageSelected,
+                    onTemplatesWanted = onTemplateSheetVisibilityChange,
+                    overlayBackHandler = overlayBackHandler,
+                    layoutClass = layoutClass,
+                    modifier = modifier,
+                    stickers = stickers.withHandoff(stickerHandoff),
+                    typingCommit = typingCommit,
+                    stageSelection = stageSelection,
+                    exportPage = inspectorExportPage,
+                    titleBar = titleBar,
+                    shortcuts = shortcuts,
+                )
+            }
         }
         return
     }
+    // The legacy editor (debug switch): today's code, unchanged but for the classes it now sees.
     // ADR-0042-D3: the editor and everything opened inside it stays Dark.
     EwmScreenTheme(EwmColorMode.Dark) {
     var showPreviewTextEditor by remember { mutableStateOf(false) }
@@ -333,12 +415,13 @@ fun EditorScreen(
     val aboutCd = stringResource(Res.string.about_title_about)
 
     val layoutTag = when (layoutClass) {
-        EditorLayoutClass.Compact -> "editorLayoutCompact"
-        EditorLayoutClass.Medium -> "editorLayoutMedium"
-        EditorLayoutClass.Expanded -> "editorLayoutExpanded"
+        EditorLayoutClass.Compact, EditorLayoutClass.CompactShort -> "editorLayoutCompact"
+        EditorLayoutClass.Medium, EditorLayoutClass.MediumTall -> "editorLayoutMedium"
+        EditorLayoutClass.Short, EditorLayoutClass.Expanded -> "editorLayoutExpanded"
         EditorLayoutClass.Wide -> "editorLayoutWide"
     }
-    val dualOrWide = layoutClass == EditorLayoutClass.Expanded || layoutClass == EditorLayoutClass.Wide
+    // The legacy editor knows no short windows: those that use the inspector get its dual pane.
+    val dualOrWide = layoutClass.usesInspector
     EditorTemplateSheetHost(
         templates = templates,
         editIcon = icons.templateEdit,
@@ -425,6 +508,7 @@ fun EditorScreen(
         ) {
         Surface(
             modifier = modifier
+                .padding(top = titleBar.top)
                 .fillMaxSize()
                 .testTag("sharedComposeEditorScreen"),
             color = MaterialTheme.colorScheme.background,

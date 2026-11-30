@@ -211,7 +211,7 @@ class EditorShellFixesUiTest {
                 host.backEnabled = enabled
                 host.onBack = onBack
             },
-            legacyPhoneEditor = false,
+            legacyEditor = false,
             stickers = EditorStickerBinding(host.stickers, { _, _ -> }, {}, {}, {}, {}),
         )
     }

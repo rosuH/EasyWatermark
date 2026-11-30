@@ -35,7 +35,7 @@ import me.rosuh.easywatermark.uitest.kit.KitTestHost
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 
 /**
- * The real phone shell (`EditorScreen`, `legacyPhoneEditor = false`) for the Adjust and Tile panel
+ * The real phone shell (`EditorScreen`, `legacyEditor = false`) for the Adjust and Tile panel
  * tests (UI refresh 4C). The host applies the changes those panels send the way the session does
  * (`ConfigEditor`: percent → byte, clamps), so a panel reads back what it wrote.
  */
@@ -110,7 +110,7 @@ private fun AdjustTileShellContent(shell: AdjustTileShell) {
             shell.backEnabled = enabled
             shell.onBack = onBack
         },
-        legacyPhoneEditor = false,
+        legacyEditor = false,
     )
 }
 

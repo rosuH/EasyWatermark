@@ -1,6 +1,8 @@
 package me.rosuh.easywatermark.ui.editor
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -8,9 +10,13 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -82,9 +88,17 @@ internal fun editorFilmstripHeight() =
     if (LocalEwmDensity.current == EwmDensity.Pointer) EwmTheme.size.filmstripPointer else EwmTheme.size.filmstripTouch
 
 /**
- * The phone shell's filmstrip (design system Filmstrip, kit [EwmFilmstripCell]): the legacy image
+ * The editor shells' filmstrip (design system Filmstrip, kit [EwmFilmstripCell]): the legacy image
  * list, or the progressive import slots when a host injects them. Draws nothing when there is
- * nothing to show (the caller keeps the slot's height).
+ * nothing to show (the caller keeps the slot's room).
+ *
+ * The phone dock and the inspector's stage column use it [Orientation.Horizontal]; the short
+ * window's start-edge rail [Orientation.Vertical] with the add cell as [trailing] (Filmstrip
+ * `--vertical`, EditorLandscape). [centerLocked]: Touch keeps the current cell in the middle and a
+ * settled fling picks the centred photo; false (Pointer, and the rail on both densities) lets only
+ * a tap or click pick: horizontally the cells are centred while they fit and scroll from the start
+ * when they do not; the rail lists them from the top. [keysEnabled] false lets the arrow keys
+ * pass on (a selected Single watermark takes them, ADR-0040-A3).
  */
 @Composable
 internal fun EditorPhoneFilmstrip(
@@ -94,10 +108,14 @@ internal fun EditorPhoneFilmstrip(
     thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
     onImageSelected: (ImageInfoUi) -> Unit,
     modifier: Modifier = Modifier,
+    orientation: Orientation = Orientation.Horizontal,
+    centerLocked: Boolean = true,
+    keysEnabled: () -> Boolean = { true },
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     if (progressive != null && progressive.state.slots.isNotEmpty()) {
         Box(modifier.testTag("editorMainFilmstrip")) {
-            ProgressiveFilmstrip(progressive, thumbnail)
+            ProgressiveFilmstrip(progressive, thumbnail, orientation, centerLocked, keysEnabled, trailing)
         }
     } else if (imageList.isNotEmpty()) {
         Box(modifier.testTag("editorMainFilmstrip")) {
@@ -109,15 +127,22 @@ internal fun EditorPhoneFilmstrip(
                 canSelect = { true },
                 onItemSelected = onImageSelected,
                 testTag = "editorPhotoStrip",
+                orientation = orientation,
+                centerLocked = centerLocked,
+                keysEnabled = keysEnabled,
+                trailing = trailing,
             ) { image, index, isSelected, onClick ->
                 EwmFilmstripCell(
                     selected = isSelected,
                     onClick = onClick,
                     contentDescription = stringResource(Res.string.editor_photo_position, index + 1, count),
+                    orientation = orientation,
                     thumbnail = { thumbnail(image, "image", Modifier.fillMaxSize()) },
                 )
             }
         }
+    } else if (trailing != null) {
+        Box(modifier) { trailing() }
     }
 }
 
@@ -125,6 +150,10 @@ internal fun EditorPhoneFilmstrip(
 private fun ProgressiveFilmstrip(
     presentation: EditorProgressiveSlotPresentation,
     thumbnail: @Composable (ImageInfoUi, String, Modifier) -> Unit,
+    orientation: Orientation,
+    centerLocked: Boolean,
+    keysEnabled: () -> Boolean,
+    trailing: (@Composable () -> Unit)?,
 ) {
     val slots = presentation.state.slots
     val selectedKey = presentation.state.focusedImportId?.takeIf { presentation.state.slot(it) is EditorMediaSlot.Ready }
@@ -136,8 +165,12 @@ private fun ProgressiveFilmstrip(
         canSelect = { EditorFilmstripInteraction.canSelectSlot(it) },
         onItemSelected = { slot -> (slot as? EditorMediaSlot.Ready)?.let { presentation.onSelectReady(it.importId) } },
         testTag = "progressiveImportFilmstrip",
+        orientation = orientation,
+        centerLocked = centerLocked,
+        keysEnabled = keysEnabled,
+        trailing = trailing,
     ) { slot, index, isSelected, onClick ->
-        ProgressiveCell(slot, index, slots.size, isSelected, onClick, presentation, thumbnail)
+        ProgressiveCell(slot, index, slots.size, isSelected, onClick, presentation, thumbnail, orientation)
     }
 }
 
@@ -150,6 +183,7 @@ private fun ProgressiveCell(
     onSelect: () -> Unit,
     presentation: EditorProgressiveSlotPresentation,
     thumbnail: @Composable (ImageInfoUi, String, Modifier) -> Unit,
+    orientation: Orientation,
 ) {
     val position = stringResource(Res.string.editor_photo_position, index + 1, count)
     val retryLabel = stringResource(Res.string.ios_import_retry)
@@ -174,6 +208,7 @@ private fun ProgressiveCell(
                 is EditorMediaSlot.Failed -> EwmFilmstripStatus.Failed
             },
             onContextMenu = { menu = EwmMenuAnchor.AtWindow(it) },
+            orientation = orientation,
             thumbnail = (slot as? EditorMediaSlot.Ready)?.let { ready ->
                 {
                     Box(
@@ -217,6 +252,11 @@ private fun ProgressiveCell(
  * selectable cell when it settles, re-centring on a selection change and on a width change, ← / →
  * while focused, and the same haptics. Only the drawing is new: kit cells (selected fill + bar)
  * instead of a fixed centre frame, the design system's strip height, cell width and gap.
+ *
+ * Phase 5: [orientation] Vertical lays the same strip out as a column (↑ / ↓ while focused) for
+ * the short window's rail; [centerLocked] false is the Pointer strip (no snapping, no pick on
+ * settle, cells centred while they fit, a selection change scrolls its cell into view only when it
+ * is not); [keysEnabled] false lets the arrows pass on; [trailing] adds the add cell after the photos.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -228,8 +268,13 @@ internal fun <T> EditorPhoneFilmstripScaffold(
     onItemSelected: (T) -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
+    orientation: Orientation = Orientation.Horizontal,
+    centerLocked: Boolean = true,
+    keysEnabled: () -> Boolean = { true },
+    trailing: (@Composable () -> Unit)? = null,
     cell: @Composable (item: T, index: Int, selected: Boolean, onClick: () -> Unit) -> Unit,
 ) {
+    val vertical = orientation == Orientation.Vertical
     val listState = rememberLazyListState()
     val focusRequester = remember { FocusRequester() }
     val overscroll = rememberOverscrollEffect()
@@ -242,8 +287,10 @@ internal fun <T> EditorPhoneFilmstripScaffold(
     // Cell width across the strip: the thumbnail plus space-4 on both sides (Filmstrip "单元").
     val cellWidth = (if (pointer) EwmTheme.size.thumbPointer else EwmTheme.size.thumbTouch) + gap * 2
     val label = stringResource(Res.string.ewm_content_film_label)
+    // The strip's length along its axis (width, or height when vertical).
     var stripWidthPx by remember { mutableIntStateOf(0) }
     val stripWidth = with(density) { stripWidthPx.toDp() }
+    val keysOn by rememberUpdatedState(keysEnabled)
     var lastAppliedKey by remember { mutableStateOf(selectedKey) }
     var programmaticScroll by remember { mutableStateOf(false) }
 
@@ -266,10 +313,20 @@ internal fun <T> EditorPhoneFilmstripScaffold(
     }
 
     suspend fun scrollToIndexProgrammatic(index: Int, animated: Boolean = true) {
+        // Pointer: a cell already in full view stays where it is; others come in, centred.
+        val target = if (centerLocked) {
+            index to 0
+        } else {
+            val info = listState.layoutInfo
+            val seen = info.visibleItemsInfo.firstOrNull { it.index == index }
+            if (seen != null && seen.offset >= info.viewportStartOffset && seen.offset + seen.size <= info.viewportEndOffset) return
+            val span = info.viewportEndOffset - info.viewportStartOffset
+            index to -((span - (seen?.size ?: info.visibleItemsInfo.firstOrNull()?.size ?: 0)) / 2).coerceAtLeast(0)
+        }
         // Mark before scrolling so isScrollInProgress never counts as a user fling.
         programmaticScroll = true
         try {
-            if (animated) listState.animateScrollToItem(index) else listState.scrollToItem(index)
+            if (animated) listState.animateScrollToItem(target.first, target.second) else listState.scrollToItem(target.first, target.second)
         } finally {
             programmaticScroll = false
         }
@@ -307,8 +364,9 @@ internal fun <T> EditorPhoneFilmstripScaffold(
         scrollToIndexProgrammatic(index, animated = false)
     }
 
-    // A user fling settles: the centred selectable cell becomes current.
-    LaunchedEffect(listState) {
+    // A user fling settles: the centred selectable cell becomes current (Touch only: on Pointer
+    // scrolling never picks, a click does).
+    if (centerLocked) LaunchedEffect(listState) {
         var wasUserScrolling = false
         snapshotFlow { listState.isScrollInProgress to programmaticScroll }
             .distinctUntilChanged()
@@ -340,19 +398,22 @@ internal fun <T> EditorPhoneFilmstripScaffold(
             }
     }
 
+    val thickness = editorFilmstripHeight()
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .height(editorFilmstripHeight())
-            .onGloballyPositioned { if (it.size.width != stripWidthPx) stripWidthPx = it.size.width }
+            .then(if (vertical) Modifier.fillMaxHeight().width(thickness) else Modifier.fillMaxWidth().height(thickness))
+            .onGloballyPositioned {
+                val length = if (vertical) it.size.height else it.size.width
+                if (length != stripWidthPx) stripWidthPx = length
+            }
             .testTag(testTag)
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown || !keysOn()) return@onPreviewKeyEvent false
                 val delta = when (event.key) {
-                    Key.DirectionLeft -> -1
-                    Key.DirectionRight -> 1
+                    if (vertical) Key.DirectionUp else Key.DirectionLeft -> -1
+                    if (vertical) Key.DirectionDown else Key.DirectionRight -> 1
                     else -> return@onPreviewKeyEvent false
                 }
                 val current = itemsState.value
@@ -370,20 +431,10 @@ internal fun <T> EditorPhoneFilmstripScaffold(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Half the strip on both ends: any cell can stand in the middle (Filmstrip "排布").
-        val endPad = ((stripWidth - cellWidth) / 2).coerceAtLeast(0.dp)
-        LazyRow(
-            modifier = Modifier
-                .fillMaxSize()
-                .selectableGroup()
-                .semantics { contentDescription = label },
-            contentPadding = PaddingValues(start = endPad, end = endPad),
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            state = listState,
-            flingBehavior = snapFling,
-            overscrollEffect = overscroll,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // Touch: half the strip on both ends, so any cell can stand in the middle; Pointer: space-12
+        // and the cells centred while they fit (Filmstrip "排布").
+        val endPad = if (centerLocked) ((stripWidth - cellWidth) / 2).coerceAtLeast(0.dp) else EwmTheme.space.space12
+        val content: LazyListScope.() -> Unit = {
             itemsIndexed(
                 items = items,
                 key = { _, item -> keyOf(item) },
@@ -403,6 +454,35 @@ internal fun <T> EditorPhoneFilmstripScaffold(
                     }
                 }
             }
+            if (trailing != null) item(key = "editorFilmstripTrailing", contentType = "filmstrip_trailing") { trailing() }
+        }
+        val group = Modifier
+            .fillMaxSize()
+            .selectableGroup()
+            .semantics { contentDescription = label }
+        if (vertical) {
+            // The rail's strip runs from the top (EditorLandscape: back, then the photos, then the add cell).
+            LazyColumn(
+                modifier = group,
+                contentPadding = PaddingValues(top = if (centerLocked) endPad else gap, bottom = if (centerLocked) endPad else gap),
+                verticalArrangement = Arrangement.spacedBy(gap),
+                state = listState,
+                flingBehavior = if (centerLocked) snapFling else ScrollableDefaults.flingBehavior(),
+                overscrollEffect = overscroll,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = content,
+            )
+        } else {
+            LazyRow(
+                modifier = group,
+                contentPadding = PaddingValues(start = endPad, end = endPad),
+                horizontalArrangement = if (centerLocked) Arrangement.spacedBy(gap) else Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                state = listState,
+                flingBehavior = if (centerLocked) snapFling else ScrollableDefaults.flingBehavior(),
+                overscrollEffect = overscroll,
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
         }
     }
 }

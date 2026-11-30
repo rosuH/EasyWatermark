@@ -644,7 +644,7 @@ private fun L1Editor(
         layoutClass = layoutClass,
         onClearWatermark = { session.clearIcon() },
         // The product's editor: never the debug switch's old phone editor, whatever another test set.
-        legacyPhoneEditor = false,
+        legacyEditor = false,
         stickers = EditorStickerBinding(
             stickers = session.stickers,
             onApplyBuiltIn = { sticker, _ -> session.applyBuiltInSticker(sticker) },

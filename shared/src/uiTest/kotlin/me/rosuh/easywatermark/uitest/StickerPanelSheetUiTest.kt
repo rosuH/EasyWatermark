@@ -294,7 +294,10 @@ internal fun EditorScreenUnderTest(
             forcedOptionIndex = 1,
             onClearWatermark = harness::clear,
             overlayBackHandler = overlayBackHandler,
-            legacyPhoneEditor = false,
+            // UI refresh 5-0: the inspector's sticker group is still a placeholder (its tool worker
+            // replaces it next), so the inspector cases here keep running on the legacy editor's
+            // dual pane, whose inline panel they pin; phone windows run the new dock.
+            legacyEditor = usesLargeScreenDialog(layoutClass),
             stickers = harness.binding,
         )
     }

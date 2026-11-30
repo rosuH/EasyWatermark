@@ -77,7 +77,8 @@ import org.jetbrains.compose.resources.getString
  * Editor cases drive the phone editor shell (UI refresh phase 4-Z: tool tabs `editorTool-*`,
  * panels `editorPanel-*`, the typing state with Done in the top bar, expanded docks for the lists).
  * Method names stay the testmap's `cases[].ref` ids; where the behaviour changed by design the KDoc
- * says so. [editorDualPaneMorph]'s Expanded half is the inspector, still the old code until phase 5.
+ * says so. [editorDualPaneMorph]'s Expanded half is the new inspector shell (UI refresh 5-0), which
+ * keeps the old dual-pane layout tags on its equivalent nodes.
  *
  * API: CMP 1.12 `androidx.compose.ui.test.v2.runComposeUiTest` (still opt-in
  * [ExperimentalTestApi] per current CMP docs).

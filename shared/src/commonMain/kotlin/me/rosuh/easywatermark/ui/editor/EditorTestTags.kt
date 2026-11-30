@@ -59,6 +59,39 @@ object EditorTestTags {
     /** The About button the phone editor's top bar keeps on Android and iOS (ADR-0046-D4 not implemented). */
     const val AboutButton = "editorAboutButton"
 
+    /** The selected Single watermark's screen-reader node on the stage (ADR-0040-A4). */
+    const val SelectedWatermark = "editorSelectedWatermark"
+
+    // Phase 5: the inspector shell. The old dual-pane tags stay on the equivalent new nodes as
+    // well (`editorLayoutExpanded` / `editorLayoutWide` on the root, `editorExpandedPaneRow` /
+    // `editorWidePaneRow` on the stage + inspector row, `editorPrimaryPreviewPane` on the stage
+    // column, `editorExpandedControlsPane` and `editorInspectorPanel` on the inspector), so the
+    // testmap edge `editor-dual-pane-morph` keeps its trigger.
+
+    /** The inspector shell's root (beside `sharedComposeEditorScreen`), both the five-group and the rail layout. */
+    const val InspectorShell = "editorInspectorShell"
+
+    /** The short window's layout root inside the inspector shell (start-edge rail + tabbed inspector). */
+    const val RailLayout = "editorRailLayout"
+
+    /** The start-edge rail of short windows (back, vertical filmstrip with its add cell, About on touch hosts). */
+    const val Rail = "editorRail"
+
+    /** The inspector (five groups, or tabbed). */
+    const val Inspector = "editorInspector"
+
+    /** The toolbar of the five-group layout. */
+    const val Toolbar = "editorToolbar"
+
+    /** A group of the five-group inspector (title row and rows). */
+    fun inspectorGroup(tool: EditorTool): String = "editorInspectorGroup-${tool.key}"
+
+    /** An inspector page: a list (`editorInspectorPage-fonts`, `-templates`, `-stickers`), `-typing` or `-export`. */
+    fun inspectorPage(key: String): String = "editorInspectorPage-$key"
+
+    /** The page's ‹ (back, or Cancel on the typing page). */
+    const val InspectorPageBack = "editorInspectorPageBack"
+
     /** A tool tab. */
     fun tool(tool: EditorTool): String = "editorTool-${tool.key}"
 

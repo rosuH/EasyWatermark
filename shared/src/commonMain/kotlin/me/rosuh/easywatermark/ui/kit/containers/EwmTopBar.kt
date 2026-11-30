@@ -111,6 +111,9 @@ data class EwmTopBarFile(
  *
  * A slot composed in both of its forms (full and compact) has only the chosen one measured and
  * placed; the other stays composed but unplaced, so tests should tag the forms apart.
+ *
+ * [title]: Typing (centred, wraps), Page (after back), and Toolbar (after back, as AboutDesktop's
+ * merged title bar shows: then the [file] block is not drawn).
  */
 @Composable
 fun EwmTopBar(
@@ -467,7 +470,11 @@ private fun androidx.compose.ui.layout.MeasureScope.measureRow(
                 entries += RowEntry.Piece(chosen.measure(loose), primaryMargin)
             }
         }
-        EwmTopBarVariant.Toolbar -> {
+        EwmTopBarVariant.Toolbar -> if (parts[Slot.Title] != null) {
+            // A toolbar with a title (AboutDesktop: back + 「关于」 in the merged title bar): the
+            // title follows the back button as on a page; the file block is not shown beside it.
+            titledEntries(parts, constraints, available, gap, primaryMargin, loose, entries)
+        } else {
             val stem = parts[Slot.Stem]
             val ext = parts[Slot.Ext]
             val size = parts[Slot.Size]
@@ -505,22 +512,36 @@ private fun androidx.compose.ui.layout.MeasureScope.measureRow(
             entries += RowEntry.Grow
             primary?.let { entries += RowEntry.Piece(it.measure(loose), primaryMargin) }
         }
-        else -> { // Page
-            val title = parts[Slot.Title]
-            val count = listOfNotNull(nav, title, action, primary).size
-            val fixed = nav.width() + action.width() + primary.width() + primaryMargin + gap * (count - 1).coerceAtLeast(0)
-            nav?.let { entries += RowEntry.Piece(it.measure(loose)) }
-            if (title != null) {
-                val titleWidth = (available - fixed).coerceAtLeast(0)
-                entries += RowEntry.Piece(title.measure(Constraints.fixedWidth(titleWidth).copy(maxHeight = constraints.maxHeight)))
-            } else {
-                entries += RowEntry.Grow
-            }
-            action?.let { entries += RowEntry.Piece(it.measure(loose)) }
-            primary?.let { entries += RowEntry.Piece(it.measure(loose), primaryMargin) }
-        }
+        else -> titledEntries(parts, constraints, available, gap, primaryMargin, loose, entries) // Page
     }
     return placeRow(entries, width, constraints, spec, padStart, available, gap)
+}
+
+/** Page bars, and toolbars with a title: back, the title taking the free width, then action and primary. */
+private fun androidx.compose.ui.layout.MeasureScope.titledEntries(
+    parts: Map<Slot, Measurable>,
+    constraints: Constraints,
+    available: Int,
+    gap: Int,
+    primaryMargin: Int,
+    loose: Constraints,
+    entries: MutableList<RowEntry>,
+) {
+    val nav = parts[Slot.Nav]
+    val action = parts[Slot.Action]
+    val primary = parts[Slot.Primary]
+    val title = parts[Slot.Title]
+    val count = listOfNotNull(nav, title, action, primary).size
+    val fixed = nav.width() + action.width() + primary.width() + primaryMargin + gap * (count - 1).coerceAtLeast(0)
+    nav?.let { entries += RowEntry.Piece(it.measure(loose)) }
+    if (title != null) {
+        val titleWidth = (available - fixed).coerceAtLeast(0)
+        entries += RowEntry.Piece(title.measure(Constraints.fixedWidth(titleWidth).copy(maxHeight = constraints.maxHeight)))
+    } else {
+        entries += RowEntry.Grow
+    }
+    action?.let { entries += RowEntry.Piece(it.measure(loose)) }
+    primary?.let { entries += RowEntry.Piece(it.measure(loose), primaryMargin) }
 }
 
 private fun androidx.compose.ui.layout.MeasureScope.placeRow(

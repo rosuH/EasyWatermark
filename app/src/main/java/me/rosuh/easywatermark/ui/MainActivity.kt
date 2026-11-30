@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * UI refresh phase 4 debug switch (EditorShellSwitch, removed in phase 7): `--ez ewm_legacy_editor
-     * true|false` forces the old phone editor and is remembered until changed, so agent scripts that
+     * true|false` forces the old editor (phone and inspector) and is remembered until changed, so agent scripts that
      * plainly reopen the app keep it. Store capture runs on the new phone editor (its tab and sheet
      * hooks map onto the dock in `EditorScreen`).
      */
@@ -165,7 +165,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.hasExtra("ewm_legacy_editor") == true) {
             prefs.edit().putBoolean("legacy_editor", intent.getBooleanExtra("ewm_legacy_editor", false)).apply()
         }
-        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyPhoneEditor =
+        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor =
             prefs.getBoolean("legacy_editor", false)
     }
 
@@ -906,6 +906,7 @@ class MainActivity : ComponentActivity() {
                                         (if (saveExportState.isSaving) 1 else 0) +
                                         (if (saveExportState.isFinished) 2 else 0)
                                 val exportWidthDp = LocalConfiguration.current.screenWidthDp
+                                val exportHeightDp = LocalConfiguration.current.screenHeightDp
                                 val canShareOutputs = recovery.canShare && currentOutputUris().isNotEmpty()
                                 SaveExportSheetAndroid(
                                     imageCount = exportImages.size,
@@ -913,7 +914,7 @@ class MainActivity : ComponentActivity() {
                                     selectedFormatLabel = userPreferences.outputFormat,
                                     quality = userPreferences.compressLevel,
                                     useLargeDialog = usesLargeScreenDialog(
-                                        editorLayoutClass(exportWidthDp.toFloat()),
+                                        editorLayoutClass(exportWidthDp.toFloat(), exportHeightDp.toFloat()),
                                     ),
                                     resultSummaryText = resultSummaryText,
                                     statusContentDescription = statusCd,

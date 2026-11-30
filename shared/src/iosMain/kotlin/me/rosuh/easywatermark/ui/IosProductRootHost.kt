@@ -916,7 +916,7 @@ class IosProductRootHost(
     init {
         progressiveImport.installObservers()
         // UI refresh phase 4 debug switch (removed in phase 7): `-EWMLegacyEditor YES` or the user default.
-        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyPhoneEditor =
+        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor =
             platform.Foundation.NSUserDefaults.standardUserDefaults.boolForKey("EWMLegacyEditor")
     }
 

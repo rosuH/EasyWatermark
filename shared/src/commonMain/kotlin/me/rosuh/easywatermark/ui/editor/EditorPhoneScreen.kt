@@ -51,7 +51,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.time.Clock
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
@@ -101,6 +100,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeOut
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
+import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import org.jetbrains.compose.resources.stringResource
@@ -140,8 +140,11 @@ internal fun EditorPhoneScreen(
     modifier: Modifier = Modifier,
     tools: EditorPhoneToolSet = EditorPhoneToolSet.Default,
     stickers: EditorStickerBinding = EditorStickerBinding.Empty,
+    typingCommit: EditorTypingCommit = remember { EditorTypingCommit() },
+    stageSelection: StageSelectionSink? = null,
 ) {
     val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
+    val pointer = LocalEwmDensity.current == EwmDensity.Pointer
     val selected = selectedImage ?: imageList.firstOrNull()
     val hasProgressiveSlots = progressiveSlots?.state?.slots?.isNotEmpty() == true
     val hasPreviewContent = selected != null || hasProgressiveSlots
@@ -165,36 +168,15 @@ internal fun EditorPhoneScreen(
 
     val stageNotices = remember { StageNoticeState() }
     val keyboard = LocalSoftwareKeyboardController.current
-    // ADR-0043-D7: the photo follows the draft while the watermark text is typed. After Done it keeps
-    // the committed text only until the host's text equals it (then the host draws it anyway), so
-    // the photo never flashes the old text while the host persists. If the host's text moves to
-    // anything else first (another write won), the override goes too. Done's write itself is not
-    // droppable: every host applies `Text` outside the conflated slider queue.
-    var doneText by remember { mutableStateOf<DoneText?>(null) }
-    LaunchedEffect(waterMark.text) {
-        val done = doneText ?: return@LaunchedEffect
-        if (waterMark.text == done.committed || waterMark.text != done.before) doneText = null
-    }
+    // ADR-0043-D7: the photo follows the draft while the watermark text is typed (EditorTypingCommit).
+    typingCommit.Track(waterMark)
     val typingWatermark = dock.state.typing?.takeIf { it.kind == EditorTypingKind.EditWatermark }
-    val previewTextDraft = typingWatermark?.draft
-        ?: doneText?.takeIf { waterMark.text == it.before && waterMark.text != it.committed }?.committed
+    val previewTextDraft = typingCommit.previewDraft(dock, waterMark)
     fun commitTyping() {
-        val session = dock.commitTyping() ?: return
-        when (val kind = session.kind) {
-            EditorTypingKind.EditWatermark -> {
-                if (session.draft != waterMark.text) doneText = DoneText(before = waterMark.text, committed = session.draft)
-                events.onConfigChange(WatermarkConfigChange.Text(session.draft))
-            }
-            // As the old template sheet did: the edit stamps the modification time.
-            is EditorTypingKind.EditTemplate -> events.onUpdateTemplate(
-                kind.template.copy(content = session.draft, lastModifiedDate = Clock.System.now()),
-            )
-            EditorTypingKind.AddTemplate -> events.onAddTemplate(session.draft)
-        }
-        keyboard?.hide()
+        if (typingCommit.commit(dock, waterMark, events)) keyboard?.hide()
     }
     fun cancelTyping() {
-        dock.dispatch(EditorDockEvent.CancelTyping)
+        typingCommit.cancel(dock)
         keyboard?.hide()
     }
 
@@ -239,11 +221,13 @@ internal fun EditorPhoneScreen(
                             false
                         }
                     }
+                    .then(if (stageSelection != null) Modifier.stageNudgeKeys(stageSelection, pointer) else Modifier)
                     .testTag(EditorTestTags.Shell),
             ) {
-                val breakpoint = EwmTheme.breakpoint
-                // Guide 04 "紧凑、矮": under 600 wide and under 560 high (phone split screen).
-                val compactShort = maxWidth < breakpoint.bpMedium && maxHeight < breakpoint.bpShort
+                // Guide 04 "紧凑、矮" (under 600 wide and under 560 high, phone split screen): the panel
+                // floats and the filmstrip folds into the top bar, as the window's layout spec says.
+                val layoutSpec = editorLayoutSpec(maxWidth.value, maxHeight.value)
+                val compactShort = layoutSpec.dock == EditorDockPlacement.Floating
                 val windowHeight = maxHeight
                 val view = dock.viewState(compactShort, waterMark.markMode, photoReady)
                 SideEffect { dock.syncFacts(compactShort, waterMark.markMode, photoReady) }
@@ -284,7 +268,7 @@ internal fun EditorPhoneScreen(
                             TypingTopBar(typing, onCancel = ::cancelTyping, onDone = ::commitTyping)
                         } else {
                             EditorTopBar(
-                                counter = if (compactShort) {
+                                counter = if (layoutSpec.filmstrip == EditorFilmstripPlacement.TopBarCounter) {
                                     { showCount ->
                                         EditorPhoneFilmstripCounter(imageList, selected, progressiveSlots, onImageSelected, showCount)
                                     }
@@ -312,14 +296,23 @@ internal fun EditorPhoneScreen(
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                         hold = holdStage,
                         holdShrinksOnly = view.typing != null,
+                        selection = stageSelection,
                         preview = preview,
                     )
-                    if (!compactShort) {
+                    if (layoutSpec.filmstrip == EditorFilmstripPlacement.UnderStage) {
                         // Expanded and typing give the filmstrip's height to the photo (guide 05: out
                         // over dur-fast, back over dur-quick).
                         AnimatedVisibility(view.filmstripVisible, enter = ewmFadeIn(), exit = ewmFadeOut()) {
                             Box(Modifier.fillMaxWidth().height(editorFilmstripHeight())) {
-                                EditorPhoneFilmstrip(imageList, selected, progressiveSlots, thumbnail, onImageSelected)
+                                EditorPhoneFilmstrip(
+                                    imageList,
+                                    selected,
+                                    progressiveSlots,
+                                    thumbnail,
+                                    onImageSelected,
+                                    // A selected Single watermark takes the arrows on Pointer (ADR-0040-A3).
+                                    keysEnabled = { !(pointer && stageSelection?.single == true) },
+                                )
                             }
                         }
                     }
@@ -357,11 +350,8 @@ internal fun EditorPhoneScreen(
     }
 }
 
-/** Done's commit of the watermark text: the host's text when Done was pressed, and the text committed. */
-private data class DoneText(val before: String, val committed: String)
-
-/** The stage band's one notice (`EditorStageNotices`), held by the shell. */
-private class StageNoticeState : EditorStageNotices {
+/** The stage band's one notice (`EditorStageNotices`), held by each shell. */
+internal class StageNoticeState : EditorStageNotices {
     var text: String? by mutableStateOf(null)
         private set
 
@@ -411,11 +401,15 @@ private fun EditorTopBar(
     )
 }
 
+/** The typing state's title: "Edit watermark", or "Edit template" for a template being edited or added. */
+@Composable
+internal fun typingTitle(session: EditorTypingSession): String = stringResource(
+    if (session.kind == EditorTypingKind.EditWatermark) Res.string.dialog_title_edit_watermark else Res.string.dialog_title_template_edit,
+)
+
 @Composable
 private fun TypingTopBar(session: EditorTypingSession, onCancel: () -> Unit, onDone: () -> Unit) {
-    val title = stringResource(
-        if (session.kind == EditorTypingKind.EditWatermark) Res.string.dialog_title_edit_watermark else Res.string.dialog_title_template_edit,
-    )
+    val title = typingTitle(session)
     EwmTopBar(
         variant = EwmTopBarVariant.Typing,
         title = title,
@@ -433,8 +427,8 @@ private fun TypingTopBar(session: EditorTypingSession, onCancel: () -> Unit, onD
     )
 }
 
-/** An expanded list's header and body, bound to one opening's state. */
-private class LibraryBinding(
+/** An expanded list's header and body, bound to one opening's state (the dock's expanded state, or an inspector page). */
+internal class LibraryBinding(
     val list: EditorDockList,
     val title: String,
     val closeLabel: String,
@@ -446,7 +440,7 @@ private class LibraryBinding(
 
 @Suppress("UNCHECKED_CAST")
 @Composable
-private fun bindLibrary(list: EditorDockList, panel: EditorDockLibraryPanel<*>, context: EditorToolPanelContext): LibraryBinding =
+internal fun bindLibrary(list: EditorDockList, panel: EditorDockLibraryPanel<*>, context: EditorToolPanelContext): LibraryBinding =
     bindTypedLibrary(list, panel as EditorDockLibraryPanel<Any?>, context)
 
 @Composable
@@ -557,9 +551,12 @@ private fun PhoneDock(
     )
 }
 
-/** A tool's rows: Content is the shell's mode row plus the mode's body; the others are the tool's own panel. */
+/**
+ * A tool's dock-panel rows: Content is the shell's mode row plus the mode's body; the others are the
+ * tool's own panel. The phone dock and the short window's tabbed inspector draw it.
+ */
 @Composable
-private fun ColumnScope.ToolRows(tool: EditorTool, markMode: WatermarkMode, context: EditorToolPanelContext, tools: EditorPhoneToolSet) {
+internal fun ColumnScope.ToolRows(tool: EditorTool, markMode: WatermarkMode, context: EditorToolPanelContext, tools: EditorPhoneToolSet) {
     val panel: EditorToolPanel = when (tool) {
         EditorTool.Content -> {
             ContentModeRow(markMode, context)
@@ -580,18 +577,28 @@ private fun ColumnScope.ToolRows(tool: EditorTool, markMode: WatermarkMode, cont
  */
 @Composable
 private fun ContentModeRow(markMode: WatermarkMode, context: EditorToolPanelContext) {
+    EwmDockRow {
+        ContentModeControl(markMode, context, Modifier.weight(1f), fill = true)
+    }
+}
+
+/**
+ * Content's way of working, Text / Sticker, writing the existing `WatermarkConfigChange.MarkMode`:
+ * the dock panel's first row ([fill]) and the inspector group's title row end (`fill = false`).
+ */
+@Composable
+internal fun ContentModeControl(markMode: WatermarkMode, context: EditorToolPanelContext, modifier: Modifier, fill: Boolean) {
     val segments = listOf(
         EwmSegment(WatermarkMode.Text, stringResource(Res.string.water_mark_mode_text)),
         EwmSegment(WatermarkMode.Image, stringResource(Res.string.water_mark_mode_image)),
     )
-    EwmDockRow {
-        EwmSegmentedControl(
-            items = segments,
-            selected = markMode,
-            onSelect = { if (it != markMode) context.events.onConfigChange(WatermarkConfigChange.MarkMode(it)) },
-            contentDescription = stringResource(Res.string.editor_mode_group),
-            modifier = Modifier.weight(1f).testTag(EditorTestTags.ContentModeRow),
-            itemTestTag = { "${EditorTestTags.ContentModeRow}-${if (it == WatermarkMode.Image) "sticker" else "text"}" },
-        )
-    }
+    EwmSegmentedControl(
+        items = segments,
+        selected = markMode,
+        onSelect = { if (it != markMode) context.events.onConfigChange(WatermarkConfigChange.MarkMode(it)) },
+        contentDescription = stringResource(Res.string.editor_mode_group),
+        modifier = modifier.testTag(EditorTestTags.ContentModeRow),
+        fill = fill,
+        itemTestTag = { "${EditorTestTags.ContentModeRow}-${if (it == WatermarkMode.Image) "sticker" else "text"}" },
+    )
 }

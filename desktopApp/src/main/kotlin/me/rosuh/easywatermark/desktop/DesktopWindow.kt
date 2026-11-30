@@ -1521,7 +1521,9 @@ fun launchDesktopWindow() = application {
                         }
                     }
                     // I1: window size in Dp → pure EditorLayoutClass (Expanded on typical Desktop).
-                    BoxWithConstraints(modifier = shellModifier.macFullWindowContentInsets()) {
+                    // UI refresh 5-0: the editor takes the macOS title band itself (`titleBar`): the
+                    // inspector's toolbar merges into it, the other layouts stay below it.
+                    BoxWithConstraints(modifier = shellModifier) {
                     val layoutClass = remember(maxWidth, maxHeight) {
                         editorLayoutClass(maxWidth.value, maxHeight.value)
                     }
@@ -1783,6 +1785,19 @@ fun launchDesktopWindow() = application {
                         },
                         modifier = Modifier.fillMaxSize(),
                         layoutClass = layoutClass,
+                        titleBar = if (isMacOs()) {
+                            me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets(
+                                top = MacFullWindowContentTopInset,
+                                toolbarStart = macTrafficLightsStartInset(),
+                            )
+                        } else {
+                            me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets.None
+                        },
+                        // The File menu's accelerators as they are today (Add images… is ⇧O).
+                        shortcuts = me.rosuh.easywatermark.ui.editor.EditorShortcutLabels(
+                            addImages = if (isMacOs()) "⌘⇧O" else "Ctrl+Shift+O",
+                            export = if (isMacOs()) "⌘S" else "Ctrl+S",
+                        ),
                         initialInspectorTab = e2eInspectorTab,
                         forcedOptionIndex = if (
                             System.getProperty("ewm.desktop.forceMarkMode")

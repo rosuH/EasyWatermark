@@ -346,4 +346,14 @@
     <string name="sticker_label_user">My sticker %1$d</string>
     <!-- ui-refresh phase 4-Z (Z1): the stage notice after a font pick reset the style; %1$s is the style applied (text_typeface_*). -->
     <string name="font_style_reset_to">This font does not support the previous style. Style was set to %1$s.</string>
+    <!-- ui-refresh phase 5-0: the editor stage's selected Single watermark for screen readers (ADR-0040-A4, guide 11). -->
+    <string name="editor_watermark_selected">Watermark, selected</string>
+    <string name="editor_watermark_move_up">Move up</string>
+    <string name="editor_watermark_move_down">Move down</string>
+    <string name="editor_watermark_move_left">Move left</string>
+    <string name="editor_watermark_move_right">Move right</string>
+    <!-- ui-refresh phase 5 5A: keys of worker 5A go directly below this line -->
+    <!-- ui-refresh phase 5 5B: keys of worker 5B go directly below this line -->
+    <!-- ui-refresh phase 5 5C: keys of worker 5C go directly below this line -->
+    <!-- ui-refresh phase 5 5D: keys of worker 5D go directly below this line -->
 </resources>

@@ -192,4 +192,27 @@ class EwmTopBarUiTest {
         val ext = onNodeWithText(".jpg").getBoundsInRoot()
         assertTrue(stem.left < ext.left, "stem stays left of the extension")
     }
+
+    /** UI refresh 5-0: a toolbar can hold a title (AboutDesktop's merged title bar: back + 「关于」), after the back button. */
+    @Test
+    fun toolbar_holdsATitleAfterTheBackButton() = runKitTest(
+        KitTheme.DarkPointer,
+        content = {
+            Box(Modifier.width(600.dp)) {
+                EwmTopBar(
+                    EwmTopBarVariant.Toolbar,
+                    modifier = Modifier.testTag("bar"),
+                    title = "About",
+                    startInset = 76.dp,
+                    navigation = { Square("back", 32.dp) },
+                )
+            }
+        },
+    ) {
+        onNodeWithTag("bar").assertHeightIsEqualTo(48.dp)
+        val back = onNodeWithTag("back").getBoundsInRoot()
+        val title = onNodeWithText("About").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(back.left >= 76.dp, "the toolbar leaves the traffic lights' inset")
+        assertTrue(title.left >= back.right, "the title follows the back button")
+    }
 }

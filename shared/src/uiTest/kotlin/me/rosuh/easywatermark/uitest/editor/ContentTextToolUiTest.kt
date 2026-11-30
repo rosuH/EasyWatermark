@@ -141,7 +141,7 @@ class ContentTextToolUiTest {
                 host.backEnabled = enabled
                 host.onBack = onBack
             },
-            legacyPhoneEditor = false,
+            legacyEditor = false,
         )
     }
 
