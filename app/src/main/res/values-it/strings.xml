@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Easy WaterMark</string>
-    <string name="action_pick">Scegli immagine</string>
+    <string name="action_pick">Scegli immagini</string>
     <string name="action_save">Salva</string>
     <string name="action_settings">Info</string>
     <string name="title_layout">Disposizione</string>
@@ -45,7 +45,7 @@
     <string name="crash_mail">Invia un\'e-mail</string>
     <string name="tip_not_mail_found">Nessuna app di posta trovata. Copia prima il messaggio di errore.</string>
     <string name="config_default_water_mark_text">👋 NON RIDISTRIBUIRE</string>
-    <string name="style_alpha">Alpha</string>
+    <string name="style_alpha">Opacità</string>
     <string name="tips_not_app_can_open_images">Nessun file manager rilevato.</string>
     <string name="tips_choose_other_file_type">Immagine non valida</string>
     <string name="error_save_oom">Memoria insufficiente, ripulisci in background e riprova</string>
@@ -59,7 +59,7 @@
     <string name="text_typeface_normal">Normale</string>
     <string name="text_typeface_bold">Grassetto</string>
     <string name="text_typeface_italic">Corsivo</string>
-    <string name="text_typeface_bold_italic">Grassetto Corsivo</string>
+    <string name="text_typeface_bold_italic">Grassetto corsivo</string>
     <string name="dialog_save_export_list_title">Lista d\'esportazione (%1$s)</string>
     <string name="dialog_open_in_gallery">Visualizza nella galleria</string>
     <string name="dialog_save_config_format">Formato</string>
@@ -78,7 +78,7 @@
     <string name="copy_success">Copiato</string>
     <string name="copy_failed">Copia non riuscita</string>
     <string name="store_not_found">Nessuno store di app trovato.</string>
-    <string name="recovery_mode_closed">È chiuso, riprova</string>
+    <string name="recovery_mode_closed">La modalità di ripristino è disattivata.</string>
     <string name="copy">Copia il messaggio di errore</string>
     <string name="turn_off_recovery_mode">Disattivare la modalità di recupero</string>
     <string name="recovery_mode_tips">L\'app si è chiusa in modo anomalo più volte di seguito ed è ora in modalità di ripristino.</string>
@@ -169,7 +169,7 @@
     <string name="dialog_save_filename_policy_ios">Nomi file: esportazione temporanea, poi Foto/Condividi</string>
     <string name="dialog_save_export_counts">Elaborate %1$d · Riuscite %2$d · Non riuscite %3$d</string>
     <string name="dialog_save_success_where">%1$d elemento/i salvati in %2$s</string>
-    <string name="dialog_save_error_render">Impossibile applicare la filigrana.</string>
+    <string name="dialog_save_error_render">Impossibile applicare la filigrana. Riprova.</string>
     <string name="dialog_save_error_cancelled">Esportazione annullata.</string>
     <string name="dialog_save_error_generic">Salvataggio non riuscito. Riprova.</string>
     <string name="launch_drop_hint">Trascina le immagini nella finestra</string>
@@ -184,7 +184,7 @@
     <string name="sticker_deselect_all">Deseleziona tutto</string>
     <string name="sticker_selected_count">%1$d selezionati</string>
     <string name="sticker_delete_selected">Elimina (%1$d)</string>
-    <string name="sticker_delete_title">Elimina sticker</string>
+    <string name="sticker_delete_title">Eliminare gli sticker?</string>
     <string name="sticker_delete_batch_confirm">%1$d sticker importati verranno rimossi. Le immagini originali non vengono toccate.</string>
     <string name="sticker_label_verified">Verificato</string>
     <string name="sticker_label_original">Originale</string>
@@ -315,11 +315,15 @@
     <string name="desktop_menu_file">File</string>
     <string name="desktop_menu_add_images">Aggiungi immagini…</string>
     <string name="desktop_menu_export">Esporta…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy WaterMark</string>
     <string name="export_destination_album">Destinazione: galleria</string>
     <string name="export_destination_photos">Destinazione: Foto</string>
     <string name="export_destination_label">Destinazione</string>
     <string name="export_choose_folder">Scegli cartella</string>
     <string name="export_view_in_folder">Mostra nella cartella</string>
     <string name="export_failure_render">Impossibile applicare la filigrana. Riprova.</string>
+    <string name="dialog_save_error_io">Problema di archiviazione durante il salvataggio. Libera spazio e riprova.</string>
+    <string name="dialog_save_error_oom">Memoria insufficiente per esportare. Prova con meno immagini o più piccole.</string>
+    <string name="dialog_save_error_permission">Serve un\'autorizzazione per salvare. Controlla le impostazioni di sistema.</string>
+    <string name="dialog_save_error_source">Impossibile leggere l\'immagine. Prova con un\'altra foto.</string>
 </resources>

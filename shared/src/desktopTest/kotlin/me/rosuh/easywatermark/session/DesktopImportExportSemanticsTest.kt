@@ -424,6 +424,45 @@ class DesktopImportExportSemanticsTest {
     }
 
     /**
+     * 7-R item 1: export two photos, then remove one (the Desktop filmstrip's Remove / Delete path)
+     * or add one. The changed batch starts with no export status, as on Android and iOS, so the next
+     * export writes the kept photo again instead of skipping it as already done.
+     */
+    @Test
+    fun publishBatch_afterFinishedExport_resetsStatus_soTheNextExportWritesAgain() = runBlocking {
+        val dir = tempDir("batch-change-after-export")
+        val port = RecordingExportPort()
+        val (session, _) = newSession(dir, port)
+        val a = ImageInfo(MediaRef("/virtual/a.png"))
+        val b = ImageInfo(MediaRef("/virtual/b.png"))
+        DesktopSessionImport.publishBatch(session, listOf(a, b), WaterMark.default)
+        session.exportAndAwait(session.launchScreenUiStateFlow.value.selectedImageList)
+        assertEquals(2, port.received.size)
+        assertTrue(session.exportJobState.value.isFinished)
+
+        // Remove a: the same object b goes back in, b becomes current.
+        DesktopSessionImport.publishBatch(session, listOf(b), WaterMark.default, focus = b.uri)
+        val rest = session.launchScreenUiStateFlow.value.selectedImageList
+        assertEquals(listOf(b.uri), rest.map { it.uri })
+        assertEquals(b.uri, session.launchScreenUiStateFlow.value.curImageInfo?.uri)
+        assertIs<JobState.Ready>(rest.single().jobState)
+        assertFalse(session.exportJobState.value.isFinished)
+        session.exportAndAwait(rest)
+        assertEquals(3, port.received.size, "the kept photo is written again")
+        assertEquals(b.uri, port.received.last().uri)
+
+        // Add more after that export: the kept photo is not skipped either.
+        val c = pngFile(dir, "c.png")
+        DesktopSessionImport.commitImport(
+            session, listOf(c), session.launchScreenUiStateFlow.value.selectedImageList, append = true, WaterMark.default,
+        )
+        val grown = session.launchScreenUiStateFlow.value.selectedImageList
+        assertTrue(grown.all { it.jobState is JobState.Ready })
+        session.exportAndAwait(grown)
+        assertEquals(5, port.received.size)
+    }
+
+    /**
      * Batch export must deliver each item's own offset in order — one item cannot leak its offset
      * to the next. Does not re-own the Spine paint matrix (still Port adapter-level).
      */

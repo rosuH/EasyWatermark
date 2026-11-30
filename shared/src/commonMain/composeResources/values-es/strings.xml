@@ -3,7 +3,7 @@
 <!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
 <resources>
     <string name="app_name">Marca de agua fácil</string>
-    <string name="action_pick">Eliga una Imagen</string>
+    <string name="action_pick">Elegir imágenes</string>
     <string name="action_save">Guardar</string>
     <string name="action_settings">Acerca de</string>
     <string name="title_layout">Diseño</string>
@@ -47,7 +47,7 @@
     <string name="crash_mail">Enviar correo</string>
     <string name="tip_not_mail_found">No se encontró ninguna app de correo. Copie primero el mensaje de error.</string>
     <string name="config_default_water_mark_text">👋 NO REDISTRIBUIR</string>
-    <string name="style_alpha">Alfa</string>
+    <string name="style_alpha">Opacidad</string>
     <string name="tips_not_app_can_open_images">No se detectó ningún administrador de archivos.</string>
     <string name="tips_choose_other_file_type">Parece que no escogió una imagen</string>
     <string name="error_save_oom">Memoria insuficiente, limpie la caché y vuelva a intentarlo</string>
@@ -79,7 +79,7 @@
     <string name="copy_success">Copiado</string>
     <string name="copy_failed">Error al copiar</string>
     <string name="store_not_found">No se encontró ninguna tienda de apps.</string>
-    <string name="recovery_mode_closed">Reiniciar para que surta efecto</string>
+    <string name="recovery_mode_closed">El modo de recuperación está desactivado.</string>
     <string name="copy">Copiar registros (logs)</string>
     <string name="turn_off_recovery_mode">Desactivar el modo de recuperación</string>
     <string name="recovery_mode_tips">La app se cerró inesperadamente varias veces seguidas y ahora está en modo de recuperación.</string>
@@ -161,7 +161,7 @@
     <string name="dialog_save_filename_policy_ios">Nombres de archivo: exportación temporal y luego Fotos/Compartir</string>
     <string name="dialog_save_export_counts">Procesadas %1$d · Correctas %2$d · Fallidas %3$d</string>
     <string name="dialog_save_success_where">%1$d elemento(s) guardado(s) en %2$s</string>
-    <string name="dialog_save_error_render">No se pudo aplicar la marca de agua.</string>
+    <string name="dialog_save_error_render">No se pudo aplicar la marca de agua. Inténtelo de nuevo.</string>
     <string name="dialog_save_error_cancelled">Exportación cancelada.</string>
     <string name="dialog_save_error_generic">No se pudo guardar. Inténtelo de nuevo.</string>
     <string name="launch_drop_hint">Arrastre imágenes a la ventana</string>
@@ -176,7 +176,7 @@
     <string name="sticker_deselect_all">Deseleccionar todo</string>
     <string name="sticker_selected_count">%1$d seleccionados</string>
     <string name="sticker_delete_selected">Eliminar (%1$d)</string>
-    <string name="sticker_delete_title">Eliminar stickers</string>
+    <string name="sticker_delete_title">¿Eliminar stickers?</string>
     <string name="sticker_delete_batch_confirm">Se eliminarán %1$d sticker(s) importado(s). Sus imágenes originales no se verán afectadas.</string>
     <string name="sticker_label_verified">Verificado</string>
     <string name="sticker_label_original">Original</string>
@@ -328,11 +328,15 @@
     <string name="desktop_menu_file">Archivo</string>
     <string name="desktop_menu_add_images">Añadir imágenes…</string>
     <string name="desktop_menu_export">Exportar…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Marca de agua fácil</string>
     <string name="export_destination_album">Destino: galería</string>
     <string name="export_destination_photos">Destino: Fotos</string>
     <string name="export_destination_label">Destino</string>
     <string name="export_choose_folder">Elegir carpeta</string>
     <string name="export_view_in_folder">Ver en carpeta</string>
     <string name="export_failure_render">No se pudo aplicar la marca de agua. Inténtelo de nuevo.</string>
+    <string name="dialog_save_error_io">Problema de almacenamiento al guardar. Libere espacio e inténtelo de nuevo.</string>
+    <string name="dialog_save_error_oom">No hay memoria suficiente para exportar. Pruebe con menos imágenes o más pequeñas.</string>
+    <string name="dialog_save_error_permission">Se necesita permiso para guardar. Revise los ajustes del sistema.</string>
+    <string name="dialog_save_error_source">No se pudo leer la imagen. Pruebe con otra foto.</string>
 </resources>

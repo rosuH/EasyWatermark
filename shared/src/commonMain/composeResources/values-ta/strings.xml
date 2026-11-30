@@ -3,7 +3,7 @@
 <!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
 <resources>
     <string name="app_name">எளிதான வாட்டர்மார்க்</string>
-    <string name="action_pick">படத்தை தேர்வு செய்யவும்</string>
+    <string name="action_pick">படங்களைத் தேர்வுசெய்யவும்</string>
     <string name="action_save">சேமிக்கவும்</string>
     <string name="action_settings">பற்றி</string>
     <string name="title_layout">மனையமைவு</string>
@@ -73,7 +73,7 @@
     <string name="copy_success">நகல் செய்</string>
     <string name="copy_failed">நகலெடுக்க முடியவில்லை</string>
     <string name="store_not_found">ஆப் ஸ்டோர் எதுவும் இல்லை.</string>
-    <string name="recovery_mode_closed">இது மூடப்பட்டது, மீண்டும் முயற்சிக்கவும்</string>
+    <string name="recovery_mode_closed">மீட்பு பயன்முறை முடக்கப்பட்டுள்ளது.</string>
     <string name="copy">பிழை செய்தியை நகலெடுக்கவும்</string>
     <string name="recovery_mode_tips">ஆப் தொடர்ந்து பலமுறை செயலிழந்ததால் இப்போது மீட்பு முறையில் உள்ளது.</string>
     <string name="turn_off_recovery_mode">மீட்பு பயன்முறையை முடக்கு</string>
@@ -161,7 +161,7 @@
     <string name="dialog_save_filename_policy_ios">கோப்புப் பெயர்கள்: தற்காலிக ஏற்றுமதி, பின்னர் Photos/பகிர்</string>
     <string name="dialog_save_export_counts">செயலாக்கம் %1$d · வெற்றி %2$d · தோல்வி %3$d</string>
     <string name="dialog_save_success_where">%1$d உருப்படி(கள்) %2$s இல் சேமிக்கப்பட்டது</string>
-    <string name="dialog_save_error_render">வாட்டர்மார்க்கைச் சேர்க்க முடியவில்லை.</string>
+    <string name="dialog_save_error_render">வாட்டர்மார்க்கைப் பயன்படுத்த முடியவில்லை. மீண்டும் முயலவும்.</string>
     <string name="dialog_save_error_cancelled">ஏற்றுமதி ரத்தானது.</string>
     <string name="dialog_save_error_generic">சேமிக்க முடியவில்லை. மீண்டும் முயலவும்.</string>
     <string name="launch_drop_hint">படங்களைச் சாளரத்தில் இழுத்துவிடவும்</string>
@@ -176,7 +176,7 @@
     <string name="sticker_deselect_all">எல்லாத் தேர்வையும் நீக்கு</string>
     <string name="sticker_selected_count">%1$d தேர்வுசெய்யப்பட்டன</string>
     <string name="sticker_delete_selected">நீக்கு (%1$d)</string>
-    <string name="sticker_delete_title">ஸ்டிக்கர்களை நீக்கு</string>
+    <string name="sticker_delete_title">ஸ்டிக்கர்களை நீக்கவா?</string>
     <string name="sticker_delete_batch_confirm">இறக்குமதி செய்த %1$d ஸ்டிக்கர்(கள்) நீக்கப்படும். உங்கள் அசல் படங்கள் பாதிக்கப்படாது.</string>
     <string name="sticker_label_verified">சரிபார்க்கப்பட்டது</string>
     <string name="sticker_label_original">அசல்</string>
@@ -328,11 +328,15 @@
     <string name="desktop_menu_file">கோப்பு</string>
     <string name="desktop_menu_add_images">படங்களைச் சேர்…</string>
     <string name="desktop_menu_export">ஏற்றுமதி…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">எளிதான வாட்டர்மார்க்</string>
     <string name="export_destination_album">இலக்கு: கேலரி</string>
     <string name="export_destination_photos">இலக்கு: Photos</string>
     <string name="export_destination_label">இலக்கு</string>
     <string name="export_choose_folder">கோப்புறையைத் தேர்வுசெய்</string>
     <string name="export_view_in_folder">கோப்புறையில் காட்டு</string>
     <string name="export_failure_render">வாட்டர்மார்க்கைப் பயன்படுத்த முடியவில்லை. மீண்டும் முயலவும்.</string>
+    <string name="dialog_save_error_io">சேமிக்கும்போது சேமிப்பக சிக்கல் ஏற்பட்டது. இடத்தை விடுவித்து மீண்டும் முயலவும்.</string>
+    <string name="dialog_save_error_oom">ஏற்றுமதி செய்ய போதுமான நினைவகம் இல்லை. குறைவான அல்லது சிறிய படங்களை முயலவும்.</string>
+    <string name="dialog_save_error_permission">சேமிக்க அனுமதி தேவை. கணினி அமைப்புகளைச் சரிபார்க்கவும்.</string>
+    <string name="dialog_save_error_source">படத்தைப் படிக்க முடியவில்லை. வேறு புகைப்படத்தை முயலவும்.</string>
 </resources>

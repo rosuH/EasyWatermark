@@ -14,7 +14,7 @@
     <string name="tips_low_resolution_source">Фото низкого разрешения · %1$d × %2$d</string>
     <!-- UI refresh -->
     <string name="app_name">Easy Watermark</string>
-    <string name="action_pick">Выбрать изображение</string>
+    <string name="action_pick">Выбрать изображения</string>
     <string name="title_layout">Расположение</string>
     <string name="title_style">Стиль</string>
     <string name="title_content">Содержимое</string>
@@ -125,7 +125,7 @@
     <string name="dialog_save_filename_policy_ios">Имена файлов: временный экспорт, затем «Фото»/«Поделиться»</string>
     <string name="dialog_save_export_counts">Обработано %1$d · Успешно %2$d · Ошибок %3$d</string>
     <string name="dialog_save_success_where">Сохранено элементов: %1$d в %2$s</string>
-    <string name="dialog_save_error_render">Не удалось наложить водяной знак.</string>
+    <string name="dialog_save_error_render">Не удалось нанести водяной знак. Повторите попытку.</string>
     <string name="dialog_save_error_cancelled">Экспорт отменён.</string>
     <string name="dialog_save_error_generic">Не удалось сохранить. Попробуйте ещё раз.</string>
     <string name="tips_pick_image">Выбрать изображения</string>
@@ -135,7 +135,7 @@
     <string name="copy_success">Скопировано</string>
     <string name="copy_failed">Не удалось скопировать</string>
     <string name="store_not_found">Магазин приложений не найден.</string>
-    <string name="recovery_mode_closed">Требуется перезапуск</string>
+    <string name="recovery_mode_closed">Режим восстановления выключен.</string>
     <string name="copy">Скопировать сообщение об ошибке</string>
     <string name="recovery_mode_tips">Приложение несколько раз подряд завершилось с ошибкой и теперь работает в режиме восстановления.</string>
     <string name="turn_off_recovery_mode">Выключить режим восстановления</string>
@@ -159,7 +159,7 @@
     <string name="sticker_deselect_all">Снять выбор</string>
     <string name="sticker_selected_count">Выбрано: %1$d</string>
     <string name="sticker_delete_selected">Удалить (%1$d)</string>
-    <string name="sticker_delete_title">Удалить стикеры</string>
+    <string name="sticker_delete_title">Удалить стикеры?</string>
     <string name="sticker_delete_batch_confirm">Будут удалены импортированные стикеры: %1$d. Исходные изображения не изменятся.</string>
     <string name="sticker_label_verified">Проверено</string>
     <string name="sticker_label_original">Оригинал</string>
@@ -290,11 +290,16 @@
     <string name="desktop_menu_file">Файл</string>
     <string name="desktop_menu_add_images">Добавить изображения…</string>
     <string name="desktop_menu_export">Экспорт…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy Watermark</string>
     <string name="export_destination_album">Куда: галерея</string>
     <string name="export_destination_photos">Куда: «Фото»</string>
     <string name="export_destination_label">Куда</string>
     <string name="export_choose_folder">Выбрать папку</string>
     <string name="export_view_in_folder">Показать в папке</string>
     <string name="export_failure_render">Не удалось нанести водяной знак. Повторите попытку.</string>
+    <string name="dialog_save_error_io">Проблема с хранилищем при сохранении. Освободите место и повторите попытку.</string>
+    <string name="dialog_save_error_oom">Недостаточно памяти для экспорта. Попробуйте меньше изображений или изображения поменьше.</string>
+    <string name="dialog_save_error_permission">Для сохранения нужно разрешение. Проверьте настройки системы.</string>
+    <string name="dialog_save_error_source">Не удалось прочитать изображение. Попробуйте другое фото.</string>
+    <string name="dialog_save_export_list_title">Список экспорта (%1$s)</string>
 </resources>

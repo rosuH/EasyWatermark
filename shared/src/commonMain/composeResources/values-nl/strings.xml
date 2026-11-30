@@ -3,7 +3,7 @@
 <!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
 <resources>
     <string name="app_name">Easy Watermark</string>
-    <string name="action_pick">Kies een afbeelding</string>
+    <string name="action_pick">Kies afbeeldingen</string>
     <string name="action_save">Opslaan</string>
     <string name="action_settings">Over</string>
     <string name="title_layout">Indeling</string>
@@ -41,7 +41,7 @@
     <string name="tips_compress_create_uri_failed">Klaar met comprimeren, Uri creëren mislukt. Herstart de app en probeer het opnieuw. %1$s</string>
     <string name="crash_mail">E-mail versturen</string>
     <string name="config_default_water_mark_text">👋 NIET HERDISTRIBUEREN</string>
-    <string name="style_alpha">Alpha</string>
+    <string name="style_alpha">Dekking</string>
     <string name="tips_not_app_can_open_images">Geen bestandsbeheerder gedetecteerd.</string>
     <string name="tips_choose_other_file_type">Ongeldige afbeelding</string>
     <string name="error_save_oom">Onvoldoende geheugen, ruim de achtergrond op en probeer het opnieuw</string>
@@ -80,7 +80,7 @@
     <string name="copy_success">Gekopieerd</string>
     <string name="recovery_mode_tips">De app is meerdere keren achter elkaar gecrasht en staat nu in herstelmodus.</string>
     <string name="copy_failed">Kopiëren gefaald</string>
-    <string name="recovery_mode_closed">Opnieuw opstarten vereist</string>
+    <string name="recovery_mode_closed">Herstelmodus staat uit.</string>
     <string name="tips_compress_images">Afbeelding comprimeren</string>
     <string name="tips_compress_ok">Klaar met comprimeren. Klik op OK om door te gaan met exporteren.</string>
     <string name="msg_crash">Wilt u deze crash melden? Dit kan ons helpen de app te verbeteren! Dit zal geen persoonlijke informatie verzamelen.</string>
@@ -161,7 +161,7 @@
     <string name="dialog_save_filename_policy_ios">Bestandsnamen: tijdelijke export, daarna Foto's/Delen</string>
     <string name="dialog_save_export_counts">Verwerkt %1$d · Gelukt %2$d · Mislukt %3$d</string>
     <string name="dialog_save_success_where">%1$d item(s) opgeslagen in %2$s</string>
-    <string name="dialog_save_error_render">Het watermerk kon niet worden toegepast.</string>
+    <string name="dialog_save_error_render">Het watermerk kon niet worden toegepast. Probeer het opnieuw.</string>
     <string name="dialog_save_error_cancelled">Exporteren geannuleerd.</string>
     <string name="dialog_save_error_generic">Opslaan mislukt. Probeer het opnieuw.</string>
     <string name="launch_drop_hint">Sleep afbeeldingen naar het venster</string>
@@ -176,7 +176,7 @@
     <string name="sticker_deselect_all">Alles deselecteren</string>
     <string name="sticker_selected_count">%1$d geselecteerd</string>
     <string name="sticker_delete_selected">Verwijderen (%1$d)</string>
-    <string name="sticker_delete_title">Stickers verwijderen</string>
+    <string name="sticker_delete_title">Stickers verwijderen?</string>
     <string name="sticker_delete_batch_confirm">%1$d geïmporteerde sticker(s) worden verwijderd. Uw originele afbeeldingen blijven ongewijzigd.</string>
     <string name="sticker_label_verified">Geverifieerd</string>
     <string name="sticker_label_original">Origineel</string>
@@ -328,11 +328,15 @@
     <string name="desktop_menu_file">Bestand</string>
     <string name="desktop_menu_add_images">Afbeeldingen toevoegen…</string>
     <string name="desktop_menu_export">Exporteren…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy Watermark</string>
     <string name="export_destination_album">Bestemming: galerij</string>
     <string name="export_destination_photos">Bestemming: Foto's</string>
     <string name="export_destination_label">Bestemming</string>
     <string name="export_choose_folder">Map kiezen</string>
     <string name="export_view_in_folder">Tonen in map</string>
     <string name="export_failure_render">Het watermerk kon niet worden toegepast. Probeer het opnieuw.</string>
+    <string name="dialog_save_error_io">Opslagprobleem tijdens het opslaan. Maak ruimte vrij en probeer het opnieuw.</string>
+    <string name="dialog_save_error_oom">Onvoldoende geheugen om te exporteren. Probeer minder of kleinere afbeeldingen.</string>
+    <string name="dialog_save_error_permission">Toestemming nodig om op te slaan. Controleer de systeeminstellingen.</string>
+    <string name="dialog_save_error_source">De afbeelding kon niet worden gelezen. Probeer een andere foto.</string>
 </resources>

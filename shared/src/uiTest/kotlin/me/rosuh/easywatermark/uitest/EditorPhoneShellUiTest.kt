@@ -12,11 +12,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -180,6 +184,65 @@ class EditorPhoneShellUiTest {
         node(EditorTestTags.library(EditorDockList.Templates)).assertDoesNotExist()
         node("editorMainFilmstrip").assertExists()
         assertEquals(rest, stage())
+    }
+
+    /**
+     * 7-R: closing the list (Full motion) fades the filmstrip in once the dock has settled. Until it
+     * draws it keeps its room but is not there for input: no cell in the tree, a tap where a cell
+     * will be picks nothing. Once drawn it works as before.
+     */
+    @Test
+    fun theDelayedFilmstripTakesNoInputUntilItDraws() = runComposeUiTest {
+        val photos = listOf(photo, ImageInfoUi(MediaRef("/tmp/shell-photo-2.jpg"), width = 3000, height = 4000))
+        val picked = mutableListOf<MediaRef>()
+        setContent {
+            KitTestHost(KitTheme.DarkTouch, phone, MotionPolicy.Full) {
+                EditorScreen(
+                    imageList = photos,
+                    waterMark = WaterMark.default,
+                    selectedImage = photos.last(),
+                    templates = emptyList(),
+                    preview = { modifier -> Box(modifier.testTag("testPreview")) },
+                    thumbnail = { _, _, modifier -> Box(modifier) },
+                    onBack = {},
+                    onAddMoreImages = {},
+                    onShowSaveDialog = {},
+                    onGoAboutScreen = {},
+                    onImageSelected = { picked += it.uri },
+                    onConfigChange = {},
+                    onUseTemplate = {},
+                    onAddTemplate = {},
+                    onUpdateTemplate = {},
+                    onDeleteTemplate = {},
+                    layoutClass = editorLayoutClass(phone.width.value, phone.height.value),
+                )
+            }
+        }
+        waitForIdle()
+        val firstCell = hasContentDescription("Photo 1 of 2")
+        // The strip sits right under the stage whatever the dock's height: keep the cell's offset from it.
+        val cell = onAllNodes(firstCell)[0].getBoundsInRoot()
+        val belowStage = (cell.top + cell.bottom) / 2 - stage().bottom
+        val cellX = (cell.left + cell.right) / 2
+        node(EditorTestTags.panelControl(EditorTool.Content, "templateList")).performClick()
+        waitForIdle()
+        node("editorMainFilmstrip").assertDoesNotExist()
+
+        mainClock.autoAdvance = false
+        node(EditorTestTags.LibraryClose).performClick()
+        mainClock.advanceTimeBy(96)
+        onAllNodes(firstCell).assertCountEquals(0)
+        val shell = node(EditorTestTags.Shell).getBoundsInRoot()
+        val at = with(density) { Offset((cellX - shell.left).toPx(), (stage().bottom + belowStage - shell.top).toPx()) }
+        node(EditorTestTags.Shell).performTouchInput { click(at) }
+        mainClock.advanceTimeBy(32)
+        assertTrue(picked.isEmpty(), "a tap on the strip before it draws picks nothing")
+
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onAllNodes(firstCell)[0].performClick()
+        waitForIdle()
+        assertEquals(listOf(photos[0].uri), picked)
     }
 
     @Test

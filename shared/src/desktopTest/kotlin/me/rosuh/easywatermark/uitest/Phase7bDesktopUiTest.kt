@@ -48,9 +48,11 @@ import me.rosuh.easywatermark.uitest.kit.overlays.TestButton
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 
 /**
- * UI refresh 7B, Desktop only: a narrow Desktop window (dock shell on Pointer) offers the filmstrip's
- * right-click Remove too, and the export Sheet gives focus back to the button that opened it. Both
- * are Desktop behaviours; the iOS test runtime does not reproduce the mouse paths they use.
+ * Desktop only: tests that drive a pointer and then need keyboard focus. In the iOS test runtime
+ * (`runComposeUiTest` on the simulator), once any pointer event has been injected (mouse or touch)
+ * no node takes focus any more, not even on an explicit semantics RequestFocus of a plain button,
+ * so a key pressed after a click or right-click has no target there (7-R item 7). The menu and the
+ * focus return themselves are covered on both by EditorPhase7bUiTest and EwmSheetUiTest.
  */
 class Phase7bDesktopUiTest {
     private val photos = listOf(
@@ -58,9 +60,10 @@ class Phase7bDesktopUiTest {
         ImageInfoUi(MediaRef("/tmp/p7b-2.jpg"), width = 3000, height = 4000),
     )
 
+    /** 7-R: the Delete key the menu item shows works in the open menu, for the photo the menu names; Backspace too. */
     @Test
-    fun narrowPointerWindow_dockShellOffersTheFilmstripRemoveToo() {
-        val size = DpSize(600.dp, 800.dp)
+    fun pointer_deleteOrBackspaceInTheOpenMenuRemovesThatPhoto() {
+        val size = DpSize(1280.dp, 800.dp)
         val removed = mutableListOf<MediaRef>()
         val shell = FontColorShell()
         runSkikoComposeUiTest(size = Size(size.width.value, size.height.value), density = Density(1f)) {
@@ -94,13 +97,24 @@ class Phase7bDesktopUiTest {
             waitForIdle()
             onAllNodes(hasContentDescription("Photo 1 of 2"))[0].performMouseInput { rightClick(center) }
             waitForIdle()
-            onNodeWithText("Remove").performClick()
+            onNodeWithText("Remove").performKeyInput { pressKey(Key.Delete) }
             waitForIdle()
             assertEquals(listOf(photos[0].uri), removed)
+            onAllNodes(hasText("Remove")).assertCountEquals(0)
+            onAllNodes(hasContentDescription("Photo 2 of 2"))[0].performMouseInput { rightClick(center) }
+            waitForIdle()
+            onNodeWithText("Remove").performKeyInput { pressKey(Key.Backspace) }
+            waitForIdle()
+            assertEquals(listOf(photos[0].uri, photos[1].uri), removed)
+            onAllNodes(hasText("Remove")).assertCountEquals(0)
         }
     }
 
-    /** Sheet page "关闭后焦点回到「导出」": on Pointer the kit button that opened it has focus again once it has gone. */
+    /**
+     * Sheet page "关闭后焦点回到「导出」", the Desktop mouse path: the opener has focus again once the
+     * sheet has gone. A Desktop mouse click focuses the button by itself, so this alone does not prove
+     * the restore; EwmSheetUiTest does (semantics clicks, which move no focus).
+     */
     @Test
     fun pointerSheet_focusGoesBackToTheButtonThatOpenedIt() {
         var open by mutableStateOf(false)

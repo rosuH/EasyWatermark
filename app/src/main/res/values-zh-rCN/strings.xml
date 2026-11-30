@@ -73,7 +73,7 @@
     <string name="copy_success">复制成功</string>
     <string name="copy_failed">复制失败</string>
     <string name="store_not_found">没有找到应用商店。</string>
-    <string name="recovery_mode_closed">重启生效</string>
+    <string name="recovery_mode_closed">恢复模式已关闭。</string>
     <string name="copy">复制错误信息</string>
     <string name="recovery_mode_tips">应用连续崩溃了几次，已进入恢复模式。</string>
     <string name="turn_off_recovery_mode">关闭恢复模式</string>
@@ -141,7 +141,7 @@
     <string name="dialog_save_export_counts">已处理 %1$d · 成功 %2$d · 失败 %3$d</string>
     <string name="dialog_save_success_where">已将 %1$d 项保存到 %2$s</string>
     <string name="dialog_save_error_source">无法读取图片。请尝试另一张照片。</string>
-    <string name="dialog_save_error_render">无法应用水印。</string>
+    <string name="dialog_save_error_render">无法应用水印。请重试。</string>
     <string name="dialog_save_error_encode">无法对图片进行编码。</string>
     <string name="dialog_save_error_permission">需要权限才能保存。请检查系统设置。</string>
     <string name="dialog_save_error_oom">内存不足，无法导出。请尝试更少或更小的图片。</string>

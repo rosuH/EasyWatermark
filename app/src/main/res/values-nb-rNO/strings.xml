@@ -3,7 +3,7 @@
     <string name="title_text_style">Stil</string>
     <string name="tips_choose_color_dialog">Velg farge</string>
     <string name="action_settings">Om</string>
-    <string name="action_pick">Velg bilde</string>
+    <string name="action_pick">Velg bilder</string>
     <string name="title_style">Stil</string>
     <string name="title_text_color">Farge</string>
     <string name="title_text_rotate">Vinkel</string>
@@ -55,7 +55,7 @@
     <string name="dialog_save_export_list_title">Eksporter liste (%1$s)</string>
     <string name="dialog_save_exporting">Eksportering</string>
     <string name="copy_failed">Kunne ikke kopiere</string>
-    <string name="recovery_mode_closed">Lukket. Prøv igjen.</string>
+    <string name="recovery_mode_closed">Gjenopprettingsmodus er av.</string>
     <string name="copy">Kopier feilmedling</string>
     <string name="tips_input_text_can_not_be_empty">Innhold må fylles ut</string>
     <string name="store_not_found">Fant ingen appbutikk.</string>
@@ -82,7 +82,7 @@
     <string name="recovery_title">Gjenopprettingsmodus</string>
     <string name="copy_success">Kopiert</string>
     <string name="dev_comment">All tilstrekkelig avansert teknologi er uadskillelig fra magi.</string>
-    <string name="style_alpha">Alfa</string>
+    <string name="style_alpha">Opasitet</string>
     <string name="tips_compress_create_uri_failed">Sammenpakking fullført, men klarte ikke å opprette URI. Start programmet igjen og prøv på ny. %1$s</string>
     <string name="config_default_water_mark_text">👋 IKKE DEL</string>
     <string name="tips_not_app_can_open_images">Ingen filbehandler oppdaget.</string>
@@ -168,7 +168,7 @@
     <string name="dialog_save_filename_policy_ios">Filnavn: midlertidig eksport, deretter Bilder/Del</string>
     <string name="dialog_save_export_counts">Behandlet %1$d · Vellykket %2$d · Mislyktes %3$d</string>
     <string name="dialog_save_success_where">Lagret %1$d element(er) i %2$s</string>
-    <string name="dialog_save_error_render">Kunne ikke legge på vannmerket.</string>
+    <string name="dialog_save_error_render">Kunne ikke bruke vannmerket. Prøv igjen.</string>
     <string name="dialog_save_error_cancelled">Eksporten ble avbrutt.</string>
     <string name="dialog_save_error_generic">Lagringen mislyktes. Prøv igjen.</string>
     <string name="launch_drop_hint">Slipp bilder i vinduet</string>
@@ -183,7 +183,7 @@
     <string name="sticker_deselect_all">Fjern alle valg</string>
     <string name="sticker_selected_count">%1$d valgt</string>
     <string name="sticker_delete_selected">Slett (%1$d)</string>
-    <string name="sticker_delete_title">Slett klistremerker</string>
+    <string name="sticker_delete_title">Slette klistremerker?</string>
     <string name="sticker_delete_batch_confirm">%1$d importerte klistremerke(r) fjernes. Originalbildene dine påvirkes ikke.</string>
     <string name="sticker_label_verified">Bekreftet</string>
     <string name="sticker_label_original">Original</string>
@@ -314,11 +314,15 @@
     <string name="desktop_menu_file">Fil</string>
     <string name="desktop_menu_add_images">Legg til bilder…</string>
     <string name="desktop_menu_export">Eksporter…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy Watermark</string>
     <string name="export_destination_album">Mål: Galleri</string>
     <string name="export_destination_photos">Mål: Bilder</string>
     <string name="export_destination_label">Mål</string>
     <string name="export_choose_folder">Velg mappe</string>
     <string name="export_view_in_folder">Vis i mappe</string>
     <string name="export_failure_render">Kunne ikke bruke vannmerket. Prøv igjen.</string>
+    <string name="dialog_save_error_io">Lagringsproblem under lagring. Frigjør plass og prøv igjen.</string>
+    <string name="dialog_save_error_oom">Ikke nok minne til å eksportere. Prøv færre eller mindre bilder.</string>
+    <string name="dialog_save_error_permission">Tillatelse kreves for å lagre. Sjekk systeminnstillingene.</string>
+    <string name="dialog_save_error_source">Kunne ikke lese bildet. Prøv et annet bilde.</string>
 </resources>

@@ -117,7 +117,7 @@
     <string name="dialog_save_filename_policy_ios">Імена файлів: тимчасовий експорт, потім «Фото»/«Поділитися»</string>
     <string name="dialog_save_export_counts">Оброблено %1$d · Успішно %2$d · Помилок %3$d</string>
     <string name="dialog_save_success_where">Збережено елементів: %1$d у %2$s</string>
-    <string name="dialog_save_error_render">Не вдалося накласти водяний знак.</string>
+    <string name="dialog_save_error_render">Не вдалося нанести водяний знак. Спробуйте ще раз.</string>
     <string name="dialog_save_error_cancelled">Експорт скасовано.</string>
     <string name="dialog_save_error_generic">Не вдалося зберегти. Спробуйте ще раз.</string>
     <string name="tips_pick_image">Вибрати зображення</string>
@@ -127,7 +127,7 @@
     <string name="copy_success">Скопійовано</string>
     <string name="copy_failed">Не вдалося скопіювати</string>
     <string name="store_not_found">Магазин застосунків не знайдено.</string>
-    <string name="recovery_mode_closed">Потрібен перезапуск</string>
+    <string name="recovery_mode_closed">Режим відновлення вимкнено.</string>
     <string name="copy">Скопіювати повідомлення про помилку</string>
     <string name="recovery_mode_tips">Застосунок кілька разів поспіль аварійно завершився і тепер працює в режимі відновлення.</string>
     <string name="turn_off_recovery_mode">Вимкнути режим відновлення</string>
@@ -151,7 +151,7 @@
     <string name="sticker_deselect_all">Зняти вибір</string>
     <string name="sticker_selected_count">Вибрано: %1$d</string>
     <string name="sticker_delete_selected">Видалити (%1$d)</string>
-    <string name="sticker_delete_title">Видалити стікери</string>
+    <string name="sticker_delete_title">Видалити стікери?</string>
     <string name="sticker_delete_batch_confirm">Буде видалено імпортовані стікери: %1$d. Оригінальні зображення не зміняться.</string>
     <string name="sticker_label_verified">Перевірено</string>
     <string name="sticker_label_original">Оригінал</string>
@@ -303,11 +303,16 @@
     <string name="desktop_menu_file">Файл</string>
     <string name="desktop_menu_add_images">Додати зображення…</string>
     <string name="desktop_menu_export">Експорт…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy Watermark</string>
     <string name="export_destination_album">Куди: галерея</string>
     <string name="export_destination_photos">Куди: «Фото»</string>
     <string name="export_destination_label">Куди</string>
     <string name="export_choose_folder">Вибрати теку</string>
     <string name="export_view_in_folder">Показати в теці</string>
     <string name="export_failure_render">Не вдалося нанести водяний знак. Спробуйте ще раз.</string>
+    <string name="dialog_save_error_io">Проблема зі сховищем під час збереження. Звільніть місце й спробуйте ще раз.</string>
+    <string name="dialog_save_error_oom">Недостатньо пам’яті для експорту. Спробуйте менше зображень або менші зображення.</string>
+    <string name="dialog_save_error_permission">Для збереження потрібен дозвіл. Перевірте налаштування системи.</string>
+    <string name="dialog_save_error_source">Не вдалося прочитати зображення. Спробуйте інше фото.</string>
+    <string name="dialog_save_export_list_title">Список експорту (%1$s)</string>
 </resources>

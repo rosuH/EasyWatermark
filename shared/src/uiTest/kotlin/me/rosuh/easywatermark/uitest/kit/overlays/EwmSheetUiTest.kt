@@ -1,8 +1,10 @@
 package me.rosuh.easywatermark.uitest.kit.overlays
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -15,6 +17,11 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -22,6 +29,7 @@ import androidx.compose.ui.test.swipeDown
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.overlays.EwmSheet
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTheme
@@ -85,5 +93,66 @@ class EwmSheetUiTest {
         onNodeWithText("Export").performTouchInput { swipeDown(startY = centerY, endY = centerY + 400f) }
         runOnIdle { assertEquals(0, dismissed()) }
         onNodeWithText("Format").assertIsDisplayed()
+    }
+
+    /**
+     * Sheet page "关闭后焦点回到「导出」", per opening (7-R): a sheet opened by a kit button's own
+     * activation gives focus back to that button once it has gone; one opened by anything else (a
+     * keyboard shortcut, the host) never sends focus to a button clicked for an earlier opening.
+     * The buttons run by semantics click, which does not move focus, so only the restore can put
+     * focus on the opener.
+     */
+    private fun openerTest(block: ComposeUiTest.(open: (Boolean) -> Unit) -> Unit) {
+        var open by mutableStateOf(false)
+        runKitTest(
+            KitTheme.DarkPointer,
+            motion = MotionPolicy.Off,
+            content = {
+                Column {
+                    EwmButton("Other", {}, Modifier.testTag("other"))
+                    EwmButton("Export", { open = true }, Modifier.testTag("opener"))
+                    EwmSheet(
+                        visible = open,
+                        onDismissRequest = { open = false },
+                        title = "Export sheet",
+                        closeButton = { TestButton("Close", "close") { open = false } },
+                    ) { EwmText("Format") }
+                }
+            },
+        ) { block { value -> runOnIdle { open = value } } }
+    }
+
+    private fun ComposeUiTest.closeSheet() {
+        onNodeWithTag("close").performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        onAllNodes(hasText("Format")).assertCountEquals(0)
+    }
+
+    @Test
+    fun pointer_focusGoesBackToTheButtonThatOpenedIt() = openerTest { _ ->
+        onNodeWithTag("other").performSemanticsAction(SemanticsActions.RequestFocus)
+        onNodeWithTag("other").assertIsFocused()
+        onNodeWithTag("opener").performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        onNodeWithText("Format").assertIsDisplayed()
+        onNodeWithTag("opener").assertIsNotFocused()
+        closeSheet()
+        onNodeWithTag("opener").assertIsFocused()
+    }
+
+    @Test
+    fun pointer_aSheetOpenedWithoutTheButtonNeverSendsFocusToAnEarlierOpener() = openerTest { open ->
+        // An opening by the button, then one by a shortcut (the host's state) with focus elsewhere.
+        onNodeWithTag("opener").performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        closeSheet()
+        onNodeWithTag("other").performSemanticsAction(SemanticsActions.RequestFocus)
+        onNodeWithTag("other").assertIsFocused()
+        open(true)
+        waitForIdle()
+        onNodeWithText("Format").assertIsDisplayed()
+        closeSheet()
+        onNodeWithTag("opener").assertIsNotFocused()
+        onNodeWithTag("other").assertIsFocused()
     }
 }

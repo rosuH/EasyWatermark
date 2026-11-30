@@ -2,12 +2,15 @@ package me.rosuh.easywatermark.ui.editor
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -45,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
@@ -105,6 +110,7 @@ import me.rosuh.easywatermark.ui.kit.containers.ewmDockLibraryHeight
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeOut
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.overlays.ewmInertWhile
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
 import me.rosuh.easywatermark.ui.theme.EwmDensity
@@ -330,15 +336,27 @@ internal fun EditorPhoneScreen(
                         val motionPolicy = currentMotionPolicy()
                         val motion = EwmTheme.motion
                         val dockTravels = motionAllowsTravel(motionPolicy) && !view.drawsFloating
-                        val filmstripIn = fadeIn(
-                            tween(
-                                durationMillis = motionDurationMs(motionPolicy, motion.durQuick),
-                                delayMillis = if (dockTravels) motion.durSheet else 0,
-                                easing = motion.easeStandard,
-                            ),
+                        val filmstripInSpec = tween<Float>(
+                            durationMillis = motionDurationMs(motionPolicy, motion.durQuick),
+                            delayMillis = if (dockTravels) motion.durSheet else 0,
+                            easing = motion.easeStandard,
                         )
-                        AnimatedVisibility(view.filmstripVisible, enter = filmstripIn, exit = ewmFadeOut()) {
-                            Box(Modifier.fillMaxWidth().height(editorFilmstripHeight())) {
+                        AnimatedVisibility(view.filmstripVisible, enter = fadeIn(filmstripInSpec), exit = ewmFadeOut()) {
+                            // The fade's own alpha, on the same transition and spec: 0 through the wait
+                            // for the dock and while the strip leaves. Not drawn means not there for
+                            // input either: it keeps its room but takes no pointer, key or focus.
+                            val shown by transition.animateFloat(
+                                transitionSpec = { if (targetState == EnterExitState.Visible) filmstripInSpec else snap() },
+                                label = "EditorPhoneFilmstripShown",
+                            ) { if (it == EnterExitState.Visible) 1f else 0f }
+                            val inert by remember { derivedStateOf { shown == 0f } }
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(editorFilmstripHeight())
+                                    .ewmInertWhile(inert)
+                                    .then(if (inert) Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier),
+                            ) {
                                 EditorPhoneFilmstrip(
                                     imageList,
                                     selected,

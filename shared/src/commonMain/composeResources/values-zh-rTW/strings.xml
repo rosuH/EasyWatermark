@@ -79,7 +79,7 @@
     <string name="copy_success">拷貝成功</string>
     <string name="copy_failed">複製失敗</string>
     <string name="store_not_found">找不到應用程式商店。</string>
-    <string name="recovery_mode_closed">重啟生效</string>
+    <string name="recovery_mode_closed">復原模式已關閉。</string>
     <string name="copy">複製錯誤訊息</string>
     <string name="turn_off_recovery_mode">關閉復原模式</string>
     <string name="recovery_mode_tips">應用程式連續當機了幾次，已進入復原模式。</string>
@@ -161,7 +161,7 @@
     <string name="dialog_save_filename_policy_ios">檔名：先暫時匯出，再存到照片或分享</string>
     <string name="dialog_save_export_counts">已處理 %1$d · 成功 %2$d · 失敗 %3$d</string>
     <string name="dialog_save_success_where">已將 %1$d 項儲存到 %2$s</string>
-    <string name="dialog_save_error_render">無法套用浮水印。</string>
+    <string name="dialog_save_error_render">無法套用浮水印。請重試。</string>
     <string name="dialog_save_error_cancelled">匯出已取消。</string>
     <string name="dialog_save_error_generic">儲存失敗。請再試一次。</string>
     <string name="launch_drop_hint">將圖片拖到視窗裡</string>
@@ -335,4 +335,8 @@
     <string name="export_choose_folder">選擇資料夾</string>
     <string name="export_view_in_folder">在資料夾中檢視</string>
     <string name="export_failure_render">無法套用浮水印。請重試。</string>
+    <string name="dialog_save_error_io">儲存時發生儲存空間問題。請釋出空間後重試。</string>
+    <string name="dialog_save_error_oom">記憶體不足，無法匯出。請嘗試較少或較小的圖片。</string>
+    <string name="dialog_save_error_permission">需要權限才能儲存。請檢查系統設定。</string>
+    <string name="dialog_save_error_source">無法讀取圖片。請嘗試另一張照片。</string>
 </resources>

@@ -918,10 +918,8 @@ fun launchDesktopWindow() = application {
         filmstripSwitchJob = scope.launch {
             clearLiveLayers()
             // The same objects go back in: the session keeps their offsets (EnterEditor continuing).
-            session.dispatchAndAwait(
-                AppIntent.EnterEditor(selected = rest, gallerySnapshot = DesktopSessionImport.galleryRows(rest), waterMark = repo.waterMark.first()),
-            )
-            session.dispatchAndAwait(AppIntent.SelectCurrent(next.uri))
+            // A changed batch starts with no export status, as on Android and iOS (publishBatch).
+            DesktopSessionImport.publishBatch(session, rest, repo.waterMark.first(), focus = next.uri)
             recomputeCommittedPreviewBucket()
             previewGeneration++
             offsetPreviewGeneration += 1
@@ -1879,7 +1877,9 @@ fun launchDesktopWindow() = application {
                         resetViewRequest = resetViewRequest,
                         onRemoveCurrentPhoto = { removeCurrentPhoto() },
                         // EditorDesktopMenus: the filmstrip's right-click Remove, the Delete key's path for that photo.
-                        onRemovePhoto = { removePhotoFromBatch(it.uri) },
+                        // Offered only while removePhotoFromBatch can act (its own guard): no import,
+                        // export or Save as is writing (fileJobs).
+                        onRemovePhoto = if (fileJobs > 0) null else { photo -> removePhotoFromBatch(photo.uri) },
                         onModalLayerChange = { editorModalLayer = it },
                         initialInspectorTab = e2eInspectorTab,
                         forcedOptionIndex = if (

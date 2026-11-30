@@ -3,7 +3,7 @@
 <!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
 <resources>
     <string name="app_name">Easy WaterMark</string>
-    <string name="action_pick">Escolha uma imagem</string>
+    <string name="action_pick">Escolher imagens</string>
     <string name="action_save">Salvar</string>
     <string name="action_settings">Sobre</string>
     <string name="title_layout">Layout</string>
@@ -61,7 +61,7 @@
     <string name="text_typeface_normal">Normal</string>
     <string name="text_typeface_bold">Negrito</string>
     <string name="text_typeface_italic">Itálico</string>
-    <string name="text_typeface_bold_italic">Negrito Itálico</string>
+    <string name="text_typeface_bold_italic">Negrito itálico</string>
     <string name="dialog_save_exporting">Exportando</string>
     <string name="dialog_save_export_list_title">Exportar lista (%1$s)</string>
     <string name="dialog_open_in_gallery">Ver na Galeria</string>
@@ -71,7 +71,7 @@
     <string name="tips_input_text_can_not_be_empty">O conteúdo não pode estar vazio</string>
     <string name="dialog_title_template_edit">Editar modelo</string>
     <string name="dialog_title_edit_watermark">\"Editar Marca D\'água\"</string>
-    <string name="dialog_title_template_title">Lista de Modelos</string>
+    <string name="dialog_title_template_title">Lista de modelos</string>
     <string name="tips_list_empty">Parece bem vazio, né?</string>
     <string name="dialog_button_add_template">Adicionar</string>
     <string name="back">Anterior</string>
@@ -79,14 +79,14 @@
     <string name="copy_success">Copiado</string>
     <string name="copy_failed">Cópia falhou</string>
     <string name="store_not_found">Nenhuma loja de apps encontrada.</string>
-    <string name="recovery_mode_closed">Reiniciar para atualizar modificações</string>
+    <string name="recovery_mode_closed">O modo de recuperação está desativado.</string>
     <string name="copy">Copiar registos</string>
     <string name="turn_off_recovery_mode">Desligar o modo de recuperação</string>
     <string name="recovery_mode_tips">O app travou várias vezes seguidas e agora está no modo de recuperação.</string>
     <string name="tips_use_this_template">Tem a certeza de que quer usar este modelo?</string>
     <string name="tips_delete_template">Tem a certeza de que quer apagar esta entrada?</string>
     <string name="tips_database_init_error">Inicialização da base de dados falhou</string>
-    <string name="title_tile_mode">Modo Tile</string>
+    <string name="title_tile_mode">Modo tile</string>
     <string name="tile_mode_title_repeat">Repetir</string>
     <string name="tile_mode_title_decal">Único</string>
 
@@ -162,7 +162,7 @@
     <string name="dialog_save_filename_policy_ios">Nomes de arquivo: exportação temporária, depois Fotos/Compartilhar</string>
     <string name="dialog_save_export_counts">Processadas %1$d · Com sucesso %2$d · Falharam %3$d</string>
     <string name="dialog_save_success_where">%1$d item(ns) salvo(s) em %2$s</string>
-    <string name="dialog_save_error_render">Não foi possível aplicar a marca de água.</string>
+    <string name="dialog_save_error_render">Não foi possível aplicar a marca d'água. Tente de novo.</string>
     <string name="dialog_save_error_cancelled">Exportação cancelada.</string>
     <string name="dialog_save_error_generic">Não foi possível salvar. Tente novamente.</string>
     <string name="launch_drop_hint">Solte imagens na janela</string>
@@ -177,7 +177,7 @@
     <string name="sticker_deselect_all">Desmarcar tudo</string>
     <string name="sticker_selected_count">%1$d selecionados</string>
     <string name="sticker_delete_selected">Excluir (%1$d)</string>
-    <string name="sticker_delete_title">Excluir adesivos</string>
+    <string name="sticker_delete_title">Excluir adesivos?</string>
     <string name="sticker_delete_batch_confirm">%1$d adesivo(s) importado(s) será(ão) removido(s). Suas imagens originais não são afetadas.</string>
     <string name="sticker_label_verified">Verificado</string>
     <string name="sticker_label_original">Original</string>
@@ -329,11 +329,15 @@
     <string name="desktop_menu_file">Arquivo</string>
     <string name="desktop_menu_add_images">Adicionar imagens…</string>
     <string name="desktop_menu_export">Exportar…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy WaterMark</string>
     <string name="export_destination_album">Destino: Galeria</string>
     <string name="export_destination_photos">Destino: Fotos</string>
     <string name="export_destination_label">Destino</string>
     <string name="export_choose_folder">Escolher pasta</string>
     <string name="export_view_in_folder">Ver na pasta</string>
     <string name="export_failure_render">Não foi possível aplicar a marca d'água. Tente de novo.</string>
+    <string name="dialog_save_error_io">Problema de armazenamento ao salvar. Libere espaço e tente de novo.</string>
+    <string name="dialog_save_error_oom">Memória insuficiente para exportar. Tente com menos imagens ou imagens menores.</string>
+    <string name="dialog_save_error_permission">É necessária permissão para salvar. Verifique os ajustes do sistema.</string>
+    <string name="dialog_save_error_source">Não foi possível ler a imagem. Tente outra foto.</string>
 </resources>

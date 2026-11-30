@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -133,12 +134,19 @@ fun EwmSheet(
     // gone, on Pointer or when the keyboard is driving; a touch user's focus is the platform's.
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
     val inputModes = LocalInputModeManager.current
-    val opener = remember { arrayOfNulls<FocusRequester>(1) }
-    LaunchedEffect(visible) { if (visible) opener[0] = EwmFocusReturn.trigger }
+    // Per opening: the control whose own activation opened it, or none (a shortcut, a menu, the host).
+    // Taken in the frame the opening composes, never an earlier click.
+    val opener = remember { arrayOfNulls<EwmFocusReturnTarget>(1) }
+    val wasVisible = remember { booleanArrayOf(false) }
+    SideEffect {
+        if (visible && !wasVisible[0]) opener[0] = EwmFocusReturn.take()
+        wasVisible[0] = visible
+    }
     LaunchedEffect(gone) {
         if (!gone) return@LaunchedEffect
-        val back = opener[0] ?: return@LaunchedEffect
+        val back = opener[0]?.requester
         opener[0] = null
+        if (back == null) return@LaunchedEffect
         if (pointer || inputModes.inputMode == InputMode.Keyboard) back.requestFocusSafely()
     }
     if (gone) return

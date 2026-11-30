@@ -2,7 +2,7 @@
 <resources>
     <string name="tips_choose_other_file_type">Ugildt bilete</string>
     <string name="error_save_oom">For lite minne. Stans bakgrunnsapper og røyn att</string>
-    <string name="recovery_mode_closed">Lét att, røyn att</string>
+    <string name="recovery_mode_closed">Gjenopprettingsmodus er av.</string>
     <string name="tile_mode_title_repeat">Gjentak</string>
     <string name="about_title_output">Utføringsformat</string>
     <string name="action_settings">Om</string>
@@ -50,7 +50,7 @@
     <string name="crash_mail">Send e-brev</string>
     <string name="tip_not_mail_found">Fann ingen e-postapp. Kopier mistakmeldinga først.</string>
     <string name="config_default_water_mark_text">👋 IKKJE DEL</string>
-    <string name="style_alpha">Synlegskap</string>
+    <string name="style_alpha">Opasitet</string>
     <string name="tips_not_app_can_open_images">Fann ingen filhandsamar.</string>
     <string name="dev_comment">Høgt nok utvikla teknologi ser ut som magi.</string>
     <string name="dialog_title_exist_confirm">Varsel</string>
@@ -164,7 +164,7 @@
     <string name="dialog_save_filename_policy_ios">Filnamn: mellombels utføring, så Bilete/Del</string>
     <string name="dialog_save_export_counts">Handsama %1$d · Vellukka %2$d · Mislukka %3$d</string>
     <string name="dialog_save_success_where">Gøymde %1$d element i %2$s</string>
-    <string name="dialog_save_error_render">Kunne ikkje leggje på vassmerket.</string>
+    <string name="dialog_save_error_render">Kunne ikkje leggje på vassmerket. Røyn att.</string>
     <string name="dialog_save_error_cancelled">Utføringa vart avbroten.</string>
     <string name="dialog_save_error_generic">Kunne ikkje gøyme. Røyn att.</string>
     <string name="launch_drop_hint">Slepp bilete i vindauget</string>
@@ -181,7 +181,7 @@
     <string name="sticker_deselect_all">Fjern alle val</string>
     <string name="sticker_selected_count">%1$d valde</string>
     <string name="sticker_delete_selected">Slett (%1$d)</string>
-    <string name="sticker_delete_title">Slett klistremerke</string>
+    <string name="sticker_delete_title">Slette klistremerke?</string>
     <string name="sticker_delete_batch_confirm">%1$d innhenta klistremerke vert fjerna. Originalbileta dine vert ikkje rørte.</string>
     <string name="sticker_label_verified">Stadfesta</string>
     <string name="sticker_label_original">Original</string>
@@ -312,11 +312,15 @@
     <string name="desktop_menu_file">Fil</string>
     <string name="desktop_menu_add_images">Legg til bilete …</string>
     <string name="desktop_menu_export">Før ut …</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy Watermark</string>
     <string name="export_destination_album">Mål: Galleri</string>
     <string name="export_destination_photos">Mål: Bilete</string>
     <string name="export_destination_label">Mål</string>
     <string name="export_choose_folder">Vel mappe</string>
     <string name="export_view_in_folder">Vis i mappe</string>
     <string name="export_failure_render">Kunne ikkje leggje på vassmerket. Røyn att.</string>
+    <string name="dialog_save_error_io">Lagringsproblem under lagring. Frigjer plass og røyn att.</string>
+    <string name="dialog_save_error_oom">Ikkje nok minne til å eksportere. Røyn med færre eller mindre bilete.</string>
+    <string name="dialog_save_error_permission">Det trengst løyve for å lagre. Sjekk systeminnstillingane.</string>
+    <string name="dialog_save_error_source">Kunne ikkje lese biletet. Røyn eit anna bilete.</string>
 </resources>

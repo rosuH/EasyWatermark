@@ -111,6 +111,20 @@ class EditorPhase7bUiTest {
         onAllNodes(hasText("Remove")).assertCountEquals(0)
     }
 
+    /**
+     * A narrow Pointer window (the dock shell: an iPad in Split View with a trackpad, a narrow Desktop
+     * window) offers the same right-click Remove. Runs on iOS too: the iOS test runtime delivers the
+     * secondary click and the menu (7-R item 7).
+     */
+    @Test
+    fun narrowPointerWindow_dockShellOffersTheFilmstripRemoveToo() = run(photos, size = DpSize(600.dp, 800.dp)) { host ->
+        cell("Photo 1 of 2").performMouseInput { rightClick(center) }
+        waitForIdle()
+        onNodeWithText("Remove").performClick()
+        waitForIdle()
+        assertEquals(listOf(photos[0].uri), host.removed)
+    }
+
     @Test
     fun pointer_theOnlyPhotoOffersNoMenu() = run(photos.take(1)) { host ->
         cell("Photo 1 of 1").performMouseInput { rightClick(center) }

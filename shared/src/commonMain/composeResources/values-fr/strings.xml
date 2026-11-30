@@ -2,7 +2,7 @@
 <!-- S-i18n-1: product UI catalog for Compose Multiplatform (Weblate path). -->
 <!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
 <resources>
-    <string name="action_pick">Choisissez une image</string>
+    <string name="action_pick">Choisir des images</string>
     <string name="action_save">Enregistrer</string>
     <string name="action_settings">À propos</string>
     <string name="title_layout">Disposition</string>
@@ -47,7 +47,7 @@
     <string name="tips_tip_title">Plantage détecté</string>
     <string name="msg_crash">Vous souhaitez signaler ce plantage \? Ceci peut nous aider à améliorer l\'application ! Cette application ne recueillera aucune information personnelle.</string>
     <string name="config_default_water_mark_text">👋 NE PAS REDISTRIBUER</string>
-    <string name="style_alpha">Alpha</string>
+    <string name="style_alpha">Opacité</string>
     <string name="tips_not_app_can_open_images">Aucun gestionnaire de fichiers n\'a été détecté.</string>
     <string name="tips_choose_other_file_type">Image invalide</string>
     <string name="error_save_oom">Mémoire insuffisante, veuillez nettoyer l\'arrière-plan et réessayer</string>
@@ -72,7 +72,7 @@
     <string name="copy_success">Copie réussie</string>
     <string name="copy_failed">Échec de la copie</string>
     <string name="store_not_found">Aucune boutique d'applications trouvée.</string>
-    <string name="recovery_mode_closed">C\'est fermé, veuillez réessayer</string>
+    <string name="recovery_mode_closed">Le mode de récupération est désactivé.</string>
     <string name="copy">Copier le message d\'erreur</string>
     <string name="recovery_mode_tips">L'application a planté plusieurs fois de suite et est maintenant en mode de récupération.</string>
     <string name="turn_off_recovery_mode">Désactiver le mode de récupération</string>
@@ -161,7 +161,7 @@
     <string name="dialog_save_filename_policy_ios">Noms de fichiers : export temporaire, puis Photos/Partager</string>
     <string name="dialog_save_export_counts">Traitées %1$d · Réussies %2$d · En échec %3$d</string>
     <string name="dialog_save_success_where">%1$d élément(s) enregistré(s) dans %2$s</string>
-    <string name="dialog_save_error_render">Impossible d'appliquer le filigrane.</string>
+    <string name="dialog_save_error_render">Impossible d'appliquer le filigrane. Réessayez.</string>
     <string name="dialog_save_error_cancelled">Exportation annulée.</string>
     <string name="dialog_save_error_generic">Échec de l'enregistrement. Réessayez.</string>
     <string name="launch_drop_hint">Déposez des images dans la fenêtre</string>
@@ -176,7 +176,7 @@
     <string name="sticker_deselect_all">Tout désélectionner</string>
     <string name="sticker_selected_count">%1$d sélectionné(s)</string>
     <string name="sticker_delete_selected">Supprimer (%1$d)</string>
-    <string name="sticker_delete_title">Supprimer les autocollants</string>
+    <string name="sticker_delete_title">Supprimer les autocollants ?</string>
     <string name="sticker_delete_batch_confirm">%1$d autocollant(s) importé(s) seront supprimés. Vos images d'origine ne sont pas touchées.</string>
     <string name="sticker_label_verified">Vérifié</string>
     <string name="sticker_label_original">Original</string>
@@ -328,11 +328,15 @@
     <string name="desktop_menu_file">Fichier</string>
     <string name="desktop_menu_add_images">Ajouter des images…</string>
     <string name="desktop_menu_export">Exporter…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy WaterMark</string>
     <string name="export_destination_album">Destination : galerie</string>
     <string name="export_destination_photos">Destination : Photos</string>
     <string name="export_destination_label">Destination</string>
     <string name="export_choose_folder">Choisir un dossier</string>
     <string name="export_view_in_folder">Voir dans le dossier</string>
     <string name="export_failure_render">Impossible d'appliquer le filigrane. Réessayez.</string>
+    <string name="dialog_save_error_io">Problème de stockage lors de l'enregistrement. Libérez de l'espace et réessayez.</string>
+    <string name="dialog_save_error_oom">Mémoire insuffisante pour exporter. Essayez avec moins d'images ou des images plus petites.</string>
+    <string name="dialog_save_error_permission">Autorisation requise pour enregistrer. Vérifiez les réglages du système.</string>
+    <string name="dialog_save_error_source">Impossible de lire l'image. Essayez une autre photo.</string>
 </resources>

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Easy Watermark</string>
     <string name="action_save">Speichern</string>
-    <string name="action_pick">Bild auswählen</string>
+    <string name="action_pick">Bilder auswählen</string>
     <string name="action_settings">Über</string>
     <string name="title_layout">Layout</string>
     <string name="title_style">Stil</string>
@@ -44,7 +44,7 @@
     <string name="msg_crash">Absturz melden? Dies kann uns bei der Entwicklung helfen. Es werden hierbei keine persönlichen Daten gesammelt.</string>
     <string name="crash_mail">E-Mail senden</string>
     <string name="tip_not_mail_found">Keine E-Mail-App gefunden. Kopieren Sie zuerst die Fehlermeldung.</string>
-    <string name="style_alpha">Alpha</string>
+    <string name="style_alpha">Deckkraft</string>
     <string name="tips_not_app_can_open_images">Kein Dateimanager erkannt.</string>
     <string name="tips_choose_other_file_type">Ungültiges Bild</string>
     <string name="dialog_cancel_exist_confirm">Abbruch</string>
@@ -77,7 +77,7 @@
     <string name="copy_success">Kopiert</string>
     <string name="copy_failed">Kopieren fehlgeschlagen</string>
     <string name="store_not_found">Kein App Store gefunden.</string>
-    <string name="recovery_mode_closed">Neustart erforderlich</string>
+    <string name="recovery_mode_closed">Wiederherstellungsmodus ist aus.</string>
     <string name="copy">Protokolle kopieren</string>
     <string name="turn_off_recovery_mode">Wiederherstellungsmodus ausschalten</string>
     <string name="recovery_mode_tips">Die App ist mehrmals hintereinander abgestürzt und befindet sich jetzt im Wiederherstellungsmodus.</string>
@@ -168,7 +168,7 @@
     <string name="dialog_save_filename_policy_ios">Dateinamen: temporärer Export, dann Fotos/Teilen</string>
     <string name="dialog_save_export_counts">Verarbeitet %1$d · Erfolgreich %2$d · Fehlgeschlagen %3$d</string>
     <string name="dialog_save_success_where">%1$d Element(e) in %2$s gespeichert</string>
-    <string name="dialog_save_error_render">Das Wasserzeichen konnte nicht angewendet werden.</string>
+    <string name="dialog_save_error_render">Das Wasserzeichen konnte nicht angewendet werden. Bitte erneut versuchen.</string>
     <string name="dialog_save_error_cancelled">Export abgebrochen.</string>
     <string name="dialog_save_error_generic">Speichern fehlgeschlagen. Versuchen Sie es erneut.</string>
     <string name="launch_drop_hint">Bilder ins Fenster ziehen</string>
@@ -183,7 +183,7 @@
     <string name="sticker_deselect_all">Auswahl aufheben</string>
     <string name="sticker_selected_count">%1$d ausgewählt</string>
     <string name="sticker_delete_selected">Löschen (%1$d)</string>
-    <string name="sticker_delete_title">Sticker löschen</string>
+    <string name="sticker_delete_title">Sticker löschen?</string>
     <string name="sticker_delete_batch_confirm">%1$d importierte(r) Sticker wird entfernt. Ihre Originalbilder bleiben unverändert.</string>
     <string name="sticker_label_verified">Verifiziert</string>
     <string name="sticker_label_original">Original</string>
@@ -314,11 +314,15 @@
     <string name="desktop_menu_file">Datei</string>
     <string name="desktop_menu_add_images">Bilder hinzufügen…</string>
     <string name="desktop_menu_export">Exportieren…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy Watermark</string>
     <string name="export_destination_album">Ziel: Galerie</string>
     <string name="export_destination_photos">Ziel: Fotos</string>
     <string name="export_destination_label">Ziel</string>
     <string name="export_choose_folder">Ordner wählen</string>
     <string name="export_view_in_folder">Im Ordner anzeigen</string>
     <string name="export_failure_render">Das Wasserzeichen konnte nicht angewendet werden. Bitte erneut versuchen.</string>
+    <string name="dialog_save_error_io">Speicherproblem beim Sichern. Speicherplatz freigeben und erneut versuchen.</string>
+    <string name="dialog_save_error_oom">Nicht genug Arbeitsspeicher zum Exportieren. Weniger oder kleinere Bilder wählen.</string>
+    <string name="dialog_save_error_permission">Zum Speichern ist eine Berechtigung nötig. Systemeinstellungen prüfen.</string>
+    <string name="dialog_save_error_source">Das Bild konnte nicht gelesen werden. Ein anderes Foto wählen.</string>
 </resources>

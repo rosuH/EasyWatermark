@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -74,7 +75,6 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.painterResource
 import me.rosuh.easywatermark.ui.theme.*
 import kotlin.math.*
 
@@ -1378,7 +1378,8 @@ internal fun InteractiveOverlayPreview(
                     SelectionHandle(
                         center = transformAt,
                         tag = "previewSelectionRotate",
-                        icon = painterResource(Res.drawable.ic_func_angle),
+                        // Guide 06 / Stage: the handle's glyph is the set's `rotate` (one clockwise arc).
+                        icon = rememberVectorPainter(EwmIcons.Rotate.forSize(14.dp)),
                         description = stringResource(Res.string.preview_transform_handle),
                         container = if (transforming) selectionColor else chromeColor.copy(alpha = 0.92f),
                         border = selectionColor,

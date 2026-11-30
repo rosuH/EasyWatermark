@@ -62,4 +62,18 @@ class EwmIconsSourceSyncTest {
         }
         assertEquals(EwmIconSources.svgFiles().size, EwmIcons.all.size * EwmIconMaster.entries.size)
     }
+
+    /**
+     * ADR-0042-D5: UI icons come only from [EwmIcons]; the Phosphor credit is gone, so no vector
+     * drawable (the old Phosphor `ic_*` icons were all vectors) may ship from composeResources.
+     * Raster art (the window icon, the stickers) is not an icon and stays.
+     */
+    @Test
+    fun noVectorIconShipsBesideTheIconSet() {
+        val relative = "src/commonMain/composeResources/drawable"
+        val cwd = java.io.File(System.getProperty("user.dir")!!)
+        val dir = listOf(java.io.File(cwd, relative), java.io.File(cwd, "shared/$relative")).first { it.isDirectory }
+        val vectors = dir.listFiles { file -> file.extension == "xml" || file.extension == "svg" }!!.map { it.name }.sorted()
+        assertEquals(emptyList(), vectors, "vector drawables outside EwmIcons")
+    }
 }

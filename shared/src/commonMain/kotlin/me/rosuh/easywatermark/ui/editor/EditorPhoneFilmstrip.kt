@@ -160,6 +160,14 @@ internal fun EditorPhoneFilmstrip(
                             expanded = menu != null,
                             onDismissRequest = { menu = null },
                             contentDescription = position,
+                            // The key the item shows: Delete or Backspace in the open menu is a click on
+                            // Remove for this photo (before the menu's type-ahead sees the key).
+                            modifier = Modifier.onPreviewKeyEvent { event ->
+                                if (!isRemovePhotoKey(event)) return@onPreviewKeyEvent false
+                                remove.onRemove(image)
+                                menu = null
+                                true
+                            },
                             anchor = menu ?: EwmMenuAnchor.Trigger,
                         ) {
                             EwmMenuItem(

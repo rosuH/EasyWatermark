@@ -91,7 +91,9 @@ class DesktopFileMenuTest {
         val remove = window.substringAfter("fun removePhotoFromBatch(").substringBefore("\n    }\n")
         assertTrue(remove.contains("if (fileJobs > 0) return"), "nothing while an import or export runs")
         assertTrue(remove.contains("desktopBatchWithout(session.launchScreenUiStateFlow.value.selectedImageList)"))
-        assertTrue(remove.contains("AppIntent.SelectCurrent(next.uri)"))
+        assertTrue(remove.contains("DesktopSessionImport.publishBatch(session, rest, repo.waterMark.first(), focus = next.uri)"), "the batch change resets export status, as on Android and iOS")
+        // 7-R item 6: the filmstrip's Remove menu is offered only when removePhotoFromBatch can act.
+        assertTrue(window.contains("onRemovePhoto = if (fileJobs > 0) null else { photo -> removePhotoFromBatch(photo.uri) }"))
     }
 
     /**
