@@ -23,8 +23,7 @@ import me.rosuh.easywatermark.ui.save.ExportRecoveryUiState
  * to draw and which host action each control calls.
  *
  * [EditorScreen] gets it through [EditorExportBinding] and draws it as the phone shell's Sheet or the
- * inspector shell's export page ([EditorExportSheet], [editorInspectorExportPage]); the legacy
- * editor keeps the old sheet.
+ * inspector shell's export page ([EditorExportSheet], [editorInspectorExportPage]).
  */
 @Stable
 class EditorExportPanel(

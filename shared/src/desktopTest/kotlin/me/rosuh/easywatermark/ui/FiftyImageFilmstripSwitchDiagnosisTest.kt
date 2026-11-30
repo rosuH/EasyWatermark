@@ -185,8 +185,8 @@ class FiftyImageFilmstripSwitchDiagnosisTest {
     }
 
     @Test
-    fun filmstripScaffold_settlePublishesSelection_withSnapFling() {
-        val strip = readCommonUi("EditorPhotoStrip.kt")
+    fun filmstrip_settlePublishesSelection_withSnapFling() {
+        val strip = readCommonUi("editor/EditorPhoneFilmstrip.kt")
         assertTrue(strip.contains("rememberSnapFlingBehavior"))
         assertTrue(strip.contains("shouldPublishOnSettle"))
         assertTrue(strip.contains("onItemSelectedState.value(target)"))

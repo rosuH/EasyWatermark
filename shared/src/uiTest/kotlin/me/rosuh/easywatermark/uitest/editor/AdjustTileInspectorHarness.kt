@@ -22,8 +22,6 @@ import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
-import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editorLayoutClass
@@ -33,7 +31,7 @@ import me.rosuh.easywatermark.uitest.kit.KitTestHost
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 
 /**
- * The real five-group inspector (`EditorScreen` on an inspector window, `legacyEditor = false`) for
+ * The real five-group inspector (`EditorScreen` on an inspector window) for
  * the Adjust and Tile group tests (UI refresh 5C): Desktop's 1280 × 800 on Pointer, a tablet's
  * 1024 × 1366 on Touch. The host is the phone tests' [AdjustTileShell], which applies the changes
  * as the session does, so a group reads back what it wrote.
@@ -64,18 +62,8 @@ private fun AdjustTileInspectorContent(shell: AdjustTileShell, size: DpSize) {
         waterMark = shell.waterMark,
         selectedImage = inspectorPhoto,
         templates = emptyList(),
-        icons = EditorUiIcons(
-            back = SharedProductDrawables.backPainter(),
-            addMoreImages = SharedProductDrawables.pickerImagePainter(),
-            save = SharedProductDrawables.savePainter(),
-            about = SharedProductDrawables.aboutPainter(),
-            templateList = SharedProductDrawables.templateListPainter(),
-        ),
         preview = { modifier -> Box(modifier.testTag("testPreview")) },
         thumbnail = { _, _, modifier -> Box(modifier) },
-        optionItem = { _, _ -> },
-        colorOption = { _, _, _ -> },
-        iconOption = { _, _, _ -> },
         onBack = {},
         onAddMoreImages = {},
         onShowSaveDialog = {},
@@ -92,7 +80,6 @@ private fun AdjustTileInspectorContent(shell: AdjustTileShell, size: DpSize) {
             shell.backEnabled = enabled
             shell.onBack = onBack
         },
-        legacyEditor = false,
     )
 }
 

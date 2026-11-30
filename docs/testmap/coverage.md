@@ -116,7 +116,7 @@ Empty `cases: []` rows are honest gaps.
 
 | Edge | Priority | Android | iOS | Desktop | Cases |
 |---|---|---|---|---|---|
-| `pick-to-editor` | core | seam (25) | seam (38) | seam (25) | 50 |
+| `pick-to-editor` | core | seam (23) | seam (35) | seam (23) | 47 |
 | `share-in-to-editor` | core | real (9) | none (1) | none (1) | 9 |
 | `launch-to-about` | normal | real (11) | real (11) | real (9) | 13 |
 | `editor-to-about` | normal | real (3) | real (3) | real (3) | 3 |
@@ -132,7 +132,7 @@ Empty `cases: []` rows are honest gaps.
 | `export-failure-recovery` | normal | real (8) | real (8) | real (10) | 10 |
 | `android-crash-recovery` | edge | none (1) | none (1) | none (1) | 1 |
 | `ios-library-read-upsell` | edge | none (1) | real (10) | none (1) | 10 |
-| `editor-dual-pane-morph` | normal | real (12) | real (12) | real (12) | 12 |
+| `editor-dual-pane-morph` | normal | real (11) | real (11) | real (11) | 11 |
 | `editor-tile-mode-clamp` | normal | real (1) | real (1) | real (1) | 1 |
 | `editor-typeface-style` | normal | real (1) | real (1) | real (1) | 1 |
 | `editor-filmstrip-switch` | normal | real (1) | real (1) | real (1) | 1 |
@@ -166,7 +166,7 @@ Covered: 16 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
-| `pick-to-editor` | all | 17 |
+| `pick-to-editor` | all | 13 |
 | `share-in-to-editor` | android | 2 |
 | `launch-to-about` | all | 8 |
 | `editor-to-about` | all | 2 |
@@ -179,7 +179,7 @@ Covered: 16 / 30.
 | `export-system-share` | android | 4 |
 | `export-failure-recovery` | all | 9 |
 | `ios-library-read-upsell` | ios | 9 |
-| `editor-dual-pane-morph` | all | 11 |
+| `editor-dual-pane-morph` | all | 8 |
 | `export-cancel` | all | 2 |
 | `editor-font-system-select-export` | all | 2 |
 
@@ -189,7 +189,7 @@ Covered: 29 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
-| `pick-to-editor` | all | 2 |
+| `pick-to-editor` | all | 4 |
 | `share-in-to-editor` | all | 1 |
 | `launch-to-about` | all | 1 |
 | `editor-to-about` | all | 1 |
@@ -205,7 +205,7 @@ Covered: 29 / 30.
 | `export-failure-recovery` | all | 1 |
 | `android-crash-recovery` | all | 1 |
 | `ios-library-read-upsell` | all | 1 |
-| `editor-dual-pane-morph` | all | 1 |
+| `editor-dual-pane-morph` | all | 3 |
 | `editor-tile-mode-clamp` | all | 1 |
 | `editor-typeface-style` | all | 1 |
 | `editor-filmstrip-switch` | all | 1 |
@@ -229,7 +229,7 @@ Covered: 10 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
-| `pick-to-editor` | android, ios | 18 |
+| `pick-to-editor` | android, ios | 17 |
 | `share-in-to-editor` | android | 3 |
 | `launch-to-about` | android, ios | 4 |
 | `editor-to-template-sheet` | ios | 1 |
@@ -293,14 +293,12 @@ Covered: 3 / 30.
   - An older pick that commits after a newer one is ignored (`PickerBatchGenerationContractTest.g1_check_then_g2_commit_then_g1_commit_only_g2_applied`)
   - Two picks committed in order both apply, newer last (`PickerBatchGenerationContractTest.serial_commits_g1_then_g2_both_apply_in_order`)
   - Pick generation is frozen by event order, not by which task started first (`PickerBatchGenerationContractTest.selection_event_order_freezes_generation_independent_of_task_start`)
-  - Content options list text first, then icon (`EditorOptionCatalogTest.content_order_is_text_then_icon`)
-  - Style option order matches Android production (`EditorOptionCatalogTest.style_order_matches_android_production`)
-  - Fill / stroke lives inside Style, not as its own chip (`EditorOptionCatalogTest.fill_stroke_lives_in_style_typeface_option_not_own_catalog_chip`)
-  - Layout options list horizontal gap then vertical gap (`EditorOptionCatalogTest.layout_order_is_horizon_then_vertical`)
-  - Slider ranges match the config rules (`EditorOptionCatalogTest.slider_ranges_match_config_rules`)
+  - The five tools in order: Content, Font, Color, Adjust, Tile; sticker mode hides Font and Color (`EditorDockStateTest.catalogOrderAndVisibility`)
 - L1:
   - Skipping the picker, an injected photo opens the editor (`L1ProductUiTest.seamFeedShowsEditor`)
   - The Tile tool's Single mode updates the live watermark (`L1ProductUiTest.editorTabAndTileModeUpdatesConfig`)
+  - Adjust sliders write size, opacity and angle in their config ranges (`AdjustToolPanelUiTest.eachSliderWritesTheOldChange_snappedToWholeSteps`)
+  - Tile gap sliders write whole numbers in the config range (`TileToolPanelUiTest.gapsWriteWholeNumbersInTheOldRange`)
 - L2:
   - The iOS photo picker opens (`PickerFlowUITests.testPhotosPickerOpens`) (ios)
   - Fixture image renders in preview and can export (`PickerFlowUITests.testFixtureRenderPreviewAndExport`) (ios)
@@ -317,7 +315,6 @@ Covered: 3 / 30.
   - Debug witnesses are hidden by default (`PickerFlowUITests.testSharedComposeWitnessesHiddenByDefault`) (ios)
   - Launch witness can be shown (`PickerFlowUITests.testSharedComposeLaunchWitnessVisible`) (ios)
   - Gallery witness can be shown (`PickerFlowUITests.testSharedComposeGalleryWitnessVisible`) (ios)
-  - Editor witness can be shown (`PickerFlowUITests.testSharedComposeEditorWitnessVisible`) (ios)
   - Android journey focuses the pick control (`ProductJourneys.focusPickControl`) (android)
   - Baseline profile records startup and editor-adjacent journeys (`ProductBaselineProfileGenerator.startupAndEditorAdjacentJourneys`) (android)
 - L3:
@@ -330,7 +327,7 @@ Covered: 3 / 30.
   - Watermarked cache cannot hold fifty previews; the neighbor window fits (`FiftyImageFilmstripSwitchDiagnosisTest.watermarkedCache_cannotHoldFiftyPreviews_butNeighborWindowFitsAtCurrentLongEdge`) (desktop, perf)
   - iOS filmstrip UI uses Coil, not a repo warm path (`FiftyImageFilmstripSwitchDiagnosisTest.iosHost_filmstripUiUsesCoil_andNoFilmstripRepoWarmPath`) (desktop, perf)
   - iOS switch waits for select and rasters on miss, prefetch neighbors only (`FiftyImageFilmstripSwitchDiagnosisTest.iosHost_switchPath_awaitsSelectAndRastersOnMiss_withNeighborOnlyPrefetch`) (desktop, perf)
-  - Filmstrip settle publishes selection after snap-fling (`FiftyImageFilmstripSwitchDiagnosisTest.filmstripScaffold_settlePublishesSelection_withSnapFling`) (desktop, perf)
+  - Filmstrip settle publishes selection after snap-fling (`FiftyImageFilmstripSwitchDiagnosisTest.filmstrip_settlePublishesSelection_withSnapFling`) (desktop, perf)
   - Fifty-image import/switch latency with Coil filmstrip and neighbor hits (`IosFiftyImageSessionLatencyTest.fiftyImages_importSwitch_coilOnlyFilmstrip_andWmNeighborHits`) (ios, perf)
   - PNG compose-surface transfer A/B across preview buckets (`IosCgImageTransferAbBenchTest.png_composeSurface_abAcrossPreviewBuckets`) (ios, perf)
   - HEIC compose-surface transfer A/B across preview buckets (`IosCgImageTransferAbBenchTest.heic_composeSurface_abAcrossPreviewBuckets`) (ios, perf)
@@ -595,11 +592,10 @@ Covered: 3 / 30.
   - Expanded and wide use supporting-pane tokens (`EditorLayoutClassTest.expandedAndWide_useSupportingPaneTokens`)
   - 1440 dp stays dual-pane chrome, no session library (`EditorLayoutClassTest.wideBand_stillClassifiedAt1440_dualPaneChrome`)
   - Dual-pane uses the large-screen dialog (`LargeScreenPresentationTest.dual_pane_uses_large_dialog`)
-  - The form inspector appears only in dual-pane (`LargeScreenPresentationTest.form_inspector_matches_dual_pane`)
-  - Text mode inspector shows only the text field (`EditorInspectorFormFieldsTest.content_text_mode_only_text_field`)
-  - Image mode inspector shows only the icon field (`EditorInspectorFormFieldsTest.content_image_mode_only_icon_field`)
 - L1:
   - Editor becomes dual-pane when the window is wide (`L1ProductUiTest.editorDualPaneMorph`)
+  - Inspector window: the Content group's text field writes the watermark text (`ContentTextInspectorGroupUiTest.theFieldWritesTheTextOnEveryChange_andFollowsTheHost`)
+  - Inspector window: in sticker mode the Content group holds the sticker library (`ContentStickerInspectorGroupUiTest.theWholeLibrarySitsInTheContentGroup_fourColumnsAndAFamilyPerRow`)
 
 ### Switch tile mode to Single (CLAMP) (`editor-tile-mode-clamp`)
 
@@ -742,9 +738,9 @@ Covered: 3 / 30.
 | `template_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/content/TemplateLibraryPanel.kt` | list, edit, confirm-use, confirm-delete | `editor-templates` |
 | `text_edit_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/content/ContentTypingPanel.kt` | typing | `editor-option-text` |
 | `custom_color_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/color/ColorToolPanel.kt` | picker | `editor-option-color` |
-| `save_export_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/save/SaveExportSheetShell.kt` | open, exporting, done, failed | `export-sheet-open`, `export-format-jpeg`, `export-format-png`, `export-quality`, `export-progress-k-of-n`, `export-done`, `export-failure` |
+| `save_export_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/export/EditorExportViews.kt` | open, exporting, done, failed | `export-sheet-open`, `export-format-jpeg`, `export-format-png`, `export-quality`, `export-progress-k-of-n`, `export-done`, `export-failure` |
 | `icon_picker` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/sticker/ContentStickerToolPanel.kt` | system-ui | — |
 | `add_more_picker` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/EditorPhoneScreen.kt` | system-ui | — |
-| `share_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/save/SaveExportSheetShell.kt` | — | `export-share` |
+| `share_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/export/EditorExportViews.kt` | — | `export-share` |
 | `crash_recovery` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/RecoveryScreen.kt` | open | — |
 | `library_read_upsell` | `shared/src/iosMain/kotlin/me/rosuh/easywatermark/ui/IosProductRootHost.kt` | denied, limited, restricted | — |

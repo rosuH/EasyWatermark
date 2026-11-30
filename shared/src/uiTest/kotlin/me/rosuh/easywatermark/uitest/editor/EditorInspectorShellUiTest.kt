@@ -63,10 +63,8 @@ import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.FontPanelUiState
 import me.rosuh.easywatermark.ui.LiveOverlayPreview
-import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorInspectorExportPage
 import me.rosuh.easywatermark.ui.editor.EditorInspectorScreen
@@ -76,7 +74,6 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.EditorTypingKind
 import me.rosuh.easywatermark.ui.editor.rememberEditorDockController
 import me.rosuh.easywatermark.ui.editor.rememberEditorInspectorMemory
-import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorGroup
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorListPresentation
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
@@ -159,18 +156,8 @@ class EditorInspectorShellUiTest {
                 waterMark = host.waterMark,
                 selectedImage = host.selected ?: photoInfo,
                 templates = emptyList(),
-                icons = EditorUiIcons(
-                    back = SharedProductDrawables.backPainter(),
-                    addMoreImages = SharedProductDrawables.pickerImagePainter(),
-                    save = SharedProductDrawables.savePainter(),
-                    about = SharedProductDrawables.aboutPainter(),
-                    templateList = SharedProductDrawables.templateListPainter(),
-                ),
                 preview = { modifier -> Preview(host, modifier) },
                 thumbnail = { _, _, modifier -> Box(modifier) },
-                optionItem = { _, _ -> },
-                colorOption = { _, _, _ -> },
-                iconOption = { _, _, _ -> },
                 onBack = {},
                 onAddMoreImages = {},
                 onShowSaveDialog = { host.exports++ },
@@ -186,7 +173,6 @@ class EditorInspectorShellUiTest {
                     host.backEnabled = enabled
                     host.onBack = onBack
                 },
-                legacyEditor = false,
             )
         }
     }
@@ -204,7 +190,6 @@ class EditorInspectorShellUiTest {
                 dock = rememberEditorDockController(),
                 memory = rememberEditorInspectorMemory(),
                 events = EditorToolEvents({ host.apply(it) }, {}, {}, {}, {}, {}, {}),
-                hostSlots = EditorHostOptionSlots({ _, _, _ -> }, { _, _, _ -> }),
                 preview = { modifier -> Preview(host, modifier) },
                 thumbnail = { _, _, modifier -> Box(modifier) },
                 onBack = {},

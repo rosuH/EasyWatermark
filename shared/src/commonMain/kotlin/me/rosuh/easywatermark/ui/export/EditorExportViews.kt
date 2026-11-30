@@ -248,11 +248,22 @@ private fun EditorExportOptions(panel: EditorExportPanel, page: Boolean) {
     val running = panel.running
     val formatLabel = stringResource(Res.string.dialog_save_config_format)
     val qualityLabel = stringResource(Res.string.dialog_save_config_quality)
+    val writeFormat by rememberUpdatedState(panel.onFormatChange)
+    // The last format this control asked for while the store has not answered yet, else null. A
+    // choice is compared with it, not with the stored value: JPEG → PNG → JPEG before the store has
+    // answered PNG must still write the final JPEG. Plain array: read and written in the callback.
+    val requestedFormat = remember { arrayOfNulls<ImageFormat>(1) }
+    if (requestedFormat[0] == panel.format) requestedFormat[0] = null
     val format: @Composable (Modifier) -> Unit = { modifier ->
         EwmSegmentedControl(
             items = listOf(EwmSegment(ImageFormat.JPEG, "JPEG"), EwmSegment(ImageFormat.PNG, "PNG")),
             selected = panel.format,
-            onSelect = { if (it != panel.format) panel.onFormatChange(it) },
+            onSelect = { choice ->
+                if (choice != (requestedFormat[0] ?: panel.format)) {
+                    requestedFormat[0] = choice
+                    writeFormat(choice)
+                }
+            },
             contentDescription = formatLabel,
             modifier = modifier,
             enabled = !running,

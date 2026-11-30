@@ -73,7 +73,6 @@ import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.rememberEditorDockController
 import me.rosuh.easywatermark.ui.editor.rememberEditorInspectorMemory
-import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorGroup
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorListPresentation
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
@@ -158,7 +157,6 @@ class ContentTextInspectorGroupUiTest {
                     onFontPanelEvent = {},
                     onClearWatermark = {},
                 ),
-                hostSlots = EditorHostOptionSlots({ _, _, _ -> }, { _, _, _ -> }),
                 preview = { modifier ->
                     LiveOverlayPreview(
                         OverlayPreviewChrome.LiveLayers,

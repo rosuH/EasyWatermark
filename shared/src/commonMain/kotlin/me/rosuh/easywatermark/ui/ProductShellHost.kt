@@ -70,7 +70,7 @@ internal val LocalAboutBackArmed = staticCompositionLocalOf { true }
  *
  * About is an **overlay** on the live Launch/Editor tree (Activity-stack semantics).
  * [AnimatedContent] must not dispose the under screen or About→Launch remounts
- * BrandLogo Offscreen mesh mid-pop. The under [graphicsLayer] is About-cover
+ * the Launch logo's Offscreen mesh mid-pop. The under [graphicsLayer] is About-cover
  * only — do not wrap Launch↔Editor in a parent layer. The page under About leaves and comes back
  * by the same rule as a swapped page, without being swapped.
  *

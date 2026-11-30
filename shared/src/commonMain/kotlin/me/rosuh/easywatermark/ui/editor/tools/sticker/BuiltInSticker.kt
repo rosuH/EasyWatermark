@@ -46,9 +46,8 @@ enum class StickerFamily { Cut, Hand, Seal, Poster }
  * art carries its own colour and die-cut edge. [key] names the drawable (`ic_sticker_<key>.webp`;
  * `seal_original` is `ic_sticker_seal_original_v2.webp`) and the label (`sticker_label_<key>`).
  *
- * The old 12-entry `ui.compose.BuiltInSticker` still serves the old editor behind the debug switch
- * until phase 7; the two sets share only the key `seal_original`, whose art changed: the new art has
- * its own drawable so the old path keeps drawing, and writing to its unversioned file, the old art.
+ * The old 12-sticker set and its art are gone; the two sets shared only the key `seal_original`,
+ * whose art changed (hence the `_v2` drawable).
  *
  * Migration (lead's ruling on ADR-0041-A9, which stays unsigned): nothing is migrated. A watermark
  * that still points at an old built-in file keeps rendering from that persisted PNG until the user
@@ -71,8 +70,6 @@ enum class BuiltInSticker(
     HandSignature("hand_signature", StickerFamily.Hand, Res.drawable.ic_sticker_hand_signature, Res.string.sticker_label_hand_signature),
     HandNoRepost("hand_no_repost", StickerFamily.Hand, Res.drawable.ic_sticker_hand_no_repost, Res.string.sticker_label_hand_no_repost),
     Y2kOriginal("y2k_original", StickerFamily.Hand, Res.drawable.ic_sticker_y2k_original, Res.string.sticker_label_y2k_original),
-    // Its own drawable: the old editor's `seal_original` still draws (and persists) the old art from
-    // `ic_sticker_seal_original` until phase 7 removes it.
     SealOriginal("seal_original", StickerFamily.Seal, Res.drawable.ic_sticker_seal_original_v2, Res.string.sticker_label_seal_original),
     SealNoRepost("seal_no_repost", StickerFamily.Seal, Res.drawable.ic_sticker_seal_no_repost, Res.string.sticker_label_seal_no_repost),
     SealTheft("seal_theft", StickerFamily.Seal, Res.drawable.ic_sticker_seal_theft, Res.string.sticker_label_seal_theft),

@@ -30,7 +30,7 @@ import kotlin.test.fail
  * source; the Kotlin token layer must equal it. For each family: every token in the file has a
  * Kotlin property of the guide-12 name (`ink-2` → `ink2`) holding the same value (both colour
  * sets where the table has two), and the Kotlin class has no token property the file lacks
- * (public getters, read by JVM reflection, minus the listed compat members).
+ * (public getters, read by JVM reflection).
  */
 class EwmDesignTokensTest {
 
@@ -185,7 +185,6 @@ class EwmDesignTokensTest {
             "motion",
             durations.map { it.str("name") } + easings.map { it.str("name") },
             EwmMotion::class.java,
-            compat = MOTION_COMPAT,
         )
     }
 
@@ -230,10 +229,9 @@ class EwmDesignTokensTest {
         family: String,
         tableNames: List<String>,
         cls: Class<*>,
-        compat: Set<String> = emptySet(),
     ) {
         val expected = tableNames.map(::camel).toSet()
-        val actual = tokenProperties(cls).keys - compat
+        val actual = tokenProperties(cls).keys
         val missing = expected - actual
         val extra = actual - expected
         assertTrue(missing.isEmpty() && extra.isEmpty(), "$family: missing in Kotlin $missing; not in table $extra")
@@ -300,16 +298,5 @@ class EwmDesignTokensTest {
             walk = walk.parentFile
         }
         fail("could not resolve repo root from ${cwd.absolutePath}")
-    }
-
-    private companion object {
-        /** Pre-v21 names kept on [EwmMotion] by the compat region; empty once it is deleted. */
-        val MOTION_COMPAT = setOf(
-            "logoSweepMs", "shellMediumMs", "shellShortMs", "contentEnterScale", "exportWipeMs",
-            "exportCheckAppearMs", "contentSizeMs", "optionPanelSlideMs", "optionPanelFadeMs",
-            "dialogHostEnterDelayMs", "dialogHostExitMs", "gallerySelectMs", "gallerySelectScale",
-            "previewCrossfadeMinMs", "previewCrossfadeMaxMs", "firstPreviewRevealMs",
-            "textCaretBlinkMs",
-        )
     }
 }

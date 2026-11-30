@@ -23,9 +23,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.ui.kit.foundation.EwmPageMotion
 import me.rosuh.easywatermark.ui.kit.foundation.ewmPagePlacement
-import me.rosuh.easywatermark.ui.theme.EwmMotionTokens
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.motionDurationMs
+
+/**
+ * The host's short wait before the page enters. Not ruled by the design system (ADR-0044
+ * Consequences): stays as shipped.
+ */
+private const val PageHostEnterDelayMs = 50
 
 class AnimatedTransitionDialogHelper(
     private val coroutineScope: CoroutineScope,
@@ -57,10 +62,7 @@ fun AnimatedTransitionHost(
     content: @Composable (AnimatedTransitionDialogHelper) -> Unit,
 ) {
     val placement = ewmPagePlacement()
-    // Not ruled by the design system (ADR-0044 Consequences): the host's short wait before the
-    // page enters stays as shipped.
-    @Suppress("DEPRECATION")
-    val enterDelayMs = motionDurationMs(placement.policy, EwmMotionTokens.dialogHostEnterDelayMs)
+    val enterDelayMs = motionDurationMs(placement.policy, PageHostEnterDelayMs)
     val exitMs = motionDurationMs(placement.policy, EwmTheme.motion.durView)
 
     val shown = remember { MutableTransitionState(false) }

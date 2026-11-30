@@ -25,8 +25,6 @@ import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_list_empty
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_text_placeholder
 import me.rosuh.easywatermark.shared.generated.resources.editor_watermark_text
-import me.rosuh.easywatermark.ui.compose.TEMPLATE_EDIT_FIELD_TAG
-import me.rosuh.easywatermark.ui.compose.TEXT_CONTENT_EDIT_FIELD_TAG
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.EditorTypingKind

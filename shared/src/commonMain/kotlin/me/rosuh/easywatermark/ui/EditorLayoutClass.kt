@@ -54,9 +54,9 @@ const val EDITOR_LAYOUT_MEDIUM_MIN_WIDTH_DP: Float = 600f
  * ADR-0026 D1, amended 2026-08-16: 840 → 800.
  *
  * Material's Expanded boundary is 840, but every 11" iPad lands just under it in portrait
- * (Air 11" 820pt, Pro 11" 834pt) and fell back to the phone stack. The inspector is a fixed
- * [EDITOR_EXPANDED_CONTROLS_PANE_MAX_DP] rail, so the preview pane still gets ~416dp at 800 —
- * wider than any phone the Compact path already serves. 800 rather than 820 keeps headroom
+ * (Air 11" 820pt, Pro 11" 834pt) and fell back to the phone stack. The inspector below 1280 is
+ * `inspector-s` (320), so the stage still gets 480dp at 800 — wider than any phone the Compact
+ * path already serves. 800 rather than 820 keeps headroom
  * against safe-area inset consumption; nothing in the iPad lineup sits between 744 and 820,
  * so the two values are equivalent in practice.
  */
@@ -93,9 +93,3 @@ fun editorLayoutClass(widthDp: Float, heightDp: Float = 0f): EditorLayoutClass {
  * wider windows gain more columns (not fixed-4-only).
  */
 const val GALLERY_ADAPTIVE_MIN_CELL_DP: Float = 80f
-
-/** Supporting-pane inspector max width (Dp). Fixed rail — A polish P1. */
-const val EDITOR_EXPANDED_CONTROLS_PANE_MAX_DP: Float = 360f
-
-/** Horizontal padding inside supporting panes (Dp) — A polish letterbox/clip fix. */
-const val EDITOR_SUPPORTING_PANE_PADDING_DP: Float = 12f

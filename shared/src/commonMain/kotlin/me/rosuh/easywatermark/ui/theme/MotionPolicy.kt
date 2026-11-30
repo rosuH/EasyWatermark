@@ -77,15 +77,15 @@ fun motionAllowsTravel(policy: MotionPolicy): Boolean = policy == MotionPolicy.F
  *
  * Product 2026-08-12: hard-cut (always 0). Filmstrip focus must feel instant; alpha/scale
  * settle on switch felt laggy even when the watermarked frame was already ready.
- * Tokens [EwmMotionTokens.previewCrossfadeMinMs]/[MaxMs] retained for possible later
- * re-enable; [aspectDelta] kept so call sites need not change.
+ * [aspectDelta], [minFullMs] and [maxFullMs] (the historical 180–320 ms crossfade range) kept so
+ * call sites need not change.
  */
 @Suppress("UNUSED_PARAMETER")
 fun previewCrossfadeDurationMs(
     policy: MotionPolicy,
     aspectDelta: Float,
-    minFullMs: Int = EwmMotionTokens.previewCrossfadeMinMs,
-    maxFullMs: Int = EwmMotionTokens.previewCrossfadeMaxMs,
+    minFullMs: Int = 180,
+    maxFullMs: Int = 320,
 ): Int = 0
 
 /**

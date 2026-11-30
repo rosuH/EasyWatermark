@@ -47,14 +47,11 @@ import me.rosuh.easywatermark.ui.EditorMediaSlotState
 import me.rosuh.easywatermark.ui.EditorProgressiveSlotPresentation
 import me.rosuh.easywatermark.ui.LocalEditorProgressiveSlotPresentation
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.FontPanelUiState
-import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorPhoneScreen
 import me.rosuh.easywatermark.ui.editor.EditorPhoneToolSet
 import me.rosuh.easywatermark.ui.editor.rememberEditorDockController
-import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
@@ -105,18 +102,8 @@ class EditorPhoneShellUiTest {
             waterMark = shell.waterMark,
             selectedImage = photo,
             templates = emptyList(),
-            icons = EditorUiIcons(
-                back = SharedProductDrawables.backPainter(),
-                addMoreImages = SharedProductDrawables.pickerImagePainter(),
-                save = SharedProductDrawables.savePainter(),
-                about = SharedProductDrawables.aboutPainter(),
-                templateList = SharedProductDrawables.templateListPainter(),
-            ),
             preview = { modifier -> Box(modifier.testTag("testPreview")) },
             thumbnail = { _, _, modifier -> Box(modifier) },
-            optionItem = { _, _ -> },
-            colorOption = { _, _, _ -> },
-            iconOption = { _, _, _ -> },
             onBack = {},
             onAddMoreImages = {},
             onShowSaveDialog = {},
@@ -136,7 +123,6 @@ class EditorPhoneShellUiTest {
                 shell.back.enabled = enabled
                 shell.back.onBack = onBack
             },
-            legacyEditor = false,
         )
     }
 
@@ -313,7 +299,6 @@ class EditorPhoneShellUiTest {
                     fontPanelState = FontPanelUiState(),
                     dock = rememberEditorDockController(),
                     events = EditorToolEvents({}, {}, {}, {}, {}, {}, {}),
-                    hostSlots = EditorHostOptionSlots({ _, _, _ -> }, { _, _, _ -> }),
                     preview = { modifier -> Box(modifier) },
                     thumbnail = { _, _, modifier -> Box(modifier) },
                     onBack = {},

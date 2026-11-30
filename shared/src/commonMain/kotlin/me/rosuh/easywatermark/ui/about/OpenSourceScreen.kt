@@ -21,8 +21,7 @@ data class OssLibrary(val name: String, val license: String, val url: String)
 
 /**
  * What the app ships that needs crediting (Licenses page), sorted by name. Geist Mono is the UI
- * number face (SIL OFL 1.1 asks to list it; full text in `THIRD_PARTY_NOTICES.md`). Phosphor Icons
- * stays while the old drawables still ship (phase 7 removes both).
+ * number face (SIL OFL 1.1 asks to list it; full text in `THIRD_PARTY_NOTICES.md`).
  */
 val EwmOpenSourceLibraries: List<OssLibrary> = listOf(
     OssLibrary("Coil", "Apache 2.0", "https://github.com/coil-kt/coil"),
@@ -32,7 +31,6 @@ val EwmOpenSourceLibraries: List<OssLibrary> = listOf(
         "Apache 2.0",
         "https://github.com/material-components/material-components-android",
     ),
-    OssLibrary("Phosphor Icons", "MIT", "https://github.com/phosphor-icons/core"),
 ).sortedBy { it.name.lowercase() }
 
 /**

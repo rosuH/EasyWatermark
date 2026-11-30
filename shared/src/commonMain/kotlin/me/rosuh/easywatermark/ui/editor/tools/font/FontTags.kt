@@ -5,7 +5,7 @@ import me.rosuh.easywatermark.data.model.WatermarkFontRef
 /**
  * The old font panel's test tags, kept on the equivalent new nodes: the iOS agent script
  * `editor-font-system-select-export@ios.ad` and `docs/testmap/map.yaml` (`editorFontEntryRow`) name
- * them. The old panel (`ui/compose/FontPanel.kt`) still uses the same strings until phase 7.
+ * them.
  */
 internal object FontTags {
     /** The Font panel's trigger row (inside `editorPanel-font-fontRow`). */

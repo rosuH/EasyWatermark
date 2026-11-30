@@ -26,10 +26,4 @@ class LargeScreenPresentationTest {
         assertEquals(EDITOR_A1_MEDIUM_USES_INSPECTOR, usesLargeScreenDialog(EditorLayoutClass.Medium))
         EditorLayoutClass.entries.forEach { assertEquals(it.usesInspector, usesLargeScreenDialog(it), "$it") }
     }
-
-    @Test
-    fun form_inspector_matches_dual_pane() {
-        assertTrue(usesFormInspectorPath(EditorLayoutClass.Expanded))
-        assertFalse(usesFormInspectorPath(EditorLayoutClass.Compact))
-    }
 }

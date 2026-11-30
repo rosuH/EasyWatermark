@@ -5,16 +5,14 @@ package me.rosuh.easywatermark.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.ui.compose.DefaultTextColorPalette
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /**
- * Design system v21 token layer: how the families are reached, how Material and density derive
- * from them, and that the temporary compat names point at the guide-12 mapping. The values
+ * Design system v21 token layer: how the families are reached and how Material and density derive
+ * from them. The values
  * themselves are pinned to `docs/design/tokens.json` by `EwmDesignTokensTest` (desktopTest).
  */
 class EwmTokensTest {
@@ -134,44 +132,5 @@ class EwmTokensTest {
         assertEquals(RoundedCornerShape(r.radiusMd), EwmMaterialShapes.medium)
         assertEquals(RoundedCornerShape(r.radiusLg), EwmMaterialShapes.large)
         assertEquals(RoundedCornerShape(r.radiusXl), EwmMaterialShapes.extraLarge)
-    }
-
-    // ---- Compat layer (delete with ThemeCompat.kt) ---------------------------------------------
-
-    @Test
-    fun compat_designConstantsPointAtDarkTokens() {
-        assertEquals(EwmDarkColors.accent, DesignBrand)
-        assertEquals(EwmDarkColors.stage, DesignEditorBg)
-        assertEquals(EwmDarkColors.selected, DesignChipSelected)
-        assertEquals(EwmDarkColors.field, DesignExportPill)
-        assertEquals(EwmDarkColors.lineStrong, DesignSliderTrack)
-        assertEquals(EwmDarkColors.ink2, DesignNeutralMuted)
-        assertEquals(EwmDarkColors.stage, md_theme_dark_background)
-        assertEquals(EwmLightColors.stage, md_theme_light_background)
-    }
-
-    @Test
-    fun compat_shapesRetireTheTwoDpChip() {
-        assertEquals(EwmRadius.Default.radiusSm, EwmTheme.shapes.chipRadiusDp)
-        assertEquals(EwmRadius.Default.radiusMd, EwmTheme.shapes.tabRadiusDp)
-        assertEquals(6, EwmTheme.shapes.chipRadiusPx)
-        assertEquals(8, EwmTheme.shapes.tabRadiusPx)
-        assertTrue(EwmTheme.shapes.chipRadiusDp > 2.dp)
-    }
-
-    @Test
-    fun compat_panelsAreSurfaceWithXlCorners() {
-        val xl = EwmRadius.Default.radiusXl
-        assertEquals(RoundedCornerShape(topStart = xl, topEnd = xl), EwmTheme.panel.shape)
-        assertEquals(RoundedCornerShape(xl), EwmTheme.panel.dialogShape)
-        assertEquals(EwmDarkColors.surface, EwmTheme.panel.brandContainerColor)
-        assertEquals(0.dp, EwmTheme.panel.tonalElevation)
-    }
-
-    @Test
-    fun compat_stateMapsToDangerAndSuccess() {
-        assertEquals(EwmDarkColors.danger, EwmTheme.state.error)
-        assertEquals(EwmDarkColors.success, EwmTheme.state.exportWashTertiary)
-        assertEquals(EwmDarkColors.success, md_theme_dark_tertiary)
     }
 }

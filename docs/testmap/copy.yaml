@@ -324,21 +324,15 @@ cases:
   PickerBatchGenerationContractTest.selection_event_order_freezes_generation_independent_of_task_start:
     en: "Pick generation is frozen by event order, not by which task started first"
     zh: 选图代数由事件顺序冻结，不看谁先开始跑
-  EditorOptionCatalogTest.content_order_is_text_then_icon:
-    en: "Content options list text first, then icon"
-    zh: 内容选项先文字后图标
-  EditorOptionCatalogTest.style_order_matches_android_production:
-    en: Style option order matches Android production
-    zh: 样式选项顺序与 Android 正式版一致
-  EditorOptionCatalogTest.fill_stroke_lives_in_style_typeface_option_not_own_catalog_chip:
-    en: "Fill / stroke lives inside Style, not as its own chip"
-    zh: 填充/描边在样式里，不单独占一个选项
-  EditorOptionCatalogTest.layout_order_is_horizon_then_vertical:
-    en: Layout options list horizontal gap then vertical gap
-    zh: 版式选项先水平间距后垂直间距
-  EditorOptionCatalogTest.slider_ranges_match_config_rules:
-    en: Slider ranges match the config rules
-    zh: 滑条范围与配置规则一致
+  EditorDockStateTest.catalogOrderAndVisibility:
+    en: "The five tools in order: Content, Font, Color, Adjust, Tile; sticker mode hides Font and Color"
+    zh: 五个工具依次为内容、字体、颜色、调整、平铺；贴纸模式隐藏字体和颜色
+  AdjustToolPanelUiTest.eachSliderWritesTheOldChange_snappedToWholeSteps:
+    en: Adjust sliders write size, opacity and angle in their config ranges
+    zh: 调整滑条按配置范围写入字号、透明度和角度
+  TileToolPanelUiTest.gapsWriteWholeNumbersInTheOldRange:
+    en: Tile gap sliders write whole numbers in the config range
+    zh: 平铺间距滑条按配置范围写入整数
   EditorLayoutClassTest.fixtures_requiredBreakpoints:
     en: Layout fixtures hit the required breakpoints
     zh: 布局夹具覆盖规定的断点
@@ -366,15 +360,12 @@ cases:
   LargeScreenPresentationTest.dual_pane_uses_large_dialog:
     en: Dual-pane uses the large-screen dialog
     zh: 双栏时用大屏对话框
-  LargeScreenPresentationTest.form_inspector_matches_dual_pane:
-    en: The form inspector appears only in dual-pane
-    zh: 表单检查器只在双栏出现
-  EditorInspectorFormFieldsTest.content_text_mode_only_text_field:
-    en: Text mode inspector shows only the text field
-    zh: 文字模式检查器只出文字项
-  EditorInspectorFormFieldsTest.content_image_mode_only_icon_field:
-    en: Image mode inspector shows only the icon field
-    zh: 图片模式检查器只出图标项
+  ContentTextInspectorGroupUiTest.theFieldWritesTheTextOnEveryChange_andFollowsTheHost:
+    en: "Inspector window: the Content group's text field writes the watermark text"
+    zh: 检查器窗口：内容分组的文字框写入水印文字
+  ContentStickerInspectorGroupUiTest.theWholeLibrarySitsInTheContentGroup_fourColumnsAndAFamilyPerRow:
+    en: "Inspector window: in sticker mode the Content group holds the sticker library"
+    zh: 检查器窗口：贴纸模式下内容分组里是贴纸库
   ExportRecoveryUiTest.u2_showRetryFailed_whenFinishedWithFailures_includingAllFailed:
     en: Retry-failed appears when export finishes with any failure
     zh: 导出结束且有失败时出现「重试失败项」
@@ -561,9 +552,6 @@ cases:
   PickerFlowUITests.testSharedComposeGalleryWitnessVisible:
     en: Gallery witness can be shown
     zh: 能显示图库见证
-  PickerFlowUITests.testSharedComposeEditorWitnessVisible:
-    en: Editor witness can be shown
-    zh: 能显示编辑器见证
   PickerFlowUITests.testSharedComposeAboutWitnessVisible:
     en: About witness can be shown
     zh: 能显示关于页见证
@@ -621,7 +609,7 @@ cases:
   FiftyImageFilmstripSwitchDiagnosisTest.iosHost_switchPath_awaitsSelectAndRastersOnMiss_withNeighborOnlyPrefetch:
     en: "iOS switch waits for select and rasters on miss, prefetch neighbors only"
     zh: iOS 切换等待选中，未命中才栅格，只预取邻居
-  FiftyImageFilmstripSwitchDiagnosisTest.filmstripScaffold_settlePublishesSelection_withSnapFling:
+  FiftyImageFilmstripSwitchDiagnosisTest.filmstrip_settlePublishesSelection_withSnapFling:
     en: Filmstrip settle publishes selection after snap-fling
     zh: 胶片条停稳后才发布选中，带吸附滑动
   IosFiftyImageSessionLatencyTest.fiftyImages_importSwitch_coilOnlyFilmstrip_andWmNeighborHits:

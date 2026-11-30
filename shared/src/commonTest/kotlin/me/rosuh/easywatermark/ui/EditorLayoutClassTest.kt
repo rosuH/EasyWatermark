@@ -1,6 +1,9 @@
 package me.rosuh.easywatermark.ui
 
 import kotlin.test.Test
+import me.rosuh.easywatermark.ui.editor.EditorLayoutSpec
+import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorWidth
+import me.rosuh.easywatermark.ui.theme.EwmTheme
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -88,9 +91,9 @@ class EditorLayoutClassTest {
     /** At the new floor the preview pane must still be wider than the phones Compact serves. */
     @Test
     fun expandedFloor_leavesUsablePreviewPane() {
-        val previewPaneDp = EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP -
-            EDITOR_EXPANDED_CONTROLS_PANE_MAX_DP -
-            (EDITOR_SUPPORTING_PANE_PADDING_DP * 2f)
+        val inspector = EditorLayoutSpec.of(EditorLayoutClass.Expanded, EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP).inspectorWidth
+        assertEquals(EwmInspectorWidth.S, inspector)
+        val previewPaneDp = EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP - EwmTheme.size.inspectorS.value
         assertTrue(
             previewPaneDp >= 400f,
             "preview pane at the Expanded floor is ${previewPaneDp}dp, narrower than a large phone",
@@ -118,7 +121,6 @@ class EditorLayoutClassTest {
     fun expandedAndWide_useSupportingPaneTokens() {
         assertEquals(EditorLayoutClass.Expanded, editorLayoutClass(800f, 768f))
         assertEquals(EditorLayoutClass.Wide, editorLayoutClass(1440f, 900f))
-        assertTrue(EDITOR_EXPANDED_CONTROLS_PANE_MAX_DP in 280f..480f)
         assertEquals(800f, EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP)
         assertEquals(1440f, EDITOR_LAYOUT_WIDE_MIN_WIDTH_DP)
     }

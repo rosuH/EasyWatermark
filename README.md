@@ -89,12 +89,7 @@ Bugs that cannot be reported in-app (there is no crash reporter) can be mailed t
 
 - Interface by [@tovi](https://www.figma.com/@tovi). The UI and related design assets remain his — please do not reuse them without permission.
 
-**Icons**
-
-- [Phosphor Icons](https://phosphoricons.com/) — selected Regular-weight glyphs, vendored as Compose vectors. License notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
 **Libraries**
 
 - [Coil](https://github.com/coil-kt/coil) — gallery, filmstrip, and other UI thumbnails
 - [Material Components for Android](https://github.com/material-components/material-components-android)
-- [ColorPickerView](https://github.com/skydoves/ColorPickerView) — Android custom color dialog

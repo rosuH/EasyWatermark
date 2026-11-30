@@ -2,8 +2,7 @@ package me.rosuh.easywatermark.ui.editor
 
 /**
  * Test tags of the phone editor shell (UI refresh phase 4). Stable: tests, testmap triggers and
- * agent scripts will match on these once the tools exist. The old phone editor (still behind
- * [EditorShellSwitch]) keeps its own tags until phase 7; what each new tag replaces:
+ * agent scripts match on these. What each new tag replaced in the old three-tab editor:
  *
  * | Old tag | New tag |
  * |---|---|

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rosuh.easywatermark.shared.generated.resources.Res
@@ -243,7 +244,7 @@ class AboutPageUiTest {
         val names = EwmOpenSourceLibraries.map { it.name }
         assertEquals(names.sortedBy { it.lowercase() }, names)
         assertTrue("Geist Mono" in names, "Geist Mono (SIL OFL) is listed")
-        assertTrue("Phosphor Icons" in names, "Phosphor stays while its drawables ship")
+        assertFalse("Phosphor Icons" in names, "no Phosphor art ships (the icon set is the design system's own)")
         val tops = names.map { onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
         onNodeWithText("SIL OFL 1.1", useUnmergedTree = true).assertExists()

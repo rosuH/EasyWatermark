@@ -51,8 +51,6 @@ import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.render.WatermarkIconCache
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
-import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
@@ -119,18 +117,8 @@ class EditorStickerToolUiTest {
             waterMark = host.waterMark,
             selectedImage = photo,
             templates = emptyList(),
-            icons = EditorUiIcons(
-                back = SharedProductDrawables.backPainter(),
-                addMoreImages = SharedProductDrawables.pickerImagePainter(),
-                save = SharedProductDrawables.savePainter(),
-                about = SharedProductDrawables.aboutPainter(),
-                templateList = SharedProductDrawables.templateListPainter(),
-            ),
             preview = { modifier -> Box(modifier.testTag("testPreview")) },
             thumbnail = { _, _, modifier -> Box(modifier) },
-            optionItem = { _, _ -> },
-            colorOption = { _, _, _ -> },
-            iconOption = { _, _, _ -> },
             onBack = {},
             onAddMoreImages = {},
             onShowSaveDialog = {},
@@ -153,7 +141,6 @@ class EditorStickerToolUiTest {
                 host.backEnabled = enabled
                 host.onBack = onBack
             },
-            legacyEditor = false,
             stickers = host.binding,
         )
     }

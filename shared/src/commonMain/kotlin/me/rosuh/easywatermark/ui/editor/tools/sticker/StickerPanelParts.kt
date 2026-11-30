@@ -20,7 +20,6 @@ import me.rosuh.easywatermark.shared.generated.resources.sticker_import
 import me.rosuh.easywatermark.shared.generated.resources.sticker_none
 import me.rosuh.easywatermark.shared.generated.resources.sticker_section_builtin
 import me.rosuh.easywatermark.shared.generated.resources.sticker_section_mine
-import me.rosuh.easywatermark.ui.compose.toStickerBitmap
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.image.ProductThumb

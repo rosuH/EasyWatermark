@@ -6,26 +6,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Structural contracts for the four restrained-motion seams.
+ * Structural contracts for the restrained-motion seams (licences overlay, cold launch).
  * Source-level: no device, no screenshot.
  */
 class RestrainedMotionSeamsTest {
-
-    @Test
-    fun dialog_usesFadeScaleAndWaitsExit() {
-        val src = read(
-            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/compose/EwmContentDialog.kt",
-        )
-        assertTrue(src.contains("fadeIn"), "dialog enter must fade")
-        assertTrue(src.contains("scaleIn"), "dialog enter must scale")
-        assertTrue(src.contains("fadeOut") && src.contains("scaleOut"), "dialog exit must be symmetric")
-        assertTrue(src.contains("contentEnterScale") || src.contains("0.97"), "scale floor 0.97")
-        assertTrue(src.contains("shellShortMs"), "dialog duration is shellShortMs")
-        assertTrue(src.contains("motionDurationMs"), "dialog honors MotionPolicy")
-        assertTrue(src.contains("FastOutSlowInEasing"), "existing easing, not a new curve")
-        assertTrue(src.contains("delay("), "dismiss must wait exit before dispose")
-        assertTrue(src.contains("closeRequest"), "in-content Done must share the exit path")
-    }
 
     @Test
     fun openSource_sharedOverlayOnThreeHosts() {
@@ -68,18 +52,6 @@ class RestrainedMotionSeamsTest {
                 "no About 0.75 / 0.5 cover, no 340 ms family (ADR-0044-D1)",
             )
         }
-    }
-
-    @Test
-    fun editorTopBar_pressedAlphaKeepsTestTags() {
-        val src = read(
-            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorTopBar.kt",
-        )
-        assertTrue(src.contains("collectIsPressedAsState"))
-        assertTrue(src.contains("0.45f") || src.contains("PressedIconAlpha"))
-        assertTrue(src.contains("sharedComposeAddMoreButton"))
-        assertTrue(src.contains("sharedComposeSaveButton"))
-        assertFalse(src.contains("hover"), "no hover scale")
     }
 
     @Test

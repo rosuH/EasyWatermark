@@ -281,7 +281,7 @@ fun EwmFilmstripAddCell(
  * One Tab stop: arrows (up / down when vertical) move and select, skipping cells [isSelectable] rejects
  * (pending); Home / End go to the ends; Delete calls [onDelete]. The strip only lays out and routes
  * keys: snapping, "the centred cell becomes current", scrolling to the current photo (`dur-view`) and
- * the hard cut stay with the host (today `EditorPhotoStrip`). [item] draws cell [index] (an
+ * the hard cut stay with the host (today `EditorPhoneFilmstrip`). [item] draws cell [index] (an
  * [EwmFilmstripCell]) and must apply the given Modifier to it; [trailing] adds items after the
  * photos (an [EwmFilmstripAddCell]).
  */

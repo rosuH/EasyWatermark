@@ -226,20 +226,15 @@ class EditorDockStateTest {
     }
 
     @Test
-    fun phoneShellIsForTheStackOnly_andTheSwitchForcesTheOldEditor() {
-        assertTrue(usesPhoneEditorShell(me.rosuh.easywatermark.ui.EditorLayoutClass.Compact, legacy = false))
-        assertTrue(usesPhoneEditorShell(me.rosuh.easywatermark.ui.EditorLayoutClass.Medium, legacy = false))
-        assertFalse(usesPhoneEditorShell(me.rosuh.easywatermark.ui.EditorLayoutClass.Expanded, legacy = false))
-        assertFalse(usesPhoneEditorShell(me.rosuh.easywatermark.ui.EditorLayoutClass.Wide, legacy = false))
-        assertFalse(usesPhoneEditorShell(me.rosuh.easywatermark.ui.EditorLayoutClass.Compact, legacy = true))
-        assertTrue(usesPhoneEditorShell(me.rosuh.easywatermark.ui.EditorLayoutClass.CompactShort, legacy = false))
-        assertTrue(usesPhoneEditorShell(me.rosuh.easywatermark.ui.EditorLayoutClass.MediumTall, legacy = false))
-        assertFalse(usesPhoneEditorShell(me.rosuh.easywatermark.ui.EditorLayoutClass.Short, legacy = false))
-        // UI refresh phase 5: the switch forces the old code on inspector windows too.
-        assertEquals(EditorShellKind.Inspector, editorShellFor(me.rosuh.easywatermark.ui.EditorLayoutClass.Expanded, legacy = false))
-        assertEquals(EditorShellKind.Rail, editorShellFor(me.rosuh.easywatermark.ui.EditorLayoutClass.Short, legacy = false))
-        assertEquals(null, editorShellFor(me.rosuh.easywatermark.ui.EditorLayoutClass.Wide, legacy = true))
-        assertFalse(EditorShellSwitch.forceLegacyEditor, "the new shell is the default")
+    fun phoneShellIsForTheStackOnly() {
+        fun shell(layoutClass: me.rosuh.easywatermark.ui.EditorLayoutClass) = EditorLayoutSpec.of(layoutClass, widthDp = 0f).shell
+        assertEquals(EditorShellKind.Dock, shell(me.rosuh.easywatermark.ui.EditorLayoutClass.Compact))
+        assertEquals(EditorShellKind.Dock, shell(me.rosuh.easywatermark.ui.EditorLayoutClass.Medium))
+        assertEquals(EditorShellKind.Dock, shell(me.rosuh.easywatermark.ui.EditorLayoutClass.CompactShort))
+        assertEquals(EditorShellKind.Dock, shell(me.rosuh.easywatermark.ui.EditorLayoutClass.MediumTall))
+        assertEquals(EditorShellKind.Inspector, shell(me.rosuh.easywatermark.ui.EditorLayoutClass.Expanded))
+        assertEquals(EditorShellKind.Inspector, shell(me.rosuh.easywatermark.ui.EditorLayoutClass.Wide))
+        assertEquals(EditorShellKind.Rail, shell(me.rosuh.easywatermark.ui.EditorLayoutClass.Short))
     }
 
     /** Phase 4-Z item 19: no list without a ready photo (only Pending / Failed import slots); losing it collapses, typing stays. */

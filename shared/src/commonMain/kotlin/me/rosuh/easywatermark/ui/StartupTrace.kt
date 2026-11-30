@@ -16,7 +16,7 @@ import kotlin.time.TimeSource
  * - `launch_composed` — first [LaunchScreen] composition
  * - `first_screen` — Launch laid out (logo + pick CTA in the tree)
  * - `cold_reveal_done` — process-first fade settled or skipped
- * - `mesh_ready` — BrandLogo decorative mesh armed (or skipped)
+ * - `mesh_ready` — Launch logo decorative mesh armed (or skipped)
  * - `fully_drawn` — first_screen + reveal settled ([Activity.reportFullyDrawn] on Android)
  */
 object StartupTrace {

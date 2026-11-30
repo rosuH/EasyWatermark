@@ -51,9 +51,7 @@ import me.rosuh.easywatermark.data.model.Result
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.session.ExportErrorCodes
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.LocalPreviewInteraction
-import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editorLayoutClass
@@ -117,6 +115,9 @@ class EditorExportUiTest {
         /** False: the quality store has not answered yet (the panel keeps showing the old value). */
         var persistQuality = true
 
+        /** False: the format store has not answered yet (the panel keeps showing the old value). */
+        var persistFormat = true
+
         fun run(processed: Int, jobs: List<JobState>) {
             recovery = state(saving = true, finished = false, ok = jobs.count { it is JobState.Success }, failed = 0, processed = processed)
             this.jobs = jobs
@@ -151,7 +152,7 @@ class EditorExportUiTest {
             format = host.format,
             quality = host.quality,
             destination = host.destination,
-            onFormatChange = { host.formats += it; host.format = it },
+            onFormatChange = { host.formats += it; if (host.persistFormat) host.format = it },
             onQualityChange = { host.qualities += it; if (host.persistQuality) host.quality = it },
             onExport = { host.exports++ },
             onCancel = { host.cancels++ },
@@ -170,22 +171,12 @@ class EditorExportUiTest {
                 waterMark = WaterMark.default,
                 selectedImage = photos.first(),
                 templates = emptyList(),
-                icons = EditorUiIcons(
-                    back = SharedProductDrawables.backPainter(),
-                    addMoreImages = SharedProductDrawables.pickerImagePainter(),
-                    save = SharedProductDrawables.savePainter(),
-                    about = SharedProductDrawables.aboutPainter(),
-                    templateList = SharedProductDrawables.templateListPainter(),
-                ),
                 preview = { modifier ->
                     val interaction = LocalPreviewInteraction.current
                     SideEffect { host.gestures = interaction?.watermarkGestures }
                     Box(modifier.background(Color.White))
                 },
                 thumbnail = { _, _, modifier -> Box(modifier) },
-                optionItem = { _, _ -> },
-                colorOption = { _, _, _ -> },
-                iconOption = { _, _, _ -> },
                 onBack = { host.leaves++ },
                 onAddMoreImages = { host.adds++ },
                 onShowSaveDialog = { host.opens++; host.open = true },
@@ -201,7 +192,6 @@ class EditorExportUiTest {
                     host.backEnabled = enabled
                     host.onBack = onBack
                 },
-                legacyEditor = false,
                 onModalLayerChange = { host.modal = it },
                 export = binding(host),
             )
@@ -540,6 +530,24 @@ class EditorExportUiTest {
         }
         waitForIdle()
         assertEquals(listOf(60, 80), host.qualities)
+    }
+
+    /**
+     * Phase 7: JPEG → PNG → JPEG before the store has answered PNG (the panel still says JPEG) writes
+     * the final JPEG too; choosing the format already stored and asked for writes nothing.
+     */
+    @Test
+    fun format_lastChoiceIsWrittenBeforeTheStoreAnswers() = runExport(phone, EditorExportDestination.Album) { host ->
+        host.persistFormat = false
+        openExport()
+        node(EditorExportTags.format(ImageFormat.PNG)).performClick()
+        waitForIdle()
+        node(EditorExportTags.format(ImageFormat.JPEG)).performClick()
+        waitForIdle()
+        assertEquals(listOf(ImageFormat.PNG, ImageFormat.JPEG), host.formats)
+        node(EditorExportTags.format(ImageFormat.JPEG)).performClick()
+        waitForIdle()
+        assertEquals(listOf(ImageFormat.PNG, ImageFormat.JPEG), host.formats)
     }
 
     /**

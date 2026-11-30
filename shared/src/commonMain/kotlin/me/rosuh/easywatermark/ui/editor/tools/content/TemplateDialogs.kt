@@ -10,8 +10,6 @@ import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.shared.generated.resources.template_edit
 import me.rosuh.easywatermark.shared.generated.resources.tips_cancel_dialog
 import me.rosuh.easywatermark.shared.generated.resources.tips_use_this_template
-import me.rosuh.easywatermark.ui.compose.TEMPLATE_DELETE_CONFIRM_BUTTON_TAG
-import me.rosuh.easywatermark.ui.compose.TEMPLATE_USE_CONFIRM_BUTTON_TAG
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenu

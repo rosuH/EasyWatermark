@@ -480,8 +480,8 @@ internal fun InteractiveOverlayPreview(
         var resetJob by remember { mutableStateOf<Job?>(null) }
         var resetting by remember { mutableStateOf(false) }
         val motionPolicy = currentMotionPolicy()
-        val fadeMs = motionDurationMs(motionPolicy, EwmMotionTokens.optionPanelFadeMs)
-        val resetMs = motionDurationMs(motionPolicy, EwmMotionTokens.shellShortMs,
+        val fadeMs = motionDurationMs(motionPolicy, EwmTheme.motion.durPanel)
+        val resetMs = motionDurationMs(motionPolicy, EwmTheme.motion.durView,
             reducedScale = 0f)
         fun interruptReset() { resetJob?.cancel(); resetJob = null; resetting = false }
         LaunchedEffect(motionPolicy) {
@@ -634,8 +634,8 @@ internal fun InteractiveOverlayPreview(
         )
         val density = LocalDensity.current
         val fitted = computeFittedImageRect(box.width.toFloat(), box.height.toFloat(), photo.width.toFloat(), photo.height.toFloat())
-        val selectionColor = editorAccentColor()
-        val chromeColor = editorChromeColor()
+        val selectionColor = EwmTheme.colors.accentText
+        val chromeColor = EwmTheme.colors.surface
         val isRepeatOverlay = shownOverlay.tileMode == WatermarkTileMode.REPEAT
         val isSingleOverlay = !isRepeatOverlay && shownOverlay.alpha > 0.01f && !isTextBlank
         val renderedSize = activeRaster?.let { raster?.first?.textSize }
@@ -1484,7 +1484,7 @@ internal fun InteractiveOverlayPreview(
                     val maxCornerY = viewCorners.maxOf { it.y }
                     val sizePct = (hudSizeRatio * 100f).roundToInt()
                     val deg = hudDegree.roundToInt().let { d -> (d % 360).let { if (it > 180) it - 360 else it } }
-                    val hudShape = RoundedCornerShape(EwmTheme.shapes.chipRadiusDp)
+                    val hudShape = RoundedCornerShape(EwmTheme.radius.radiusSm)
                     val hudBg = if (angleSnapped) selectionColor.copy(alpha = 0.94f) else chromeColor.copy(alpha = 0.94f)
                     val hudBorder = if (angleSnapped) selectionColor else selectionColor.copy(alpha = 0.85f)
                     val hudTextColor = if (angleSnapped) MaterialTheme.colorScheme.onPrimary else selectionColor
@@ -1578,7 +1578,7 @@ private fun SelectionHandle(
     val transformState = rememberUpdatedState(onTransform)
     val transformEndState = rememberUpdatedState(onTransformEnd)
     val placedTopLeft = remember { PlacedOffsetRef() }
-    val handleShape = RoundedCornerShape(EwmTheme.shapes.chipRadiusDp)
+    val handleShape = RoundedCornerShape(EwmTheme.radius.radiusSm)
     Box(
         modifier
             .zIndex(2f)

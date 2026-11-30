@@ -15,7 +15,7 @@ class DesktopAboutMenuTest {
     @Test
     fun desktopEditor_hasNoAboutButton_touchEditorsKeepIt() {
         val window = read("desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindow.kt")
-        val topBar = read("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorTopBar.kt")
+        val topBar = read("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/EditorPhoneScreen.kt")
         assertTrue(window.contains("onGoAboutScreen = null"), "Desktop editor passes no About")
         assertTrue(
             topBar.contains("if (onGoAboutScreen != null)"),

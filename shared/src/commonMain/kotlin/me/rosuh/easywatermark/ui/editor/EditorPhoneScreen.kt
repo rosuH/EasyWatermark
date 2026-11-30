@@ -85,7 +85,6 @@ import me.rosuh.easywatermark.ui.LocalPreviewInteraction
 import me.rosuh.easywatermark.ui.withPreviewTextDraft
 import me.rosuh.easywatermark.ui.PreviewInteraction
 import me.rosuh.easywatermark.ui.editor.tools.EditorDockLibraryPanel
-import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorStageNotices
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
@@ -134,7 +133,6 @@ internal fun EditorPhoneScreen(
     fontPanelState: FontPanelUiState,
     dock: EditorDockController,
     events: EditorToolEvents,
-    hostSlots: EditorHostOptionSlots,
     preview: @Composable (Modifier) -> Unit,
     thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
     onBack: () -> Unit,
@@ -266,7 +264,6 @@ internal fun EditorPhoneScreen(
                     dock = dock,
                     events = events,
                     stageNotices = stageNotices,
-                    hostSlots = hostSlots,
                     stickers = stickers,
                     memory = dock.memory,
                 )

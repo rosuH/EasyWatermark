@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -35,8 +36,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.skydoves.compose.stability.runtime.TraceRecomposition
-import me.rosuh.easywatermark.data.model.FuncTitleModel
-import me.rosuh.easywatermark.data.model.FuncType
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.WaterMark
@@ -63,19 +62,16 @@ import me.rosuh.easywatermark.ui.OverlayCell
 import me.rosuh.easywatermark.ui.emptyOverlayCellFor
 import me.rosuh.easywatermark.ui.overlayCellFrom
 import me.rosuh.easywatermark.ui.withOffset
-import me.rosuh.easywatermark.ui.compose.ColorOption
-import me.rosuh.easywatermark.ui.compose.IconOption
-import me.rosuh.easywatermark.ui.compose.toPngBytes
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.image.ProductAsyncImage
 import me.rosuh.easywatermark.ui.image.ProductThumb
-import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionDurationMs
 import me.rosuh.easywatermark.utils.bitmap.decodePreviewSourceBypassingCache
 import me.rosuh.easywatermark.utils.bitmap.decodeSampledBitmapFromResourceSync
 import me.rosuh.easywatermark.utils.ktx.obtainTileMode
 import me.rosuh.easywatermark.utils.ktx.toUri
+import java.io.ByteArrayOutputStream
 import kotlin.math.min
 
 /**
@@ -123,7 +119,6 @@ fun AndroidEditorScreen(
     /** UI refresh phase 6: the export of the new editors (EditorScreen `export`). */
     export: me.rosuh.easywatermark.ui.export.EditorExportBinding? = null,
 ) {
-    val colorModel = remember { FuncTitleModel(FuncType.Color) }
     val editorScope = rememberCoroutineScope()
     val previewImages = remember {
         PreviewImageRepository<Bitmap>(
@@ -169,8 +164,7 @@ fun AndroidEditorScreen(
             }
         }
     }
-    // UI refresh phase 4: the new phone shell's sticker panels import through the same picker the
-    // old IconOption launched (single image, Photo Picker, no permission).
+    // The sticker panels import through the system Photo Picker: one image, no permission.
     val stickerPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri -> uri?.let(onIconPicked) }
@@ -196,15 +190,6 @@ fun AndroidEditorScreen(
             waterMark = waterMark,
             selectedImage = selectedImage,
             templates = templates,
-            icons = EditorUiIcons(
-                back = SharedProductDrawables.backPainter(),
-                addMoreImages = SharedProductDrawables.pickerImagePainter(),
-                save = SharedProductDrawables.savePainter(),
-                about = SharedProductDrawables.aboutPainter(),
-                templateList = SharedProductDrawables.templateListPainter(),
-                templateEdit = SharedProductDrawables.templateEditPainter(),
-                templateDelete = SharedProductDrawables.templateDeletePainter(),
-            ),
             preview = { previewModifier ->
                 val sel = selectedImage ?: imageList.firstOrNull()
                 if (sel != null) {
@@ -228,40 +213,6 @@ fun AndroidEditorScreen(
                     imageInfo = imageInfo,
                     contentDescription = contentDescription,
                     modifier = thumbnailModifier,
-                )
-            },
-            optionItem = { spec, selected ->
-                EditorOptionItem(
-                    icon = spec.type.iconPainter(),
-                    contentDescription = spec.type.label(),
-                    label = spec.type.label(),
-                    selected = selected,
-                )
-            },
-            colorOption = { optionModifier, mark, onColor ->
-                ColorOption(
-                    item = colorModel,
-                    waterMark = mark,
-                    modifier = optionModifier,
-                    onChange = { _, any -> onColor(any as Int) },
-                )
-            },
-            iconOption = { optionModifier, mark, _ ->
-                val sheetReq = me.rosuh.easywatermark.ui.compose.LocalStickerSheetRequest.current
-                LaunchedEffect(sheetReq) {
-                    onReloadStickers()
-                }
-                IconOption(
-                    waterMark = mark,
-                    modifier = optionModifier,
-                    useLargeDialog = usesLargeScreenDialog(layoutClass),
-                    stickers = stickers,
-                    onApplySticker = onApplySticker,
-                    onDeleteSticker = onDeleteSticker,
-                    onIconPicked = onIconPicked,
-                    onApplyBuiltInPng = onApplyBuiltInPng,
-                    onClear = onClearWatermark,
-                    onDeleteStickers = onDeleteStickers,
                 )
             },
             onBack = onBack,
@@ -338,6 +289,9 @@ private fun EditorFilmstripThumb(
     )
 }
 
+/** The first live preview's fade-in. No design-system token covers it: kept as shipped. */
+private const val FirstPreviewRevealMs = 450
+
 private fun WaterMark.previewFingerprint(): String = buildString {
     append(markMode)
     append('|').append(text)
@@ -399,7 +353,7 @@ private fun WaterMarkCanvas(
 
         val scope = rememberCoroutineScope()
         val motionPolicy = currentMotionPolicy()
-        val firstRevealMs = motionDurationMs(motionPolicy, EwmTheme.motion.firstPreviewRevealMs)
+        val firstRevealMs = motionDurationMs(motionPolicy, FirstPreviewRevealMs)
 
         data class AndroidPreviewPaint(
             val uri: String,
@@ -731,4 +685,10 @@ private suspend fun prefetchAndroidNeighbors(
             }
         }
     }
+}
+
+private fun ImageBitmap.toPngBytes(): ByteArray {
+    val out = ByteArrayOutputStream()
+    asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)
+    return out.toByteArray()
 }

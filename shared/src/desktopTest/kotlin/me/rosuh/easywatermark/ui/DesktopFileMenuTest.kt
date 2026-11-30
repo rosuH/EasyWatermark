@@ -106,7 +106,7 @@ class DesktopFileMenuTest {
         assertTrue(import.contains("fileJobs += 1") && import.contains("fileJobs -= 1"))
         val saveAs = window.substringAfter("fun saveAsExactPath(").substringBefore("\n    }\n")
         assertTrue(saveAs.contains("fileJobs += 1") && saveAs.contains("fileJobs -= 1"))
-        val export = window.substringAfter("val runBatchExport: () -> Unit = {").substringBefore("SaveExportSheetShell(")
+        val export = window.substringAfter("val runBatchExport: () -> Unit = {").substringBefore("val revealExportFolder")
         assertTrue(export.contains("fileJobs += 1") && export.contains("fileJobs -= 1"))
         listOf("onAddTemplate = {", "onUpdateTemplate = {", "onDeleteTemplate = {").forEach { start ->
             val op = window.substringAfter(start).substringBefore("\n                        },\n")
@@ -132,7 +132,7 @@ class DesktopFileMenuTest {
         assertEquals(1, Regex("""enabled = inEditor && !layerOpen,""").findAll(file).count(), "Save As…")
         // UI refresh phase 6 (ExportDesktop): the open export page is such a layer, yet Export… (⌘S) toggles it closed.
         assertTrue(file.contains("enabled = inEditor && (!layerOpen || exportToggles),"), "Export…")
-        assertTrue(window.contains("val exportToggles = inEditor && showSaveSheet &&"), "only the new editors' open export")
+        assertTrue(window.contains("val exportToggles = inEditor && showSaveSheet\n"), "the open export")
     }
 
     private fun read(path: String): String {

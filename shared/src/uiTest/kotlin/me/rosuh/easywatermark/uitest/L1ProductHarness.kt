@@ -51,23 +51,18 @@ import me.rosuh.easywatermark.session.ExportPipelinePort
 import me.rosuh.easywatermark.session.MediaLibraryPort
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.action_pick
-import me.rosuh.easywatermark.shared.generated.resources.cd_add_more_images
-import me.rosuh.easywatermark.shared.generated.resources.cd_back
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_continue
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_denied
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_settings
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_title
 import me.rosuh.easywatermark.ui.EditorLayoutClass
-import me.rosuh.easywatermark.ui.EditorOptionItem
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.GalleryDialogShell
 import me.rosuh.easywatermark.ui.Image as GalleryImage
 import me.rosuh.easywatermark.ui.LaunchScreen
 import me.rosuh.easywatermark.ui.ProductShellHost
 import me.rosuh.easywatermark.ui.ProductShellNav
 import me.rosuh.easywatermark.ui.RecoveryScreen
-import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.about.AboutScreen
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
 import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker
@@ -80,11 +75,7 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
 import me.rosuh.easywatermark.ui.rememberEwmLayerComposed
-import me.rosuh.easywatermark.ui.compose.IconWatermarkOption
-import me.rosuh.easywatermark.ui.compose.TextColorOption
 import me.rosuh.easywatermark.ui.editorLayoutClass
-import me.rosuh.easywatermark.ui.iconPainter
-import me.rosuh.easywatermark.ui.label
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUi
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUiState
 import me.rosuh.easywatermark.ui.export.EditorExportAction
@@ -107,8 +98,8 @@ import org.jetbrains.compose.resources.stringResource
  * [AboutScreen]; export is the new editors' own (phase 6: the Sheet, the inspector page), bound like the hosts.
  *
  * The editor is the product's: the phone shell (tool tabs, dock, typing state; UI refresh phase 4)
- * on Compact / Medium, the five-group inspector shell (phase 5) on Expanded and wider; never the
- * legacy editor. The sticker panels and groups read [L1Session.stickers] through an
+ * on Compact / Medium, the five-group inspector shell (phase 5) on Expanded and wider. The
+ * sticker panels and groups read [L1Session.stickers] through an
  * [EditorStickerBinding] as the hosts do.
  *
  * Watermark config is the real [WaterMarkRepository] + [WatermarkConfigEditor] over
@@ -570,15 +561,6 @@ private fun L1Editor(
         waterMark = session.waterMark,
         selectedImage = session.selected,
         templates = session.templates,
-        icons = EditorUiIcons(
-            back = SharedProductDrawables.backPainter(),
-            addMoreImages = SharedProductDrawables.pickerImagePainter(),
-            save = SharedProductDrawables.savePainter(),
-            about = SharedProductDrawables.aboutPainter(),
-            templateList = SharedProductDrawables.templateListPainter(),
-            templateEdit = SharedProductDrawables.templateEditPainter(),
-            templateDelete = SharedProductDrawables.templateDeletePainter(),
-        ),
         preview = { previewModifier ->
             val selected = session.selected
             Image(
@@ -607,31 +589,6 @@ private fun L1Editor(
                 modifier = thumbModifier.background(MaterialTheme.colorScheme.surfaceVariant),
             )
         },
-        optionItem = { spec, selected ->
-            val label = spec.type.label()
-            EditorOptionItem(
-                icon = spec.type.iconPainter(),
-                contentDescription = label,
-                label = label,
-                selected = selected,
-            )
-        },
-        colorOption = { optionModifier, mark, onColor ->
-            TextColorOption(
-                currentColor = mark.textColor,
-                customText = "",
-                modifier = optionModifier,
-                onColorSelected = onColor,
-            )
-        },
-        iconOption = { optionModifier, mark, onIcon ->
-            IconWatermarkOption(
-                hasIcon = !mark.iconUri.isEmpty(),
-                pickLabel = "Pick icon",
-                modifier = optionModifier,
-                onPick = { onIcon(MediaRef("mem://l1-icon")) },
-            )
-        },
         onBack = { session.route = ProductShellNav.Route.Launch },
         onAddMoreImages = { session.addMoreImage() },
         onShowSaveDialog = { session.showSave = true },
@@ -648,8 +605,6 @@ private fun L1Editor(
         onDeleteTemplate = { session.deleteTemplate(it) },
         layoutClass = layoutClass,
         onClearWatermark = { session.clearIcon() },
-        // The product's editor: never the debug switch's old phone editor, whatever another test set.
-        legacyEditor = false,
         stickers = EditorStickerBinding(
             stickers = session.stickers,
             onApplyBuiltIn = { sticker, _ -> session.applyBuiltInSticker(sticker) },

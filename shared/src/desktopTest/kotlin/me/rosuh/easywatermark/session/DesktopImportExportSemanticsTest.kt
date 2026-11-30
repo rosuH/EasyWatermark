@@ -379,7 +379,7 @@ class DesktopImportExportSemanticsTest {
         assertFalse("exportAndAwait" in dropBody)
 
         assertTrue("DesktopSessionImport.commitImport" in text)
-        assertTrue("showOpenGallery = lastSavedFile != null" in text)
+        assertTrue("recovery.hasAnySuccess || lastSavedFile != null" in text, "reveal follows the last real save")
         assertTrue("desktop_ready_status" in text)
         assertTrue("desktop_drop_busy" in text)
         assertTrue("desktop_importing" in text)

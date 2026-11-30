@@ -41,9 +41,7 @@ import kotlin.test.assertTrue
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
-import me.rosuh.easywatermark.ui.SharedProductDrawables
-import me.rosuh.easywatermark.ui.compose.TEXT_CONTENT_EDIT_FIELD_TAG
+import me.rosuh.easywatermark.ui.editor.tools.content.TEXT_CONTENT_EDIT_FIELD_TAG
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
@@ -95,13 +93,6 @@ class EditorInspectorFinishUiTest {
             waterMark = host.shell.waterMark,
             selectedImage = photos[1],
             templates = emptyList(),
-            icons = EditorUiIcons(
-                back = SharedProductDrawables.backPainter(),
-                addMoreImages = SharedProductDrawables.pickerImagePainter(),
-                save = SharedProductDrawables.savePainter(),
-                about = SharedProductDrawables.aboutPainter(),
-                templateList = SharedProductDrawables.templateListPainter(),
-            ),
             preview = { modifier ->
                 // Stands in for the live preview's part of the stage selection sink: its reset.
                 val sink = LocalStageSelectionSink.current
@@ -115,9 +106,6 @@ class EditorInspectorFinishUiTest {
                 Box(modifier.testTag("testPreview"))
             },
             thumbnail = { _, _, modifier -> Box(modifier) },
-            optionItem = { _, _ -> },
-            colorOption = { _, _, _ -> },
-            iconOption = { _, _, _ -> },
             onBack = {},
             onAddMoreImages = {},
             onShowSaveDialog = {},
@@ -132,7 +120,6 @@ class EditorInspectorFinishUiTest {
             fontPanelState = host.shell.fonts,
             onFontPanelEvent = host.shell::onFontEvent,
             overlayBackHandler = { enabled, _ -> host.backEnabled = enabled },
-            legacyEditor = false,
             resetViewRequest = host.resetRequest,
             // The host's live selection: the second photo.
             onRemoveCurrentPhoto = { host.removed += photos[1].uri },

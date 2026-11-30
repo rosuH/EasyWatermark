@@ -27,15 +27,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_anti_theft
-import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_do_not_copy
-import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_no_ai
-import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_no_repost
-import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_no_reprint
-import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_original
-import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_private
-import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_rights_reserved
-import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_sample
+import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_seal_theft
+import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_tape_do_not_copy
+import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_poster_no_ai
+import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_poster_no_repost
+import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_seal_no_repost
+import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_poster_original
+import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_label_private
+import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_seal_rights
+import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_receipt_sample
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmColorPicker
 import me.rosuh.easywatermark.ui.kit.content.EwmColorPickerLayout
@@ -129,15 +129,15 @@ internal fun FakePhoto(seed: Int, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun stickerPainters() = listOf(
-    painterResource(Res.drawable.ic_sticker_do_not_copy),
-    painterResource(Res.drawable.ic_sticker_sample),
-    painterResource(Res.drawable.ic_sticker_private),
-    painterResource(Res.drawable.ic_sticker_original),
-    painterResource(Res.drawable.ic_sticker_no_repost),
-    painterResource(Res.drawable.ic_sticker_no_reprint),
-    painterResource(Res.drawable.ic_sticker_anti_theft),
-    painterResource(Res.drawable.ic_sticker_rights_reserved),
-    painterResource(Res.drawable.ic_sticker_no_ai),
+    painterResource(Res.drawable.ic_sticker_tape_do_not_copy),
+    painterResource(Res.drawable.ic_sticker_receipt_sample),
+    painterResource(Res.drawable.ic_sticker_label_private),
+    painterResource(Res.drawable.ic_sticker_poster_original),
+    painterResource(Res.drawable.ic_sticker_poster_no_repost),
+    painterResource(Res.drawable.ic_sticker_seal_no_repost),
+    painterResource(Res.drawable.ic_sticker_seal_theft),
+    painterResource(Res.drawable.ic_sticker_seal_rights),
+    painterResource(Res.drawable.ic_sticker_poster_no_ai),
 )
 
 // endregion

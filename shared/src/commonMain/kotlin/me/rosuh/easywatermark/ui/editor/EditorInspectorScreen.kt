@@ -84,7 +84,6 @@ import me.rosuh.easywatermark.ui.LocalEditorProgressiveSlotPresentation
 import me.rosuh.easywatermark.ui.LocalPreviewInteraction
 import me.rosuh.easywatermark.ui.PreviewInteraction
 import me.rosuh.easywatermark.ui.withPreviewTextDraft
-import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorActions
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorListPresentation
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
@@ -158,7 +157,6 @@ internal fun EditorInspectorScreen(
     dock: EditorDockController,
     memory: EditorInspectorMemory,
     events: EditorToolEvents,
-    hostSlots: EditorHostOptionSlots,
     preview: @Composable (Modifier) -> Unit,
     thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
     onBack: () -> Unit,
@@ -403,7 +401,6 @@ internal fun EditorInspectorScreen(
                 dock = dock,
                 events = events,
                 stageNotices = stageNotices,
-                hostSlots = hostSlots,
                 stickers = stickers,
                 memory = dock.memory,
                 inspector = inspector,

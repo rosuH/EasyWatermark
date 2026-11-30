@@ -40,9 +40,6 @@ fun main(args: Array<String>) {
     }
     me.rosuh.easywatermark.ui.StartupTrace.mark("app_create_start")
     if (args.none { it == "--headless" }) {
-        // UI refresh phase 4 debug switch (removed in phase 7): the old phone editor in narrow windows.
-        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor =
-            System.getProperty("ewm.legacyEditor") == "true" || System.getenv("EWM_LEGACY_EDITOR") == "1"
         // Default (no-arg) launch -> the Compose Desktop window.
         launchDesktopWindow()
         return

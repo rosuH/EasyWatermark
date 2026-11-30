@@ -341,13 +341,6 @@ private struct SharedComposeAboutShellWitness: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
-
-private struct SharedComposeEditorShellWitness: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> UIViewController {
-        IosSharedComposeHost.shared.editorScreenShellWitness()
-    }
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
-}
 #endif
 
 fileprivate final class FontFolderPickerDelegate: NSObject, UIDocumentPickerDelegate {
@@ -419,12 +412,6 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 360)
                         .accessibilityIdentifier("sharedComposeAboutShellWitness")
-                }
-                if shouldShowSharedComposeWitness("editor") {
-                    SharedComposeEditorShellWitness()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 280)
-                        .accessibilityIdentifier("sharedComposeEditorShellWitness")
                 }
             }
             .frame(maxWidth: .infinity)

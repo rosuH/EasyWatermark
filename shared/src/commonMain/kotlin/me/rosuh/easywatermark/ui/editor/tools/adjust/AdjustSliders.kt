@@ -42,7 +42,7 @@ internal fun AdjustSlider.label(): String = stringResource(
 
 /**
  * One Adjust slider filling its row (`weight(1f)`), tagged `editorPanel-adjust-<name>`. Writes what
- * the old Style sliders wrote (`EditorBottomControls`), every frame while dragging (the host
+ * the old Style sliders wrote, every frame while dragging (the host
  * conflates persistence; nothing here re-decodes the source):
  * - size `TextSize`, 1–100 by 1 (`WatermarkConfigRules.MIN/MAX_TEXT_SIZE`), no unit;
  * - opacity `AlphaPercent`, shown and sent 0–100 by 1: the stored byte is converted for display with

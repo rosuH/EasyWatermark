@@ -10,8 +10,7 @@ import XCTest
 // watermarked preview + status and exercises Share / Save-to-Photos.
 // UI refresh phase 4-Z: these tests drive the phone editor shell (tool tabs `editorTool-*`, panels
 // `editorPanel-*`, the typing state with Done in the top bar, the template list and sticker library as
-// expanded docks). `-EWMLegacyEditor NO` overrides a remembered debug switch so the old phone editor
-// never answers instead; the switch goes in phase 7. Updated for the new tags without a device run.
+// expanded docks). Updated for the new tags without a device run.
 final class PickerFlowUITests: XCTestCase {
 
     override func setUp() {
@@ -32,7 +31,7 @@ final class PickerFlowUITests: XCTestCase {
         if app.state == .runningForeground || app.state == .runningBackground {
             app.terminate()
         }
-        app.launchArguments = ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "NO"]
+        app.launchArguments = ["-uiTestFixtureImage", "1"]
         app.launch()
         return app
     }
@@ -132,11 +131,11 @@ final class PickerFlowUITests: XCTestCase {
     }
 
 
-    /// The real proof: fixture image → shared render → SaveExportSheetShell → Photos/Share edges.
-    /// C2: export **panel** is shared Android Compose shell; write/share remain platform (E09/E10).
+    /// The real proof: fixture image → shared render → the editor's export Sheet → Photos/Share edges.
+    /// C2: the export panel is shared; write/share remain platform (E09/E10).
     func testFixtureRenderPreviewAndExport() {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1", "-EWMLegacyEditor", "NO"]
+        app.launchArguments += ["-uiTestFixtureImage", "1"]
         app.launch()
         attach(app, "01-launched-with-fixture")
 
@@ -146,7 +145,7 @@ final class PickerFlowUITests: XCTestCase {
                       "Shared CMP watermark preview never appeared — fixture render did not reach the host.")
         attach(app, "02-watermarked-preview")
 
-        // Open shared SaveExportSheetShell (same panel as Android Compose export sheet).
+        // Open the editor's export Sheet (the same shared panel on every platform).
         let saveButton = app.descendants(matching: .any)["sharedComposeSaveButton"].firstMatch
         XCTAssertTrue(saveButton.waitForExistence(timeout: 15),
                       "Editor Save top-bar button (sharedComposeSaveButton) never appeared.")
@@ -154,7 +153,7 @@ final class PickerFlowUITests: XCTestCase {
 
         let exportPrimary = app.descendants(matching: .any)["sharedComposeExportPrimary"].firstMatch
         XCTAssertTrue(exportPrimary.waitForExistence(timeout: 10),
-                      "SaveExportSheetShell primary CTA (sharedComposeExportPrimary) never appeared.")
+                      "Export primary CTA (sharedComposeExportPrimary) never appeared.")
         attach(app, "02b-export-sheet")
 
         // First primary = Export → platform Save-to-Photos edge (async).
@@ -473,7 +472,6 @@ final class PickerFlowUITests: XCTestCase {
             "sharedComposeLaunchShellWitness",
             "sharedComposeGalleryShellWitness",
             "sharedComposeAboutShellWitness",
-            "sharedComposeEditorShellWitness",
         ] {
             XCTAssertFalse(app.descendants(matching: .any)[id].firstMatch.exists,
                            "\(id) should be hidden unless -sharedComposeWitnesses is present.")
@@ -515,18 +513,6 @@ final class PickerFlowUITests: XCTestCase {
         XCTAssertTrue(scrollUntilHittable(witness, in: app, timeout: 12),
                       "sharedComposeAboutShellWitness was not reachable in the iOS bring-up surface.")
         attach(app, "32-shared-compose-about-witness")
-    }
-
-    /// S4d-325: proves the DEBUG-only iOS shared CMP editor-shell witness is embedded in the SwiftUI
-    /// surface. This is a host/link/runtime proof only; it does not replace the SwiftUI editor controls.
-    func testSharedComposeEditorWitnessVisible() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-sharedComposeWitnesses", "1", "-sharedComposeWitness", "editor"]
-        app.launch()
-        let witness = app.descendants(matching: .any)["sharedComposeEditorShellWitness"].firstMatch
-        XCTAssertTrue(scrollUntilHittable(witness, in: app, timeout: 12),
-                      "sharedComposeEditorShellWitness was not reachable in the iOS bring-up surface.")
-        attach(app, "33-shared-compose-editor-witness")
     }
 
     /// S4d-378: production shared `TextContentOption` — open sheet, focus/type, confirm, observe
@@ -757,40 +743,6 @@ final class PickerFlowUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.3)
         }
         return element.label.contains(expected)
-    }
-
-    /// Tap a nested CMP action via label-derived host X and the currently-visible host Y.
-    private func tapSharedOutputAction(labeled labelElement: XCUIElement, in host: XCUIElement) {
-        let hostFrame = host.frame
-        let labelFrame = labelElement.frame
-        XCTAssertGreaterThan(hostFrame.width, 1, "Saved-output host has zero width.")
-        let normalizedX = (labelFrame.midX - hostFrame.minX) / hostFrame.width
-        let clampedX = min(max(normalizedX, 0.05), 0.95)
-        host.coordinate(withNormalizedOffset: CGVector(dx: clampedX, dy: 0.5)).tap()
-    }
-
-    /// Resolve Share / Save-to-Photos under the tagged host, app-wide, or via host X fallback.
-    private func tapSavedOutputAction(
-        named name: String,
-        host: XCUIElement,
-        in app: XCUIApplication,
-        normalizedX: CGFloat
-    ) {
-        let underHost = host.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == %@", name)).firstMatch
-        if underHost.waitForExistence(timeout: 2) {
-            tapSharedOutputAction(labeled: underHost, in: host)
-            return
-        }
-        let appWide = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == %@", name)).firstMatch
-        if appWide.waitForExistence(timeout: 3) {
-            tapSharedOutputAction(labeled: appWide, in: host)
-            return
-        }
-        // Last resort: primary (Share) is left, secondary (Save to Photos) is right in SavedOutputActions.
-        XCTAssertGreaterThan(host.frame.width, 1, "\(name): saved-output host has zero width.")
-        host.coordinate(withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.5)).tap()
     }
 
     /// Scroll until [element] is on-screen enough to coordinate-tap.

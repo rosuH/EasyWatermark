@@ -41,19 +41,6 @@ object EwmTheme {
     val breakpoint: EwmBreakpoint get() = EwmBreakpoint.Default
     val motion: EwmMotion get() = EwmMotion.Default
     val opacity: EwmOpacity get() = EwmOpacity.Default
-
-    // region Compat — pre-v21 families, delete together with ThemeCompat.kt.
-
-    @Deprecated("v21: EwmTheme.radius", ReplaceWith("EwmTheme.radius"))
-    val shapes: EwmShapeTokens get() = EwmShapeTokens
-
-    @Deprecated("v21: colors.danger / colors.success, EwmTheme.opacity")
-    val state: EwmStateTokens get() = EwmStateTokens
-
-    @Deprecated("v21: colors.surface and radius.radiusXl (sheet top corners, dialog)")
-    val panel: EwmPanelTokens get() = EwmPanelTokens
-
-    // endregion
 }
 
 /** The shadow set that belongs with [colors]: shadows have a dark and a light value. */

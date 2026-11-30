@@ -35,15 +35,6 @@ import me.rosuh.easywatermark.shared.generated.resources.preview_selection_done
 import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.shared.generated.resources.tips_cancel_dialog
 import me.rosuh.easywatermark.shared.generated.resources.tips_use_this_template
-import me.rosuh.easywatermark.ui.compose.TEMPLATE_ADD_BUTTON_TAG
-import me.rosuh.easywatermark.ui.compose.TEMPLATE_DELETE_CONFIRM_BUTTON_TAG
-import me.rosuh.easywatermark.ui.compose.TEMPLATE_EDIT_CONFIRM_BUTTON_TAG
-import me.rosuh.easywatermark.ui.compose.TEMPLATE_EDIT_FIELD_TAG
-import me.rosuh.easywatermark.ui.compose.TEMPLATE_LIST_SHEET_TAG
-import me.rosuh.easywatermark.ui.compose.TEMPLATE_USE_CONFIRM_BUTTON_TAG
-import me.rosuh.easywatermark.ui.compose.templateDeleteButtonTag
-import me.rosuh.easywatermark.ui.compose.templateEditButtonTag
-import me.rosuh.easywatermark.ui.compose.templateRowTag
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext

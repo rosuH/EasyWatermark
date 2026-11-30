@@ -12,8 +12,8 @@ import me.rosuh.easywatermark.ui.icons.EwmIcons
 import org.jetbrains.compose.resources.StringResource
 
 /**
- * The phone editor's five tools (ADR-0043-D1, guide 07 "五个工具"), in tab order. The inspector
- * still builds from the three-list `EditorOptionCatalog` until phase 5.
+ * The editor's five tools (ADR-0043-D1, guide 07 "五个工具"), in tab order: the phone dock's tabs
+ * and the inspector's groups.
  *
  * [key] is the stable lower-case name used in test tags (`editorTool-<key>`, `editorPanel-<key>`)
  * and must never change once scripts use it.

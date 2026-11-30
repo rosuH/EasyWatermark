@@ -1,8 +1,6 @@
 package me.rosuh.easywatermark.desktop
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -203,13 +201,6 @@ internal fun ComposeColor.toAwtColor(): Color {
     val b = (blue * 255f + 0.5f).toInt().coerceIn(0, 255)
     return Color(r, g, b, a)
 }
-
-/**
- * Top padding for product UI when macOS full-window content is active; identity elsewhere.
- * Apply to the **content** layer only — keep the root fill edge-to-edge under the lights.
- */
-internal fun Modifier.macFullWindowContentInsets(): Modifier =
-    if (isMacOs()) padding(top = MacFullWindowContentTopInset) else this
 
 /**
  * Content-only title-bar inset for full-bleed screens (About / Open Source).

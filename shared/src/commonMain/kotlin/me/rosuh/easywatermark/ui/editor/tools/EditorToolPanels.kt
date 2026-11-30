@@ -7,11 +7,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Dp
-import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.entity.Template
@@ -83,8 +81,6 @@ class EditorToolPanelContext(
     val events: EditorToolEvents,
     /** The stage's notice band, for transient notices a panel must never hold. */
     val stageNotices: EditorStageNotices,
-    /** Transitional host slots from the old editor; see [EditorHostOptionSlots]. */
-    val hostSlots: EditorHostOptionSlots,
     /** The host's sticker library (user stickers, apply, import, delete, reload) for the sticker panels; added by worker 4D. */
     val stickers: EditorStickerBinding = EditorStickerBinding.Empty,
     /**
@@ -146,21 +142,6 @@ class EditorToolEvents(
     val onFontPanelEvent: (FontPanelEvent) -> Unit,
     /** The sticker "None": remove the sticker and draw no watermark. */
     val onClearWatermark: () -> Unit,
-)
-
-/**
- * The old editor's host-provided option slots, passed through so the sticker and colour workers can
- * reuse today's host plumbing (Android's sticker import launcher and MediaStore writes, the built-in
- * PNG persistence) until the sticker data model replaces them. Transitional: expect them to be
- * removed when that model lands. They are composables the host built for the old 96 dp panel;
- * do not rely on how they lay out.
- */
-@Stable
-class EditorHostOptionSlots(
-    /** Host colour control (Android: the native colour dialog row). Emits ARGB ints. */
-    val colorOption: @Composable (modifier: Modifier, waterMark: WaterMark, onColor: (Int) -> Unit) -> Unit,
-    /** Host sticker control (rail, import, built-ins, the old docked sheet). Emits the applied sticker's ref. */
-    val iconOption: @Composable (modifier: Modifier, waterMark: WaterMark, onIcon: (MediaRef) -> Unit) -> Unit,
 )
 
 /**

@@ -247,8 +247,8 @@ private fun ProgressiveCell(
 }
 
 /**
- * The centre-locked carousel of the phone filmstrip. The interaction logic is today's
- * `EditorFilmstripScaffold` (`EditorPhotoStrip.kt`), unchanged: the same [EditorFilmstripInteraction]
+ * The centre-locked carousel of the phone filmstrip. The interaction logic is the old filmstrip's,
+ * unchanged: the same [EditorFilmstripInteraction]
  * decisions, tap publishes once and scrolls programmatically, a user fling publishes the centred
  * selectable cell when it settles, re-centring on a selection change and on a width change, ← / →
  * while focused, and the same haptics. Only the drawing is new: kit cells (selected fill + bar)

@@ -43,8 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -67,20 +65,7 @@ import me.rosuh.easywatermark.ui.kit.overlays.EwmToastHost
 import me.rosuh.easywatermark.ui.kit.overlays.EwmToastKind
 import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import me.rosuh.easywatermark.ui.theme.EwmTheme
-import me.rosuh.easywatermark.shared.generated.resources.dialog_export_to_gallery
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_done
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_progress
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_failed
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_partial
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_success
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_progress
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_exporting
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_destination_album
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_filename_policy_android
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_counts
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_success_where
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_generic
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_cancelled
 import me.rosuh.easywatermark.shared.generated.resources.recovery_mode_closed
 import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.shared.generated.resources.store_not_found
@@ -94,24 +79,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.MyApp
-import androidx.compose.runtime.Composable
 import me.rosuh.easywatermark.BuildConfig
 import me.rosuh.easywatermark.data.model.toEditorSelectionUi
 import me.rosuh.easywatermark.ui.about.AboutScreen
-import me.rosuh.easywatermark.ui.editorLayoutClass
-import me.rosuh.easywatermark.ui.usesLargeScreenDialog
 import me.rosuh.easywatermark.ui.about.AboutViewModel
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
 import me.rosuh.easywatermark.utils.ktx.openLink
 import me.rosuh.easywatermark.utils.ktx.toUri
 import me.rosuh.easywatermark.utils.ktx.uriFromExportResultData
-import androidx.compose.ui.layout.ContentScale
-import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.ui.compose.GalleryDialog
 import me.rosuh.easywatermark.ui.theme.EwmColorMode
-import me.rosuh.easywatermark.ui.image.ProductAsyncImage
-import me.rosuh.easywatermark.ui.image.ProductThumb
-import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
 import me.rosuh.easywatermark.ui.export.EditorExportAction
 import me.rosuh.easywatermark.ui.export.EditorExportBinding
 import me.rosuh.easywatermark.ui.export.EditorExportDestination
@@ -146,7 +123,6 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleShareIntent(intent)
         handleStoreSeedIntent(intent)
-        applyLegacyEditorSwitch(intent)
     }
 
     private fun handleStoreSeedIntent(intent: Intent?) {
@@ -157,22 +133,6 @@ class MainActivity : ComponentActivity() {
         if (uris.isNotEmpty()) {
             pendingShareUris = uris
         }
-    }
-
-    /**
-     * UI refresh phase 4 debug switch (EditorShellSwitch, removed in phase 7): `--ez ewm_legacy_editor
-     * true|false` forces the old editor (phone and inspector) and is remembered until changed, so agent scripts that
-     * plainly reopen the app keep it. Store capture runs on the new phone editor (its tab and sheet
-     * hooks map onto the dock in `EditorScreen`).
-     */
-    private fun applyLegacyEditorSwitch(intent: Intent?) {
-        if (!BuildConfig.DEBUG) return
-        val prefs = getSharedPreferences("ewm_debug_switches", MODE_PRIVATE)
-        if (intent?.hasExtra("ewm_legacy_editor") == true) {
-            prefs.edit().putBoolean("legacy_editor", intent.getBooleanExtra("ewm_legacy_editor", false)).apply()
-        }
-        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor =
-            prefs.getBoolean("legacy_editor", false)
     }
 
     private fun handleShareIntent(intent: Intent?) {
@@ -241,7 +201,6 @@ class MainActivity : ComponentActivity() {
         }
         handleShareIntent(intent)
         handleStoreSeedIntent(intent)
-        applyLegacyEditorSwitch(intent)
 
         // Crash-recovery self-heal: MyApp.recoveryMode is computed in MyApp.onCreate.
         // Port of the legacy MainActivity activity_recovery branch (ADR-0016).
@@ -494,9 +453,7 @@ class MainActivity : ComponentActivity() {
                                     currentDoExport()
                                 }
                             }
-                            // UI refresh phase 6: the new editors draw the export themselves (phone Sheet,
-                            // inspector page) from this; the legacy editor keeps the old sheet below.
-                            val legacyExport = me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor
+                            // The editor draws the export itself (phone Sheet, inspector page) from this.
                             // Changes twice per export: the editor does not recompose on every photo.
                             val exportRunning by remember(viewModel) {
                                 viewModel.saveExportUiState.map { it.isSaving }.distinctUntilChanged()
@@ -515,7 +472,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             val exportBinding = EditorExportBinding(
-                                open = showSaveSheet && !legacyExport,
+                                open = showSaveSheet,
                                 running = exportRunning,
                                 onDismiss = {
                                     if (!viewModel.saveExportUiState.value.isSaving) showSaveSheet = false
@@ -861,185 +818,6 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             }
-
-                            if (showSaveSheet && legacyExport) {
-                                // P1: export job ticks only recompose the save sheet, not Editor.
-                                val saveExportState by viewModel.saveExportUiState
-                                    .collectAsStateWithLifecycle()
-                                val exportImages =
-                                    viewModel.launchScreenUiStateFlow.value.selectedImageList
-                                val exportTotalCount = exportImages.size.coerceAtLeast(1)
-                                // D5: Session counts are source of truth (not host invent).
-                                val successCount = saveExportState.successCount
-                                    .coerceAtLeast(saveExportState.completedCount)
-                                val failureCount = saveExportState.failureCount
-                                val processedCount = saveExportState.processedCount
-                                    .coerceAtLeast(successCount + failureCount)
-                                val totalCount = saveExportState.totalCount
-                                    .takeIf { it > 0 } ?: exportImages.size
-                                val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJob(
-                                    isSaving = saveExportState.isSaving,
-                                    isFinished = saveExportState.isFinished,
-                                    successCount = successCount,
-                                    failureCount = failureCount,
-                                    processedCount = processedCount,
-                                    totalCount = totalCount.coerceAtLeast(exportTotalCount),
-                                )
-                                val resultSummaryText = when {
-                                    recovery.isExporting -> cmpStringResource(
-                                        Res.string.dialog_save_export_progress,
-                                        recovery.processedCount,
-                                        recovery.totalCount.coerceAtLeast(1),
-                                    )
-                                    recovery.isCancelled ->
-                                        cmpStringResource(Res.string.dialog_save_error_cancelled)
-                                    recovery.isAllSuccess ->
-                                        cmpStringResource(
-                                            Res.string.dialog_save_export_done_success,
-                                            recovery.successCount,
-                                            recovery.totalCount.coerceAtLeast(1),
-                                        )
-                                    recovery.isFinished && recovery.successCount > 0 && recovery.failureCount > 0 ->
-                                        cmpStringResource(
-                                            Res.string.dialog_save_export_done_partial,
-                                            recovery.successCount,
-                                            recovery.totalCount.coerceAtLeast(1),
-                                            recovery.failureCount,
-                                        )
-                                    recovery.isFinished && recovery.successCount == 0 ->
-                                        cmpStringResource(
-                                            Res.string.dialog_save_export_done_failed,
-                                            recovery.totalCount.coerceAtLeast(1),
-                                        )
-                                    else -> "${recovery.successCount}/${recovery.totalCount.coerceAtLeast(1)}"
-                                }
-                                val statusCd = if (recovery.isExporting) {
-                                    cmpStringResource(
-                                        Res.string.dialog_save_export_cd_progress,
-                                        recovery.processedCount,
-                                        recovery.totalCount.coerceAtLeast(1),
-                                        recovery.successCount,
-                                        recovery.failureCount,
-                                    )
-                                } else {
-                                    cmpStringResource(
-                                        Res.string.dialog_save_export_cd_done,
-                                        recovery.processedCount
-                                            .coerceAtLeast(recovery.successCount + recovery.failureCount),
-                                        recovery.successCount,
-                                        recovery.failureCount,
-                                        recovery.totalCount.coerceAtLeast(1),
-                                    )
-                                }
-                                val destinationLine = cmpStringResource(
-                                    Res.string.dialog_save_destination_album,
-                                )
-                                val filenamePolicyLine = cmpStringResource(
-                                    Res.string.dialog_save_filename_policy_android,
-                                )
-                                // Icon counts: structured ints (total/success/fail). No Processed prose.
-                                // Visible cancellation/failure, without Saved-to-destination prose.
-                                val exportCountTotal =
-                                    if (recovery.isExporting || recovery.isFinished) {
-                                        recovery.totalCount.coerceAtLeast(exportImages.size.coerceAtLeast(1))
-                                    } else {
-                                        0
-                                    }
-                                val exportCountSuccess =
-                                    if (recovery.isExporting || recovery.isFinished) recovery.successCount else 0
-                                val exportCountFailure =
-                                    if (recovery.isExporting || recovery.isFinished) recovery.failureCount else 0
-                                val countsLine = if (exportCountTotal > 0) {
-                                    cmpStringResource(
-                                        Res.string.dialog_save_export_counts,
-                                        exportCountTotal,
-                                        exportCountSuccess,
-                                        exportCountFailure,
-                                    )
-                                } else {
-                                    ""
-                                }
-                                val outcomeDetailLine = when {
-                                    recovery.isCancelled ->
-                                        cmpStringResource(Res.string.dialog_save_error_cancelled)
-                                    recovery.isAllFailed ->
-                                        cmpStringResource(Res.string.dialog_save_error_generic)
-                                    else -> ""
-                                }
-                                // Pack ticks into one int so thumbnails recompose on each export step.
-                                val exportTick =
-                                    saveExportState.processedCount * 10 +
-                                        successCount * 100 +
-                                        failureCount * 1000 +
-                                        (if (saveExportState.isSaving) 1 else 0) +
-                                        (if (saveExportState.isFinished) 2 else 0)
-                                val exportWidthDp = LocalConfiguration.current.screenWidthDp
-                                val exportHeightDp = LocalConfiguration.current.screenHeightDp
-                                val canShareOutputs = recovery.canShare && currentOutputUris().isNotEmpty()
-                                SaveExportSheetAndroid(
-                                    imageCount = exportImages.size,
-                                    images = exportImages,
-                                    selectedFormatLabel = userPreferences.outputFormat,
-                                    quality = userPreferences.compressLevel,
-                                    useLargeDialog = usesLargeScreenDialog(
-                                        editorLayoutClass(exportWidthDp.toFloat(), exportHeightDp.toFloat()),
-                                    ),
-                                    resultSummaryText = resultSummaryText,
-                                    statusContentDescription = statusCd,
-                                    destinationLine = destinationLine,
-                                    filenamePolicyLine = filenamePolicyLine,
-                                    countsLine = countsLine,
-                                    outcomeDetailLine = outcomeDetailLine,
-                                    exportTotalCount = exportCountTotal,
-                                    exportSuccessCount = exportCountSuccess,
-                                    exportFailureCount = exportCountFailure,
-                                    primaryActionLabel = when {
-                                        saveExportState.isSaving -> cmpStringResource(Res.string.dialog_save_exporting)
-                                        canShareOutputs -> cmpStringResource(Res.string.share)
-                                        else -> cmpStringResource(Res.string.dialog_export_to_gallery)
-                                    },
-                                    primaryActionEnabled = !saveExportState.isSaving,
-                                    showOpenGallery = saveExportState.isFinished &&
-                                        currentOutputUris().isNotEmpty(),
-                                    isExporting = recovery.isExporting,
-                                    showCancelButton = recovery.showCancel,
-                                    showRetryFailedButton = recovery.showRetryFailed,
-                                    exportTick = exportTick,
-                                    onDismiss = {
-                                        if (!saveExportState.isSaving) showSaveSheet = false
-                                    },
-                                    onFormatClick = { newFormat ->
-                                        viewModel.updateOutputFormat(newFormat)
-                                    },
-                                    onQualityChange = { q ->
-                                        viewModel.updateOutputQuality(q)
-                                    },
-                                    onCancelClick = { viewModel.cancelExport() },
-                                    onRetryFailedClick = {
-                                        if (exportImages.isEmpty()) return@SaveExportSheetAndroid
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                            doExport()
-                                        } else {
-                                            permissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                        }
-                                    },
-                                    onExportClick = {
-                                        if (canShareOutputs) {
-                                            shareExports()
-                                        } else {
-                                            if (exportImages.isEmpty()) {
-                                                return@SaveExportSheetAndroid
-                                            }
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                doExport()
-                                            } else {
-                                                permissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                            }
-                                        }
-                                    },
-                                    onOpenGalleryClick = openFirstExport,
-                                )
-                            }
                         }
                     }
                     } // ProvideMotionPolicy
@@ -1087,94 +865,3 @@ private fun hasReadableMediaAccess(
 
 // About's rating row hands over to the store app (the other About links are AboutLinks).
 private const val ABOUT_URL_MARKET = "market://details?id=me.rosuh.easywatermark"
-
-/**
- * Android edge for the shared save/export sheet: Coil URI thumbs + per-item jobState
- * Progress overlay. Export/share/MediaStore/permission stay on the Activity call site. */
-@Composable
-private fun SaveExportSheetAndroid(
-    imageCount: Int,
-    images: List<me.rosuh.easywatermark.data.model.ImageInfo> = emptyList(),
-    selectedFormatLabel: ImageFormat,
-    quality: Int,
-    resultSummaryText: String,
-    primaryActionLabel: String,
-    primaryActionEnabled: Boolean = true,
-    showOpenGallery: Boolean = true,
-    isExporting: Boolean = false,
-    showCancelButton: Boolean = false,
-    showRetryFailedButton: Boolean = false,
-    statusContentDescription: String = resultSummaryText,
-    destinationLine: String = "",
-    filenamePolicyLine: String = "",
-    countsLine: String = "",
-    outcomeDetailLine: String = "",
-    exportTotalCount: Int = 0,
-    exportSuccessCount: Int = 0,
-    exportFailureCount: Int = 0,
-    useLargeDialog: Boolean = false,
-    /** Recomposition tick while exporting (processedCount / isSaving / isFinished). */
-    exportTick: Int = 0,
-    onDismiss: () -> Unit,
-    onFormatClick: (newFormat: ImageFormat) -> Unit,
-    onQualityChange: (Int) -> Unit,
-    onExportClick: () -> Unit,
-    onCancelClick: (() -> Unit)? = null,
-    onRetryFailedClick: (() -> Unit)? = null,
-    onOpenGalleryClick: () -> Unit,
-) {
-    // Prefer migrate SaveExportSheetShell (fixed-height thumbs). Branch-era
-    // itemAspectRatio waterfall API was not taken in conflict resolution.
-    SaveExportSheetShell(
-        items = images,
-        selectedFormat = selectedFormatLabel,
-        quality = quality,
-        useLargeDialog = useLargeDialog,
-        exportListSubtitle = resultSummaryText,
-        imageCount = imageCount,
-        primaryActionLabel = primaryActionLabel,
-        primaryActionEnabled = primaryActionEnabled,
-        showOpenGallery = showOpenGallery,
-        isExporting = isExporting,
-        showCancelButton = showCancelButton,
-        onCancelClick = onCancelClick,
-        showRetryFailedButton = showRetryFailedButton,
-        onRetryFailedClick = onRetryFailedClick,
-        statusContentDescription = statusContentDescription,
-        destinationLine = destinationLine,
-        filenamePolicyLine = filenamePolicyLine,
-        countsLine = countsLine,
-        outcomeDetailLine = outcomeDetailLine,
-        exportTotalCount = exportTotalCount,
-        exportSuccessCount = exportSuccessCount,
-        exportFailureCount = exportFailureCount,
-        itemKey = { it.uri.value },
-        onDismiss = onDismiss,
-        onFormatClick = onFormatClick,
-        onQualityChange = onQualityChange,
-        onExportClick = onExportClick,
-        onOpenGalleryClick = onOpenGalleryClick,
-    ) { info, thumbnailModifier ->
-        // exportTick invalidates this leaf so mutated [ImageInfo.jobState] is re-read. Do not
-        // remember a stale JobState across ticks — but also avoid extra work for stable Success.
-        @Suppress("UNUSED_VARIABLE")
-        val tick = exportTick
-        me.rosuh.easywatermark.ui.save.ExportProgressOverlay(
-            jobState = info.jobState,
-            modifier = thumbnailModifier,
-        ) {
-            // ADR-0028: ProductThumb → MediaStore Fetcher (never bare full-URI Coil decode).
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val thumbPx = with(density) { 72.dp.roundToPx() }.coerceIn(
-                ProductThumb.UI_THUMB_MAX_EDGE,
-                256,
-            )
-            ProductAsyncImage(
-                thumb = ProductThumb(ref = info.uri, maxEdgePx = thumbPx),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}

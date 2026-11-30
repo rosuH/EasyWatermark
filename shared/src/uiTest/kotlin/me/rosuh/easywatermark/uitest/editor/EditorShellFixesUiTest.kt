@@ -72,25 +72,20 @@ import me.rosuh.easywatermark.font.FontStyleCapability
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.FontPanelUiState
 import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.LocalEditorPreviewTextDraft
 import me.rosuh.easywatermark.ui.LocalPreviewInteraction
 import me.rosuh.easywatermark.ui.PreviewInteraction
-import me.rosuh.easywatermark.ui.SharedProductDrawables
-import me.rosuh.easywatermark.ui.compose.BuiltInSticker as OldBuiltInSticker
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorPhoneScreen
 import me.rosuh.easywatermark.ui.editor.EditorPhoneToolSet
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.rememberEditorDockController
-import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
-import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.kit.content.EwmSwatchPresets
 import me.rosuh.easywatermark.ui.overlayCellFrom
@@ -168,13 +163,6 @@ class EditorShellFixesUiTest {
             waterMark = host.waterMark,
             selectedImage = host.images.firstOrNull(),
             templates = host.templates,
-            icons = EditorUiIcons(
-                back = SharedProductDrawables.backPainter(),
-                addMoreImages = SharedProductDrawables.pickerImagePainter(),
-                save = SharedProductDrawables.savePainter(),
-                about = SharedProductDrawables.aboutPainter(),
-                templateList = SharedProductDrawables.templateListPainter(),
-            ),
             preview = { modifier ->
                 val shown = host.waterMark.withPreviewTextDraft(LocalEditorPreviewTextDraft.current).text
                 val gestures = LocalPreviewInteraction.current?.watermarkGestures
@@ -187,9 +175,6 @@ class EditorShellFixesUiTest {
                 )
             },
             thumbnail = { _, _, modifier -> Box(modifier) },
-            optionItem = { _, _ -> },
-            colorOption = { _, _, _ -> },
-            iconOption = { _, _, _ -> },
             onBack = {},
             onAddMoreImages = {},
             onShowSaveDialog = {},
@@ -211,7 +196,6 @@ class EditorShellFixesUiTest {
                 host.backEnabled = enabled
                 host.onBack = onBack
             },
-            legacyEditor = false,
             stickers = EditorStickerBinding(host.stickers, { _, _ -> }, {}, {}, {}, {}),
         )
     }
@@ -478,7 +462,6 @@ class EditorShellFixesUiTest {
                     fontPanelState = FontPanelUiState(),
                     dock = rememberEditorDockController(),
                     events = EditorToolEvents({}, {}, {}, {}, {}, {}, {}),
-                    hostSlots = EditorHostOptionSlots({ _, _, _ -> }, { _, _, _ -> }),
                     preview = { modifier -> Box(modifier.testTag(PREVIEW)) },
                     thumbnail = { _, _, modifier -> Box(modifier) },
                     onBack = {},
@@ -591,14 +574,6 @@ class EditorShellFixesUiTest {
         onNodeWithTag("editorFontRow-1", useUnmergedTree = true).performClick()
         waitForIdle()
         assertEquals(FontColorShell.Georgia, shell.waterMark.fontRef)
-    }
-
-    /** Item 16: the new `seal_original` art has its own drawable; the old editor keeps drawing the old art. */
-    @Test
-    fun theNewSealArtHasItsOwnDrawable() {
-        val old = OldBuiltInSticker.entries.first { it.key == "seal_original" }
-        assertNotEquals(old.drawable, BuiltInSticker.SealOriginal.drawable)
-        assertFalse(OldBuiltInSticker.entries.any { o -> BuiltInSticker.entries.any { it.drawable == o.drawable } })
     }
 
     /** Item 15 at the gesture level: with watermark gestures off a drag on the watermark pans nothing and commits nothing. */

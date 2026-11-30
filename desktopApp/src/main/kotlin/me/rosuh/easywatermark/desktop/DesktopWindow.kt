@@ -1,24 +1,15 @@
 package me.rosuh.easywatermark.desktop
 
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
 import me.rosuh.easywatermark.ui.theme.SystemChromeController
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,7 +19,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,14 +32,8 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.graphics.painter.ColorPainter
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -68,13 +52,10 @@ import kotlinx.coroutines.withContext
 import me.rosuh.easywatermark.ProductVersion
 import me.rosuh.easywatermark.data.db.buildTemplateDatabase
 import me.rosuh.easywatermark.data.db.unpackDefaultTemplateSeed
-import me.rosuh.easywatermark.data.model.FuncType
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.toUiProjection
-import me.rosuh.easywatermark.data.model.TextPaintStyle
-import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
@@ -104,7 +85,6 @@ import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.OverlayCell
 import me.rosuh.easywatermark.ui.emptyOverlayCellFor
 import me.rosuh.easywatermark.ui.overlayCellFrom
-import me.rosuh.easywatermark.ui.usesLargeScreenDialog
 import me.rosuh.easywatermark.ui.withOffset
 import me.rosuh.easywatermark.ui.withPreviewTextDraft
 import me.rosuh.easywatermark.render.DesktopSaveDecision
@@ -121,32 +101,14 @@ import me.rosuh.easywatermark.shared.generated.resources.desktop_import_failed
 import me.rosuh.easywatermark.shared.generated.resources.desktop_imported
 import me.rosuh.easywatermark.shared.generated.resources.desktop_importing
 import me.rosuh.easywatermark.shared.generated.resources.desktop_ready_status
-import me.rosuh.easywatermark.shared.generated.resources.desktop_choose_folder
 import me.rosuh.easywatermark.shared.generated.resources.desktop_choose_folder_dialog_title
-import me.rosuh.easywatermark.shared.generated.resources.desktop_export
 import me.rosuh.easywatermark.shared.generated.resources.desktop_save_as
 import me.rosuh.easywatermark.shared.generated.resources.desktop_save_as_dialog_title
 import me.rosuh.easywatermark.shared.generated.resources.desktop_save_as_failed
 import me.rosuh.easywatermark.shared.generated.resources.desktop_saved_as
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_done
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_progress
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_failed
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_partial
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_success
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_progress
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_exporting
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_destination_folder
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_filename_policy_desktop
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_counts
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_success_where
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_generic
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_cancelled
-import me.rosuh.easywatermark.shared.generated.resources.share
-import me.rosuh.easywatermark.shared.generated.resources.tips_list_empty
-import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.sharedString
-import me.rosuh.easywatermark.ui.EditorBottomControls
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
@@ -162,33 +124,12 @@ import me.rosuh.easywatermark.shared.generated.resources.tips_pick_image
 import me.rosuh.easywatermark.shared.generated.resources.ic_app_icon_window
 import me.rosuh.easywatermark.ui.about.AboutScreen
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
-import me.rosuh.easywatermark.ui.EditorOptionItem
-import me.rosuh.easywatermark.ui.EditorTemplateSheetHost
-import me.rosuh.easywatermark.ui.label
-import me.rosuh.easywatermark.ui.iconPainter
 import me.rosuh.easywatermark.ui.ProductShellHost
 import me.rosuh.easywatermark.ui.ProductShellNav
-import me.rosuh.easywatermark.ui.SharedProductDrawables
-import me.rosuh.easywatermark.ui.desktopClampPreviewOffsetDrag
 
-import me.rosuh.easywatermark.ui.compose.StickerPanelOnIcon
-import me.rosuh.easywatermark.ui.compose.TextColorOption
-import me.rosuh.easywatermark.ui.compose.TextPaintStyleLabels
-import me.rosuh.easywatermark.ui.compose.TextPaintStyleOption
-import me.rosuh.easywatermark.ui.compose.WatermarkModeActions
-import me.rosuh.easywatermark.ui.compose.WatermarkModeActionsLabels
-import me.rosuh.easywatermark.ui.compose.formatArgbHexColor
-import me.rosuh.easywatermark.ui.compose.parseArgbHexColor
-import me.rosuh.easywatermark.ui.save.SavedOutputActions
-import me.rosuh.easywatermark.ui.save.SavedOutputActionsLabels
-import me.rosuh.easywatermark.ui.save.SaveCommandActions
-import me.rosuh.easywatermark.ui.save.SaveCommandActionsLabels
-import me.rosuh.easywatermark.ui.save.SaveExportOptionsSection
-import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
 
 import me.rosuh.easywatermark.platform.platformMotionPolicy
 import me.rosuh.easywatermark.ui.theme.AppTheme
-import me.rosuh.easywatermark.ui.theme.EwmDarkColors
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
 import me.rosuh.easywatermark.ui.kit.overlays.EwmToastHost
@@ -267,20 +208,6 @@ private fun supportedImageFiles(event: DragAndDropEvent): List<File> = try {
     emptyList()
 }
 
-/** Stable UI label for a [TextTypeface] — explicit map (no reflection / object-name dependency). */
-private fun typefaceLabelOf(t: TextTypeface): String = when (t) {
-    TextTypeface.Normal -> "Normal"
-    TextTypeface.Italic -> "Italic"
-    TextTypeface.Bold -> "Bold"
-    TextTypeface.BoldItalic -> "BoldItalic"
-}
-
-/** Stable UI label for a [TextPaintStyle] — explicit map (no reflection / object-name dependency). */
-private fun styleLabelOf(s: TextPaintStyle): String = when (s) {
-    TextPaintStyle.Fill -> "Fill"
-    TextPaintStyle.Stroke -> "Stroke"
-}
-
 /**
  * Stable per-user app-data dir for the interactive Desktop window.
  * J3: [me.rosuh.easywatermark.platform.DesktopAppPaths.resolveAppDataDir] (OS-native + legacy
@@ -311,12 +238,6 @@ private fun resolveDesktopOutputDir(): File {
 
 
 // Product routes + transitions: shared [ProductShellNav] / [ProductShellHost].
-
-@Composable
-private fun desktopOptionLabel(type: FuncType): String = type.label()
-
-@Composable
-private fun desktopOptionIcon(type: FuncType): Painter = type.iconPainter()
 
 /**
  * Immutable same-item Preview/Save As input (C2 review-fix): one Session item owns path + offset.
@@ -452,10 +373,10 @@ fun launchDesktopWindow() = application {
     // packaged Desktop launches do not have the repository as their working directory. Keep the
     // interactive preview temp beside the existing per-user config/DB state instead of under `build/`.
     val previewFile = remember { File(appDataDir, "preview/preview.img").apply { parentFile?.mkdirs() } }
-    // / C2: output prefs drive the shared SaveExportSheetShell (Android Compose export panel).
+    // Output prefs drive the export page.
     var outputFormat by remember { mutableStateOf(ImageFormat.JPEG) }
     var outputQuality by remember { mutableStateOf(80) }
-    // C2: product export chrome = shared SaveExportSheetShell; FS write/share stay platform edges.
+    // The export page (inspector) or Sheet (narrow windows); FS write and reveal stay platform edges.
     var showSaveSheet by remember { mutableStateOf(false) }
     // The photos the last batch export ran on: its result shows for that batch only.
     var exportRanOn by remember { mutableStateOf<List<MediaRef>?>(null) }
@@ -1017,9 +938,9 @@ fun launchDesktopWindow() = application {
     }
 
     fun openExportSheet() {
-        // UI refresh phase 6 (ExportDesktop): on the new editors Export (toolbar, ⌘S, File › Export…)
-        // toggles the export page; a running export holds it. The legacy editor keeps its old sheet.
-        if (showSaveSheet && !me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor) {
+        // ExportDesktop: Export (toolbar, ⌘S, File › Export…) toggles the export page; a running
+        // export holds it.
+        if (showSaveSheet) {
             if (!session.exportJobState.value.isSaving) showSaveSheet = false
             return
         }
@@ -1264,8 +1185,8 @@ fun launchDesktopWindow() = application {
         val inEditor = productRoute == ProductShellNav.Route.Editor
         // An editor layer holding the keyboard disables the File menu too (its accelerators with it).
         val layerOpen = inEditor && editorModalLayer
-        // The new editors' open export counts as a layer, yet File › Export… (⌘S) closes it again (ExportDesktop).
-        val exportToggles = inEditor && showSaveSheet && !me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor
+        // The open export counts as a layer, yet File › Export… (⌘S) closes it again (ExportDesktop).
+        val exportToggles = inEditor && showSaveSheet
         val saveAsDialogTitle = stringResource(Res.string.desktop_save_as_dialog_title)
         MenuBar {
             Menu(stringResource(Res.string.desktop_menu_file), mnemonic = 'F') {
@@ -1337,16 +1258,7 @@ fun launchDesktopWindow() = application {
             // E1: Session-only current for filmstrip (no host selectedSessionImage mirror).
             val selectedForStrip = launchUi.curImageInfo
                 ?: sessionImages.firstOrNull()
-            val aboutPainter = SharedProductDrawables.aboutPainter()
-            val backPainter = SharedProductDrawables.backPainter()
-            val addPainter = SharedProductDrawables.pickerImagePainter()
-            val savePainter = SharedProductDrawables.savePainter()
-            val logoToolbarPainter = SharedProductDrawables.logoToolbarPainter()
-            val templateListPainter = SharedProductDrawables.templateListPainter()
-
-            // Export, shared by the new editors' export (UI refresh phase 6: the inspector's export
-            // page, the Sheet of narrow windows) and the legacy editor's old sheet further down.
-            val legacyExport = me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor
+            // Export: the inspector's export page, the Sheet of narrow windows.
             val chooseFolderTitle = stringResource(Res.string.desktop_choose_folder_dialog_title)
             val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
             val pickExportFolder: () -> Unit = {
@@ -1417,7 +1329,7 @@ fun launchDesktopWindow() = application {
                 }
             }
             val exportBinding = me.rosuh.easywatermark.ui.export.EditorExportBinding(
-                open = showSaveSheet && !legacyExport,
+                open = showSaveSheet,
                 running = exportRunning,
                 onDismiss = { if (!session.exportJobState.value.isSaving) showSaveSheet = false },
                 onCancel = { session.cancelExport() },
@@ -1536,9 +1448,6 @@ fun launchDesktopWindow() = application {
                     )
                 }
                 ProductShellNav.Route.Editor -> {
-                    var colorDraft by remember(waterMark.textColor) {
-                        mutableStateOf(formatArgbHexColor(waterMark.textColor))
-                    }
                     val stickerDir = remember(appDataDir) { File(appDataDir, "watermark_icons") }
                     var reloadStickersJob by remember { mutableStateOf<Job?>(null) }
                     var stickers by remember {
@@ -1570,8 +1479,7 @@ fun launchDesktopWindow() = application {
                             }
                         }
                     }
-                    // The sticker library's actions, shared by the old icon option (inspector, legacy phone
-                    // editor) and the new phone shell's sticker binding (UI refresh phase 4).
+                    // The sticker library's actions, for the editor's sticker binding.
                     suspend fun sanitizeSingleOffsetIfNeeded() {
                         val current = session.launchScreenUiStateFlow.value.curImageInfo ?: return
                         if (repo.waterMark.first().tileMode != WatermarkTileMode.CLAMP) return
@@ -1749,13 +1657,6 @@ fun launchDesktopWindow() = application {
                         waterMark = waterMark,
                         selectedImage = selectedForStrip?.toUiProjection(),
                         templates = templates,
-                        icons = me.rosuh.easywatermark.ui.EditorUiIcons(
-                            back = backPainter,
-                            addMoreImages = addPainter,
-                            save = savePainter,
-                            about = aboutPainter,
-                            templateList = templateListPainter,
-                        ),
                         preview = { previewModifier ->
                             // ADR-0043-D7: repaint the cell for each typed draft (source stays resident).
                             val textDraft = me.rosuh.easywatermark.ui.LocalEditorPreviewTextDraft.current
@@ -1832,46 +1733,6 @@ fun launchDesktopWindow() = application {
                                 ),
                             )
                         },
-                        optionItem = { spec, selected ->
-                            val label = desktopOptionLabel(spec.type)
-                            EditorOptionItem(
-                                icon = desktopOptionIcon(spec.type),
-                                contentDescription = label,
-                                label = label,
-                                selected = selected,
-                            )
-                        },
-                        colorOption = { optionModifier, mark, onColor ->
-                            TextColorOption(
-                                currentColor = mark.textColor,
-                                customText = colorDraft,
-                                enabled = !busy,
-                                modifier = optionModifier,
-                                showCustomPicker = true,
-                                showCustomInput = false,
-                                onColorSelected = onColor,
-                                onCustomTextChange = { colorDraft = it },
-                            )
-                        },
-                        iconOption = { optionModifier, mark, _ ->
-                            val sheetReq = me.rosuh.easywatermark.ui.compose.LocalStickerSheetRequest.current
-                            LaunchedEffect(sheetReq) {
-                                reloadStickers()
-                            }
-                            StickerPanelOnIcon(
-                                waterMark = mark,
-                                userStickers = stickers,
-                                modifier = optionModifier,
-                                enabled = !busy,
-                                useLargeDialog = usesLargeScreenDialog(layoutClass),
-                                onAdd = { importSticker() },
-                                onApplyBuiltIn = { builtIn, bitmap -> applyBuiltInSticker(builtIn.key, bitmap) },
-                                onApplyUser = { applyUserSticker(it) },
-                                onDeleteUser = { deleteStickers(listOf(it)) },
-                                onDeleteUsers = { deleteStickers(it) },
-                                onClear = { clearLiveSticker() },
-                            )
-                        },
                         onBack = { session.onBackPressed() },
                         onAddMoreImages = { pickOpenImages(window, append = true) },
                         onShowSaveDialog = { openExportSheet() },
@@ -1879,7 +1740,6 @@ fun launchDesktopWindow() = application {
                         // ADR-0046-D5: About is in the application menu, not the editor toolbar.
                         onGoAboutScreen = null,
                         onClearWatermark = { clearLiveSticker() },
-                        // UI refresh phase 4: the new phone shell's sticker panels (narrow windows).
                         stickers = EditorStickerBinding(
                             stickers = stickers,
                             onApplyBuiltIn = { builtIn, bitmap -> applyBuiltInSticker(builtIn.storageKey, bitmap) },
@@ -2042,211 +1902,6 @@ fun launchDesktopWindow() = application {
                 topBarStartInset = macTrafficLightsStartInset(),
             )
 
-            // C2: shared Android Compose export panel; Desktop only implements FS write + reveal/share edges.
-            if (showSaveSheet && legacyExport) {
-                val exportItems = sessionImages
-                // ADR-0028: export thumbs load via ProductAsyncImage; Coil memory cache handles hits.
-                val exportTotalFixed = exportItems.size
-                val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJob(
-                    isSaving = exportJobState.isSaving,
-                    isFinished = exportJobState.isFinished,
-                    successCount = exportJobState.successCount.coerceAtLeast(exportJobState.completedCount),
-                    failureCount = exportJobState.failureCount,
-                    processedCount = exportJobState.processedCount
-                        .coerceAtLeast(exportJobState.successCount + exportJobState.failureCount),
-                    totalCount = exportJobState.totalCount.takeIf { it > 0 } ?: exportTotalFixed,
-                )
-                val shareFile = if (exportItems.isEmpty()) lastSavedFile else {
-                    exportItems.asReversed().firstNotNullOfOrNull { info ->
-                        if (info.jobState is me.rosuh.easywatermark.data.model.JobState.Success) {
-                            (info.result?.data as? MediaRef)?.value?.let(::File)
-                        } else null
-                    }
-                }
-                val canShareOutputs = recovery.canShare && shareFile != null
-                val primaryLabel = when {
-                    recovery.isExporting -> stringResource(Res.string.dialog_save_exporting)
-                    canShareOutputs -> stringResource(Res.string.share)
-                    // Desktop is folder export, not phone album.
-                    else -> stringResource(Res.string.desktop_export)
-                }
-                val resultSummaryText = when {
-                    recovery.isExporting -> stringResource(
-                        Res.string.dialog_save_export_progress,
-                        recovery.processedCount,
-                        recovery.totalCount.coerceAtLeast(1),
-                    )
-                    recovery.isCancelled ->
-                        stringResource(Res.string.dialog_save_error_cancelled)
-                    recovery.isAllSuccess ->
-                        stringResource(
-                            Res.string.dialog_save_export_done_success,
-                            recovery.successCount,
-                            recovery.totalCount.coerceAtLeast(1),
-                        )
-                    recovery.isFinished && recovery.successCount > 0 && recovery.failureCount > 0 ->
-                        stringResource(
-                            Res.string.dialog_save_export_done_partial,
-                            recovery.successCount,
-                            recovery.totalCount.coerceAtLeast(1),
-                            recovery.failureCount,
-                        )
-                    recovery.isFinished && recovery.successCount == 0 ->
-                        stringResource(
-                            Res.string.dialog_save_export_done_failed,
-                            recovery.totalCount.coerceAtLeast(1),
-                        )
-                    else -> "${recovery.successCount}/${recovery.totalCount.coerceAtLeast(1)}"
-                }
-                val statusCd = if (recovery.isExporting) {
-                    stringResource(
-                        Res.string.dialog_save_export_cd_progress,
-                        recovery.processedCount,
-                        recovery.totalCount.coerceAtLeast(1),
-                        recovery.successCount,
-                        recovery.failureCount,
-                    )
-                } else {
-                    stringResource(
-                        Res.string.dialog_save_export_cd_done,
-                        recovery.processedCount
-                            .coerceAtLeast(recovery.successCount + recovery.failureCount),
-                        recovery.successCount,
-                        recovery.failureCount,
-                        recovery.totalCount.coerceAtLeast(1),
-                    )
-                }
-                val destinationLine = stringResource(
-                    Res.string.dialog_save_destination_folder,
-                    outputDir.path,
-                )
-                val filenamePolicyLine = stringResource(Res.string.dialog_save_filename_policy_desktop)
-                val exportCountTotal =
-                    if (recovery.isExporting || recovery.isFinished) {
-                        recovery.totalCount.coerceAtLeast(exportTotalFixed.coerceAtLeast(1))
-                    } else {
-                        0
-                    }
-                val exportCountSuccess =
-                    if (recovery.isExporting || recovery.isFinished) recovery.successCount else 0
-                val exportCountFailure =
-                    if (recovery.isExporting || recovery.isFinished) recovery.failureCount else 0
-                val countsLine = if (exportCountTotal > 0) {
-                    stringResource(
-                        Res.string.dialog_save_export_counts,
-                        exportCountTotal,
-                        exportCountSuccess,
-                        exportCountFailure,
-                    )
-                } else {
-                    ""
-                }
-                // Show cancellation or failure without destination prose.
-                val outcomeDetailLine = when {
-                    recovery.isCancelled ->
-                        stringResource(Res.string.dialog_save_error_cancelled)
-                    recovery.isAllFailed ->
-                        stringResource(Res.string.dialog_save_error_generic)
-                    else -> ""
-                }
-                val chooseFolderLabel = stringResource(Res.string.desktop_choose_folder)
-                // Bottom sheet (not center dialog): matches phone export chrome; avoids
-                // floating mid-window panel on Desktop (owner 2026-08-10).
-                SaveExportSheetShell(
-                    items = exportItems,
-                    useLargeDialog = false,
-                    selectedFormat = outputFormat,
-                    quality = outputQuality,
-                    primaryActionLabel = primaryLabel,
-                    primaryActionEnabled = !exportJobState.isSaving && !busy,
-                    // Open folder depends on last explicit save (Export or Save As), not batch finished.
-                    showOpenGallery = lastSavedFile != null && !exportJobState.isSaving,
-                    exportListSubtitle = resultSummaryText,
-                    imageCount = exportTotalFixed,
-                    isExporting = recovery.isExporting,
-                    showCancelButton = recovery.showCancel,
-                    onCancelClick = { session.cancelExport() },
-                    showRetryFailedButton = recovery.showRetryFailed,
-                    onRetryFailedClick = { runBatchExport() },
-                    statusContentDescription = statusCd,
-                    destinationLine = destinationLine,
-                    filenamePolicyLine = filenamePolicyLine,
-                    countsLine = countsLine,
-                    outcomeDetailLine = outcomeDetailLine,
-                    exportTotalCount = exportCountTotal,
-                    exportSuccessCount = exportCountSuccess,
-                    exportFailureCount = exportCountFailure,
-                    onChooseDestination = pickExportFolder,
-                    chooseDestinationLabel = chooseFolderLabel,
-                    itemKey = { it.uri.value },
-                    onDismiss = {
-                        if (!exportJobState.isSaving) showSaveSheet = false
-                    },
-                    onFormatClick = { fmt ->
-                        scope.launch {
-                            userConfigRepo.updateFormat(fmt)
-                            outputFormat = fmt
-                        }
-                    },
-                    onQualityChange = { q ->
-                        scope.launch {
-                            userConfigRepo.updateCompressLevel(q)
-                            outputQuality = q
-                        }
-                    },
-                    onExportClick = {
-                        if (canShareOutputs) {
-                            // E09 share substitute: reveal folder of last real save (never preview).
-                            val file = shareFile
-                            if (file != null && Desktop.isDesktopSupported()) {
-                                try {
-                                    Desktop.getDesktop().open(file.parentFile ?: file)
-                                } catch (_: Throwable) {
-                                    status = exportErrorGeneric
-                                }
-                            }
-                        } else {
-                            runBatchExport()
-                        }
-                    },
-                    onOpenGalleryClick = {
-                        // E10 "open gallery" substitute: reveal output directory.
-                        val file = lastSavedFile
-                        if (file != null && Desktop.isDesktopSupported()) {
-                            try {
-                                Desktop.getDesktop().open(file.parentFile ?: file)
-                            } catch (t: Throwable) {
-                                status = "Open folder failed: ${t.message}"
-                            }
-                        }
-                    },
-                ) { info, thumbModifier ->
-                    val job = remember(
-                        info.uri,
-                        exportJobState.processedCount,
-                        exportJobState.successCount,
-                        exportJobState.failureCount,
-                        exportJobState.isSaving,
-                        exportJobState.isFinished,
-                    ) { info.jobState }
-                    me.rosuh.easywatermark.ui.save.ExportProgressOverlay(
-                        jobState = job,
-                        modifier = thumbModifier,
-                    ) {
-                        me.rosuh.easywatermark.ui.image.ProductAsyncImage(
-                            thumb = me.rosuh.easywatermark.ui.image.ProductThumb(
-                                ref = info.uri,
-                                maxEdgePx = me.rosuh.easywatermark.ui.image.ProductThumb.UI_THUMB_MAX_EDGE,
-                            ),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().background(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                            ),
-                        )
-                    }
-                }
-            }
             // Toast page: the window's one toast host (import, Save As, drop), `space-16` above
             // the bottom edge, in the colours of the screen on top. Desktop dialogs are layers
             // on this canvas stacked in creation order, so the host is a popup layer re-created

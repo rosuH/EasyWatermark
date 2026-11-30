@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -24,7 +23,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -57,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.MediaRef
@@ -75,29 +72,23 @@ import me.rosuh.easywatermark.shared.generated.resources.sticker_selected_count
 import me.rosuh.easywatermark.shared.generated.resources.sticker_delete_title
 import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.ui.EditorLayoutClass
-import me.rosuh.easywatermark.ui.EditorOptionItem
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
-import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.editorLayoutClass
-import me.rosuh.easywatermark.ui.compose.BuiltInSticker
-import me.rosuh.easywatermark.ui.compose.toStickerBitmap
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
-import me.rosuh.easywatermark.ui.iconPainter
-import me.rosuh.easywatermark.ui.label
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTestHost
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import org.jetbrains.compose.resources.stringResource
 import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker as PhoneBuiltInSticker
+import me.rosuh.easywatermark.ui.editor.tools.sticker.toStickerBitmap
 
 /**
  * Sticker contracts outside the phone tool's own suite (UI refresh phase 4-Z).
  *
- * - C2: the old 12-sticker catalog and `toStickerBitmap` (the old editor still ships them until phase 7).
+ * - C2: `toStickerBitmap`, the built-in art's rasteriser.
  * - The inspector (1.4): the old inline inspector's intents, moved to the five-group inspector's
  *   sticker group (UI refresh 5D) and run through `EditorScreen` without the legacy routing; the
  *   group's own suite is `ContentStickerInspectorGroupUiTest`.
@@ -204,26 +195,8 @@ internal fun EditorScreenUnderTest(
             waterMark = harness.mark,
             selectedImage = photo,
             templates = emptyList(),
-            icons = EditorUiIcons(
-                back = SharedProductDrawables.backPainter(),
-                addMoreImages = SharedProductDrawables.pickerImagePainter(),
-                save = SharedProductDrawables.savePainter(),
-                about = SharedProductDrawables.aboutPainter(),
-                templateList = SharedProductDrawables.templateListPainter(),
-            ),
             preview = preview,
             thumbnail = { _, _, thumbModifier -> Box(modifier = thumbModifier) },
-            optionItem = { spec, selected ->
-                val label = spec.type.label()
-                EditorOptionItem(
-                    icon = spec.type.iconPainter(),
-                    contentDescription = label,
-                    label = label,
-                    selected = selected,
-                )
-            },
-            colorOption = { _, _, _ -> },
-            iconOption = { _, _, _ -> },
             onBack = {},
             onAddMoreImages = {},
             onShowSaveDialog = {},
@@ -242,7 +215,6 @@ internal fun EditorScreenUnderTest(
             forcedOptionIndex = 1,
             onClearWatermark = harness::clear,
             overlayBackHandler = overlayBackHandler,
-            legacyEditor = false,
             stickers = harness.binding,
         )
     }
@@ -371,48 +343,8 @@ private class SolidPainter(
 class StickerPanelSheetUiTest {
 
     // -----------------------------------------------------------------------------------------
-    // C2 — built-in catalog and sticker bitmap
+    // C2 — sticker bitmap
     // -----------------------------------------------------------------------------------------
-
-    @Test
-    fun builtInCatalogFollowsContractOrderAndBothFileNameForms() {
-        assertEquals(
-            listOf(
-                "verified",
-                "original",
-                "no_ai",
-                "no_repost",
-                "do_not_copy",
-                "rights_reserved",
-                "sample",
-                "private",
-                "smiley",
-                "seal_original",
-                "no_reprint",
-                "anti_theft",
-            ),
-            BuiltInSticker.entries.map { it.key },
-        )
-        // One distinct drawable and one distinct label per entry — no copy-paste collisions.
-        assertEquals(12, BuiltInSticker.entries.map { it.drawable }.distinct().size)
-        assertEquals(12, BuiltInSticker.entries.map { it.label }.distinct().size)
-
-        BuiltInSticker.entries.forEach { builtIn ->
-            assertEquals(
-                builtIn,
-                BuiltInSticker.fromIcon(MediaRef("/tmp/stickers/icon-builtin-${builtIn.key}.png")),
-            )
-            assertEquals(
-                builtIn,
-                BuiltInSticker.fromIcon(MediaRef("C:\\Users\\rosu\\AppData\\icon_builtin_${builtIn.key}.png")),
-            )
-            assertTrue(builtIn.matches(MediaRef("C:\\mixed/dir\\icon-builtin-${builtIn.key}.png")))
-        }
-        assertNull(BuiltInSticker.fromIcon(MediaRef("C:\\Users\\rosu\\icon-user-1.png")))
-        // `copyright` was renamed to `rights_reserved` on purpose (C2) — stale files stop matching.
-        assertNull(BuiltInSticker.fromIcon(MediaRef("/tmp/icon-builtin-copyright.png")))
-        assertNull(BuiltInSticker.fromIcon(MediaRef.Empty))
-    }
 
     @Test
     fun stickerBitmapKeepsAspectRatioAtIconMaxEdgeAndAppliesNoTint() {

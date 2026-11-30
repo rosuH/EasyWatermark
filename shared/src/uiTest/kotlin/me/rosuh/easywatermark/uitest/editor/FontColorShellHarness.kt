@@ -26,10 +26,8 @@ import me.rosuh.easywatermark.font.FontStyleCapability
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.FontPanelEvent
 import me.rosuh.easywatermark.ui.FontPanelUiState
-import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTestHost
 import me.rosuh.easywatermark.uitest.kit.KitTheme
@@ -124,18 +122,8 @@ internal fun FontColorShellContent(shell: FontColorShell, layoutClass: EditorLay
         waterMark = shell.waterMark,
         selectedImage = photo,
         templates = emptyList(),
-        icons = EditorUiIcons(
-            back = SharedProductDrawables.backPainter(),
-            addMoreImages = SharedProductDrawables.pickerImagePainter(),
-            save = SharedProductDrawables.savePainter(),
-            about = SharedProductDrawables.aboutPainter(),
-            templateList = SharedProductDrawables.templateListPainter(),
-        ),
         preview = { modifier -> Box(modifier.testTag("testPreview")) },
         thumbnail = { _, _, modifier -> Box(modifier) },
-        optionItem = { _, _ -> },
-        colorOption = { _, _, _ -> },
-        iconOption = { _, _, _ -> },
         onBack = {},
         onAddMoreImages = {},
         onShowSaveDialog = {},
@@ -153,6 +141,5 @@ internal fun FontColorShellContent(shell: FontColorShell, layoutClass: EditorLay
             shell.backEnabled = enabled
             shell.onBack = onBack
         },
-        legacyEditor = false,
     )
 }

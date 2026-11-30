@@ -1567,7 +1567,7 @@ class SetupSafetyChecks(unittest.TestCase):
         self.assertEqual(["android.intent.extra.STREAM", uri], args[args.index("--eu") + 1:args.index("--eu") + 3])
         self.assertEqual("android.intent.action.SEND", args[args.index("-a") + 1])
         self.assertIn("--grant-read-uri-permission", args)
-        self.assertEqual(["ewm_legacy_editor", "false"], args[args.index("--ez") + 1:args.index("--ez") + 3])
+        self.assertNotIn("ewm_legacy_editor", args)
         self.assertEqual("1", args[args.index("-f") + 1])
 
     def test_partial_setup_failure_restores_and_backup_failure_never_deletes(self):

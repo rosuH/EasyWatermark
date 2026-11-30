@@ -100,35 +100,9 @@ class MotionPolicyTest {
         assertEquals(0.5f, m.easeLinear.transform(0.5f), 1e-6f)
     }
 
-    @Suppress("DEPRECATION")
-    @Test
-    fun compatMotionNames_followGuide12Mapping() {
-        val m = EwmTheme.motion
-        assertEquals(m.durPanel, m.optionPanelFadeMs)
-        assertEquals(m.durPanel, m.contentSizeMs)
-        assertEquals(m.durPanel, m.optionPanelSlideMs)
-        assertEquals(m.durView, m.shellShortMs)
-        // About's full-width slide keeps its 340 ms until ADR-0044-D1 replaces it.
-        assertEquals(340, m.shellMediumMs)
-        assertEquals(m.durQuick, m.exportCheckAppearMs)
-        assertEquals(m.durQuick, m.exportWipeMs)
-        assertEquals(m.durQuick, m.gallerySelectMs)
-        assertEquals(EwmMotionTokens.shellShortMs, m.shellShortMs)
-        assertEquals(EwmMotionTokens.optionPanelFadeMs, m.optionPanelFadeMs)
-        // Names v21 has no token for keep their pre-v21 values.
-        assertEquals(2500, m.logoSweepMs)
-        assertEquals(450, m.firstPreviewRevealMs)
-        assertEquals(900, m.textCaretBlinkMs)
-        assertEquals(0.8f, m.gallerySelectScale)
-        assertTrue(m.previewCrossfadeMaxMs >= m.previewCrossfadeMinMs)
-    }
-
-    @Suppress("DEPRECATION")
     @Test
     fun dialogAndColdLaunch_shortFamilyDurations() {
         assertEquals(240, EwmTheme.motion.durView)
-        assertEquals(EwmTheme.motion.durView, EwmTheme.motion.shellShortMs)
-        assertEquals(0.97f, EwmTheme.motion.contentEnterScale)
         assertEquals(240, motionDurationMs(MotionPolicy.Full, EwmTheme.motion.durView))
         assertEquals(96, motionDurationMs(MotionPolicy.Reduced, EwmTheme.motion.durView))
         assertEquals(0, motionDurationMs(MotionPolicy.Off, EwmTheme.motion.durView))
