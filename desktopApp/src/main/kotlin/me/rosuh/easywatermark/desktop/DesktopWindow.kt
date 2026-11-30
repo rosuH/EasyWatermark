@@ -379,6 +379,9 @@ fun launchDesktopWindow() = application {
     }
     me.rosuh.easywatermark.ui.StartupTrace.markOnce("app_create_end")
     val exportJobState by session.exportJobState.collectAsState()
+    // What the window composition reads of the export: whether it runs, which changes twice per
+    // export. Its counts change on every photo and are read inside the export's own composables.
+    val exportRunning by remember { derivedStateOf { exportJobState.isSaving } }
     // ///: the Desktop templates Room DB (commonMain Room via the desktopMain
     // BundledSQLiteDriver builder), now under the stable app-data dir and seeded from the shared desktopMain
     // seed resource on first creation (Chinese for `zh` locales, English otherwise). Room is
@@ -429,10 +432,13 @@ fun launchDesktopWindow() = application {
     // What the user should see of import, Save As and drop goes to a toast (Toast page); `status`
     // stays a log nobody reads.
     val toasts = rememberEwmToastState()
-    // Surface shared export progress when an explicit Save/Export batch is running.
-    LaunchedEffect(exportJobState.isSaving, exportJobState.completedCount, exportJobState.totalCount) {
-        if (exportJobState.isSaving && exportJobState.totalCount > 0) {
-            status = "Session export ${exportJobState.completedCount}/${exportJobState.totalCount}…"
+    // Surface shared export progress when an explicit Save/Export batch is running (collected, not
+    // read in composition: a progress tick must not recompose the window).
+    LaunchedEffect(session) {
+        session.exportJobState.collect { job ->
+            if (job.isSaving && job.totalCount > 0) {
+                status = "Session export ${job.completedCount}/${job.totalCount}…"
+            }
         }
     }
     // Import, Save As and batch export: long, and an import appends to the batch it read when it
@@ -451,6 +457,8 @@ fun launchDesktopWindow() = application {
     var outputQuality by remember { mutableStateOf(80) }
     // C2: product export chrome = shared SaveExportSheetShell; FS write/share stay platform edges.
     var showSaveSheet by remember { mutableStateOf(false) }
+    // The photos the last batch export ran on: its result shows for that batch only.
+    var exportRanOn by remember { mutableStateOf<List<MediaRef>?>(null) }
     // About open-source overlay (shared OpenSourceScreen; same as Android/iOS).
     var showOpenSource by remember { mutableStateOf(false) }
     // ADR-0042-D2 / ADR-0032-A3: the window background before any screen has composed (AWT
@@ -489,6 +497,10 @@ fun launchDesktopWindow() = application {
     // E0: Session owns product route; FileDialog stays Desktop edge.
     val launchUi by session.launchScreenUiStateFlow.collectAsState()
     val productRoute = ProductShellNav.routeFromLaunchUi(launchUi.uiState)
+    // Leaving the editor by any path closes its export: the next batch opens without it.
+    LaunchedEffect(productRoute) {
+        if (productRoute == ProductShellNav.Route.Launch) showSaveSheet = false
+    }
     val aboutReturn = ProductShellNav.routeFromLaunchUi(launchUi.aboutReturnUiState)
     val shellBase = ProductShellNav.overlayBase(productRoute, aboutReturn)
     val sessionImages = launchUi.selectedImageList
@@ -1349,6 +1361,7 @@ fun launchDesktopWindow() = application {
             }
             val runBatchExport: () -> Unit = {
                 val exportItems = sessionImages
+                exportRanOn = exportItems.map { it.uri }
                 scope.launch {
                     fileJobs += 1
                     try {
@@ -1405,8 +1418,8 @@ fun launchDesktopWindow() = application {
             }
             val exportBinding = me.rosuh.easywatermark.ui.export.EditorExportBinding(
                 open = showSaveSheet && !legacyExport,
-                running = exportJobState.isSaving,
-                onDismiss = { if (!exportJobState.isSaving) showSaveSheet = false },
+                running = exportRunning,
+                onDismiss = { if (!session.exportJobState.value.isSaving) showSaveSheet = false },
                 onCancel = { session.cancelExport() },
             ) {
                 val items = sessionImages
@@ -1444,6 +1457,7 @@ fun launchDesktopWindow() = application {
                         revealExportFolder,
                     ),
                     startEnabled = !busy,
+                    ranOn = exportRanOn,
                 )
             }
 

@@ -329,4 +329,10 @@
     <string name="desktop_menu_add_images">Ajouter des images…</string>
     <string name="desktop_menu_export">Exporter…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">Destination : galerie</string>
+    <string name="export_destination_photos">Destination : Photos</string>
+    <string name="export_destination_label">Destination</string>
+    <string name="export_choose_folder">Choisir un dossier</string>
+    <string name="export_view_in_folder">Voir dans le dossier</string>
+    <string name="export_failure_render">Impossible d'appliquer le filigrane. Réessayez.</string>
 </resources>

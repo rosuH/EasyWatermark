@@ -61,7 +61,7 @@
     <string name="text_typeface_italic">Kursiv</string>
     <string name="text_typeface_bold_italic">Fett und Kursiv</string>
     <string name="dialog_save_exporting">Export wird ausgeführt</string>
-    <string name="dialog_save_export_list_title">Liste exportieren(%1$s)</string>
+    <string name="dialog_save_export_list_title">Liste exportieren (%1$s)</string>
     <string name="dialog_open_in_gallery">In Galerie anzeigen</string>
     <string name="dialog_save_config_format">Format</string>
     <string name="dialog_save_config_quality">Qualität</string>
@@ -315,4 +315,10 @@
     <string name="desktop_menu_add_images">Bilder hinzufügen…</string>
     <string name="desktop_menu_export">Exportieren…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">Ziel: Galerie</string>
+    <string name="export_destination_photos">Ziel: Fotos</string>
+    <string name="export_destination_label">Ziel</string>
+    <string name="export_choose_folder">Ordner wählen</string>
+    <string name="export_view_in_folder">Im Ordner anzeigen</string>
+    <string name="export_failure_render">Das Wasserzeichen konnte nicht angewendet werden. Bitte erneut versuchen.</string>
 </resources>

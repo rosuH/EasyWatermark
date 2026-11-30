@@ -414,6 +414,8 @@ class IosProductRootHost(
     private var sheetExportFinished by mutableStateOf(false)
     private var sheetExportCancelRequested by mutableStateOf(false)
     private var sheetPhotosResult by mutableStateOf<PhotosPersistBatchResult?>(null)
+    /** The photos the last export ran on: its result shows for that batch only. */
+    private var exportRanOn by mutableStateOf<List<MediaRef>?>(null)
     /** Open-source licenses overlay (Android showOpenSource parity). */
     private var showOpenSource by mutableStateOf(false)
     /** Container-fit committed decode bucket; draft gestures always use the 720px policy bucket. */
@@ -985,14 +987,23 @@ class IosProductRootHost(
             val aboutReturn = ProductShellNav.routeFromLaunchUi(launchUi.aboutReturnUiState)
             val shellBase = ProductShellNav.overlayBase(productRoute, aboutReturn)
             val scope = rememberCoroutineScope()
+            // Leaving the editor by any path closes its export: the next batch opens without it.
+            LaunchedEffect(productRoute) {
+                if (productRoute == ProductShellNav.Route.Launch) showSaveSheet = false
+            }
 
             // Export, shared by the new editors' export (UI refresh phase 6: the phone Sheet, the
             // iPad inspector's export page) and the legacy editor's old sheet further down.
             val legacyExport = me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor
             val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
             val exportingLabel = stringResource(Res.string.dialog_save_exporting)
-            val runIosExportBatch: (Boolean) -> Unit = { retryFailedOnly ->
+            val runIosExportBatch: (Boolean) -> Unit = start@{ retryFailedOnly ->
+                // As when opening the export: Pending photos are not in the Session yet, so an
+                // export now would run on the Ready ones alone. Checked when Export or Retry starts.
+                if (progressiveImport.importInProgress) return@start
                 val exportItems = sessionImages
+                // The fixture's empty batch (one "preview" row) records none.
+                exportRanOn = exportItems.map { it.uri }.ifEmpty { null }
                 scope.launch {
                     val alreadyPersistedPaths = if (retryFailedOnly) {
                         sheetPhotosResult?.persistedPaths.orEmpty()
@@ -1084,14 +1095,16 @@ class IosProductRootHost(
                 val sharePath = sessionImages.asReversed().firstNotNullOfOrNull { info ->
                     if (info.jobState is JobState.Success) (info.result?.data as? MediaRef)?.value else null
                 }
-                val persistedPaths = sheetPhotosResult?.persistedPaths
+                val persistedResult = sheetPhotosResult
+                val persistedPaths = persistedResult?.persistedPaths
                 me.rosuh.easywatermark.ui.export.EditorExportPanel(
                     recovery = recovery,
                     items = me.rosuh.easywatermark.ui.export.editorExportItems(images, running = exporting, finished = finished) { info ->
                         val raw = info.jobState
                         // A render reaches Photos after the Session's success: only a photo that
-                        // reached Photos is done; one Photos refused failed (it needs the add-only
-                        // permission); after a cancel the rest has no mark.
+                        // reached Photos is done; one Photos refused failed (the permission reason
+                        // only when the edge said access was not granted, else the storage one);
+                        // after a cancel the rest has no mark.
                         if (raw is JobState.Success && finished && (persistedPaths != null || sheetExportCancelRequested)) {
                             val outPath = (raw.result.data as? MediaRef)?.value ?: (info.result?.data as? MediaRef)?.value
                             when {
@@ -1099,7 +1112,7 @@ class IosProductRootHost(
                                 sheetExportCancelRequested || persistedPaths == null -> JobState.Ready
                                 else -> JobState.Failure(
                                     me.rosuh.easywatermark.data.model.Result.failure<MediaRef>(
-                                        code = me.rosuh.easywatermark.session.ExportErrorCodes.PERMISSION,
+                                        code = photosPersistFailureCode(outPath, persistedResult),
                                     ),
                                 )
                             }
@@ -1131,7 +1144,8 @@ class IosProductRootHost(
                     share = me.rosuh.easywatermark.ui.export.EditorExportAction(
                         recovery.canShare && sharePath != null && !sheetExportCancelRequested,
                     ) { sharePath?.let(onShare) },
-                    startEnabled = !isBusy,
+                    startEnabled = !isBusy && !progressiveImport.importInProgress,
+                    ranOn = exportRanOn,
                 )
             }
 
@@ -1309,8 +1323,10 @@ class IosProductRootHost(
                             EditorProgressiveSlotPresentation(
                                 state = slotState,
                                 importInProgress = progressiveImport.importInProgress,
-                                onSelectReady = progressiveImport::requestFocusReady,
-                                onRetry = progressiveImport::requestRetry,
+                                // A running export owns the batch: a Ready pick republishes the
+                                // Session's selection and a retry adds a photo, so both wait.
+                                onSelectReady = { if (!isSaving) progressiveImport.requestFocusReady(it) },
+                                onRetry = { if (!isSaving) progressiveImport.requestRetry(it) },
                                 onRemove = progressiveImport::requestRemove,
                                 onPrioritize = progressiveImport::requestPrioritize,
                                 measuredCellPx = measuredFilmstripCellPx,

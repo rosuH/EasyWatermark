@@ -63,7 +63,7 @@
     <string name="text_typeface_italic">Itálico</string>
     <string name="text_typeface_bold_italic">Negrito Itálico</string>
     <string name="dialog_save_exporting">Exportando</string>
-    <string name="dialog_save_export_list_title">Exportar lista(%1$s)</string>
+    <string name="dialog_save_export_list_title">Exportar lista (%1$s)</string>
     <string name="dialog_open_in_gallery">Ver na Galeria</string>
     <string name="dialog_save_config_format">Formato</string>
     <string name="dialog_save_config_quality">Qualidade</string>
@@ -330,4 +330,10 @@
     <string name="desktop_menu_add_images">Adicionar imagens…</string>
     <string name="desktop_menu_export">Exportar…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">Destino: Galeria</string>
+    <string name="export_destination_photos">Destino: Fotos</string>
+    <string name="export_destination_label">Destino</string>
+    <string name="export_choose_folder">Escolher pasta</string>
+    <string name="export_view_in_folder">Ver na pasta</string>
+    <string name="export_failure_render">Não foi possível aplicar a marca d'água. Tente de novo.</string>
 </resources>

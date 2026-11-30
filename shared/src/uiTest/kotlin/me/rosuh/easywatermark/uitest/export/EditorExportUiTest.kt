@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -29,12 +31,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Offset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -48,8 +52,10 @@ import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.session.ExportErrorCodes
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.EditorUiIcons
+import me.rosuh.easywatermark.ui.LocalPreviewInteraction
 import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
+import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.export.EditorExportAction
 import me.rosuh.easywatermark.ui.export.EditorExportBinding
@@ -101,6 +107,16 @@ class EditorExportUiTest {
         var backEnabled = false
         var onBack: () -> Unit = {}
 
+        /** The editor's own ‹ (leaving the editor) and Add images, as the host got them. */
+        var leaves = 0
+        var adds = 0
+
+        /** Whether the stage takes watermark edits (the preview's interaction), as last composed. */
+        var gestures: Boolean? = null
+
+        /** False: the quality store has not answered yet (the panel keeps showing the old value). */
+        var persistQuality = true
+
         fun run(processed: Int, jobs: List<JobState>) {
             recovery = state(saving = true, finished = false, ok = jobs.count { it is JobState.Success }, failed = 0, processed = processed)
             this.jobs = jobs
@@ -136,7 +152,7 @@ class EditorExportUiTest {
             quality = host.quality,
             destination = host.destination,
             onFormatChange = { host.formats += it; host.format = it },
-            onQualityChange = { host.qualities += it; host.quality = it },
+            onQualityChange = { host.qualities += it; if (host.persistQuality) host.quality = it },
             onExport = { host.exports++ },
             onCancel = { host.cancels++ },
             onRetryFailed = { host.retries++ },
@@ -161,13 +177,17 @@ class EditorExportUiTest {
                     about = SharedProductDrawables.aboutPainter(),
                     templateList = SharedProductDrawables.templateListPainter(),
                 ),
-                preview = { modifier -> Box(modifier.background(Color.White)) },
+                preview = { modifier ->
+                    val interaction = LocalPreviewInteraction.current
+                    SideEffect { host.gestures = interaction?.watermarkGestures }
+                    Box(modifier.background(Color.White))
+                },
                 thumbnail = { _, _, modifier -> Box(modifier) },
                 optionItem = { _, _ -> },
                 colorOption = { _, _, _ -> },
                 iconOption = { _, _, _ -> },
-                onBack = {},
-                onAddMoreImages = {},
+                onBack = { host.leaves++ },
+                onAddMoreImages = { host.adds++ },
                 onShowSaveDialog = { host.opens++; host.open = true },
                 onGoAboutScreen = null,
                 onImageSelected = {},
@@ -229,6 +249,9 @@ class EditorExportUiTest {
 
     private val phone = DpSize(390.dp, 844.dp)
     private val desktop = DpSize(1280.dp, 800.dp)
+
+    /** A short window (from 600 wide, under 560 high): the rail layout with the tabbed inspector. */
+    private val short = DpSize(900.dp, 500.dp)
     private val folder = EditorExportDestination.Folder("~/Pictures") {}
 
     /** Format and quality write what the old sheet wrote: the format on a choice, quality at each step; PNG disables quality. */
@@ -412,6 +435,161 @@ class EditorExportUiTest {
         node(EditorExportTags.format(ImageFormat.PNG)).performClick()
         waitForIdle()
         assertEquals(listOf(ImageFormat.PNG), host.formats)
+    }
+
+    /**
+     * 6-R item 1: while the batch exports on an inspector window, the stage takes no watermark edits,
+     * Add images and the ‹ that leaves are disabled, and the export page covers the tools; all of it
+     * comes back when the export ends.
+     */
+    @Test
+    fun page_runningExportLocksTheBatch() = runExport(desktop, folder) { host ->
+        node(EditorTestTags.inspectorGroup(EditorTool.Content)).assertExists()
+        assertEquals(true, host.gestures)
+        openExport()
+        node(EditorTestTags.inspectorGroup(EditorTool.Content)).assertDoesNotExist()
+        node(EditorExportTags.Primary).performClick()
+        runOnIdle { host.run(processed = 1, jobs = listOf(done, JobState.Ing, JobState.Ready)) }
+        waitForIdle()
+        assertEquals(false, host.gestures, "no watermark edits on the stage while the batch exports")
+        node("sharedComposeAddMoreButton").assertIsNotEnabled()
+        node(EditorTestTags.Back).assertIsNotEnabled()
+        node("sharedComposeAddMoreButton").performClick()
+        node(EditorTestTags.Back).performClick()
+        waitForIdle()
+        assertEquals(0, host.adds)
+        assertEquals(0, host.leaves)
+        node(EditorTestTags.inspectorPage("export")).assertExists()
+        runOnIdle { host.finish(listOf(done, done, done)) }
+        waitForIdle()
+        assertEquals(true, host.gestures)
+        node("sharedComposeAddMoreButton").assertIsEnabled()
+        node(EditorTestTags.Back).assertIsEnabled()
+    }
+
+    /** 6-R item 1, phone: the locked Sheet is modal, so a touch on the editor under it reaches nothing. */
+    @Test
+    fun sheet_runningExportCoversTheEditor() = runExport(phone, EditorExportDestination.Album) { host ->
+        openExport()
+        runOnIdle { host.run(processed = 0, jobs = listOf(JobState.Ing, JobState.Ready, JobState.Ready)) }
+        waitForIdle()
+        node("sharedComposeAddMoreButton").performClick()
+        waitForIdle()
+        assertEquals(0, host.adds, "the Sheet's scrim takes the touch")
+        node(EditorExportTags.Content).assertExists()
+    }
+
+    /**
+     * 6-R item 2: the toolbar's ‹ takes the export-first path of system Back and Esc: an idle export
+     * page closes (the editor stays), then ‹ leaves the editor.
+     */
+    @Test
+    fun page_toolbarBackClosesAnIdleExportFirst() = runExport(desktop, folder) { host ->
+        openExport()
+        node(EditorTestTags.Back).performClick()
+        waitForIdle()
+        node(EditorTestTags.inspectorPage("export")).assertDoesNotExist()
+        assertTrue(!host.open)
+        assertEquals(0, host.leaves)
+        node(EditorTestTags.Back).performClick()
+        assertEquals(1, host.leaves)
+    }
+
+    /** 6-R items 1 and 2 on the rail layout: its ‹ and add cell wait for a running export; an idle page closes first. */
+    @Test
+    fun rail_backAndAddFollowTheExport() = runExport(short, EditorExportDestination.Photos, theme = KitTheme.DarkTouch) { host ->
+        node(EditorTestTags.RailLayout).assertExists()
+        openExport()
+        node(EditorExportTags.Primary).performClick()
+        runOnIdle { host.run(processed = 0, jobs = listOf(JobState.Ing, JobState.Ready, JobState.Ready)) }
+        waitForIdle()
+        node(EditorTestTags.Back).assertIsNotEnabled()
+        node("sharedComposeAddMoreButton").assertIsNotEnabled()
+        node(EditorTestTags.Back).performClick()
+        node("sharedComposeAddMoreButton").performClick()
+        assertEquals(0, host.leaves)
+        assertEquals(0, host.adds)
+        runOnIdle { host.finish(listOf(done, done, done)) }
+        waitForIdle()
+        node(EditorTestTags.Back).performClick()
+        waitForIdle()
+        node(EditorTestTags.inspectorPage("export")).assertDoesNotExist()
+        assertEquals(0, host.leaves)
+        node(EditorTestTags.Back).performClick()
+        assertEquals(1, host.leaves)
+    }
+
+    /**
+     * 6-R item 4: a drag 80 → 60 → 80 that ends before the store has answered (the panel still says
+     * 80) writes the final 80 too.
+     */
+    @Test
+    fun quality_lastStepIsWrittenBeforeTheStoreAnswers() = runExport(phone, EditorExportDestination.Album) { host ->
+        host.persistQuality = false
+        openExport()
+        val slider = onNode(
+            hasAnyAncestor(hasTestTag(EditorExportTags.Quality)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+            useUnmergedTree = true,
+        )
+        // 20…100 across the track: 80 (the thumb) at three quarters, 60 at the middle. One drag.
+        slider.performTouchInput {
+            down(Offset(width * 0.75f, centerY))
+            moveTo(Offset(width * 0.5f, centerY))
+            moveTo(Offset(width * 0.75f, centerY))
+            up()
+        }
+        waitForIdle()
+        assertEquals(listOf(60, 80), host.qualities)
+    }
+
+    /**
+     * 6-R item 6 (Desktop): Export activated from the keyboard leaves with its moment; focus goes to
+     * Cancel export, so Esc still reaches the page and cancels the run.
+     */
+    @Test
+    fun page_keyboardExportKeepsFocusForEsc() = runExport(desktop, folder) { host ->
+        openExport()
+        node(EditorExportTags.Primary).performSemanticsAction(SemanticsActions.RequestFocus)
+        node(EditorExportTags.Primary).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals(1, host.exports)
+        runOnIdle { host.run(processed = 0, jobs = listOf(JobState.Ing, JobState.Ready, JobState.Ready)) }
+        waitForIdle()
+        node(EditorExportTags.Cancel).assertIsFocused()
+        node(EditorExportTags.Cancel).performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertEquals(1, host.cancels, "Esc cancels the run")
+    }
+
+    /**
+     * 6-R item 5: a finished result shows for the photos it ran on only; once the batch has other
+     * photos the export is at its before-export moment (the job is left as it is). Without a record,
+     * as before.
+     */
+    @Test
+    fun resultShowsForTheBatchItRanOn() {
+        val three = (0..2).map { MediaRef("/p/$it.jpg") }
+        val four = three + MediaRef("/p/3.jpg")
+        fun panel(batch: List<MediaRef>, ranOn: List<MediaRef>?, saving: Boolean = false) = EditorExportPanel(
+            recovery = ExportRecoveryUi.fromJob(saving, !saving, 3, 0, 3, totalCount = 3),
+            items = editorExportItems(batch.map { ImageInfo(it, 10, 10, jobState = done) }, running = saving, finished = !saving),
+            format = ImageFormat.JPEG,
+            quality = 80,
+            destination = EditorExportDestination.Album,
+            onFormatChange = {},
+            onQualityChange = {},
+            onExport = {},
+            onCancel = {},
+            onRetryFailed = {},
+            ranOn = ranOn,
+        )
+        assertEquals(EditorExportStage.Done, panel(three, three).stage)
+        val grown = panel(four, three)
+        assertEquals(EditorExportStage.Ready, grown.stage)
+        assertTrue(grown.items.all { it.state == EwmExportItemState.Idle && it.failure == null })
+        assertEquals(EditorExportStage.Ready, panel(three.drop(1), three).stage)
+        assertEquals(EditorExportStage.Done, panel(four, null).stage)
+        assertEquals(EditorExportStage.Running, panel(four, three, saving = true).stage)
     }
 
     /** The pure mapping of the Session's jobs to rows: running order, failures this run, cancel. */

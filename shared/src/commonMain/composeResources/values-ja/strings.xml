@@ -330,4 +330,10 @@
     <string name="desktop_menu_add_images">画像を追加…</string>
     <string name="desktop_menu_export">エクスポート…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">保存先：ギャラリー</string>
+    <string name="export_destination_photos">保存先：写真</string>
+    <string name="export_destination_label">保存先</string>
+    <string name="export_choose_folder">フォルダを選択</string>
+    <string name="export_view_in_folder">フォルダで表示</string>
+    <string name="export_failure_render">ウォーターマークを適用できませんでした。もう一度お試しください。</string>
 </resources>

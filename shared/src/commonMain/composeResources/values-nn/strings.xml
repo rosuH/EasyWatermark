@@ -64,7 +64,7 @@
     <string name="text_typeface_bold">Feit</string>
     <string name="text_typeface_italic">Kursiv</string>
     <string name="text_typeface_bold_italic">Feit kursiv</string>
-    <string name="dialog_save_export_list_title">Utføringsliste(%1$s)</string>
+    <string name="dialog_save_export_list_title">Utføringsliste (%1$s)</string>
     <string name="dialog_open_in_gallery">Vis i galleri</string>
     <string name="dialog_save_config_format">Format</string>
     <string name="dialog_save_config_quality">Kvalitet</string>
@@ -327,4 +327,10 @@
     <string name="desktop_menu_add_images">Legg til bilete …</string>
     <string name="desktop_menu_export">Før ut …</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">Mål: Galleri</string>
+    <string name="export_destination_photos">Mål: Bilete</string>
+    <string name="export_destination_label">Mål</string>
+    <string name="export_choose_folder">Vel mappe</string>
+    <string name="export_view_in_folder">Vis i mappe</string>
+    <string name="export_failure_render">Kunne ikkje leggje på vassmerket. Røyn att.</string>
 </resources>

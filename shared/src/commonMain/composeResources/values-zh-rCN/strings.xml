@@ -344,4 +344,10 @@
     <string name="desktop_menu_add_images">添加图片…</string>
     <string name="desktop_menu_export">导出…</string>
     <string name="desktop_window_title">简单水印</string>
+    <string name="export_destination_album">目标：相册</string>
+    <string name="export_destination_photos">目标：照片</string>
+    <string name="export_destination_label">目标</string>
+    <string name="export_choose_folder">选择文件夹</string>
+    <string name="export_view_in_folder">在文件夹中查看</string>
+    <string name="export_failure_render">无法应用水印。请重试。</string>
 </resources>

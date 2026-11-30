@@ -130,6 +130,22 @@ class MainViewModel (
     private var iconImportJob: Job? = null
     private var pickerImportJob: Job? = null
 
+    private val _pickerImporting = MutableStateFlow(false)
+
+    /**
+     * True while picked photos are being added to the batch (probe and publish after the picker or
+     * the in-app gallery returned). An export started meanwhile would run on the batch before them,
+     * so the export waits (as iOS waits for its progressive import).
+     */
+    val pickerImporting: StateFlow<Boolean> = _pickerImporting.asStateFlow()
+
+    /** Records [job] as the running picker import; a replaced job ending does not clear the flag. */
+    private fun trackPickerImport(job: Job) {
+        pickerImportJob = job
+        _pickerImporting.value = true
+        job.invokeOnCompletion { if (pickerImportJob === job) _pickerImporting.value = false }
+    }
+
     init {
         // Phase 2: shared export loop uses Android port (wrap of legacy generateImage).
         exportPipeline = withTestmapExportControl(
@@ -448,12 +464,14 @@ class MainViewModel (
         if (selectedList.isEmpty()) return
         val before = launchScreenUiStateFlow.value
         pickerImportJob?.cancel()
-        pickerImportJob = launch {
-            val imageInfoList = withContext(Dispatchers.Default) {
-                selectedList.distinctBy { it.uri }.map { imageInfoWithProbedSize(it.uri) }
-            }
-            commitPickedImages(imageInfoList, selectedList, append, before)
-        }
+        trackPickerImport(
+            launch {
+                val imageInfoList = withContext(Dispatchers.Default) {
+                    selectedList.distinctBy { it.uri }.map { imageInfoWithProbedSize(it.uri) }
+                }
+                commitPickedImages(imageInfoList, selectedList, append, before)
+            },
+        )
     }
 
     fun process(action: Action) {
@@ -483,9 +501,11 @@ class MainViewModel (
             is Action.SystemPickerImageSelected -> {
                 val before = launchScreenUiStateFlow.value
                 pickerImportJob?.cancel()
-                pickerImportJob = launch(Dispatchers.Default) {
-                    enterEditorFromSystemUris(action.uriList, action.append, before)
-                }
+                trackPickerImport(
+                    launch(Dispatchers.Default) {
+                        enterEditorFromSystemUris(action.uriList, action.append, before)
+                    },
+                )
             }
         }
     }

@@ -224,8 +224,13 @@ fun EwmTopBar(
 object EwmTopBarDefaults {
     /** [EwmTopBar.navigation]: ‹ back, `EwmIconButton(Back, Strong)`. */
     @Composable
-    fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = stringResource(Res.string.cd_back)) {
-        EwmIconButton(EwmIcons.Back, label, onClick, modifier, variant = EwmIconButtonVariant.Strong)
+    fun BackButton(
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+        label: String = stringResource(Res.string.cd_back),
+        enabled: Boolean = true,
+    ) {
+        EwmIconButton(EwmIcons.Back, label, onClick, modifier, variant = EwmIconButtonVariant.Strong, enabled = enabled)
     }
 
     /** Editor bar [EwmTopBar.action]: 添加图片 as an `EwmIconButton(AddPhotos)` (phone bars use the icon). */
@@ -239,7 +244,14 @@ object EwmTopBarDefaults {
      * slot's argument (the toolbar gives way).
      */
     @Composable
-    fun AddPhotosButton(text: String, onClick: () -> Unit, iconOnly: Boolean, modifier: Modifier = Modifier, shortcut: String? = null) {
+    fun AddPhotosButton(
+        text: String,
+        onClick: () -> Unit,
+        iconOnly: Boolean,
+        modifier: Modifier = Modifier,
+        shortcut: String? = null,
+        enabled: Boolean = true,
+    ) {
         EwmButton(
             text,
             onClick,
@@ -250,6 +262,7 @@ object EwmTopBarDefaults {
             singleLine = true,
             iconOnly = iconOnly,
             shortcut = shortcut,
+            enabled = enabled,
         )
     }
 

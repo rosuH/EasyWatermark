@@ -218,7 +218,8 @@ fun EwmFilmstripCell(
 
 /**
  * The add tile (`__add`): the thumbnail's footprint in `field` with the `add-photos` glyph, only where no
- * bar above offers 添加图片 (the landscape rail). Labelled "Add images".
+ * bar above offers 添加图片 (the landscape rail). Labelled "Add images". Disabled ([enabled] false):
+ * no reaction, the glyph in `ink-3` as the kit's other disabled glyphs.
  */
 @Composable
 fun EwmFilmstripAddCell(
@@ -226,6 +227,7 @@ fun EwmFilmstripAddCell(
     modifier: Modifier = Modifier,
     orientation: Orientation = Orientation.Horizontal,
     interactionSource: MutableInteractionSource? = null,
+    enabled: Boolean = true,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val density = LocalEwmDensity.current
@@ -241,12 +243,18 @@ fun EwmFilmstripAddCell(
             else -> colors.field
         },
     )
-    val ink by animateEwmColorAsState(if (hovered || pressed) colors.ink else colors.ink2)
+    val ink by animateEwmColorAsState(
+        when {
+            !enabled -> colors.ink3
+            hovered || pressed -> colors.ink
+            else -> colors.ink2
+        },
+    )
     val label = stringResource(Res.string.ewm_content_film_add)
     val shape = RoundedCornerShape(EwmTheme.radius.radiusMd)
     Box(
         modifier
-            .clickable(source, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .size(if (vertical) metrics.cellLong else metrics.cellShort, if (vertical) metrics.cellShort else metrics.cellLong)
             .ewmFocusRing(source, shape, inset = true),

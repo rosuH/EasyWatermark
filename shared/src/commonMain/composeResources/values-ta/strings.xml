@@ -62,7 +62,7 @@
     <string name="text_typeface_bold">தடிமான</string>
     <string name="text_typeface_italic">சாய்வு</string>
     <string name="text_typeface_bold_italic">தடித்த சாய்வு</string>
-    <string name="dialog_save_export_list_title">ஏற்றுமதி பட்டியல்(%1$s)</string>
+    <string name="dialog_save_export_list_title">ஏற்றுமதி பட்டியல் (%1$s)</string>
     <string name="dialog_open_in_gallery">கேலரியில் பார்க்கவும்</string>
     <string name="dialog_save_config_format">வடிவம்</string>
     <string name="dialog_save_config_quality">தகுதி</string>
@@ -329,4 +329,10 @@
     <string name="desktop_menu_add_images">படங்களைச் சேர்…</string>
     <string name="desktop_menu_export">ஏற்றுமதி…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">இலக்கு: கேலரி</string>
+    <string name="export_destination_photos">இலக்கு: Photos</string>
+    <string name="export_destination_label">இலக்கு</string>
+    <string name="export_choose_folder">கோப்புறையைத் தேர்வுசெய்</string>
+    <string name="export_view_in_folder">கோப்புறையில் காட்டு</string>
+    <string name="export_failure_render">வாட்டர்மார்க்கைப் பயன்படுத்த முடியவில்லை. மீண்டும் முயலவும்.</string>
 </resources>

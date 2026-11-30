@@ -83,6 +83,9 @@ object EditorTestTags {
     /** The toolbar of the five-group layout. */
     const val Toolbar = "editorToolbar"
 
+    /** The inspector shell's ‹ that leaves the editor (the toolbar's, the rail's). */
+    const val Back = "editorBack"
+
     /** A group of the five-group inspector (title row and rows). */
     fun inspectorGroup(tool: EditorTool): String = "editorInspectorGroup-${tool.key}"
 

@@ -31,7 +31,7 @@ class EditorExportPanel(
     /** The Session's counts, as the old sheet read them (D5: the Session is the source of truth). */
     val recovery: ExportRecoveryUiState,
     /** One row per photo of the batch, in batch order ([editorExportItems]). */
-    val items: List<EditorExportItem>,
+    items: List<EditorExportItem>,
     val format: ImageFormat,
     /** JPEG quality 20–100 in steps of 20 (PNG keeps it, disabled). */
     val quality: Int,
@@ -54,10 +54,33 @@ class EditorExportPanel(
     val startEnabled: Boolean = true,
     /** The row's photo, filling the box the row gives it; the default loads the product thumb (ADR-0028). */
     val thumbnail: (@Composable (EditorExportItem) -> Unit)? = null,
+    /**
+     * The photos the job in [recovery] ran on (the batch when Export or Retry failed started); null
+     * when the host has not started one. A finished job's result belongs to that set only: once
+     * photos were added to or removed from the batch, the export shows the before-export moment
+     * for the batch as it is (the job itself is left as it is).
+     */
+    ranOn: Collection<MediaRef>? = null,
 ) {
-    val stage: EditorExportStage get() = editorExportStage(recovery)
+    /** False when the finished job ran on another set of photos than [items] ([ranOn]). */
+    val resultApplies: Boolean = editorExportResultApplies(ranOn, items.map { it.ref })
+
+    val stage: EditorExportStage get() = editorExportStage(recovery).let {
+        if (it != EditorExportStage.Running && !resultApplies) EditorExportStage.Ready else it
+    }
     val running: Boolean get() = stage == EditorExportStage.Running
+
+    /** One row per photo of the batch; without marks while a result of another set is not shown. */
+    val items: List<EditorExportItem> = if (resultApplies || editorExportStage(recovery) == EditorExportStage.Running) {
+        items
+    } else {
+        items.map { it.copy(state = EwmExportItemState.Idle, failure = null) }
+    }
 }
+
+/** Whether a finished job that ran on [ranOn] (null: none recorded) belongs to the batch [batch]: the same photos. */
+fun editorExportResultApplies(ranOn: Collection<MediaRef>?, batch: List<MediaRef>): Boolean =
+    ranOn == null || ranOn.toSet() == batch.toSet()
 
 /** A host action after the export, and whether it can run now (an output exists). */
 @Immutable

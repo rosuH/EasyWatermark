@@ -329,4 +329,10 @@
     <string name="desktop_menu_add_images">新增圖片…</string>
     <string name="desktop_menu_export">匯出…</string>
     <string name="desktop_window_title">簡單浮水印</string>
+    <string name="export_destination_album">目標：相簿</string>
+    <string name="export_destination_photos">目標：照片</string>
+    <string name="export_destination_label">目標</string>
+    <string name="export_choose_folder">選擇資料夾</string>
+    <string name="export_view_in_folder">在資料夾中檢視</string>
+    <string name="export_failure_render">無法套用浮水印。請重試。</string>
 </resources>

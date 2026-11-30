@@ -140,7 +140,13 @@ import org.jetbrains.compose.resources.stringResource
  * Back (Android system Back through [overlayBackHandler]) and Esc close the top layer: a panel's
  * back layer, a page or an expanded list; with nothing to close Back falls through to the host
  * (the exit confirm) and Esc does nothing. Reset view / Done stay above the photo in the preview
- * (ADR-0040-A1 is not implemented).
+ * (ADR-0040-A1 is not implemented). The toolbar's and the rail's ‹ take the same export-first path:
+ * an idle export page closes, a running one stays.
+ *
+ * While an export runs the batch belongs to it (the old sheet was modal): the stage takes no
+ * watermark edits (selection, drag, nudge, remove target, offset commits), Add images and the ‹
+ * that leaves are disabled, and the export page covers the tools. Photo pan / zoom and switching
+ * the photo in view stay (a filmstrip switch only moves the Session's current photo).
  */
 @Composable
 internal fun EditorInspectorScreen(
@@ -270,12 +276,14 @@ internal fun EditorInspectorScreen(
     }
 
     val typingWatermark = view.typing?.takeIf { it.kind == EditorTypingKind.EditWatermark }
+    // The export worker writes its results to the batch's photos: no edit may replace them meanwhile.
+    val batchRunning = exportPage?.running == true
     val interaction = PreviewInteraction(
         identity = selected?.uri?.value.orEmpty(),
         // Gestures while typing start from what the photo shows (the draft); they never write text.
         config = waterMark.withPreviewTextDraft(previewTextDraft),
         onConfig = events.onConfigChange,
-        watermarkGestures = view.typing == null,
+        watermarkGestures = view.typing == null && !batchRunning,
         onEditText = ::editText,
         onClear = {
             when {
@@ -338,6 +346,10 @@ internal fun EditorInspectorScreen(
         else -> dock.goBack()
     }
     overlayBackHandler(canGoBack) { goBack() }
+    // The ‹ that leaves the editor: an open export page first, as system Back and Esc.
+    fun leave() {
+        if (exportShown) goBack() else onBack()
+    }
 
     val sections = view.visibleTools.map { tool ->
         EwmInspectorSection(tool, stringResource(EditorToolCatalog.label(tool)), EditorToolCatalog.icon(tool, markMode))
@@ -431,10 +443,11 @@ internal fun EditorInspectorScreen(
                         selected = selected,
                         thumbnail = thumbnail,
                         onImageSelected = onImageSelected,
-                        onBack = onBack,
+                        onBack = ::leave,
                         onAddMoreImages = onAddMoreImages,
                         onGoAboutScreen = onGoAboutScreen,
                         keysEnabled = filmstripKeys,
+                        batchRunning = batchRunning,
                     )
                     stage(
                         Modifier
@@ -481,7 +494,8 @@ internal fun EditorInspectorScreen(
                         InspectorToolbar(
                             selected = selected,
                             exportOpen = exportShown,
-                            onBack = onBack,
+                            batchRunning = batchRunning,
+                            onBack = ::leave,
                             onAddMoreImages = onAddMoreImages,
                             onExport = ::toggleExport,
                             onGoAboutScreen = onGoAboutScreen,
@@ -633,6 +647,7 @@ private fun InspectorToolSync(
 private fun InspectorToolbar(
     selected: ImageInfoUi?,
     exportOpen: Boolean,
+    batchRunning: Boolean,
     onBack: () -> Unit,
     onAddMoreImages: () -> Unit,
     onExport: () -> Unit,
@@ -650,7 +665,7 @@ private fun InspectorToolbar(
         modifier = modifier,
         file = selected?.let { editorTopBarFile(it) },
         startInset = startInset,
-        navigation = { EwmTopBarDefaults.BackButton(onBack) },
+        navigation = { EwmTopBarDefaults.BackButton(onBack, Modifier.testTag(EditorTestTags.Back), enabled = !batchRunning) },
         action = { iconOnly ->
             Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
                 EwmTopBarDefaults.AddPhotosButton(
@@ -660,6 +675,7 @@ private fun InspectorToolbar(
                     // The toolbar composes both forms and places one: tag them apart.
                     Modifier.testTag(if (iconOnly) "sharedComposeAddMoreButtonIconOnly" else "sharedComposeAddMoreButton"),
                     shortcut = shortcuts.addImages,
+                    enabled = !batchRunning,
                 )
                 // Lead's ruling: the touch editor keeps About (ADR-0046-D4 not implemented). Desktop
                 // passes null: About is in its application menu.
@@ -719,6 +735,7 @@ private fun EditorRail(
     onAddMoreImages: () -> Unit,
     onGoAboutScreen: (() -> Unit)?,
     keysEnabled: () -> Boolean,
+    batchRunning: Boolean,
 ) {
     val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
     val space = EwmTheme.space
@@ -731,7 +748,7 @@ private fun EditorRail(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.heightIn(min = LocalEwmDensity.current.target).padding(top = space.space8), contentAlignment = Alignment.Center) {
-            EwmTopBarDefaults.BackButton(onBack)
+            EwmTopBarDefaults.BackButton(onBack, Modifier.testTag(EditorTestTags.Back), enabled = !batchRunning)
         }
         EditorPhoneFilmstrip(
             imageList,
@@ -745,7 +762,12 @@ private fun EditorRail(
             centerLocked = false,
             keysEnabled = keysEnabled,
             trailing = {
-                EwmFilmstripAddCell(onAddMoreImages, Modifier.testTag("sharedComposeAddMoreButton"), orientation = Orientation.Vertical)
+                EwmFilmstripAddCell(
+                    onAddMoreImages,
+                    Modifier.testTag("sharedComposeAddMoreButton"),
+                    orientation = Orientation.Vertical,
+                    enabled = !batchRunning,
+                )
             },
         )
         if (onGoAboutScreen != null) {

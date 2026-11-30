@@ -21,6 +21,8 @@ enum ImageExportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .photoLibraryAccessDenied:
+            // The Photos save edge passes this text to Kotlin, which reads it as "not authorised"
+            // (IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE, IosPhotosPersist.kt): keep the two in step.
             return "Photo library access was not granted."
         }
     }

@@ -290,4 +290,10 @@
     <string name="desktop_menu_add_images">Додати зображення…</string>
     <string name="desktop_menu_export">Експорт…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">Куди: галерея</string>
+    <string name="export_destination_photos">Куди: «Фото»</string>
+    <string name="export_destination_label">Куди</string>
+    <string name="export_choose_folder">Вибрати теку</string>
+    <string name="export_view_in_folder">Показати в теці</string>
+    <string name="export_failure_render">Не вдалося нанести водяний знак. Спробуйте ще раз.</string>
 </resources>

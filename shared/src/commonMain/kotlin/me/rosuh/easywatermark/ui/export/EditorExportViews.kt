@@ -14,12 +14,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
@@ -142,6 +147,7 @@ internal fun EditorExportSheet(binding: EditorExportBinding) {
     val held = remember { arrayOfNulls<EditorExportPanel>(1) }
     if (live != null) held[0] = live
     val panel = live ?: held[0] ?: return
+    val handoff = remember { ExportFocusHandoff() }
     val locked = panel.running || (binding.open && binding.running)
     EwmSheet(
         visible = binding.open,
@@ -149,7 +155,7 @@ internal fun EditorExportSheet(binding: EditorExportBinding) {
         title = stringResource(Res.string.desktop_export),
         locked = locked,
         closeButton = { EwmSheetCloseButton(binding.onDismiss, Modifier.testTag(EditorExportTags.Close), enabled = !locked) },
-        actions = { EditorExportActions(panel) },
+        actions = { EditorExportActions(panel, handoff) },
     ) {
         Column(
             Modifier
@@ -159,7 +165,7 @@ internal fun EditorExportSheet(binding: EditorExportBinding) {
             verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space16),
         ) {
             EditorExportOptions(panel, page = false)
-            EditorExportResults(panel)
+            EditorExportResults(panel, handoff)
         }
     }
 }
@@ -174,20 +180,45 @@ internal fun editorInspectorExportPage(binding: EditorExportBinding, onOpen: () 
     val title = stringResource(Res.string.desktop_export)
     val latest by rememberUpdatedState(binding)
     val open by rememberUpdatedState(onOpen)
+    val handoff = remember { ExportFocusHandoff() }
     return EditorInspectorExportPage(
         title = title,
         running = binding.running,
         onCancelExport = { latest.onCancel() },
-        footer = { EditorExportPageFooter(latest) },
+        footer = { EditorExportPageFooter(latest, handoff) },
         open = binding.open,
         onOpenChange = { if (it) open() else latest.onDismiss() },
     ) {
-        EditorExportPageBody(latest)
+        EditorExportPageBody(latest, handoff)
+    }
+}
+
+/**
+ * Keyboard focus across the export's moments (Desktop, ADR-0026-A6): 导出, 取消导出 and 重试失败
+ * leave the composition as soon as they have done their work, and focus that had been on one of
+ * them is gone with it, so the page's Esc (cancel) and Tab stop reaching it. A button of those that
+ * runs while it has focus arms the hand-off; the commit slot's first button of the next moment
+ * (取消导出 after 导出) then takes focus.
+ */
+@Stable
+private class ExportFocusHandoff {
+    val next = FocusRequester()
+    var armed = false
+}
+
+/** [onClick] of a button that ends its moment, armed when it runs with focus, and the modifier that tracks that focus. */
+@Composable
+private fun ExportFocusHandoff.ending(onClick: () -> Unit): Pair<Modifier, () -> Unit> {
+    val focused = remember { BooleanArray(1) }
+    val latest by rememberUpdatedState(onClick)
+    return Modifier.onFocusChanged { focused[0] = it.isFocused } to {
+        if (focused[0]) armed = true
+        latest()
     }
 }
 
 @Composable
-private fun EditorExportPageBody(binding: EditorExportBinding) {
+private fun EditorExportPageBody(binding: EditorExportBinding, handoff: ExportFocusHandoff) {
     val panel = binding.panel()
     val gutter = LocalEwmDensity.current.gutter
     Column(
@@ -201,14 +232,14 @@ private fun EditorExportPageBody(binding: EditorExportBinding) {
         Spacer(Modifier.height(EwmTheme.space.space12))
         Box(Modifier.fillMaxWidth().height(1.dp).ewmHairline(EwmEdge.Top, EwmTheme.colors.line))
         Spacer(Modifier.height(EwmTheme.space.space12))
-        EditorExportResults(panel)
+        EditorExportResults(panel, handoff)
     }
 }
 
 @Composable
-private fun ColumnScope.EditorExportPageFooter(binding: EditorExportBinding) {
+private fun ColumnScope.EditorExportPageFooter(binding: EditorExportBinding, handoff: ExportFocusHandoff) {
     val panel = binding.panel()
-    EditorExportActions(panel)
+    EditorExportActions(panel, handoff)
 }
 
 /** Format, quality and destination (ExportPhone "面板", ExportDesktop "选项"); disabled while the export runs. */
@@ -251,13 +282,17 @@ private fun EditorExportOptions(panel: EditorExportPanel, page: Boolean) {
 
 /**
  * Quality 20–100 in steps of 20, disabled for PNG (the value stays). The slider reports every frame;
- * like the old slider, each step it lands on is written once.
+ * like the old slider, each step it lands on is written once. Steps are compared with the last one
+ * this control asked for, not the stored value: a drag 80 → 60 → 80 that ends before the store has
+ * answered must still write the final 80.
  */
 @Composable
 private fun QualitySlider(panel: EditorExportPanel, label: String, labelWidth: androidx.compose.ui.unit.Dp?, modifier: Modifier) {
     val write by rememberUpdatedState(panel.onQualityChange)
     var shown by remember { mutableFloatStateOf(panel.quality.toFloat()) }
     var dragging by remember { mutableFloatStateOf(Float.NaN) }
+    // The last step written; none yet. Read and written only in the callback (no state).
+    val requested = remember { intArrayOf(Int.MIN_VALUE) }
     val value = if (dragging.isNaN()) panel.quality.toFloat().coerceIn(QualityRange) else shown
     EwmSlider(
         label = label,
@@ -267,7 +302,10 @@ private fun QualitySlider(panel: EditorExportPanel, label: String, labelWidth: a
             val next = stepped.coerceIn(QualityRange.start.toInt(), QualityRange.endInclusive.toInt())
             shown = next.toFloat()
             dragging = shown
-            if (next != panel.quality) write(next)
+            if (next != requested[0]) {
+                requested[0] = next
+                write(next)
+            }
         },
         onValueChangeFinished = { dragging = Float.NaN },
         modifier = modifier.testTag(EditorExportTags.Quality),
@@ -339,7 +377,7 @@ private fun Destination(panel: EditorExportPanel, page: Boolean) {
 
 /** The export list with its summary, retry and progress, plus the probes tests read (ExportList). */
 @Composable
-private fun EditorExportResults(panel: EditorExportPanel) {
+private fun EditorExportResults(panel: EditorExportPanel, handoff: ExportFocusHandoff) {
     val stage = panel.stage
     val r = panel.recovery
     val total = r.totalCount.coerceAtLeast(panel.items.size).coerceAtLeast(1)
@@ -360,6 +398,7 @@ private fun EditorExportResults(panel: EditorExportPanel) {
     val counts = if (stage == EditorExportStage.Ready) null else stringResource(Res.string.dialog_save_export_counts, processed, r.successCount, r.failureCount)
     val retryText = stringResource(Res.string.dialog_save_retry_failed)
     val progressCd = stringResource(Res.string.dialog_save_export_cd_progress, processed, total, r.successCount, r.failureCount)
+    val (retryFocus, retry) = handoff.ending(panel.onRetryFailed)
     Box {
         EwmExportList(
             heading = heading,
@@ -372,8 +411,8 @@ private fun EditorExportResults(panel: EditorExportPanel) {
                     // The page's retry carries its glyph (ExportDesktopStates "重试失败 … `retry`").
                     EwmButton(
                         retryText,
-                        panel.onRetryFailed,
-                        Modifier.testTag(EditorExportTags.RetryFailed),
+                        retry,
+                        Modifier.testTag(EditorExportTags.RetryFailed).then(retryFocus),
                         size = EwmButtonSize.Sm,
                         icon = EwmIcons.Retry,
                         enabled = panel.startEnabled,
@@ -449,32 +488,47 @@ private fun failureText(kind: ExportFailureUserKind): String = stringResource(
  * (Android 分享 · 在相册中查看 side by side or stacked; iOS 分享; Desktop 在文件夹中查看).
  */
 @Composable
-private fun EditorExportActions(panel: EditorExportPanel) {
-    when (panel.stage) {
-        EditorExportStage.Ready -> EwmButton(
-            stringResource(Res.string.desktop_export),
-            panel.onExport,
-            Modifier.testTag(EditorExportTags.Primary),
-            variant = EwmButtonVariant.Primary,
-            size = EwmButtonSize.Lg,
-            fill = true,
-            icon = EwmIcons.Export,
-            enabled = panel.startEnabled && panel.items.isNotEmpty(),
-        )
-        EditorExportStage.Running -> EwmButton(
-            stringResource(Res.string.dialog_save_cancel_export),
-            panel.onCancel,
-            Modifier.testTag(EditorExportTags.Cancel),
-            variant = EwmButtonVariant.Secondary,
-            size = EwmButtonSize.Lg,
-            fill = true,
-        )
-        else -> ResultActions(panel)
+private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHandoff) {
+    val stage = panel.stage
+    LaunchedEffect(stage) {
+        if (handoff.armed) {
+            handoff.armed = false
+            // False (or a throw on older runtimes) when this moment has no button to take it.
+            runCatching { handoff.next.requestFocus() }
+        }
+    }
+    val first = Modifier.focusRequester(handoff.next)
+    when (stage) {
+        EditorExportStage.Ready -> {
+            val (focus, export) = handoff.ending(panel.onExport)
+            EwmButton(
+                stringResource(Res.string.desktop_export),
+                export,
+                Modifier.testTag(EditorExportTags.Primary).then(first).then(focus),
+                variant = EwmButtonVariant.Primary,
+                size = EwmButtonSize.Lg,
+                fill = true,
+                icon = EwmIcons.Export,
+                enabled = panel.startEnabled && panel.items.isNotEmpty(),
+            )
+        }
+        EditorExportStage.Running -> {
+            val (focus, cancel) = handoff.ending(panel.onCancel)
+            EwmButton(
+                stringResource(Res.string.dialog_save_cancel_export),
+                cancel,
+                Modifier.testTag(EditorExportTags.Cancel).then(first).then(focus),
+                variant = EwmButtonVariant.Secondary,
+                size = EwmButtonSize.Lg,
+                fill = true,
+            )
+        }
+        else -> ResultActions(panel, first)
     }
 }
 
 @Composable
-private fun ResultActions(panel: EditorExportPanel) {
+private fun ResultActions(panel: EditorExportPanel, first: Modifier) {
     val buttons = buildList<@Composable (Modifier) -> Unit> {
         val share = panel.share
         if (share != null) {
@@ -494,8 +548,8 @@ private fun ResultActions(panel: EditorExportPanel) {
     }
     when (buttons.size) {
         0 -> Unit
-        1 -> buttons[0](Modifier.fillMaxWidth())
-        else -> ActionPair(buttons[0], buttons[1])
+        1 -> buttons[0](Modifier.fillMaxWidth().then(first))
+        else -> ActionPair({ buttons[0](it.then(first)) }, buttons[1])
     }
 }
 

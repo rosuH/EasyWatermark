@@ -365,6 +365,10 @@ class MainActivity : ComponentActivity() {
                                         viewModel.launchScreenUiStateFlow.value.uiState,
                                     ),
                                 )
+                            // Leaving the editor by any path closes its export: the next batch opens without it.
+                            LaunchedEffect(productRoute) {
+                                if (productRoute == ProductShellNav.Route.Launch) showSaveSheet = false
+                            }
                             val aboutReturn by viewModel.launchScreenUiStateFlow
                                 .map { ProductShellNav.routeFromLaunchUi(it.aboutReturnUiState) }
                                 .collectAsStateWithLifecycle(
@@ -419,12 +423,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
+                            // The photos the last export ran on: its result shows for that batch only.
+                            var exportRanOn by remember { mutableStateOf<List<me.rosuh.easywatermark.data.model.MediaRef>?>(null) }
                             val doExport: () -> Unit = {
                                 // Export always reads live Session list (mutable jobState/result).
-                                viewModel.saveImage(
-                                    context.contentResolver,
-                                    viewModel.launchScreenUiStateFlow.value.selectedImageList,
-                                )
+                                val batch = viewModel.launchScreenUiStateFlow.value.selectedImageList
+                                exportRanOn = batch.map { it.uri }
+                                viewModel.saveImage(context.contentResolver, batch)
                             }
 
                             // Export port returns MediaRef; convert at the Android Intent edge.
@@ -496,8 +501,12 @@ class MainActivity : ComponentActivity() {
                             val exportRunning by remember(viewModel) {
                                 viewModel.saveExportUiState.map { it.isSaving }.distinctUntilChanged()
                             }.collectAsStateWithLifecycle(viewModel.saveExportUiState.value.isSaving)
+                            // Photos still being added: an export now would miss them.
+                            val pickerImporting by viewModel.pickerImporting.collectAsStateWithLifecycle()
                             val startExport: () -> Unit = {
-                                if (viewModel.launchScreenUiStateFlow.value.selectedImageList.isNotEmpty()) {
+                                if (!viewModel.pickerImporting.value &&
+                                    viewModel.launchScreenUiStateFlow.value.selectedImageList.isNotEmpty()
+                                ) {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                         doExport()
                                     } else {
@@ -531,6 +540,8 @@ class MainActivity : ComponentActivity() {
                                     onRetryFailed = startExport,
                                     share = EditorExportAction(recovery.canShare && hasOutputs, shareExports),
                                     view = EditorExportAction(job.isFinished && hasOutputs, openFirstExport),
+                                    startEnabled = !pickerImporting,
+                                    ranOn = exportRanOn,
                                 )
                             }
                             val pickMultipleMedia =

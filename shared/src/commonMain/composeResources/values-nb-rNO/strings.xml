@@ -329,4 +329,10 @@
     <string name="desktop_menu_add_images">Legg til bilder…</string>
     <string name="desktop_menu_export">Eksporter…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">Mål: Galleri</string>
+    <string name="export_destination_photos">Mål: Bilder</string>
+    <string name="export_destination_label">Mål</string>
+    <string name="export_choose_folder">Velg mappe</string>
+    <string name="export_view_in_folder">Vis i mappe</string>
+    <string name="export_failure_render">Kunne ikke bruke vannmerket. Prøv igjen.</string>
 </resources>

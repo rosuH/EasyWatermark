@@ -143,11 +143,6 @@ fun ProductShellHost(
     val showAbout = route == ProductShellNav.Route.About
     val aboutCover = updateTransition(showAbout, label = "aboutOverlay")
     val aboutPresent = aboutCover.currentState || aboutCover.targetState
-    // About arrives from the end side (forward) and leaves towards it (back).
-    val aboutPosition = aboutCover.animateFloat(
-        transitionSpec = { placement.spec(arriving = targetState) },
-        label = "aboutPosition",
-    ) { shown -> if (shown) EwmPageMotion.InPlace else EwmPageMotion.Ahead }
     // The page under it leaves towards the start side and comes back from it.
     val underPosition = aboutCover.animateFloat(
         transitionSpec = { placement.spec(arriving = !targetState) },
@@ -297,23 +292,34 @@ fun ProductShellHost(
             // About's position below carries the motion; the visibility only keeps it composed.
             enter = EnterTransition.None,
             exit = ExitTransition.None,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = aboutPosition.value
-                    val differ = aboutGroundsDiffer()
-                    if (differ && !showAbout) {
-                        // Leaving over a page of the other set: gone at once, no blend of the two.
-                        alpha = 0f
-                    } else {
-                        translationX = placement.offsetPx(p)
-                        alpha = if (differ) 1f else placement.alpha(p)
-                    }
-                }
-                .drawBehind {
-                    if (aboutGroundsDiffer()) grounds[ProductShellNav.Route.About]?.let { drawRect(it) }
-                },
+            modifier = Modifier.fillMaxSize(),
         ) {
+            // About arrives from the end side (forward) and leaves towards it (back). Animated on the
+            // visibility's own transition (as the licences overlay is), so About stays composed until
+            // it has left: an exit with no animation of its own would drop it at the first frame and
+            // the page under it would fade in from an empty frame.
+            val aboutPosition = transition.animateFloat(
+                transitionSpec = { placement.spec(arriving = targetState == EnterExitState.Visible) },
+                label = "aboutPosition",
+            ) { state -> if (state == EnterExitState.Visible) EwmPageMotion.InPlace else EwmPageMotion.Ahead }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = aboutPosition.value
+                        val differ = aboutGroundsDiffer()
+                        if (differ && !showAbout) {
+                            // Leaving over a page of the other set: gone at once, no blend of the two.
+                            alpha = 0f
+                        } else {
+                            translationX = placement.offsetPx(p)
+                            alpha = if (differ) 1f else placement.alpha(p)
+                        }
+                    }
+                    .drawBehind {
+                        if (aboutGroundsDiffer()) grounds[ProductShellNav.Route.About]?.let { drawRect(it) }
+                    },
+            ) {
             // Open source licences is the hosts' overlay above this one: About under it is covered.
             Box(
                 Modifier
@@ -351,6 +357,7 @@ fun ProductShellHost(
                     content(ProductShellNav.Route.About)
                 }
                 if (openSourceOpen) CoverInputBlocker()
+            }
             }
         }
         }

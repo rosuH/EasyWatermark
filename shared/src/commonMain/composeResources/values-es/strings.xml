@@ -63,7 +63,7 @@
     <string name="text_typeface_italic">Cursiva</string>
     <string name="text_typeface_bold_italic">Cursiva negrita</string>
     <string name="dialog_save_exporting">Exportando</string>
-    <string name="dialog_save_export_list_title">Exportar lista(%1$s)</string>
+    <string name="dialog_save_export_list_title">Exportar lista (%1$s)</string>
     <string name="dialog_open_in_gallery">Ver en galería</string>
     <string name="dialog_save_config_format">Formato</string>
     <string name="dialog_save_config_quality">Calidad</string>
@@ -329,4 +329,10 @@
     <string name="desktop_menu_add_images">Añadir imágenes…</string>
     <string name="desktop_menu_export">Exportar…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">Destino: galería</string>
+    <string name="export_destination_photos">Destino: Fotos</string>
+    <string name="export_destination_label">Destino</string>
+    <string name="export_choose_folder">Elegir carpeta</string>
+    <string name="export_view_in_folder">Ver en carpeta</string>
+    <string name="export_failure_render">No se pudo aplicar la marca de agua. Inténtelo de nuevo.</string>
 </resources>

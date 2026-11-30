@@ -47,7 +47,7 @@
     <string name="dialog_cancel_exist_confirm">Annuleer</string>
     <string name="dialog_content_exist_confirm">Veranderingen ongedaanmaking?</string>
     <string name="text_paint_stroke">Lijn</string>
-    <string name="dialog_save_export_list_title">Lijst exporteren(%1$s)</string>
+    <string name="dialog_save_export_list_title">Lijst exporteren (%1$s)</string>
     <string name="dialog_save_config_quality">Kwaliteit</string>
     <string name="dialog_save_exporting">Aan het exporteren</string>
     <string name="pick_via_system">Systeemkiezer gebruiken</string>
@@ -315,4 +315,10 @@
     <string name="desktop_menu_add_images">Afbeeldingen toevoegen…</string>
     <string name="desktop_menu_export">Exporteren…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="export_destination_album">Bestemming: galerij</string>
+    <string name="export_destination_photos">Bestemming: Foto\'s</string>
+    <string name="export_destination_label">Bestemming</string>
+    <string name="export_choose_folder">Map kiezen</string>
+    <string name="export_view_in_folder">Tonen in map</string>
+    <string name="export_failure_render">Het watermerk kon niet worden toegepast. Probeer het opnieuw.</string>
 </resources>
