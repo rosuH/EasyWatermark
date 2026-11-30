@@ -176,6 +176,7 @@ internal fun EditorInspectorScreen(
     exportPage: EditorInspectorExportPage? = null,
     titleBar: EditorTitleBarInsets = EditorTitleBarInsets.None,
     shortcuts: EditorShortcutLabels = EditorShortcutLabels.None,
+    onRemovePhoto: ((ImageInfoUi) -> Unit)? = null,
 ) {
     val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
     val selected = selectedImage ?: imageList.firstOrNull()
@@ -276,6 +277,10 @@ internal fun EditorInspectorScreen(
     val typingWatermark = view.typing?.takeIf { it.kind == EditorTypingKind.EditWatermark }
     // The export worker writes its results to the batch's photos: no edit may replace them meanwhile.
     val batchRunning = exportPage?.running == true
+    // EditorDesktopMenus: the filmstrip's right-click Remove, Pointer only, never for the only
+    // photo, never while an export runs.
+    val filmstripRemove = onRemovePhoto?.takeIf { pointer && !batchRunning && imageList.size > 1 }
+    val filmstripRemoveMenu = remember(filmstripRemove, shortcuts.removePhoto) { filmstripRemove?.let { EditorFilmstripRemove(it, shortcuts.removePhoto) } }
     val interaction = PreviewInteraction(
         identity = selected?.uri?.value.orEmpty(),
         // Gestures while typing start from what the photo shows (the draft); they never write text.
@@ -445,6 +450,7 @@ internal fun EditorInspectorScreen(
                         onGoAboutScreen = onGoAboutScreen,
                         keysEnabled = filmstripKeys,
                         batchRunning = batchRunning,
+                        remove = filmstripRemoveMenu,
                     )
                     stage(
                         Modifier
@@ -526,6 +532,7 @@ internal fun EditorInspectorScreen(
                                     onImageSelected,
                                     centerLocked = !pointer,
                                     keysEnabled = filmstripKeys,
+                                    remove = filmstripRemoveMenu,
                                 )
                             }
                         }
@@ -733,6 +740,7 @@ private fun EditorRail(
     onGoAboutScreen: (() -> Unit)?,
     keysEnabled: () -> Boolean,
     batchRunning: Boolean,
+    remove: EditorFilmstripRemove?,
 ) {
     val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
     val space = EwmTheme.space
@@ -758,6 +766,7 @@ private fun EditorRail(
             // A short list from the top, picked by a tap (EditorLandscape), on both densities.
             centerLocked = false,
             keysEnabled = keysEnabled,
+            remove = remove,
             trailing = {
                 EwmFilmstripAddCell(
                     onAddMoreImages,

@@ -85,6 +85,12 @@ internal fun isDesktopResetViewChord(event: KeyEvent, mac: Boolean = isMacOs()):
         !event.isAltPressed &&
         (if (mac) event.isMetaPressed && !event.isCtrlPressed else event.isCtrlPressed && !event.isMetaPressed)
 
+/** [isDesktopResetViewChord]'s tooltip text, written as [DesktopFileCommand.label] writes the others: `⌘0`, `Ctrl+0`. */
+internal fun desktopResetViewLabel(mac: Boolean = isMacOs()): String = if (mac) "⌘0" else "Ctrl+0"
+
+/** The remove-photo key's hint in the filmstrip Menu (EditorDesktopMenus: 「移除」带快捷键提示「Delete」). */
+internal const val DesktopRemovePhotoKeyLabel = "Delete"
+
 /**
  * Delete in the editor (guide 07 "桌面"): [batch] without the first item [matches] picks, and the
  * one that becomes current (the next, else the one before). Null when nothing matches, or when it is

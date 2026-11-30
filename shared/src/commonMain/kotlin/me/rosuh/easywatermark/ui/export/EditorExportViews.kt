@@ -419,13 +419,10 @@ private fun EditorExportResults(panel: EditorExportPanel, handoff: ExportFocusHa
             status = editorExportBatchStatus(stage),
             retry = if (editorExportShowsRetry(stage)) {
                 {
-                    // The page's retry carries its glyph (ExportDesktopStates "重试失败 … `retry`").
-                    EwmButton(
+                    EwmExportListDefaults.RetryButton(
                         retryText,
                         retry,
                         Modifier.testTag(EditorExportTags.RetryFailed).then(retryFocus),
-                        size = EwmButtonSize.Sm,
-                        icon = EwmIcons.Retry,
                         enabled = panel.startEnabled,
                     )
                 }

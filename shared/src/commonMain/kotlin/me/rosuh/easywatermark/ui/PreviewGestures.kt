@@ -804,6 +804,8 @@ internal fun InteractiveOverlayPreview(
                             modifier = Modifier.testTag("previewResetView"),
                             variant = EwmIconButtonVariant.Filled,
                             enabled = !dragging && !transforming && !resetting,
+                            // The host's ⌘0 / Ctrl+0, as the toolbar tooltips show theirs (ADR-0046-D12).
+                            shortcut = selectionSink?.resetViewShortcut,
                         )
                     },
                     done = {

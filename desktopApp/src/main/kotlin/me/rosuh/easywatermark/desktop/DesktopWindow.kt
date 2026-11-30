@@ -1873,9 +1873,13 @@ fun launchDesktopWindow() = application {
                         shortcuts = me.rosuh.easywatermark.ui.editor.EditorShortcutLabels(
                             addImages = DesktopFileCommand.AddImages.label(),
                             export = DesktopFileCommand.Export.label(),
+                            resetView = desktopResetViewLabel(),
+                            removePhoto = DesktopRemovePhotoKeyLabel,
                         ),
                         resetViewRequest = resetViewRequest,
                         onRemoveCurrentPhoto = { removeCurrentPhoto() },
+                        // EditorDesktopMenus: the filmstrip's right-click Remove, the Delete key's path for that photo.
+                        onRemovePhoto = { removePhotoFromBatch(it.uri) },
                         onModalLayerChange = { editorModalLayer = it },
                         initialInspectorTab = e2eInspectorTab,
                         forcedOptionIndex = if (

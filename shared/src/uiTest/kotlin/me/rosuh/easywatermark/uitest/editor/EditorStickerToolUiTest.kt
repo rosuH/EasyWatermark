@@ -344,7 +344,7 @@ class EditorStickerToolUiTest {
         node("stickerManageDeleteSelected").assertExists()
         node(EditorTestTags.panelControl(EditorTool.Content, "stickers-delete")).assertIsEnabled().performClick()
         waitForIdle()
-        onNodeWithText("Delete stickers").assertExists()
+        onNodeWithText("Delete stickers?").assertExists()
         onNodeWithText("Cancel").performClick()
         waitForIdle()
         assertTrue(host.calls.none { it.startsWith("delete") }, "cancel deletes nothing")

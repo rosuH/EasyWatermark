@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,6 +62,7 @@ import me.rosuh.easywatermark.shared.generated.resources.editor_photo_next
 import me.rosuh.easywatermark.shared.generated.resources.editor_photo_position
 import me.rosuh.easywatermark.shared.generated.resources.editor_photo_previous
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_label
+import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_remove
 import me.rosuh.easywatermark.shared.generated.resources.ios_import_remove
 import me.rosuh.easywatermark.shared.generated.resources.ios_import_retry
 import me.rosuh.easywatermark.ui.EditorFilmstripInteraction
@@ -82,6 +84,14 @@ import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
 import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The photo cells' right-click Menu (EditorDesktopMenus 右键菜单): Remove, with its key hint
+ * [shortcut] (`Delete`), takes that photo out of the batch through [onRemove]. The shell passes one
+ * only where the Menu is offered (Pointer, more than one photo, no export running).
+ */
+@Immutable
+internal class EditorFilmstripRemove(val onRemove: (ImageInfoUi) -> Unit, val shortcut: String?)
 
 /** The filmstrip's height for the density: `filmstrip-touch` 64 / `filmstrip-pointer` 76. */
 @Composable
@@ -112,6 +122,7 @@ internal fun EditorPhoneFilmstrip(
     orientation: Orientation = Orientation.Horizontal,
     centerLocked: Boolean = true,
     keysEnabled: () -> Boolean = { true },
+    remove: EditorFilmstripRemove? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     if (progressive != null && progressive.state.slots.isNotEmpty()) {
@@ -133,13 +144,34 @@ internal fun EditorPhoneFilmstrip(
                 keysEnabled = keysEnabled,
                 trailing = trailing,
             ) { image, index, isSelected, onClick ->
-                EwmFilmstripCell(
-                    selected = isSelected,
-                    onClick = onClick,
-                    contentDescription = stringResource(Res.string.editor_photo_position, index + 1, count),
-                    orientation = orientation,
-                    thumbnail = { thumbnail(image, "image", Modifier.fillMaxSize()) },
-                )
+                val position = stringResource(Res.string.editor_photo_position, index + 1, count)
+                var menu by remember { mutableStateOf<EwmMenuAnchor?>(null) }
+                Box {
+                    EwmFilmstripCell(
+                        selected = isSelected,
+                        onClick = onClick,
+                        contentDescription = position,
+                        orientation = orientation,
+                        onContextMenu = if (remove != null) ({ menu = EwmMenuAnchor.AtWindow(it) }) else null,
+                        thumbnail = { thumbnail(image, "image", Modifier.fillMaxSize()) },
+                    )
+                    if (remove != null) {
+                        EwmMenu(
+                            expanded = menu != null,
+                            onDismissRequest = { menu = null },
+                            contentDescription = position,
+                            anchor = menu ?: EwmMenuAnchor.Trigger,
+                        ) {
+                            EwmMenuItem(
+                                stringResource(Res.string.ewm_content_film_remove),
+                                { remove.onRemove(image) },
+                                Modifier.testTag("editorFilmstripRemove:$index"),
+                                icon = EwmIcons.Close,
+                                shortcut = remove.shortcut,
+                            )
+                        }
+                    }
+                }
             }
         }
     } else if (trailing != null) {

@@ -47,8 +47,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -69,7 +71,9 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmSheetExit
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
+import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
 import org.jetbrains.compose.resources.stringResource
@@ -102,7 +106,9 @@ internal fun ewmSheetDragDismisses(dragged: Float, panelHeight: Int): Boolean =
  *   `EwmButton`s, one primary at a time ("导出", or a secondary "取消导出" while locked), stacked
  *   `space-8` apart; put two in a `Row` with weights to sit them side by side.
  * - Width: the window, at most `dock-max`, centred. Height: hugs the content, at most the window
- *   less `space-48` below the top safe area. Focus goes to its first control and stays inside.
+ *   less `space-48` below the top safe area. Focus goes to its first control and stays inside;
+ *   when the sheet has gone it goes back to the kit button that opened it (Pointer, or keyboard
+ *   input on touch).
  *
  * Built on the platform `Dialog` window rather than Material 3's `ModalBottomSheet`: the Sheet has
  * no text field (no IME work), the drag is a few lines of `draggable`, and only this way do the
@@ -122,7 +128,20 @@ fun EwmSheet(
 ) {
     val state = remember { MutableTransitionState(false) }
     state.targetState = visible
-    if (!state.currentState && !state.targetState && state.isIdle) return
+    val gone = !state.currentState && !state.targetState && state.isIdle
+    // Sheet page "关闭": focus goes back to the control that opened it ("导出") once the sheet has
+    // gone, on Pointer or when the keyboard is driving; a touch user's focus is the platform's.
+    val pointer = LocalEwmDensity.current == EwmDensity.Pointer
+    val inputModes = LocalInputModeManager.current
+    val opener = remember { arrayOfNulls<FocusRequester>(1) }
+    LaunchedEffect(visible) { if (visible) opener[0] = EwmFocusReturn.trigger }
+    LaunchedEffect(gone) {
+        if (!gone) return@LaunchedEffect
+        val back = opener[0] ?: return@LaunchedEffect
+        opener[0] = null
+        if (pointer || inputModes.inputMode == InputMode.Keyboard) back.requestFocusSafely()
+    }
+    if (gone) return
 
     val dismiss by rememberUpdatedState(onDismissRequest)
     // Only a shown, unlocked sheet can be closed; a leaving one (its exit is playing) takes no input.

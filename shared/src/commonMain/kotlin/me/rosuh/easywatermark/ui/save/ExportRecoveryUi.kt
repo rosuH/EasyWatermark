@@ -146,7 +146,7 @@ object ExportRecoveryUi {
         ExportFailureUserKind.SourceDecode ->
             "Could not read the image. Try another photo."
         ExportFailureUserKind.Render ->
-            "Could not apply the watermark."
+            "Could not apply the watermark. Try again."
         ExportFailureUserKind.Encode ->
             "Could not encode the image."
         ExportFailureUserKind.Permission ->

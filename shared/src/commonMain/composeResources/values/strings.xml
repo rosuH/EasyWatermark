@@ -3,7 +3,7 @@
 <!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
 <resources>
     <string name="app_name">Easy Watermark</string>
-    <string name="action_pick">Choose picture</string>
+    <string name="action_pick">Choose images</string>
     <string name="action_save">Save</string>
     <string name="action_settings">About</string>
     <string name="title_layout">Layout</string>
@@ -27,7 +27,7 @@
     <string name="tips_compress_create_uri_failed">Finished compressing, but failed to create the Uri. Please restart the app and try again. %1$s</string>
     <string name="title_text_style">Style</string>
     <string name="title_text_size">Size</string>
-    <string name="title_tile_mode">TileMode</string>
+    <string name="title_tile_mode">Tile mode</string>
     <string name="title_horizon_layout">Horizontal</string>
     <string name="title_vertical_layout">Vertical</string>
     <string name="title_text_color">Color</string>
@@ -53,8 +53,8 @@
     <string name="error_file_not_found">The image couldn\'t be opened or was not selected</string>
     <string name="dialog_export_to_gallery">Export to the album</string>
     <string name="share">Share</string>
-    <string name="desktop_save_as">Save As…</string>
-    <string name="desktop_save_as_dialog_title">Save As</string>
+    <string name="desktop_save_as">Save as…</string>
+    <string name="desktop_save_as_dialog_title">Save as</string>
     <string name="desktop_export">Export</string>
     <string name="desktop_choose_folder">Choose folder…</string>
     <string name="desktop_choose_folder_dialog_title">Choose export folder</string>
@@ -75,7 +75,7 @@
     <string name="crash_mail">Send email</string>
     <string name="tip_not_mail_found">No email app found. Copy the error message first.</string>
     <string name="config_default_water_mark_text">👋 DO NOT REDISTRIBUTE</string>
-    <string name="style_alpha">Alpha</string>
+    <string name="style_alpha">Opacity</string>
     <string name="tips_not_app_can_open_images">No file manager detected.</string>
     <string name="tips_choose_other_file_type">Invalid image</string>
     <string name="error_save_oom">Insufficient memory, please clean up the background and try again</string>
@@ -95,7 +95,7 @@
     <string name="text_typeface_normal">Normal</string>
     <string name="text_typeface_bold">Bold</string>
     <string name="text_typeface_italic">Italic</string>
-    <string name="text_typeface_bold_italic">Bold Italic</string>
+    <string name="text_typeface_bold_italic">Bold italic</string>
     <string name="font_panel_title">Font</string>
     <string name="font_row_label">Font</string>
     <string name="font_system_default">System default</string>
@@ -150,7 +150,7 @@
     <string name="dialog_save_export_counts">Processed %1$d · Succeeded %2$d · Failed %3$d</string>
     <string name="dialog_save_success_where">Saved %1$d item(s) to %2$s</string>
     <string name="dialog_save_error_source">Could not read the image. Try another photo.</string>
-    <string name="dialog_save_error_render">Could not apply the watermark.</string>
+    <string name="dialog_save_error_render">Could not apply the watermark. Try again.</string>
     <string name="dialog_save_error_encode">Could not encode the image.</string>
     <string name="dialog_save_error_permission">Permission needed to save. Check system settings.</string>
     <string name="dialog_save_error_oom">Not enough memory to export. Try fewer or smaller images.</string>
@@ -165,15 +165,15 @@
     <string name="copy_success">Copy success</string>
     <string name="copy_failed">Copy failed</string>
     <string name="store_not_found">No app store found.</string>
-    <string name="recovery_mode_closed">It\'s closed, please try again</string>
+    <string name="recovery_mode_closed">Recovery mode is off.</string>
     <string name="copy">Copy error message</string>
     <string name="recovery_mode_tips">The app crashed several times in a row and is now in recovery mode.</string>
     <string name="turn_off_recovery_mode">Turn off recovery mode</string>
     <string name="tips_input_text_can_not_be_empty">Content cannot be empty</string>
     <string name="back">Back</string>
-    <string name="dialog_title_template_edit">Edit Template</string>
+    <string name="dialog_title_template_edit">Edit template</string>
     <string name="dialog_title_edit_watermark">Edit watermark</string>
-    <string name="dialog_title_template_title">Template List</string>
+    <string name="dialog_title_template_title">Template list</string>
     <string name="tips_list_empty">Look pretty empty</string>
     <string name="dialog_button_add_template">Add</string>
     <string name="tips_use_this_template">Use this template?</string>
@@ -192,7 +192,7 @@
     <string name="sticker_deselect_all">Deselect all</string>
     <string name="sticker_selected_count">%1$d selected</string>
     <string name="sticker_delete_selected">Delete (%1$d)</string>
-    <string name="sticker_delete_title">Delete stickers</string>
+    <string name="sticker_delete_title">Delete stickers?</string>
     <string name="sticker_delete_batch_confirm">%1$d imported sticker(s) will be removed. Your original images are not affected.</string>
     <!-- Built-in sticker labels, in BuiltInSticker display order (ADR-0041 / sticker pack v3). -->
     <string name="sticker_label_verified">Verified</string>
@@ -230,7 +230,7 @@
     <string name="tips_ios_library_read_upsell_settings">Settings</string>
     <string name="tips_ios_library_read_upsell_dismiss">Not now</string>
     <string name="tips_ios_library_read_upsell_continue">Choose images anyway</string>
-    <string name="tips_no_image_selected">No Image Selected</string>
+    <string name="tips_no_image_selected">No image selected</string>
     <string name="tips_low_resolution_source">Low-resolution photo · %1$d × %2$d</string>
     <string name="cd_navigate_up">Navigate up</string>
     <string name="cd_add_more_images">Add more images</string>
@@ -379,7 +379,7 @@
     <string name="desktop_menu_file">File</string>
     <string name="desktop_menu_add_images">Add images…</string>
     <string name="desktop_menu_export">Export…</string>
-    <string name="desktop_window_title">EasyWatermark — Desktop</string>
+    <string name="desktop_window_title">Easy Watermark</string>
     <!-- ui-refresh phase 5 5D: keys of worker 5D go directly below this line -->
     <!-- ui-refresh phase 6 6A -->
     <!-- Export destination line on Android (guide 11 "导出的文案"). -->

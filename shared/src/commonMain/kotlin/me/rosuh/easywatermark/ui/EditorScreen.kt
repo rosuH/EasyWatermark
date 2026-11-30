@@ -22,6 +22,7 @@ import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.rememberEditorDockController
 import me.rosuh.easywatermark.ui.editor.EditorDockController
+import me.rosuh.easywatermark.ui.editor.EditorFilmstripRemove
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerHandoff
@@ -171,6 +172,12 @@ fun EditorScreen(
      */
     onRemoveCurrentPhoto: (() -> Unit)? = null,
     /**
+     * UI refresh 7B, host callback (Desktop, EditorDesktopMenus): remove this photo from the batch,
+     * from the filmstrip's right-click Menu (Pointer only). The Menu is offered only while the batch
+     * has more than one photo and no export runs. Null (the default) offers no Menu.
+     */
+    onRemovePhoto: ((ImageInfoUi) -> Unit)? = null,
+    /**
      * UI refresh 5-R: true while a layer of the editor holds the keyboard (a popover, a menu, a
      * dialog or sheet, the typing state), false otherwise and when the editor leaves. The host's
      * window-level commands (Desktop ⌘O, ⌘S, ⌘0 and its File menu), which see a key before the focused
@@ -217,6 +224,7 @@ fun EditorScreen(
     LaunchedEffect(resetViewRequest) {
         if (resetViewRequest > 0) stageSelection.resetView?.invoke()
     }
+    SideEffect { stageSelection.resetViewShortcut = shortcuts.resetView }
     // The kit's popovers, menus and dialogs inside the editor count here (they take the keyboard).
     val modalLayers = remember { EwmModalLayers() }
     ReportModalLayer(modalLayers, phoneDock, onModalLayerChange, exportOpen = export?.open == true)
@@ -268,6 +276,7 @@ fun EditorScreen(
                 typingCommit = typingCommit,
                 stageSelection = stageSelection,
                 exportOpen = export?.open == true,
+                filmstripRemove = remember(onRemovePhoto, shortcuts.removePhoto) { onRemovePhoto?.let { EditorFilmstripRemove(it, shortcuts.removePhoto) } },
             )
             if (export != null) EditorExportSheet(export)
         } else {
@@ -297,6 +306,7 @@ fun EditorScreen(
                 exportPage = export?.let { editorInspectorExportPage(it, onOpen = onShowSaveDialog) } ?: inspectorExportPage,
                 titleBar = titleBar,
                 shortcuts = shortcuts,
+                onRemovePhoto = onRemovePhoto,
             )
         }
     }

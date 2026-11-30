@@ -440,7 +440,7 @@ class EditorShellFixesUiTest {
     /** Item 5: a notice that wraps to two lines fits the stage band (the photo gives way), also with a list open. */
     @Test
     fun aTwoLineStageNoticeFits() = runComposeUiTest {
-        val long = "This font does not support the previous style. Style was set to Bold Italic."
+        val long = "This font does not support the previous style. Style was set to Bold italic."
         val noticePanel = object : EditorToolPanel {
             @Composable
             override fun ColumnScope.Rows(context: EditorToolPanelContext) {
@@ -514,7 +514,7 @@ class EditorShellFixesUiTest {
         val name = when (applied) {
             TextTypeface.Bold -> "Bold"
             TextTypeface.Italic -> "Italic"
-            TextTypeface.BoldItalic -> "Bold Italic"
+            TextTypeface.BoldItalic -> "Bold italic"
             else -> "Normal"
         }
         onNode(

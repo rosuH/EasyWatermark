@@ -193,7 +193,7 @@ class ContentTextToolUiTest {
     fun noTemplates_chipRowOffersAdd_whichTypesANewTemplate() = runContent(templates = emptyList()) { host ->
         clickText("Add")
         typing().assertExists()
-        onNodeWithText("Edit Template").assertExists()
+        onNodeWithText("Edit template").assertExists()
         node("templateEditField").assertExists()
         field().assertTextEquals("A", includeEditableText = true)
         // The photo does not follow a template being typed.
@@ -223,7 +223,7 @@ class ContentTextToolUiTest {
         click(EditorTestTags.panelControl(EditorTool.Content, "templateList"))
         click("templateEditButton-2")
         typing().assertExists()
-        onNodeWithText("Edit Template").assertExists()
+        onNodeWithText("Edit template").assertExists()
         field().assertTextEquals("B", includeEditableText = true)
         field().performTextReplacement("B2")
         click(EditorTestTags.TypingDone)

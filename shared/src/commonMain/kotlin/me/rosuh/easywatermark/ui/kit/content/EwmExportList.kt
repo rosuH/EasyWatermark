@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +49,9 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmPixelSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltipPopup
+import me.rosuh.easywatermark.ui.kit.overlays.ewmTooltipTrigger
+import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmTooltipState
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -135,10 +142,13 @@ fun EwmExportList(
 
 /** The specified parts of [EwmExportList]'s slots (ExportList page "整批"). */
 object EwmExportListDefaults {
-    /** [EwmExportList.retry]: 重试失败, a secondary sm `EwmButton`; shown when some failed or the export was cancelled. */
+    /**
+     * [EwmExportList.retry]: 重试失败, a secondary sm `EwmButton` with the `retry` glyph
+     * (ExportDesktopStates); shown when some failed or the export was cancelled.
+     */
     @Composable
     fun RetryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-        EwmButton(text, onClick, modifier, variant = EwmButtonVariant.Secondary, size = EwmButtonSize.Sm, enabled = enabled)
+        EwmButton(text, onClick, modifier, variant = EwmButtonVariant.Secondary, size = EwmButtonSize.Sm, icon = EwmIcons.Retry, enabled = enabled)
     }
 
     /**
@@ -162,7 +172,8 @@ object EwmExportListDefaults {
  * edge: portrait stays portrait), the file name ([stem] gives way with an ellipsis, [extension] stays;
  * always left to right), the pixel size (`value-sm`, `ink-2`) or, when failed, [failureText] (`caption`,
  * `danger`, wrapped whole), and the state mark at the end (its box always kept). The row is not
- * clickable; screen readers hear "name, size, state" (or the reason).
+ * clickable; screen readers hear "name, size, state" (or the reason). On Pointer a name whose stem
+ * is cut shows the whole name in a Tooltip while the row is hovered, as a cut template row does.
  */
 @Composable
 fun EwmExportListItem(
@@ -189,9 +200,13 @@ fun EwmExportListItem(
     val failed = state == EwmExportItemState.Failed
     val spoken = listOfNotNull(stem + extension, if (failed && failureText != null) failureText else size, stateText).joinToString(", ")
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Only a cut stem earns the Tooltip (hovering the row), and only on Pointer (touch has no hover).
+    var cut by remember(stem) { mutableStateOf(false) }
+    val tooltip = rememberEwmTooltipState(pointer && cut)
     Row(
         modifier
             .fillMaxWidth()
+            .ewmTooltipTrigger(tooltip, pointer && cut, touchLongPress = false)
             .clearAndSetSemantics { contentDescription = spoken }
             .heightIn(min = density.row)
             .padding(vertical = if (pointer) EwmTheme.space.space4 else EwmTheme.space.space8),
@@ -207,8 +222,18 @@ fun EwmExportListItem(
                     horizontalArrangement = if (rtl) Arrangement.End else Arrangement.Start,
                 ) {
                     val nameStyle = if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body
-                    EwmText(stem, Modifier.weight(1f, fill = false), style = nameStyle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                    EwmText(
+                        stem,
+                        Modifier.weight(1f, fill = false),
+                        style = nameStyle,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                        onTextLayout = { layout -> cut = layout.hasVisualOverflow || (layout.lineCount > 0 && layout.isLineEllipsized(0)) },
+                    )
                     EwmText(extension, style = nameStyle, color = colors.ink, maxLines = 1, softWrap = false)
+                    EwmTooltipPopup(tooltip, stem + extension, null)
                 }
                 if (!failed || failureText == null) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = if (rtl) Alignment.CenterEnd else Alignment.CenterStart) {

@@ -161,9 +161,18 @@ data class EditorTitleBarInsets(val top: Dp, val toolbarStart: Dp) {
     }
 }
 
-/** Shortcut display text for the toolbar's Pointer tooltips (`⌘⇧O`, `Ctrl+S`); null shows none. */
+/**
+ * Shortcut display text for the editor's Pointer tooltips and menu hints (`⌘⇧O`, `Ctrl+S`); null
+ * shows none. [resetView]: the stage's Reset view tooltip (`⌘0`, `Ctrl+0`); [removePhoto]: the
+ * filmstrip menu's Remove hint (EditorDesktopMenus: `Delete`).
+ */
 @Immutable
-data class EditorShortcutLabels(val addImages: String?, val export: String?) {
+data class EditorShortcutLabels(
+    val addImages: String?,
+    val export: String?,
+    val resetView: String? = null,
+    val removePhoto: String? = null,
+) {
     companion object {
         val None = EditorShortcutLabels(null, null)
     }

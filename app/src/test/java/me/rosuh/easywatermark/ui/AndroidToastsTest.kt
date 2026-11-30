@@ -54,7 +54,7 @@ class AndroidToastsTest {
     @Test
     fun noHost_goesToThePlatformToast() {
         val a = activity(focused = true)
-        AndroidToasts.show(a, "It's closed, please try again")
-        assertEquals("It's closed, please try again", ShadowToast.getTextOfLatestToast())
+        AndroidToasts.show(a, "Recovery mode is off.")
+        assertEquals("Recovery mode is off.", ShadowToast.getTextOfLatestToast())
     }
 }

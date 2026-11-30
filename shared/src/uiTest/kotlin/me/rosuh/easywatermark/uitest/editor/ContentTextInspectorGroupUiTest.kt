@@ -315,7 +315,7 @@ class ContentTextInspectorGroupUiTest {
         assertEquals(EditorInspectorListPresentation.Inline, ContentTextInspectorGroup.listPresentation(EditorDockList.Templates, EwmDensity.Pointer))
         assertEquals(EditorInspectorListPresentation.Inline, ContentTextInspectorGroup.listPresentation(EditorDockList.Templates, EwmDensity.Touch))
         node("templateListSheet").assertExists()
-        onNode(hasText("Template List") and hasAnyAncestor(hasTestTag(EditorTestTags.panel(EditorTool.Content))), useUnmergedTree = true).assertExists()
+        onNode(hasText("Template list") and hasAnyAncestor(hasTestTag(EditorTestTags.panel(EditorTool.Content))), useUnmergedTree = true).assertExists()
         runOnIdle { host.dock.expand(EditorDockList.Templates) }
         waitForIdle()
         runOnIdle { assertNull(host.dock.expandedList) }

@@ -40,6 +40,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmDelayedBusy
 import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltipPopup
 import me.rosuh.easywatermark.ui.kit.overlays.ewmTooltipTrigger
+import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmFocusReturnTarget
 import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmTooltipState
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -127,6 +128,8 @@ fun EwmButton(
     val leading: EwmGlyph? = if (showBusy) EwmIcons.Busy else icon
     val padStart = if (leading != null) metrics.padIcon else metrics.pad
     val tooltip = if (square || shortcut != null) rememberEwmTooltipState(enabled) else null
+    // A Sheet this button opens gives focus back to it when it closes (EwmSheet).
+    val (focusReturn, ran) = rememberEwmFocusReturnTarget()
 
     Box(
         modifier
@@ -135,8 +138,12 @@ fun EwmButton(
             .ewmTargetOverhang()
             // A shortcut tooltip is a pointer aid; touch long press shows the name only when the label is hidden.
             .then(if (tooltip != null) Modifier.ewmTooltipTrigger(tooltip, enabled, touchLongPress = square) else Modifier)
+            .then(focusReturn)
             .clickable(source, indication = null, enabled = enabled, role = Role.Button) {
-                if (!loading) onClick()
+                if (!loading) {
+                    ran()
+                    onClick()
+                }
             }
             .ewmMinimumTarget()
             .then(

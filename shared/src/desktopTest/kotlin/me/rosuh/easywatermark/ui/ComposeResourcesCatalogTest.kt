@@ -32,7 +32,7 @@ class ComposeResourcesCatalogTest {
     fun product_keys_en_match_default_catalog() {
         withJvmLocale(Locale.US) {
             runBlocking {
-                assertEquals("Choose picture", getString(Res.string.action_pick))
+                assertEquals("Choose images", getString(Res.string.action_pick))
                 assertEquals("Save", getString(Res.string.action_save))
                 assertEquals("About", getString(Res.string.about_title_about))
                 assertEquals("Choose images", getString(Res.string.tips_pick_image))
@@ -47,7 +47,7 @@ class ComposeResourcesCatalogTest {
                 val pick = getString(Res.string.action_pick)
                 val about = getString(Res.string.about_title_about)
                 // Must not silently fall back to EN for well-translated zh-rCN keys.
-                assertTrue(pick != "Choose picture", "action_pick should be translated, got: $pick")
+                assertTrue(pick != "Choose images", "action_pick should be translated, got: $pick")
                 assertTrue(about.isNotBlank())
                 assertTrue(pick.isNotBlank())
                 assertEquals("改用系统选择", getString(Res.string.pick_via_system))

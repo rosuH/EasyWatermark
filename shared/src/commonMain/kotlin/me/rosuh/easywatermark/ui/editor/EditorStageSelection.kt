@@ -42,6 +42,9 @@ internal class StageSelectionSink {
      * host's ⌘0 / Ctrl+0 reaches it through `EditorScreen(resetViewRequest)`.
      */
     var resetView: (() -> Boolean)? by mutableStateOf(null)
+
+    /** The host's accelerator for [resetView] (`⌘0`, `Ctrl+0`), shown in the button's tooltip; set by the editor shell. */
+    var resetViewShortcut: String? by mutableStateOf(null)
 }
 
 /**

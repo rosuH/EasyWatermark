@@ -3,6 +3,8 @@ package me.rosuh.easywatermark.ui.editor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -108,6 +110,9 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
+import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
+import me.rosuh.easywatermark.ui.theme.motionDurationMs
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -150,6 +155,8 @@ internal fun EditorPhoneScreen(
     stageSelection: StageSelectionSink? = null,
     /** The host's export Sheet is open (UI refresh phase 6): the top bar's Export shows expanded (ADR-0046-D14). */
     exportOpen: Boolean = false,
+    /** The filmstrip's right-click Remove (EditorDesktopMenus): offered on Pointer, for more than one photo, while no export is open. */
+    filmstripRemove: EditorFilmstripRemove? = null,
 ) {
     val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
@@ -318,8 +325,19 @@ internal fun EditorPhoneScreen(
                     )
                     if (layoutSpec.filmstrip == EditorFilmstripPlacement.UnderStage) {
                         // Expanded and typing give the filmstrip's height to the photo (guide 05: out
-                        // over dur-fast, back over dur-quick).
-                        AnimatedVisibility(view.filmstripVisible, enter = ewmFadeIn(), exit = ewmFadeOut()) {
+                        // over dur-fast, back over dur-quick once the dock has settled: "工具坞收起 …
+                        // 之后胶片条淡入"). Reduced and Off: the dock's height jumps, so nothing waits.
+                        val motionPolicy = currentMotionPolicy()
+                        val motion = EwmTheme.motion
+                        val dockTravels = motionAllowsTravel(motionPolicy) && !view.drawsFloating
+                        val filmstripIn = fadeIn(
+                            tween(
+                                durationMillis = motionDurationMs(motionPolicy, motion.durQuick),
+                                delayMillis = if (dockTravels) motion.durSheet else 0,
+                                easing = motion.easeStandard,
+                            ),
+                        )
+                        AnimatedVisibility(view.filmstripVisible, enter = filmstripIn, exit = ewmFadeOut()) {
                             Box(Modifier.fillMaxWidth().height(editorFilmstripHeight())) {
                                 EditorPhoneFilmstrip(
                                     imageList,
@@ -329,6 +347,7 @@ internal fun EditorPhoneScreen(
                                     onImageSelected,
                                     // A selected Single watermark takes the arrows on Pointer (ADR-0040-A3).
                                     keysEnabled = { !(pointer && stageSelection?.single == true) },
+                                    remove = filmstripRemove?.takeIf { pointer && !exportOpen && imageList.size > 1 },
                                 )
                             }
                         }

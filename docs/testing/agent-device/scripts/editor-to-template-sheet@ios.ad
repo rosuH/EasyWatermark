@@ -11,7 +11,7 @@ press id="editorTool-content"
 wait id="watermarkTextTemplateIcon"
 press id="watermarkTextTemplateIcon"
 wait id="editorPanel-templates"
-wait text "Template List"
+wait text "Template list"
 wait absent id="templateEditField" 5000
 press id="templateAddButton"
 wait id="templateEditField" 20000
