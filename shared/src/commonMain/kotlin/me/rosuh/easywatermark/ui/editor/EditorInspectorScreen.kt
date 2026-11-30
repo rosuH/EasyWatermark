@@ -707,23 +707,41 @@ private fun InspectorToolbar(
 }
 
 /**
- * The toolbar's photo: its file name when the reference is a file path (Desktop, iOS staged
- * files; a `content:` URI has no usable name, then only the size shows) and its pixel size; null
+ * The toolbar's photo: its file name when the reference is a file path the user knows (Desktop; a
+ * `content:` URI or an iOS working copy has none, then only the size shows) and its pixel size; null
  * while the size is unknown.
  */
 internal fun editorTopBarFile(image: ImageInfoUi): EwmTopBarFile? {
-    if (image.width <= 1 && image.height <= 1) return null
+    if (!editorPixelSizeKnown(image.width, image.height)) return null
     val (stem, extension) = editorFileNameParts(image.uri)
     return EwmTopBarFile(stem, extension, image.width, image.height)
 }
 
-/** [ref]'s file name split into stem and extension (with its dot), or nulls when it has no file name. */
+/**
+ * Whether a photo's pixel size is known. `ImageInfo` starts at 1 × 1 and an import that could not
+ * read the header keeps it there (iOS byte delivery, a failed Desktop/Android probe): that is "not
+ * known yet", never a size to show.
+ */
+internal fun editorPixelSizeKnown(width: Int, height: Int): Boolean =
+    width > 0 && height > 0 && (width > 1 || height > 1)
+
+/**
+ * Name prefixes of the working copies the app writes for a picked photo (iOS `IosSourceStager`:
+ * `ewm_src_<UUID>`, and the picker hand-off's provisional copy). The user never saw these names,
+ * and the iOS import keeps no original name, so such a photo has no file name to show.
+ */
+internal val EditorWorkingCopyNamePrefixes = listOf("ewm_src_", "ewm_import_provisional_")
+
+/**
+ * [ref]'s file name split into stem and extension (with its dot), or nulls when it has no file name
+ * the user knows (an Android `content:` URI, an app working copy).
+ */
 internal fun editorFileNameParts(ref: MediaRef): Pair<String?, String?> {
     val raw = ref.value
     if (raw.isBlank() || raw.startsWith("content:")) return null to null
     val path = raw.removePrefix("file://").substringBefore('?')
     val name = path.substringAfterLast('/').substringAfterLast('\\')
-    if (name.isBlank()) return null to null
+    if (name.isBlank() || EditorWorkingCopyNamePrefixes.any { name.startsWith(it) }) return null to null
     val dot = name.lastIndexOf('.')
     return if (dot <= 0 || dot == name.lastIndex) name to null else name.substring(0, dot) to name.substring(dot)
 }

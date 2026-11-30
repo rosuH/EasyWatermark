@@ -172,7 +172,8 @@ object EwmExportListDefaults {
  * edge: portrait stays portrait), the file name ([stem] gives way with an ellipsis, [extension] stays;
  * always left to right), the pixel size (`value-sm`, `ink-2`) or, when failed, [failureText] (`caption`,
  * `danger`, wrapped whole), and the state mark at the end (its box always kept). The row is not
- * clickable; screen readers hear "name, size, state" (or the reason). On Pointer a name whose stem
+ * clickable; screen readers hear "name, size, state" (or the reason). A size not known yet (0) is
+ * left out, never shown as a placeholder: the thumb box is then square. On Pointer a name whose stem
  * is cut shows the whole name in a Tooltip while the row is hovered, as a cut template row does.
  */
 @Composable
@@ -189,7 +190,8 @@ fun EwmExportListItem(
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
     val colors = EwmTheme.colors
-    val size = ewmPixelSize(widthPx, heightPx)
+    // No placeholder size: until the caller knows it (0 × 0), the row has no size line.
+    val size = if (widthPx > 0 && heightPx > 0) ewmPixelSize(widthPx, heightPx) else null
     val stateText = when (state) {
         EwmExportItemState.Idle -> null
         EwmExportItemState.Waiting -> stringResource(Res.string.ewm_content_export_waiting)
@@ -235,7 +237,7 @@ fun EwmExportListItem(
                     EwmText(extension, style = nameStyle, color = colors.ink, maxLines = 1, softWrap = false)
                     EwmTooltipPopup(tooltip, stem + extension, null)
                 }
-                if (!failed || failureText == null) {
+                if (size != null && (!failed || failureText == null)) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = if (rtl) Alignment.CenterEnd else Alignment.CenterStart) {
                         EwmText(size, style = EwmTheme.type.valueSm, color = colors.ink2, maxLines = 1, softWrap = false)
                     }

@@ -85,7 +85,7 @@ class EditorExportUiTest {
     )
 
     /** The host's export state and what each control asked of it. */
-    private class Host(size: DpSize, val destination: EditorExportDestination) {
+    private class Host(size: DpSize, val destination: EditorExportDestination, val photos: List<ImageInfoUi>) {
         var size by mutableStateOf(size)
         var open by mutableStateOf(false)
         var recovery by mutableStateOf(state(saving = false, finished = false, ok = 0, failed = 0, processed = 0))
@@ -145,7 +145,7 @@ class EditorExportUiTest {
         onDismiss = { if (!host.recovery.isExporting) host.open = false },
         onCancel = { host.cancels++ },
     ) {
-        val infos = photos.mapIndexed { i, p -> ImageInfo(p.uri, p.width, p.height, jobState = host.jobs[i]) }
+        val infos = host.photos.mapIndexed { i, p -> ImageInfo(p.uri, p.width, p.height, jobState = host.jobs[i]) }
         EditorExportPanel(
             recovery = host.recovery,
             items = editorExportItems(infos, running = host.recovery.isExporting, finished = host.recovery.isFinished),
@@ -167,9 +167,9 @@ class EditorExportUiTest {
     private fun Content(host: Host, theme: KitTheme, motion: MotionPolicy, layoutDirection: LayoutDirection) {
         KitTestHost(theme, host.size, motion, layoutDirection) {
             EditorScreen(
-                imageList = photos,
+                imageList = host.photos,
                 waterMark = WaterMark.default,
-                selectedImage = photos.first(),
+                selectedImage = host.photos.first(),
                 templates = emptyList(),
                 preview = { modifier ->
                     val interaction = LocalPreviewInteraction.current
@@ -204,9 +204,10 @@ class EditorExportUiTest {
         theme: KitTheme = if (size.width >= 800.dp) KitTheme.DarkPointer else KitTheme.DarkTouch,
         motion: MotionPolicy = MotionPolicy.Off,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        photos: List<ImageInfoUi> = this.photos,
         block: ComposeUiTest.(Host) -> Unit,
     ) = runSkikoComposeUiTest(size = Size(size.width.value, size.height.value), density = Density(1f)) {
-        val host = Host(size, destination)
+        val host = Host(size, destination, photos)
         setContent { Content(host, theme, motion, layoutDirection) }
         waitForIdle()
         block(host)
@@ -294,6 +295,49 @@ class EditorExportUiTest {
         node(EditorExportTags.RetryFailed).performClick()
         assertEquals(1, host.retries)
     }
+
+    /**
+     * An iOS batch: working copies named `ewm_src_<UUID>` (the import keeps no original name) and
+     * ImageInfo's 1 × 1 start where no header was read yet. Before the export every row reads
+     * "Photo N of M", like Android's unnamed `content:` photos; a size shows only once known, never
+     * as "1 × 1"; the working-copy name shows nowhere.
+     */
+    @Test
+    fun sheet_iosWorkingCopiesReadPositionAndNoPlaceholderSize() = runExport(
+        phone,
+        EditorExportDestination.Photos,
+        photos = listOf(
+            ImageInfoUi(MediaRef("/private/var/mobile/tmp/ewm_src_77F7CFDA-0B90-4F86-B1A2-0123456789AB")),
+            ImageInfoUi(MediaRef("/private/var/mobile/tmp/ewm_src_0C1D2E3F-4A5B-6C7D-8E9F-0123456789AB"), width = 4000, height = 6000),
+            ImageInfoUi(MediaRef("/private/var/mobile/tmp/ewm_src_FEDCBA98-7654-3210-FEDC-BA9876543210")),
+        ),
+    ) {
+        openExport()
+        exportRowSaying("Photo 1 of 3").assertExists()
+        exportRowSaying("Photo 2 of 3, 4000 × 6000").assertExists()
+        exportRowSaying("Photo 3 of 3").assertExists()
+        rowSaying("1 × 1").assertDoesNotExist()
+        rowSaying("ewm_src_").assertDoesNotExist()
+    }
+
+    /** The iPad / Desktop toolbar: a working copy shows its size only, never its internal name. */
+    @Test
+    fun page_toolbarHidesWorkingCopyName() = runExport(
+        desktop,
+        EditorExportDestination.Photos,
+        photos = List(3) { ImageInfoUi(MediaRef("/tmp/ewm_src_77F7CFDA-0B90-4F86-B1A2-01234567890$it"), width = 4000, height = 6000) },
+    ) {
+        rowSaying("4000 × 6000").assertExists()
+        rowSaying("ewm_src_").assertDoesNotExist()
+    }
+
+    /** A row of the export list whose spoken text is exactly [text] (no-break spaces compared as spaces). */
+    private fun ComposeUiTest.exportRowSaying(text: String) = onNode(
+        hasAnyAncestor(hasTestTag(EditorExportTags.Content)) and SemanticsMatcher("export row saying $text") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.replace(' ', ' ') == text }
+        },
+        useUnmergedTree = true,
+    )
 
     /** A failure shows its reason (never the exception), Retry failed in the summary, then the result actions (Android). */
     @Test

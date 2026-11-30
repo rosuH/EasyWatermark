@@ -9,6 +9,7 @@ import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.session.ExportErrorCodes
 import me.rosuh.easywatermark.ui.editor.editorFileNameParts
+import me.rosuh.easywatermark.ui.editor.editorPixelSizeKnown
 import me.rosuh.easywatermark.ui.kit.content.EwmExportBatchStatus
 import me.rosuh.easywatermark.ui.kit.content.EwmExportItemState
 import me.rosuh.easywatermark.ui.save.ExportFailureUserKind
@@ -103,10 +104,14 @@ sealed interface EditorExportDestination {
 data class EditorExportItem(
     val key: String,
     val ref: MediaRef,
-    /** The file name's stem, or null when the reference has none (an Android `content:` URI). */
+    /**
+     * The file name's stem, or null when the photo has no name the user knows (an Android `content:`
+     * URI, an iOS working copy): the row then says "Photo N of M".
+     */
     val stem: String?,
     /** The extension with its dot ("" when none). */
     val extension: String,
+    /** The pixel size; both 0 while it is not known (the row then shows no size). */
     val widthPx: Int,
     val heightPx: Int,
     val state: EwmExportItemState,
@@ -194,13 +199,14 @@ fun editorExportItems(
             else -> EwmExportItemState.Idle
         }
         val (stem, extension) = editorFileNameParts(info.uri)
+        val sized = editorPixelSizeKnown(info.width, info.height)
         EditorExportItem(
             key = info.uri.value,
             ref = info.uri,
             stem = stem,
             extension = extension.orEmpty(),
-            widthPx = info.width,
-            heightPx = info.height,
+            widthPx = if (sized) info.width else 0,
+            heightPx = if (sized) info.height else 0,
             state = state,
             failure = if (state == EwmExportItemState.Failed) ExportRecoveryUi.kindOfCode(code) else null,
         )

@@ -7,12 +7,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.ui.EDITOR_A1_MEDIUM_USES_INSPECTOR
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorListPresentation
 import me.rosuh.easywatermark.ui.inspectorCaptureTool
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorWidth
+import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarFile
 
 /**
  * The layout description both editor shells read (UI refresh phase 5; guide 04, Inspector,
@@ -140,6 +142,27 @@ class EditorLayoutSpecTest {
         assertEquals("README" to null, editorFileNameParts(MediaRef("/tmp/README")))
         assertEquals(null to null, editorFileNameParts(MediaRef("content://media/external/images/media/1000023")), "no usable name: size only")
         assertEquals(null to null, editorFileNameParts(MediaRef("")))
+        // iOS working copies (IosSourceStager): the user never saw these names; the import keeps none.
+        assertEquals(null to null, editorFileNameParts(MediaRef("/private/var/tmp/ewm_src_77F7CFDA-0B90-4F86-B1A2-0123456789AB")))
+        assertEquals(null to null, editorFileNameParts(MediaRef("file:///tmp/ewm_src_77F7CFDA.jpg")))
+        assertEquals(null to null, editorFileNameParts(MediaRef("/tmp/ewm_import_provisional_77F7CFDA")))
+        // Only the prefix marks a working copy: a user's file that merely mentions it keeps its name.
+        assertEquals("my_ewm_src_notes" to ".png", editorFileNameParts(MediaRef("/Users/a/my_ewm_src_notes.png")))
+    }
+
+    /** ImageInfo's 1 × 1 start (an import that read no header) is "size not known", never a size. */
+    @Test
+    fun toolbarSizeKnown() {
+        assertFalse(editorPixelSizeKnown(1, 1))
+        assertFalse(editorPixelSizeKnown(0, 0))
+        assertFalse(editorPixelSizeKnown(4000, 0))
+        assertTrue(editorPixelSizeKnown(4000, 6000))
+        assertTrue(editorPixelSizeKnown(2, 1))
+        assertNull(editorTopBarFile(ImageInfoUi(MediaRef("/tmp/a.jpg"), width = 1, height = 1)))
+        assertEquals(
+            EwmTopBarFile(null, null, 4000, 6000),
+            editorTopBarFile(ImageInfoUi(MediaRef("/tmp/ewm_src_77F7CFDA"), width = 4000, height = 6000)),
+        )
     }
 
     @Test

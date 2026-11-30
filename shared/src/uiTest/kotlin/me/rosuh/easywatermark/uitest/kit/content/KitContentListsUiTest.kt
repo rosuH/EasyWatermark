@@ -225,6 +225,8 @@ class KitContentListsUiTest {
             EwmExportListItem("tower", ".jpg", 1067, 1600, EwmExportItemState.Busy)
             EwmExportListItem("card", ".png", 640, 480, EwmExportItemState.Failed, failureText = "Storage problem.")
             EwmExportListItem("wait", ".png", 10, 10, EwmExportItemState.Waiting)
+            // A size not known yet (0): no size line, never a placeholder.
+            EwmExportListItem("unsized", ".heic", 0, 0, EwmExportItemState.Idle)
         }
     }) {
         onNodeWithText("Exported 1 / 3 (1 failed)").assertIsDisplayed()
@@ -233,6 +235,8 @@ class KitContentListsUiTest {
         onNode(hasContentDescription("tower.jpg, 1067\u00A0×\u00A01600, Exporting")).assertIsDisplayed()
         onNode(hasContentDescription("card.png, Storage problem., Export failed")).assertIsDisplayed()
         onNode(hasContentDescription("wait.png, 10\u00A0×\u00A010, Waiting to export")).assertIsDisplayed()
+        onNode(hasContentDescription("unsized.heic")).assertIsDisplayed()
+        onNodeWithText("0\u00A0×\u00A00").assertDoesNotExist()
     }
 
     @Test
