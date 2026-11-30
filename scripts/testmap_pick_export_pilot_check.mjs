@@ -13,11 +13,11 @@ const sequence = [
   ["Choose images", "launchPickImageButton"],
   ["Photo taken on test date", "photo", PICKER],
   ["Add", "button_add", PICKER],
-  ["Content", "editorTab-0"],
-  ["Original watermark", "watermarkTextContent"],
+  ["Content", "editorTool-content"],
+  ["Watermark text, Original watermark", "watermarkTextContent"],
   ["", "watermarkTextEditField"],
-  ["Confirm", "watermarkTextConfirm"],
-  ["Save", "sharedComposeSaveButton"],
+  ["Done", "editorTypingDone"],
+  ["Export", "sharedComposeSaveButton"],
   ["PNG", "format-png"],
   ["Export to album", "sharedComposeExportPrimary"],
   ["Unwanted future click", "unwanted-tail"],
@@ -46,7 +46,7 @@ const scene = () => {
   if (phase >= 3) nodes.push(visible("sharedComposeEditorScreen", "Editor"));
   if (phase === 6) nodes.push(visible("watermarkTextEditField", marker,
     { index: 2, ref: "field", editable: true, enabled: true, value: marker }));
-  if (phase >= 7) nodes.push(visible("watermarkTextContent", marker));
+  if (phase >= 7) nodes.push(visible("watermarkTextContent", "Watermark text, " + marker));
   if (phase >= 9) nodes.push(visible("format-png", "PNG", { selected: true }));
   if (phase >= 10) nodes.push(visible("sharedComposeExportCounts", "Processed 1 · Succeeded 1 · Failed 0"));
   return { nodes, refsGeneration: phase + 1, truncated: false };

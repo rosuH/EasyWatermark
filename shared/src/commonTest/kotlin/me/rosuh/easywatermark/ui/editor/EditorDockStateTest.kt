@@ -234,4 +234,64 @@ class EditorDockStateTest {
         assertFalse(usesPhoneEditorShell(me.rosuh.easywatermark.ui.EditorLayoutClass.Compact, legacy = true))
         assertFalse(EditorShellSwitch.forceLegacyPhoneEditor, "the new shell is the default")
     }
+
+    /** Phase 4-Z item 19: no list without a ready photo (only Pending / Failed import slots); losing it collapses, typing stays. */
+    @Test
+    fun listsNeedAReadyPhoto() {
+        val pending = rest.then(EditorDockEvent.PhotoReadyChanged(false))
+        assertEquals(EditorDockMode.Rest, pending.then(EditorDockEvent.Expand(EditorDockList.Templates)).mode)
+        val open = rest.then(EditorDockEvent.Expand(EditorDockList.Fonts))
+        assertEquals(EditorDockMode.Rest, open.then(EditorDockEvent.PhotoReadyChanged(false)).mode)
+        val typing = rest.then(EditorDockEvent.EnterTyping(EditorTypingKind.EditWatermark, "a"), EditorDockEvent.PhotoReadyChanged(false))
+        assertEquals("a", typing.typing!!.draft)
+        assertEquals(
+            EditorDockMode.Expanded(EditorDockList.Templates),
+            pending.then(EditorDockEvent.PhotoReadyChanged(true), EditorDockEvent.Expand(EditorDockList.Templates)).mode,
+        )
+    }
+
+    /** Phase 4-Z item 11: the dock state round-trips through saved-instance values, an unfinished draft included. */
+    @Test
+    fun savedStateRoundTrips() {
+        val template = Template(7, "Old text", kotlin.time.Instant.fromEpochMilliseconds(1_000), kotlin.time.Instant.fromEpochMilliseconds(2_000))
+        val states = listOf(
+            rest,
+            rest.then(EditorDockEvent.SelectTool(EditorTool.Adjust)),
+            rest.then(EditorDockEvent.Expand(EditorDockList.Fonts)),
+            sticker.then(EditorDockEvent.Expand(EditorDockList.Stickers)),
+            float.then(EditorDockEvent.SelectTool(EditorTool.Tile)),
+            rest.then(EditorDockEvent.EnterTyping(EditorTypingKind.EditWatermark, "a"), EditorDockEvent.EditDraft("a\nb"), EditorDockEvent.ToggleTypingTemplates),
+            rest.then(
+                EditorDockEvent.Expand(EditorDockList.Templates),
+                EditorDockEvent.EnterTyping(EditorTypingKind.EditTemplate(template), "Old text"),
+                EditorDockEvent.EditDraft("New text"),
+            ),
+            rest.then(EditorDockEvent.Expand(EditorDockList.Templates), EditorDockEvent.EnterTyping(EditorTypingKind.AddTemplate, "")),
+            rest.then(EditorDockEvent.PhotoReadyChanged(false)),
+        )
+        states.forEach { state ->
+            assertEquals(state, editorDockStateFromSaveable(state.toSaveable()), "round trip of $state")
+        }
+        // Through the controller's saver too (what rememberEditorDockController saves and restores).
+        val typing = states[6]
+        val scope = androidx.compose.runtime.saveable.SaverScope { true }
+        val saved = with(EditorDockControllerSaver) { scope.save(EditorDockController(typing)) }!!
+        assertEquals(typing, EditorDockControllerSaver.restore(saved)!!.state)
+        // Something that is not a saved dock state starts fresh.
+        assertNull(editorDockStateFromSaveable(listOf("nonsense")))
+        assertNull(editorDockStateFromSaveable(rest.toSaveable().toMutableList().also { it[1] = "no-such-tool" }))
+    }
+
+    /** Phase 4-Z item 9: the old editor's store-capture tab and option name the tool holding that control now. */
+    @Test
+    fun storeCaptureHooksMapToTools() {
+        assertNull(me.rosuh.easywatermark.ui.storeCaptureTool(0, 0))
+        assertEquals(EditorTool.Content, me.rosuh.easywatermark.ui.storeCaptureTool(0, 1))
+        assertEquals(
+            listOf(EditorTool.Tile, EditorTool.Adjust, EditorTool.Font, EditorTool.Color, EditorTool.Adjust, EditorTool.Adjust),
+            (0..5).map { me.rosuh.easywatermark.ui.storeCaptureTool(1, it) },
+        )
+        assertEquals(EditorTool.Tile, me.rosuh.easywatermark.ui.storeCaptureTool(2, 1))
+        assertNull(me.rosuh.easywatermark.ui.storeCaptureTool(1, 9))
+    }
 }

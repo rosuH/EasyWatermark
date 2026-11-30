@@ -266,7 +266,9 @@ fun AndroidEditorScreen(
             onImageSelected = onImageSelected,
             // F2: typed WatermarkConfigChange from shared controls; no FuncType+Any / from().
             onConfigChange = { change ->
-                if (change is WatermarkConfigChange.FontSelection) {
+                // Text (the typing state's Done) is a commit, not a slider frame: the conflated queue
+                // would let a later change of another kind replace it before it is written.
+                if (change is WatermarkConfigChange.FontSelection || change is WatermarkConfigChange.Text) {
                     onWaterMrkChange(change)
                 } else {
                     persistConflator.submit(change)

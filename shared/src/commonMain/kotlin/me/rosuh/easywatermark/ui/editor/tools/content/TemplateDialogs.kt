@@ -8,6 +8,8 @@ import me.rosuh.easywatermark.shared.generated.resources.editor_template_use
 import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.shared.generated.resources.tips_cancel_dialog
 import me.rosuh.easywatermark.shared.generated.resources.tips_use_this_template
+import me.rosuh.easywatermark.ui.compose.TEMPLATE_DELETE_CONFIRM_BUTTON_TAG
+import me.rosuh.easywatermark.ui.compose.TEMPLATE_USE_CONFIRM_BUTTON_TAG
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
 import org.jetbrains.compose.resources.stringResource
@@ -30,6 +32,8 @@ internal fun UseTemplateDialog(template: Template?, onDismiss: () -> Unit, onUse
         },
         dismissText = stringResource(Res.string.tips_cancel_dialog),
         confirmVariant = EwmButtonVariant.Primary,
+        // The old sheet's tag, which L1, the iOS UI tests and agent scripts press.
+        confirmTestTag = TEMPLATE_USE_CONFIRM_BUTTON_TAG,
     )
 }
 
@@ -46,5 +50,6 @@ internal fun DeleteTemplateDialog(template: Template?, onDismiss: () -> Unit, on
             onDismiss()
         },
         dismissText = stringResource(Res.string.tips_cancel_dialog),
+        confirmTestTag = TEMPLATE_DELETE_CONFIRM_BUTTON_TAG,
     )
 }

@@ -44,9 +44,13 @@ import org.jetbrains.compose.resources.stringResource
  * user's own · the built-ins, as many as fit (each at least `target-touch`), ending in 全部, which
  * grows the dock into the library ([StickerLibraryPanel]).
  *
- * Built from the kit's tiles rather than `EwmStickerGrid(layout = Row)` only so every tile carries
- * its test tag (the kit's row has no per-tile tag hook); order, capacity, sizes and semantics are
- * the kit row's own (`stickerRowCapacity`, the same 无 / 导入 / 全部 tiles and shapes).
+ * Built from the kit's tiles rather than `EwmStickerGrid(layout = Row)` only because every tile
+ * carries two tags, the new `editorPanel-content-sticker-*` and the old editor's (`stickerClear`,
+ * `stickerAdd` with `sharedComposeIconWatermarkOption`, `stickerBuiltIn_*`, `stickerUser_*`,
+ * `stickerExpand`, which tests, the testmap and agent scripts name until phase 7); the kit's
+ * `itemTestTag` gives one per tile. Order, capacity, sizes and semantics are the kit row's own
+ * (`stickerRowCapacity`, the same 无 / 导入 / 全部 tiles and shapes); when the old tags go, this
+ * becomes `EwmStickerGrid(layout = Row, itemTestTag = …)`.
  */
 object ContentStickerToolPanel : EditorToolPanel {
     @Composable

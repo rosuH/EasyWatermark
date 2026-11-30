@@ -4,8 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,10 +17,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmStageMetrics
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
@@ -35,9 +38,18 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
  * padding (`space-24` touch, `space-32` pointer, `space-16` in short windows), crop marks outside
  * the photo's corners (they follow zoom and pan and leave with the photo; the stage clips), and the
  * low-resolution Hint, or a panel's [notice] in its place, centred in the bottom padding band, never
- * on the photo. The preview keeps
- * everything it owns today: fit, gestures, selection chrome and the Reset view / Done row above the
- * photo (lead's ruling: ADR-0040-A1's phone part is not implemented).
+ * on the photo: a notice that wraps (two lines) makes the band taller and the photo gives way, as
+ * the page's flex column does. The preview keeps everything it owns today: fit, gestures, selection
+ * chrome and the Reset view / Done row above the photo (lead's ruling: ADR-0040-A1's phone part is
+ * not implemented).
+ *
+ * [hold]: while true the preview keeps the size it had just before (it is not measured again), and
+ * the stage shows it scaled down, top-centred, whenever less room is left. The typing state and a
+ * soft keyboard hold it: the keyboard's inset animation and every keystroke that grows the input bar
+ * then change neither the preview's layout (no new preview-size bucket, no source decode, no paint
+ * per animation frame) nor the photo's position. With [holdShrinksOnly] the scale never grows back
+ * while held (typing: the stage only shrinks on the way into it). Released, the preview is measured
+ * at the stage's size again and the host may pick another bucket then.
  *
  * [onPress] observes any press on the stage without consuming it (the floating panel closes on a
  * stage tap); gestures still reach the preview.
@@ -52,15 +64,20 @@ internal fun EditorPhoneStage(
     short: Boolean,
     onPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    hold: Boolean = false,
+    holdShrinksOnly: Boolean = false,
     preview: @Composable (Modifier) -> Unit,
 ) {
     val pad = EwmStageMetrics.pad(LocalEwmDensity.current, short)
     val sink = remember { StagePhotoFrameSink() }
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val held = remember { StageHold() }
     val cropMark = EwmTheme.colors.cropMark
     val press by rememberUpdatedState(onPress)
-    Box(
-        modifier
+    val holding by rememberUpdatedState(hold)
+    val shrinksOnly by rememberUpdatedState(holdShrinksOnly)
+    Layout(
+        modifier = modifier
             .clipToBounds()
             .onGloballyPositioned { coordinates[0] = it }
             // Over the preview: the marks sit outside the photo, so they cover none of it; drawn on top
@@ -82,38 +99,75 @@ internal fun EditorPhoneStage(
                 },
             )
             .testTag("sharedComposeWatermarkPreview"),
-    ) {
-        CompositionLocalProvider(LocalStagePhotoFrameSink provides sink) {
-            Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
-                if (hasImage) {
-                    preview(Modifier.fillMaxSize())
-                } else {
-                    EwmText(emptyText, color = EwmTheme.colors.ink2, textAlign = TextAlign.Center)
+        content = {
+            CompositionLocalProvider(LocalStagePhotoFrameSink provides sink) {
+                Box(Modifier.padding(start = pad, top = pad, end = pad), contentAlignment = Alignment.Center) {
+                    if (hasImage) {
+                        preview(Modifier.fillMaxSize())
+                    } else {
+                        EwmText(emptyText, color = EwmTheme.colors.ink2, textAlign = TextAlign.Center)
+                    }
                 }
             }
+            if (notice != null || lowResolutionHint != null) {
+                Box(Modifier.heightIn(min = pad).padding(horizontal = pad), contentAlignment = Alignment.Center) {
+                    // One notice at a time: a panel's notice stands where the low-resolution one sits.
+                    if (notice != null) {
+                        EwmHint(
+                            notice,
+                            Modifier.testTag(EditorTestTags.StageNotice),
+                            variant = EwmHintVariant.Stage,
+                            onDismissRequest = onDismissNotice,
+                        )
+                    } else if (lowResolutionHint != null) {
+                        EwmHint(
+                            lowResolutionHint,
+                            Modifier.testTag("editorLowResolutionHint"),
+                            variant = EwmHintVariant.Stage,
+                            icon = EwmIcons.Warning,
+                        )
+                    }
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val padPx = pad.roundToPx()
+        // The band first: its height decides how much is left for the photo.
+        val band = measurables.getOrNull(1)?.measure(Constraints(maxWidth = width, maxHeight = height))
+        val bandHeight = maxOf(padPx, band?.height ?: 0)
+        val slot = IntSize(width, (height - bandHeight).coerceAtLeast(0))
+        val base = held.size
+        val (previewSize, scale) = if (holding && base != null) {
+            val fit = minOf(1f, slot.width / base.width.toFloat(), slot.height / base.height.toFloat()).coerceAtLeast(0f)
+            val s = if (shrinksOnly) minOf(fit, held.scale) else fit
+            held.scale = s
+            base to s
+        } else {
+            held.size = slot.takeIf { it.width > 0 && it.height > 0 }
+            held.scale = 1f
+            slot to 1f
         }
-        if (notice != null || lowResolutionHint != null) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(pad),
-                contentAlignment = Alignment.Center,
-            ) {
-                // One notice at a time: a panel's notice stands where the low-resolution one sits.
-                if (notice != null) {
-                    EwmHint(
-                        notice,
-                        Modifier.testTag(EditorTestTags.StageNotice),
-                        variant = EwmHintVariant.Stage,
-                        onDismissRequest = onDismissNotice,
-                    )
-                } else if (lowResolutionHint != null) {
-                    EwmHint(
-                        lowResolutionHint,
-                        Modifier.testTag("editorLowResolutionHint"),
-                        variant = EwmHintVariant.Stage,
-                        icon = EwmIcons.Warning,
-                    )
+        val preview = measurables[0].measure(Constraints.fixed(previewSize.width, previewSize.height))
+        layout(width, height) {
+            if (scale == 1f && previewSize == slot) {
+                preview.place(0, 0)
+            } else {
+                // Top-centred: the photo keeps its place while the room grows, shrinks toward the top bar.
+                preview.placeWithLayer((width - previewSize.width) / 2, 0) {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, 0f)
                 }
             }
+            band?.place((width - band.width) / 2, height - bandHeight + (bandHeight - band.height) / 2)
         }
     }
+}
+
+/** The preview size kept while the stage holds it ([EditorPhoneStage]'s `hold`), and the scale shown. */
+private class StageHold {
+    var size: IntSize? = null
+    var scale: Float = 1f
 }

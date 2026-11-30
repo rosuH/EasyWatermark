@@ -1,7 +1,7 @@
 steps:
   - launch: me.rosuh.easywatermark.ios
   - wait: 2000
-  - echo: Seed photos, then Layout / Horizontal on the Skytree
+  - echo: Seed photos, then the Tile tool (horizontal gap) on the Skytree
   - tap:
       id: store-seed-layout
   - wait: 7000

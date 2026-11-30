@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.ui.editor
 
 import androidx.compose.runtime.Immutable
 import me.rosuh.easywatermark.data.model.WatermarkMode
+import kotlin.time.Instant
 import me.rosuh.easywatermark.data.model.entity.Template
 
 /** What the typing state edits (guide 07 "输入文字"; EditorPhoneLists for the template titles). */
@@ -51,7 +52,9 @@ sealed interface EditorDockMode {
  * Everything the phone dock decides, as one immutable value; [reduce] is the whole state machine
  * (pure, unit-tested). [markMode] mirrors the watermark so hidden tools can be refused and left.
  * [float] is a window fact (compact and short: the panel floats over the stage, EditorPhoneShort);
- * [floatOpen] is whether the floating panel is up.
+ * [floatOpen] is whether the floating panel is up. [photoReady] is a fact too: whether a photo is
+ * ready to show (with only Pending or Failed import slots the import strip is the one thing to see,
+ * and no list may grow over it).
  */
 @Immutable
 data class EditorDockState(
@@ -60,6 +63,7 @@ data class EditorDockState(
     val markMode: WatermarkMode = WatermarkMode.Text,
     val float: Boolean = false,
     val floatOpen: Boolean = false,
+    val photoReady: Boolean = true,
 ) {
     val expandedList: EditorDockList? get() = (mode as? EditorDockMode.Expanded)?.list
     val typing: EditorTypingSession? get() = (mode as? EditorDockMode.Typing)?.session
@@ -124,6 +128,9 @@ sealed interface EditorDockEvent {
 
     /** The window changed class (resize, rotation, split screen): [float] = compact and short. */
     data class WindowChanged(val float: Boolean) : EditorDockEvent
+
+    /** A photo became ready to show, or none is any more (only Pending / Failed import slots left). */
+    data class PhotoReadyChanged(val ready: Boolean) : EditorDockEvent
 }
 
 /**
@@ -133,7 +140,9 @@ sealed interface EditorDockEvent {
  *   and, in a float window, opens the panel. Tapping the current tool again closes a floating panel;
  *   in an expanded dock any tab (the current one too) collapses. Hidden tools are refused. Tabs are
  *   hidden while typing, so selection is ignored there.
- * - Expanding works from rest only; the list belongs to its owner tool, which becomes current.
+ * - Expanding works from rest only and only with a photo ready (a list would hide the import strip
+ *   of a first import that is still pending); the list belongs to its owner tool, which becomes current.
+ *   A photo stopping being ready collapses the list.
  * - Typing returns to where it came from ([EditorTypingSession.returnTo]) on Done, Cancel and Back.
  * - Back closes the top layer: typing (= Cancel) → expanded list → floating panel. Watermark
  *   selection and the exit confirm are below the dock and not its business.
@@ -148,6 +157,7 @@ fun EditorDockState.reduce(event: EditorDockEvent): EditorDockState = when (even
     is EditorDockEvent.SelectTool -> selectTool(event.tool)
     is EditorDockEvent.Expand -> when {
         mode != EditorDockMode.Rest -> this
+        !photoReady -> this
         !EditorToolCatalog.isAvailable(event.list, markMode) -> this
         else -> copy(tool = event.list.owner, mode = EditorDockMode.Expanded(event.list), floatOpen = float || floatOpen)
     }
@@ -189,6 +199,104 @@ fun EditorDockState.reduce(event: EditorDockEvent): EditorDockState = when (even
         event.float -> copy(float = true, floatOpen = false)
         else -> copy(float = false, floatOpen = false)
     }
+    is EditorDockEvent.PhotoReadyChanged -> when {
+        event.ready == photoReady -> this
+        event.ready -> copy(photoReady = true)
+        else -> copy(photoReady = false, mode = if (mode is EditorDockMode.Expanded) EditorDockMode.Rest else mode)
+    }
+}
+
+/**
+ * [EditorDockState] as plain values for saved-instance state (Android Activity recreation: a theme
+ * change while in the background, process death), so an unfinished typing session survives with
+ * its draft and, for a template being edited, the template itself. Only primitives, strings and
+ * lists, which every platform's saved state can hold. Never written to the Session or a repository.
+ */
+fun EditorDockState.toSaveable(): List<Any?> {
+    val typing = mode as? EditorDockMode.Typing
+    val session = typing?.session
+    val template = (session?.kind as? EditorTypingKind.EditTemplate)?.template
+    // An ArrayList: Android's saved state takes it as it is.
+    return arrayListOf(
+        SaveVersion,
+        tool.key,
+        mode.saveKind(),
+        (mode as? EditorDockMode.Expanded)?.list?.key,
+        when (session?.kind) {
+            null -> null
+            EditorTypingKind.EditWatermark -> "watermark"
+            is EditorTypingKind.EditTemplate -> "template"
+            EditorTypingKind.AddTemplate -> "addTemplate"
+        },
+        template?.id,
+        template?.content,
+        template?.creationDate?.toEpochMilliseconds(),
+        template?.lastModifiedDate?.toEpochMilliseconds(),
+        session?.original,
+        session?.draft,
+        session?.returnTo?.saveKind(),
+        (session?.returnTo as? EditorDockMode.Expanded)?.list?.key,
+        typing?.templatesOpen == true,
+        markMode.name,
+        float,
+        floatOpen,
+        photoReady,
+    )
+}
+
+/** The state [toSaveable] wrote, or null when [saved] is not one (an older or broken entry: start fresh). */
+fun editorDockStateFromSaveable(saved: List<Any?>): EditorDockState? = runCatching {
+    if (saved.size != 18 || saved[0] != SaveVersion) return null
+    fun list(key: Any?): EditorDockList? = EditorDockList.entries.firstOrNull { it.key == key }
+    fun nonTyping(kind: Any?, listKey: Any?): EditorDockMode? = when (kind) {
+        "rest" -> EditorDockMode.Rest
+        "expanded" -> list(listKey)?.let { EditorDockMode.Expanded(it) }
+        else -> null
+    }
+    val tool = EditorTool.entries.firstOrNull { it.key == saved[1] } ?: return null
+    val mode = when (saved[2]) {
+        "typing" -> {
+            val kind = when (saved[4]) {
+                "watermark" -> EditorTypingKind.EditWatermark
+                "addTemplate" -> EditorTypingKind.AddTemplate
+                "template" -> EditorTypingKind.EditTemplate(
+                    Template(
+                        id = saved[5] as Int,
+                        content = saved[6] as String?,
+                        creationDate = (saved[7] as Long?)?.let { Instant.fromEpochMilliseconds(it) },
+                        lastModifiedDate = (saved[8] as Long?)?.let { Instant.fromEpochMilliseconds(it) },
+                    ),
+                )
+                else -> return null
+            }
+            EditorDockMode.Typing(
+                EditorTypingSession(
+                    kind = kind,
+                    original = saved[9] as String,
+                    draft = saved[10] as String,
+                    returnTo = nonTyping(saved[11], saved[12]) ?: return null,
+                ),
+                templatesOpen = saved[13] as Boolean,
+            )
+        }
+        else -> nonTyping(saved[2], saved[3]) ?: return null
+    }
+    EditorDockState(
+        tool = tool,
+        mode = mode,
+        markMode = WatermarkMode.entries.firstOrNull { it.name == saved[14] } ?: return null,
+        float = saved[15] as Boolean,
+        floatOpen = saved[16] as Boolean,
+        photoReady = saved[17] as Boolean,
+    )
+}.getOrNull()
+
+private const val SaveVersion = 1
+
+private fun EditorDockMode.saveKind(): String = when (this) {
+    EditorDockMode.Rest -> "rest"
+    is EditorDockMode.Expanded -> "expanded"
+    is EditorDockMode.Typing -> "typing"
 }
 
 private fun EditorDockState.selectTool(target: EditorTool): EditorDockState {

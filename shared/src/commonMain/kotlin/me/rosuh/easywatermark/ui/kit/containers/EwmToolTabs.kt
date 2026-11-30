@@ -188,9 +188,12 @@ fun EwmToolTabItem(
 /** Tab slots per bar: a tab is always a fifth, whatever the number of tools. */
 private const val ToolTabsSlots = 5
 
-/** ToolTabs page: a label too long for its fifth shrinks one step at a time down to this size. */
-private val LabelMinFontSize = 10.sp
-private val LabelFontStep = 1.sp
+/**
+ * ToolTabs page: a label too long for its fifth shrinks one step at a time down to this size. The
+ * sticker row's special tiles reuse the same floor and step (their names share a dock-wide cell).
+ */
+internal val LabelMinFontSize = 10.sp
+internal val LabelFontStep = 1.sp
 
 /**
  * The tab name: one line at `label-sm`, stepping down to [LabelMinFontSize] while it does not fit

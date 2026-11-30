@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,8 @@ import me.rosuh.easywatermark.shared.generated.resources.tips_no_image_selected
 import me.rosuh.easywatermark.ui.compose.WatermarkTextEditSheet
 import me.rosuh.easywatermark.ui.editor.EditorPhoneScreen
 import me.rosuh.easywatermark.ui.editor.EditorShellSwitch
+import me.rosuh.easywatermark.ui.editor.EditorDockList
+import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.rememberEditorDockController
 import me.rosuh.easywatermark.ui.editor.tools.EditorHostOptionSlots
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
@@ -149,6 +152,25 @@ internal fun editorBottomOverlayHeightPx(
  * never sets it (the photo does not follow a template being edited).
  */
 val LocalEditorPreviewTextDraft = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/**
+ * The phone dock tool that holds the old phone editor's store-capture control ([EditorScreen]'s
+ * `forcedBottomTab` / `forcedOptionIndex`: 0 Content [Text, Icon], 1 Style [TileMode, TextSize,
+ * TextTypeFace, Color, Alpha, Degree], 2 Layout [Horizon, Vertical], as `EditorOptionCatalog`), or
+ * null for the default (0, 0) and anything unknown, which leave the dock as it is.
+ */
+internal fun storeCaptureTool(tab: Int, option: Int): EditorTool? = when (tab) {
+    0 -> if (option == 0) null else EditorTool.Content
+    1 -> when (option) {
+        0 -> EditorTool.Tile
+        1, 4, 5 -> EditorTool.Adjust
+        2 -> EditorTool.Font
+        3 -> EditorTool.Color
+        else -> null
+    }
+    2 -> EditorTool.Tile
+    else -> null
+}
 
 /** [WaterMark] with the typing [draft] as its text, for the preview only (see [LocalEditorPreviewTextDraft]). */
 fun WaterMark.withPreviewTextDraft(draft: String?): WaterMark =
@@ -242,6 +264,18 @@ fun EditorScreen(
     val phoneDock = rememberEditorDockController()
     val stickerHandoff = remember { EditorStickerHandoff() }
     if (usesPhoneEditorShell(layoutClass, legacyPhoneEditor)) {
+        // Store-capture hooks of the old phone editor, mapped onto the new dock: the old tab and
+        // option become the tool that holds that control now; the sheet requests open the lists.
+        val photoReady = (selectedImage ?: imageList.firstOrNull()) != null
+        LaunchedEffect(forcedBottomTab, forcedOptionIndex) {
+            storeCaptureTool(forcedBottomTab, forcedOptionIndex)?.let(phoneDock::selectTool)
+        }
+        LaunchedEffect(openTemplateSheetRequest, photoReady) {
+            if (openTemplateSheetRequest > 0 && photoReady) phoneDock.expand(EditorDockList.Templates)
+        }
+        LaunchedEffect(openFontSheetRequest, photoReady) {
+            if (openFontSheetRequest > 0 && photoReady) phoneDock.expand(EditorDockList.Fonts)
+        }
         // ADR-0042-D3: the editor and everything opened inside it stays Dark.
         EwmScreenTheme(EwmColorMode.Dark) {
             EditorPhoneScreen(

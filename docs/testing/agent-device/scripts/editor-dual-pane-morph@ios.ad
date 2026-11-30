@@ -1,6 +1,6 @@
 context platform=ios
 open me.rosuh.easywatermark.ios
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible"
+wait "id=\"sharedComposeSaveButton\" visible"
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
 wait "label=\"Watermark preview\""

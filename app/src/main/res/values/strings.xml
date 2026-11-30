@@ -344,4 +344,6 @@
     <string name="sticker_label_poster_no_repost">Do not repost</string>
     <!-- Screen-reader name of one of the user's own stickers (they have no names); %1$d is its place in Mine. -->
     <string name="sticker_label_user">My sticker %1$d</string>
+    <!-- ui-refresh phase 4-Z (Z1): the stage notice after a font pick reset the style; %1$s is the style applied (text_typeface_*). -->
+    <string name="font_style_reset_to">This font does not support the previous style. Style was set to %1$s.</string>
 </resources>

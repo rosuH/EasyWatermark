@@ -190,7 +190,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" label=\"Content\""
+        "selector": "id=\"editorTool-content\""
       }
     }
   },
@@ -256,7 +256,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextConfirm\""
+        "selector": "id=\"editorTypingDone\""
       }
     }
   },
@@ -289,16 +289,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" label=\"Style\""
-      }
-    }
-  },
-  {
-    "command": "press",
-    "input": {
-      "target": {
-        "kind": "selector",
-        "selector": "id=\"editorOption-TileMode\""
+        "selector": "id=\"editorTool-tile\""
       }
     }
   },
@@ -310,11 +301,18 @@
     }
   },
   {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"editorPanel-tile-mode-single\"",
+      "timeoutMs": 10000
+    }
+  },
+  {
     "command": "press",
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" label=\"Single\""
+        "selector": "id=\"editorPanel-tile-mode-single\""
       }
     }
   },

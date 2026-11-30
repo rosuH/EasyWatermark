@@ -8,15 +8,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.ui.editor.tools.EditorDockActions
+import me.rosuh.easywatermark.ui.editor.tools.EditorSessionMemory
 
 /**
  * The phone dock's state holder: [state] plus [dispatch] over the pure [reduce], and the stack of
  * back layers panels add ([BackLayer]). Not a ViewModel: it lives in composition
- * ([rememberEditorDockController]), above the layout branch so a window class change keeps it.
+ * ([rememberEditorDockController]), above the layout branch so a window class change keeps it, and
+ * its [state] (an unfinished typing session included) is kept in saved-instance state.
  */
 @Stable
 class EditorDockController internal constructor(initial: EditorDockState) : EditorDockActions {
@@ -24,6 +28,9 @@ class EditorDockController internal constructor(initial: EditorDockState) : Edit
         private set
 
     private val backLayers = mutableStateListOf<BackLayerEntry>()
+
+    /** What panels remember for this editor session (not saved, not persisted). */
+    val memory: EditorSessionMemory = EditorSessionMemory()
 
     fun dispatch(event: EditorDockEvent) {
         state = state.reduce(event)
@@ -33,18 +40,20 @@ class EditorDockController internal constructor(initial: EditorDockState) : Edit
      * The state as it is once the window and mark-mode facts are applied: the shell draws this in
      * the same frame a fact changes, and commits it with [syncFacts] after composition.
      */
-    fun viewState(float: Boolean, markMode: WatermarkMode): EditorDockState = state.withFacts(float, markMode)
+    fun viewState(float: Boolean, markMode: WatermarkMode, photoReady: Boolean = true): EditorDockState =
+        state.withFacts(float, markMode, photoReady)
 
-    /** Commits the window class and the watermark mode (see [viewState]). */
-    fun syncFacts(float: Boolean, markMode: WatermarkMode) {
-        val next = state.withFacts(float, markMode)
+    /** Commits the window class, the watermark mode and whether a photo is ready (see [viewState]). */
+    fun syncFacts(float: Boolean, markMode: WatermarkMode, photoReady: Boolean = true) {
+        val next = state.withFacts(float, markMode, photoReady)
         if (next != state) state = next
     }
 
-    private fun EditorDockState.withFacts(float: Boolean, markMode: WatermarkMode): EditorDockState {
+    private fun EditorDockState.withFacts(float: Boolean, markMode: WatermarkMode, photoReady: Boolean): EditorDockState {
         var s = this
         if (s.float != float) s = s.reduce(EditorDockEvent.WindowChanged(float))
         if (s.markMode != markMode) s = s.reduce(EditorDockEvent.MarkModeChanged(markMode))
+        if (s.photoReady != photoReady) s = s.reduce(EditorDockEvent.PhotoReadyChanged(photoReady))
         return s
     }
 
@@ -97,7 +106,16 @@ class EditorDockController internal constructor(initial: EditorDockState) : Edit
     }
 }
 
-/** A dock controller for this composition; [initial] only seeds the first composition. */
+/**
+ * A dock controller for this composition; [initial] only seeds the first composition. Its state is
+ * saved with the screen's saved-instance state ([toSaveable]): an Activity recreated while the
+ * ViewModel keeps the photo comes back in the same dock state, an unfinished draft included.
+ */
 @Composable
 fun rememberEditorDockController(initial: EditorDockState = EditorDockState()): EditorDockController =
-    remember { EditorDockController(initial) }
+    rememberSaveable(saver = EditorDockControllerSaver) { EditorDockController(initial) }
+
+internal val EditorDockControllerSaver: Saver<EditorDockController, Any> = Saver(
+    save = { it.state.toSaveable() },
+    restore = { saved -> (saved as? List<*>)?.let { editorDockStateFromSaveable(it) }?.let { EditorDockController(it) } },
+)

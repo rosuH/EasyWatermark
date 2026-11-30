@@ -9,10 +9,13 @@ import me.rosuh.easywatermark.ui.EditorLayoutClass
  * Off by default (the new shell). Hosts set it once at start-up, before the editor composes:
  *
  * - Android (debug builds): launch extra `--ez ewm_legacy_editor true|false`, remembered in the
- *   app's debug preferences until changed; a store-capture launch (`--es storeSeedScene …`) forces it.
+ *   app's debug preferences until changed.
  * - Desktop: `-Dewm.legacyEditor=true` or `EWM_LEGACY_EDITOR=1`.
  * - iOS: the user default `EWMLegacyEditor` (launch argument `-EWMLegacyEditor YES`, or
- *   `defaults write` on the simulator); a store-capture scene forces it.
+ *   `defaults write` on the simulator).
+ *
+ * Store capture no longer needs it: `EditorScreen` maps the old tab / option / sheet hooks onto the
+ * new dock (`storeCaptureTool`).
  *
  * Inspector windows (≥ 800 dp) always use the old dual-pane code until phase 5.
  */

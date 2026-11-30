@@ -52,7 +52,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextConfirm\""
+        "selector": "id=\"editorTypingDone\""
       }
     }
   },
@@ -74,14 +74,14 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"editorTab-1\""
+        "selector": "id=\"editorTool-tile\""
       }
     }
   },
   {
     "command": "wait",
     "input": {
-      "selector": "id=\"choice-0\"",
+      "selector": "id=\"editorPanel-tile-mode-repeat\"",
       "timeoutMs": 15000
     }
   },
@@ -90,7 +90,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"choice-0\""
+        "selector": "id=\"editorPanel-tile-mode-repeat\""
       }
     }
   },
@@ -190,7 +190,7 @@
   {
     "command": "wait",
     "input": {
-      "selector": "id=\"watermarkTextTemplateIcon\"",
+      "selector": "id=\"editorTypingDone\"",
       "timeoutMs": 15000
     }
   },
@@ -222,7 +222,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextConfirm\""
+        "selector": "id=\"editorTypingDone\""
       }
     }
   },

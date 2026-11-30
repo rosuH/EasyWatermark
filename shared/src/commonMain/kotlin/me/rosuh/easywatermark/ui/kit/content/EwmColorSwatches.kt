@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -109,6 +110,7 @@ object EwmSwatchPresets {
  * the well is all hue sweep). One Tab stop; arrows move by screen position and select, Home / End go
  * to the ends. Screen readers hear the colour names (and the custom value); the group is "Color".
  * [interactionSources] (one per cell, presets then the custom well) are for the catalog's static states.
+ * [itemTestTag] tags each cell (tests, testmap triggers and agent scripts name them).
  */
 @Composable
 fun EwmColorSwatches(
@@ -118,6 +120,7 @@ fun EwmColorSwatches(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     interactionSources: List<MutableInteractionSource>? = null,
+    itemTestTag: ((EwmSwatch) -> String)? = null,
 ) {
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
@@ -148,7 +151,7 @@ fun EwmColorSwatches(
             onClick = { onSelect(swatch) },
             contentDescription = names[index],
             enabled = enabled,
-            modifier = Modifier.ewmRovingItem(
+            modifier = Modifier.then(if (itemTestTag != null) Modifier.testTag(itemTestTag(swatch)) else Modifier).ewmRovingItem(
                 roving,
                 index,
                 positions,

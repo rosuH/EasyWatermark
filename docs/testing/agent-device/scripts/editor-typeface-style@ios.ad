@@ -1,12 +1,12 @@
 context platform=ios
 open me.rosuh.easywatermark.ios
 press id="store-seed-editor"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible" 90000
+wait "id=\"sharedComposeSaveButton\" visible" 90000
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
-press id="editorTab-1"
-press id="editorOption-TextTypeFace"
-wait id="editorControl-TextTypeFace"
-press label="Bold"
+# Phone editor (UI refresh 4-Z): the weights are the Font tool's glyph segments (ADR-0046-D7).
+press id="editorTool-font"
+wait id="editorPanel-font-weight"
+press id="editorPanel-font-weight-bold"
 wait label="Bold"
 close

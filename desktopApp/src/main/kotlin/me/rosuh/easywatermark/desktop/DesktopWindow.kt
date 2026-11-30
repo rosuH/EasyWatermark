@@ -1694,6 +1694,10 @@ fun launchDesktopWindow() = application {
                             // one in flight + latest.
                             if (change is WatermarkConfigChange.FontSelection) {
                                 session.applyConfig(change)
+                            } else if (change is WatermarkConfigChange.Text) {
+                                // The typing state's Done: a commit the conflated slider queue must not
+                                // replace with a later change of another kind. Same persist and paint.
+                                scope.launch { persistHandler.value(change) }
                             } else {
                                 persistConflator.submit(change)
                             }

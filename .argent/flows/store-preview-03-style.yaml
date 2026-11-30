@@ -1,7 +1,7 @@
 executionPrerequisite: >-
-  Editor is open; this segment starts already on Style.
+  Editor is open; this segment starts already on a style tool (Font / Color / Adjust).
 steps:
-  - echo: Hold the Style panel
+  - echo: Hold the style tool's panel
   - wait: 1500
   - await:
       idle: true

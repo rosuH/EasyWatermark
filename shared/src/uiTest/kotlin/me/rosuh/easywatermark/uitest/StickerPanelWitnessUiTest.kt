@@ -24,12 +24,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
@@ -55,6 +57,7 @@ import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.LocalPreviewInteraction
 import me.rosuh.easywatermark.ui.PreviewInteraction
 import me.rosuh.easywatermark.ui.compose.BuiltInSticker
+import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker as PhoneBuiltInSticker
 import me.rosuh.easywatermark.ui.image.ProductThumb
 import me.rosuh.easywatermark.ui.image.buildProductImageLoader
 import me.rosuh.easywatermark.ui.image.productThumbCacheKey
@@ -70,7 +73,9 @@ import okio.FileSystem
  * hash assertion — a human looks at these.
  *
  * Reuses the contract harness in `StickerPanelSheetUiTest` so the frames show the real
- * `EditorScreen` + rail + panel, not a mock.
+ * `EditorScreen`, not a mock: the phone frames are the phone shell (UI refresh phase 4-Z: the
+ * content row keeps the `stickerRail*` names, the library dock the `stickerPanel*` names), the
+ * inspector frames the old inspector until phase 5.
  */
 @OptIn(ExperimentalTestApi::class)
 class StickerPanelWitnessUiTest {
@@ -92,15 +97,13 @@ class StickerPanelWitnessUiTest {
         captureFrame("stickerRailWithLibrary")
     }
 
-    /** Maximum scroll: the last tile must end clear of the fade and of the pinned All tile. */
+    /** The narrowest phone: the row keeps None · Import · All and shows fewer stickers (no scrolling rail any more). */
     @Test
-    fun stickerRailScrolledToEnd() = witnessFrame {
+    fun stickerRailNarrow() = witnessFrame(NARROW_WIDTH_DP, PHONE_HEIGHT_DP) {
         val stickers = witnessStickers()
-        showEditorWitness(StickerHarness(stickers = stickers))
-        railViewport().performScrollToIndex(railItemCount(stickers.size) - 1)
-        waitForIdle()
-        tag("stickerBuiltIn_${BuiltInSticker.entries.last().key}").assertExists()
-        captureFrame("stickerRailScrolledToEnd")
+        showEditorWitness(StickerHarness(stickers = stickers), widthDp = NARROW_WIDTH_DP)
+        tag("stickerExpand").assertExists()
+        captureFrame("stickerRailNarrow")
     }
 
     /** RTL mirror at scroll start: All at the left, the fade running chrome → transparent. */
@@ -118,10 +121,11 @@ class StickerPanelWitnessUiTest {
     @Test
     fun stickerRailBuiltInApplied() = witnessFrame {
         val stickers = witnessStickers()
-        showEditorWitness(
-            StickerHarness(icon = builtInRef(BuiltInSticker.NoAi), stickers = stickers),
-        )
-        tag("stickerBuiltIn_${BuiltInSticker.NoAi.key}").assertExists()
+        val noAi = PhoneBuiltInSticker.entries.first { it.key == "poster_no_ai" }
+        val harness = StickerHarness(stickers = stickers)
+        harness.mark = harness.mark.copy(iconUri = harness.phoneBuiltInRef(noAi))
+        showEditorWitness(harness)
+        tag("stickerBuiltIn_${noAi.key}").assertExists()
         captureFrame("stickerRailBuiltInApplied")
     }
 
@@ -132,7 +136,7 @@ class StickerPanelWitnessUiTest {
         val stickers = witnessStickers()
         showEditorWitness(StickerHarness(icon = appliedUserIcon(stickers), stickers = stickers))
         openPanel()
-        tag("stickerPanelSheet").assertExists()
+        tag(StickerLibraryTag).assertExists()
         captureFrame("stickerPanelOpen")
     }
 
@@ -140,7 +144,7 @@ class StickerPanelWitnessUiTest {
     fun stickerPanelEmptyLibrary() = witnessFrame {
         showEditorWitness(StickerHarness())
         openPanel()
-        inPanel("stickerAdd").assertExists()
+        inLibrary("Import image").assertExists()
         captureFrame("stickerPanelEmptyLibrary")
     }
 
@@ -149,13 +153,13 @@ class StickerPanelWitnessUiTest {
         val stickers = witnessStickers()
         showEditorWitness(StickerHarness(stickers = stickers))
         if (stickers.size >= 2) {
-            // Rail long-press opens the panel already in selection mode with that sticker picked.
+            // A long press in the row opens the library in manage mode with that sticker ticked.
             tag("stickerUser_${stickers[0].id}").performTouchInput { longClick() }
-            awaitPanel()
+            awaitLibrary()
             waitForIdle()
-            inPanel("stickerUser_${stickers[1].id}").performClick()
+            inLibrary("My sticker 2").performClick()
             waitForIdle()
-            tag("stickerSelectedCount").assertExists()
+            onNodeWithText("2 selected", useUnmergedTree = true).assertExists()
         } else {
             openPanel()
         }
@@ -173,11 +177,11 @@ class StickerPanelWitnessUiTest {
         )
         openPanel()
         if (stickers.isNotEmpty()) {
-            inPanel("stickerManageToggle").performClick()
+            tag("stickerManageToggle").performClick()
             waitForIdle()
-            inPanel("stickerManageSelectAll").performClick()
+            tag(StickerManageSelectAllTag).performClick()
             waitForIdle()
-            inPanel("stickerManageDone").assertExists()
+            tag(StickerManageDoneTag).assertExists()
         }
         captureFrame("stickerPanelSelectionNarrow")
     }
@@ -187,13 +191,14 @@ class StickerPanelWitnessUiTest {
         val stickers = witnessStickers()
         showEditorWitness(StickerHarness(stickers = stickers))
         openPanel()
-        val last = "stickerBuiltIn_${BuiltInSticker.entries.last().key}"
+        // The last family's last tile, by its name (the library's tiles carry no per-tile tag).
+        val last = "Do not repost"
         onNode(
-            hasScrollAction() and hasAnyAncestor(hasTestTag("stickerPanelSheet")),
+            hasScrollAction() and hasAnyAncestor(hasTestTag(StickerLibraryTag)),
             useUnmergedTree = true,
-        ).performScrollToNode(hasTestTag(last))
+        ).performScrollToNode(hasContentDescription(last) or hasText(last))
         waitForIdle()
-        inPanel(last).assertExists()
+        inLibrary(last).assertExists()
         captureFrame("stickerPanelScrolled")
     }
 
@@ -342,7 +347,7 @@ private fun ComposeUiTest.showEditorWitness(
 @OptIn(ExperimentalTestApi::class)
 private fun ComposeUiTest.openPanel() {
     tag("stickerExpand").performClick()
-    awaitPanel()
+    awaitLibrary()
     waitForIdle()
 }
 
@@ -358,7 +363,7 @@ private fun ComposeUiTest.captureFrame(name: String) {
     captureL1Witness(name)
 }
 
-/** Stand-in for the live preview: a 3:4 fill, so the C1 refit above the panel is obvious. */
+/** Stand-in for the live preview: a 3:4 fill, so the refit above the library is obvious. */
 @Composable
 private fun WitnessPhotoArea(modifier: Modifier) {
     Box(

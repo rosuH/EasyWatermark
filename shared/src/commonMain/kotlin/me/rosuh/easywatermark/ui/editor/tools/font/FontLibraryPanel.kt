@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.ui.editor.tools.font
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -57,12 +58,16 @@ import me.rosuh.easywatermark.shared.generated.resources.font_panel_title
 import me.rosuh.easywatermark.shared.generated.resources.font_sample_fallback
 import me.rosuh.easywatermark.shared.generated.resources.font_search_no_matches
 import me.rosuh.easywatermark.shared.generated.resources.font_search_placeholder
-import me.rosuh.easywatermark.shared.generated.resources.font_style_normalized
+import me.rosuh.easywatermark.shared.generated.resources.font_style_reset_to
 import me.rosuh.easywatermark.shared.generated.resources.font_system_default
 import me.rosuh.easywatermark.shared.generated.resources.font_system_loading
 import me.rosuh.easywatermark.shared.generated.resources.font_tab_imported
 import me.rosuh.easywatermark.shared.generated.resources.font_tab_system
 import me.rosuh.easywatermark.shared.generated.resources.font_unavailable
+import me.rosuh.easywatermark.shared.generated.resources.text_typeface_bold
+import me.rosuh.easywatermark.shared.generated.resources.text_typeface_bold_italic
+import me.rosuh.easywatermark.shared.generated.resources.text_typeface_italic
+import me.rosuh.easywatermark.shared.generated.resources.text_typeface_normal
 import me.rosuh.easywatermark.ui.FontNameQuery
 import me.rosuh.easywatermark.ui.FontPanelEvent
 import me.rosuh.easywatermark.ui.FontPanelUiState
@@ -141,7 +146,9 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
         val fonts = context.fontPanel
         val send = context.events.onFontPanelEvent
         val waterMark = context.waterMark
-        val normalizedNotice = stringResource(Res.string.font_style_normalized)
+        // The notice names the style that was applied: the repository falls back to the nearest style
+        // the font has, which is not always Normal.
+        val resetNotices = Typefaces.associateWith { stringResource(Res.string.font_style_reset_to, stringResource(typefaceLabel(it))) }
 
         // The repository writes the font and its fallback weight in one edit: when the pick lands with
         // a different weight than before, the weight was reset.
@@ -149,7 +156,7 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
             val awaiting = state.awaitingRef ?: return@LaunchedEffect
             if (waterMark.fontRef != awaiting) return@LaunchedEffect
             state.awaitingRef = null
-            if (waterMark.textTypeface != state.weightBefore) context.stageNotices.show(normalizedNotice)
+            if (waterMark.textTypeface != state.weightBefore) resetNotices[waterMark.textTypeface]?.let(context.stageNotices::show)
         }
         val pick: (WatermarkFontRef) -> Unit = { ref ->
             context.stageNotices.clear()
@@ -165,10 +172,7 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
             FontSourceTab.System -> fonts.systemLoading && fonts.systemFonts.isEmpty()
             FontSourceTab.Imported -> fonts.importedLoading && fonts.importedFonts.isEmpty()
         }
-        Column(
-            Modifier.fillMaxSize().testTag(FontTags.Panel),
-            verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space8),
-        ) {
+        val controls: @Composable () -> Unit = {
             EwmSearchField(
                 query = state.query,
                 onQueryChange = { next ->
@@ -199,17 +203,40 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
             if (tab == FontSourceTab.System && fonts.systemListRestricted) {
                 EwmHint(stringResource(Res.string.font_android_legacy_system), Modifier.testTag(FontTags.LegacyNote), icon = EwmIcons.Note)
             }
-            FontList(
-                fonts = fonts,
-                query = state.query,
-                loading = loading,
-                current = waterMark.fontRef,
-                sample = waterMark.text.ifBlank { stringResource(Res.string.font_sample_fallback) },
-                onPick = pick,
-                onVisible = { send(FontPanelEvent.VisibleEntries(it)) },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
-            ImportFoot(fonts, state, send)
+        }
+        val space = EwmTheme.space
+        BoxWithConstraints(Modifier.fillMaxSize().testTag(FontTags.Panel)) {
+            // EditorPhoneLists: only the list scrolls, search and source stay. A short window (split
+            // screen, 360 high) leaves the list no room under them and the pinned import foot: then
+            // search and source scroll with the rows, so at least the rows are reachable. "No room"
+            // = less than two rows once the two controls and the foot have their targets.
+            val target = context.density.target
+            val fixed = target * 2 + space.space8 * 2 + target + space.space8
+            val scrollControls = maxHeight < fixed + target * 2
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(space.space8)) {
+                if (!scrollControls) controls()
+                FontList(
+                    fonts = fonts,
+                    query = state.query,
+                    loading = loading,
+                    current = waterMark.fontRef,
+                    sample = waterMark.text.ifBlank { stringResource(Res.string.font_sample_fallback) },
+                    onPick = pick,
+                    onVisible = { send(FontPanelEvent.VisibleEntries(it)) },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    header = if (scrollControls) {
+                        {
+                            Column(
+                                Modifier.fillMaxWidth().padding(bottom = space.space8).testTag(FontTags.ScrollingControls),
+                                verticalArrangement = Arrangement.spacedBy(space.space8),
+                            ) { controls() }
+                        }
+                    } else {
+                        null
+                    },
+                )
+                ImportFoot(fonts, state, send)
+            }
         }
     }
 }
@@ -230,6 +257,7 @@ private fun FontList(
     onPick: (WatermarkFontRef) -> Unit,
     onVisible: (List<FontEntry>) -> Unit,
     modifier: Modifier,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val system = fonts.sourceTab == FontSourceTab.System
     val source = if (system) fonts.systemFonts else fonts.importedFonts
@@ -258,15 +286,24 @@ private fun FontList(
     }
 
     if (rows.isEmpty()) {
-        Box(modifier, contentAlignment = Alignment.Center) { if (status != null) StatusLine(status) }
+        if (header != null) {
+            LazyColumn(modifier) {
+                item(key = "controls") { header() }
+                if (status != null) item(key = "status") { StatusLine(status, Modifier.fillMaxWidth().padding(vertical = EwmTheme.space.space16)) }
+            }
+        } else {
+            Box(modifier, contentAlignment = Alignment.Center) { if (status != null) StatusLine(status) }
+        }
         return
     }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // The scrolling controls take the first item: row indices are one further in the list.
+    val headerItems = if (header != null) 1 else 0
     val latestItems by rememberUpdatedState(rows)
     LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { latestItems.getOrNull(it.index)?.entry } }
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { latestItems.getOrNull(it.index - headerItems)?.entry } }
             .distinctUntilChanged()
             .collect { if (it.isNotEmpty()) onVisible(it) }
     }
@@ -285,23 +322,26 @@ private fun FontList(
             .selectableGroup(),
         state = listState,
     ) {
+        if (header != null) item(key = "controls") { header() }
         items(rows.size, key = { rows[it].ref.fingerprint() }) { index ->
             val item = rows[index]
-            EwmFontRow(
-                name = item.name,
-                sample = sample,
-                onClick = { onPick(item.ref) },
-                modifier = Modifier
-                    .testTag(FontTags.entry(item.ref))
-                    .ewmRovingItem(roving, index, positions, skip = skip, onMove = { target ->
-                        onPick(latestItems[target].ref)
-                        scope.launch { listState.scrollToItem(target) }
-                    }),
-                sampleFamily = item.family,
-                selected = index == selectedIndex,
-                loading = item.ref == pending,
-                available = item.available,
-            )
+            Box(Modifier.testTag(FontTags.row(index))) {
+                EwmFontRow(
+                    name = item.name,
+                    sample = sample,
+                    onClick = { onPick(item.ref) },
+                    modifier = Modifier
+                        .testTag(FontTags.entry(item.ref))
+                        .ewmRovingItem(roving, index, positions, skip = skip, onMove = { target ->
+                            onPick(latestItems[target].ref)
+                            scope.launch { listState.scrollToItem(target + headerItems) }
+                        }),
+                    sampleFamily = item.family,
+                    selected = index == selectedIndex,
+                    loading = item.ref == pending,
+                    available = item.available,
+                )
+            }
         }
         if (status != null) item(key = "status") { StatusLine(status, Modifier.fillMaxWidth().padding(vertical = EwmTheme.space.space16)) }
     }
@@ -382,6 +422,16 @@ private fun ImportFoot(fonts: FontPanelUiState, state: FontLibraryState, send: (
             icon = if (importing) null else EwmIcons.Folder,
         )
     }
+}
+
+private val Typefaces = listOf(TextTypeface.Normal, TextTypeface.Bold, TextTypeface.Italic, TextTypeface.BoldItalic)
+
+/** The weight's name (FontToolPanel's segment labels). */
+private fun typefaceLabel(typeface: TextTypeface) = when (typeface) {
+    TextTypeface.Normal -> Res.string.text_typeface_normal
+    TextTypeface.Bold -> Res.string.text_typeface_bold
+    TextTypeface.Italic -> Res.string.text_typeface_italic
+    TextTypeface.BoldItalic -> Res.string.text_typeface_bold_italic
 }
 
 /** As the old panel: at most eight failed files listed. */

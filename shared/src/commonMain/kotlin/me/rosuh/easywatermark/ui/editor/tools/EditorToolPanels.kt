@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import me.rosuh.easywatermark.data.model.MediaRef
@@ -73,7 +76,25 @@ class EditorToolPanelContext(
     val hostSlots: EditorHostOptionSlots,
     /** The host's sticker library (user stickers, apply, import, delete, reload) for the sticker panels; added by worker 4D. */
     val stickers: EditorStickerBinding = EditorStickerBinding.Empty,
+    /**
+     * What a panel remembers across leaving composition for the rest of the editor session (the
+     * Color panel's custom well). The shell passes one per editor; never saved or persisted.
+     */
+    val memory: EditorSessionMemory = EditorSessionMemory(),
 )
+
+/**
+ * Panel state that must outlive the panel's composition (a tool switch, an expanded list) for the
+ * editor session, held by the shell's dock controller. Not in the Session, not persisted.
+ */
+@Stable
+class EditorSessionMemory {
+    /**
+     * The Color panel's custom well: the last custom colour (opaque ARGB), so preset → another tool
+     * → back still finds it (ColorSwatches "自定义格"); null until there is one.
+     */
+    var customColor: Int? by mutableStateOf(null)
+}
 
 /**
  * The editor's writes, passed through unchanged from the host's `EditorScreen` arguments. Call them
@@ -232,6 +253,14 @@ interface EditorDockLibraryPanel<S> {
     /** IconButtons before the close button: the sticker pencil, the template +. Empty for the font list. */
     @Composable
     fun RowScope.HeaderActions(context: EditorToolPanelContext, state: S)
+
+    /**
+     * A header that replaces the whole row (title, [HeaderActions] and the shell's close button), or
+     * null for the usual row: the sticker library's manage bar (ADR-0041-A6). The shell still owns
+     * Back / Esc and the close button's tag while the usual row shows.
+     */
+    @Composable
+    fun header(context: EditorToolPanelContext, state: S): (@Composable RowScope.() -> Unit)? = null
 
     /** The list itself. It gets a bounded height and must scroll itself (lazy list or grid, or `verticalScroll`). */
     @Composable

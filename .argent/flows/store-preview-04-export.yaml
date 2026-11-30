@@ -1,5 +1,5 @@
 executionPrerequisite: >-
-  Editor Style tab is open on the color option.
+  Editor is open on the Color tool.
 steps:
   - echo: Open the export sheet
   - tap:

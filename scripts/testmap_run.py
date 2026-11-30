@@ -2873,7 +2873,7 @@ def _run_android_failure_recovery(spec, setup_state, manifest, evidence, rows, r
 
 
 
-_TEMPLATE_SOURCE_SHA256 = "72c3b728aaee98eb8263df4c3362473fb5191343194e633f2144958b8f2c73d4"
+_TEMPLATE_SOURCE_SHA256 = "2c5f6d6a098200b03ff477acc7dea9f5ad2fbae1a10ee1e4a3cd45da2205b31d"
 
 
 def _single_batch_response(output: str, command: str) -> dict:
@@ -2935,8 +2935,25 @@ def _template_descendants(data: dict, root: dict) -> list[dict]:
     return [node for node in data["nodes"] if inside(node)]
 
 
+def _template_row_label(data: dict, row: dict) -> str:
+    # The phone editor's TemplateRow names its apply area, not the tagged row (UI refresh 4-Z).
+    if row.get("label"):
+        return str(row["label"])
+    labels = [str(node["label"]) for node in _template_descendants(data, row) if node is not row and node.get("label")]
+    return labels[0] if labels else ""
+
+
+def _editor_text_values(data: dict) -> set:
+    # The phone Content panel shows the text as one button named "Watermark text, <text>" (EwmTextFieldDisplay).
+    prefix = "Watermark text, "
+    return {str(node["label"]).removeprefix(prefix)
+            for node in _template_descendants(data, _template_node(data, "watermarkTextContent"))
+            if str(node.get("label") or "").startswith(prefix)}
+
+
 def _template_rows(data: dict) -> list[dict]:
-    body = _template_node(data, "templateListSheet")
+    # The template list is the phone editor's expanded dock; its LazyColumn exists only with rows.
+    body = _template_node(data, "editorPanel-templates")
     _template_node(data, "templateAddButton")
     nodes = _template_descendants(data, body)
     rows = sorted((node for node in nodes if re.fullmatch(r"templateRow-[1-9][0-9]*", _template_tag(node))),
@@ -2948,14 +2965,14 @@ def _template_rows(data: dict) -> list[dict]:
         top = viewport.get("rect", {}).get("y")
         if top is None or abs(rows[0]["rect"]["y"] - top) > 2 or rows[0].get("hittable") is not True:
             raise ValueError("Template list is not observably at its first row")
-    elif not any(node.get("label") == "Look pretty empty" for node in nodes):
+    elif not any(node.get("label") == "No templates yet" for node in nodes):
         raise ValueError("No rows without the actual empty-list state")
     return rows
 
 
 def _template_bind(data: dict, nonce: str, row_id: str | None = None) -> str:
     rows = _template_rows(data)
-    matches = [node for node in rows if node.get("label") == nonce]
+    matches = [node for node in rows if _template_row_label(data, node) == nonce]
     if len(matches) != 1 or matches[0] is not rows[0]:
         raise ValueError("Owned nonce must bind uniquely to the first template row")
     found = _template_tag(matches[0]).removeprefix("templateRow-")
@@ -2966,16 +2983,16 @@ def _template_bind(data: dict, nonce: str, row_id: str | None = None) -> str:
     return found
 
 
-def _template_prefix(rows: list[dict]) -> list[tuple[str, str]]:
-    return [(_template_tag(node), hashlib.sha256(str(node.get("label", "")).encode()).hexdigest())
+def _template_prefix(data: dict, rows: list[dict]) -> list[tuple[str, str]]:
+    return [(_template_tag(node), hashlib.sha256(_template_row_label(data, node).encode()).hexdigest())
             for node in rows]
 
 
 def _template_absent(data: dict, nonce: str, row_id: str, baseline: list) -> None:
     rows = _template_rows(data)
-    if any(node.get("label") == nonce or _template_tag(node) == "templateRow-" + row_id for node in rows):
+    if any(_template_row_label(data, node) == nonce or _template_tag(node) == "templateRow-" + row_id for node in rows):
         raise ValueError("Owned template remains after Delete")
-    current = _template_prefix(rows)
+    current = _template_prefix(data, rows)
     # Fresh process/list, creation_date DESC, and the owned row was first. This is
     # a checked visible-prefix invariant, NOT a claim to have scanned the database.
     if bool(current) != bool(baseline) or current != baseline[:len(current)]:
@@ -3042,7 +3059,7 @@ def _run_android_template_crud(spec, state, source, logf, *, tee_stdout=False,
                         (source, source_hash), (inp, manifest["source_sha256"]), (derived, manifest["script_sha256"]))):
                     raise ValueError("Template source/derived input changed")
                 item = manifest["mapping"][row["n"] - 1]
-                if not (cleanup or precondition) and item["kind"] == "action" and item["source_step"] == 14:
+                if not (cleanup or precondition) and item["kind"] == "action" and item["source_step"] == 13:
                     nonlocal may_exist
                     may_exist = True
                     proof["cleanup"] = "pending"
@@ -3113,21 +3130,14 @@ def _run_android_template_crud(spec, state, source, logf, *, tee_stdout=False,
         if on_spec:
             on_spec(spec)
 
-        # Observe the real Content layout before freezing either business phase.
-        # This is a finite entry choice, not a replay DSL or a display override.
-        observed = phase("entry-observation", actions[:3] + [actions[9]], 0,
+        # Observe the real Content panel before freezing either business phase: the phone editor's
+        # rest panel holds both the text row and the template-list button (UI refresh 4-Z).
+        observed = phase("entry-observation", actions[:3] + [actions[8]], 0,
                          precondition=True, source_steps=[1, 2, 3, 0])[0]
         icons = [n for n in observed["nodes"] if _template_tag(n) == "watermarkTextTemplateIcon" and n.get("hittable") is True]
-        compact = [n for n in observed["nodes"] if _template_tag(n) == "watermarkTextContent" and n.get("hittable") is True]
-        if len(icons) == 1 and not compact:
-            _template_node(observed, "watermarkTextTemplateIcon")
-            field = _template_node(observed, "watermarkTextEditField")
-            if field.get("type") != "android.widget.EditText" or field.get("editable") is not True or field.get("hittable") is not True:
-                raise ValueError("Template inline field is not editable and hittable")
-            entry, omitted = "inline", {4, 5, 20, 21, 32, 45, 46}
-            actions[29] = {"command": "wait", "input": {"selector": 'id="watermarkTextEditField" visible', "timeoutMs": 10000}}
-        elif len(compact) == 1 and not icons:
-            entry, omitted = "compact", set()
+        texts = [n for n in observed["nodes"] if _template_tag(n) == "watermarkTextContent" and n.get("hittable") is True]
+        if len(icons) == 1 and len(texts) == 1:
+            entry, omitted = "dock", set()
         else:
             raise ValueError("Template editor entry is absent or ambiguous")
         proof.update(entry=entry, omitted_source_steps=sorted(omitted))
@@ -3135,48 +3145,42 @@ def _run_android_template_crud(spec, state, source, logf, *, tee_stdout=False,
             indices = [n for n in range(start, end + 1) if n not in omitted]
             return [actions[n - 1] for n in indices], indices
         if on_steps:
-            on_steps("android", parse_steps_json(json.dumps(selected(1, 52)[0]), "android"))
+            on_steps("android", parse_steps_json(json.dumps(selected(1, 50)[0]), "android"))
 
         def inspect_first(n, data):
             nonlocal baseline, row_id
-            if n == 10:
+            if n == 9:
                 rows = _template_rows(data)
-                if any(node.get("label") == nonce for node in rows):
+                if any(_template_row_label(data, node) == nonce for node in rows):
                     raise ValueError("Template nonce already exists")
-                baseline = _template_prefix(rows)
-            if n == 26:
+                baseline = _template_prefix(data, rows)
+            if n == 24:
                 row_id = _template_bind(data, nonce)
                 # Newest-first must preserve the visible original prefix.
-                tail = _template_prefix(_template_rows(data)[1:])
+                tail = _template_prefix(data, _template_rows(data)[1:])
                 if tail != baseline[:len(tail)]:
                     raise ValueError("Template prefix changed concurrently")
                 proof["row_id"] = row_id
                 proof["persisted_after_relaunch"] = True
-        first, first_indices = selected(1, 26)
+        first, first_indices = selected(1, 24)
         phase("add-persist", first, 0, inspect=inspect_first, source_steps=first_indices)
         if row_id is None or baseline is None:
             raise ValueError("Template phase one did not establish ownership")
-        second, second_indices = selected(27, 52)
+        second, second_indices = selected(25, 50)
         resolved = json.loads(json.dumps(second).replace("__TESTMAP_ROW_ID__", row_id))
 
         def inspect_second(n, data):
             nonlocal removed
             if n == 31:
-                if entry == "inline":
-                    field = _template_node(data, "watermarkTextEditField")
-                    values = {field.get("value") or field.get("text") or field.get("label")}
-                else:
-                    values = {node.get("label") for node in _template_descendants(data, _template_node(data, "watermarkTextContent"))
-                              if node.get("type") == "android.widget.TextView" and node.get("label")}
-                if values != {nonce}:
+                if _editor_text_values(data) != {nonce}:
                     raise ValueError("Editor content does not exactly match the applied template")
                 proof["applied_exactly"] = True
-            elif n == 37:
+            elif n == 36:
                 _template_bind(data, nonce, row_id)
-                tail = _template_prefix(_template_rows(data)[1:])
+                tail = _template_prefix(data, _template_rows(data)[1:])
                 if tail != baseline[:len(tail)]:
                     raise ValueError("Template prefix changed before Delete")
-            elif n == 51:
+            elif n == 49:
                 _template_absent(data, nonce, row_id, baseline)
                 removed = True
                 proof["cleanup"] = "verified_deleted"
@@ -3191,9 +3195,9 @@ def _run_android_template_crud(spec, state, source, logf, *, tee_stdout=False,
             # Stop blocks business actions. Only finite, identity-checked compensation remains.
             deadline = time.monotonic() + 60
             try:
-                locate, locate_indices = selected(1, 10)
-                found = phase("cleanup-locate", locate, 0, cleanup=True, source_steps=locate_indices)[10]
-                matches = [node for node in _template_rows(found) if node.get("label") == nonce]
+                locate, locate_indices = selected(1, 9)
+                found = phase("cleanup-locate", locate, 0, cleanup=True, source_steps=locate_indices)[9]
+                matches = [node for node in _template_rows(found) if _template_row_label(found, node) == nonce]
                 if not matches:
                     if row_id is None:
                         raise ValueError("Cannot establish cleanup absence without an owned row binding")
@@ -3202,9 +3206,9 @@ def _run_android_template_crud(spec, state, source, logf, *, tee_stdout=False,
                     row_id = _template_bind(found, nonce, row_id)
                     proof["row_id"] = row_id
                     save()
-                    delete, delete_indices = selected(38, 51)
+                    delete, delete_indices = selected(37, 49)
                     cleanup_actions = json.loads(json.dumps(delete).replace("__TESTMAP_ROW_ID__", row_id))
-                    final = phase("cleanup-delete", cleanup_actions, 0, cleanup=True, source_steps=delete_indices)[51]
+                    final = phase("cleanup-delete", cleanup_actions, 0, cleanup=True, source_steps=delete_indices)[49]
                     _template_absent(final, nonce, row_id, baseline)
                 proof["cleanup"] = "verified_deleted"
             except (ValueError, OSError, KeyError, TypeError, IndexError, subprocess.TimeoutExpired) as exc:
@@ -3216,7 +3220,7 @@ def _run_android_template_crud(spec, state, source, logf, *, tee_stdout=False,
         save()
     return code
 
-_EXPORT_SOURCE_SHA256 = "1c3c7dfa368a130d1bfe916d279bb01a379567f482fe2775efdf3553047241c4"
+_EXPORT_SOURCE_SHA256 = "f64e421ae4f22a44b193b3e5646b250e307895bf5eaacb8c8b907d5460b52b11"
 
 
 def _export_png_metadata_geometry(source: Path, output: Path, sentinel: str):
@@ -3432,7 +3436,7 @@ def _run_android_export_file(spec, state, source, logf, *, tee_stdout=False, on_
         for n,row in enumerate(live_rows,1): row["n"]=n
         observed = execute("nonce",5,9)[9]
         values = ({_template_node(observed,"watermarkTextEditField").get("value") or _template_node(observed,"watermarkTextEditField").get("text") or _template_node(observed,"watermarkTextEditField").get("label")} if omitted else
-                  {n.get("label") for n in _template_descendants(observed,_template_node(observed,"watermarkTextContent")) if n.get("type")=="android.widget.TextView" and n.get("label")})
+                  _editor_text_values(observed))
         if values!={nonce}: raise ValueError("Export exact visible editor nonce differs")
         proof["nonce_confirmed"]=True
         execute("format",10,13)
@@ -4232,7 +4236,7 @@ def _run_android_ai_journey(spec, logf, *, tee_stdout=False, on_proc=None,
 
 
 _FILMSTRIP_SOURCE_SHA256 = "48c216de638929b431c73e3e1db682acab7896c735bca6a4bf3c32b3ed0a951c"
-_CLAMP_SOURCE_SHA256 = "7cbdd21652fc8dc3035d97177fac2dafdd4e7fb968cb5faf24768822121584d7"
+_CLAMP_SOURCE_SHA256 = "fc6c351c032386c620d212be8eae9d10752af96e40f174001dfcbd26c22e2d49"
 
 
 def _run_android_clamp(spec, state, source, logf, *, tee_stdout=False, on_proc=None,
@@ -4557,8 +4561,7 @@ def _run_android_clamp(spec, state, source, logf, *, tee_stdout=False, on_proc=N
             field = _template_node(observed, "watermarkTextEditField")
             values = {field.get("value") or field.get("text") or field.get("label")}
         else:
-            values = {v.get("label") for v in _template_descendants(observed, _template_node(observed, "watermarkTextContent"))
-                      if v.get("type") == "android.widget.TextView" and v.get("label")}
+            values = _editor_text_values(observed)
         if values != {nonce}:
             raise ValueError("CLAMP visible editor text does not match owned nonce")
         proof["nonce_confirmed"] = True
@@ -4569,7 +4572,8 @@ def _run_android_clamp(spec, state, source, logf, *, tee_stdout=False, on_proc=N
             bound, focused, preview = editor(data, pixels, end)
             if focused != "A":
                 raise ValueError("CLAMP measurement is not owned A")
-            single = [v for v in data["nodes"] if v.get("label") == "Single" and v.get("type") == "android.widget.TextView"]
+            # The Tile tool's Single segment (UI refresh 4-Z), by its tag.
+            single = [v for v in data["nodes"] if _template_tag(v) == "editorPanel-tile-mode-single"]
             if len(single) != 1:
                 raise ValueError("CLAMP Single control is absent or ambiguous")
             tile = _template_node(data, "editorControl-TileMode")

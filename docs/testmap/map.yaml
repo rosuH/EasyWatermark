@@ -3,8 +3,12 @@
 # Artemis Android agent payloads live in docs/testing/artemis-cases.json, bound 1:1 by edge id.
 # That file is execution material, not a second topology. Drive labels below are unchanged:
 # an Artemis run that used the system picker does not rewrite pick-to-editor android.drive.
-# Nodes are screens / overlays / sheets / dialogs. Editor tabs (Content / Style / Layout)
-# and layout class (compact / medium / expanded / wide) are states of `editor`, not nodes.
+# Nodes are screens / overlays / sheets / dialogs. Editor tools (Content / Font / Color /
+# Adjust / Tile), the typing state, the expanded list docks and the layout class (compact /
+# medium / expanded / wide) are states of `editor`, not nodes. UI refresh phase 4-Z: the phone
+# editor's text sheet is the typing state, the template and sticker sheets are expanded docks and
+# the custom color is the Color panel's picker; the node ids stay as the stable keys of copy,
+# Artemis and Agent Device bindings.
 # Drive labels: real | seam | none. System picker cells, FileDialog, share sheets, and
 # permission prompts are never claimed as real.
 # screens_ref is a one-way back-link to archived docs/parity/v2.10.0/inventory/screens.md (git dae43630).
@@ -25,8 +29,12 @@ nodes:
     source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorScreen.kt
     states:
       - content
-      - style
-      - layout
+      - font
+      - color
+      - adjust
+      - tile
+      - typing
+      - library
       - compact
       - medium
       - expanded
@@ -75,7 +83,7 @@ nodes:
       - gallery-dismiss
       - gallery-confirm
   - id: template_sheet
-    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/compose/TemplateListSheet.kt
+    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/content/TemplateLibraryPanel.kt
     states:
       - list
       - edit
@@ -84,15 +92,15 @@ nodes:
     screens_ref:
       - editor-templates
   - id: text_edit_sheet
-    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/compose/TextContentOption.kt
+    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/content/ContentTypingPanel.kt
     states:
-      - open
+      - typing
     screens_ref:
       - editor-option-text
   - id: custom_color_sheet
-    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/compose/CustomColorPicker.kt
+    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/color/ColorToolPanel.kt
     states:
-      - open
+      - picker
     screens_ref:
       - editor-option-color
   - id: save_export_sheet
@@ -111,11 +119,11 @@ nodes:
       - export-done
       - export-failure
   - id: icon_picker
-    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/compose/IconWatermarkOption.kt
+    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/sticker/ContentStickerToolPanel.kt
     states:
       - system-ui
   - id: add_more_picker
-    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorTopBar.kt
+    source: shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/EditorPhoneScreen.kt
     states:
       - system-ui
   - id: share_sheet
@@ -937,7 +945,7 @@ edges:
     to: editor
     trigger:
       kind: tag
-      value: editorControl-TextTypeFace
+      value: editorPaintStyle
     platforms:
       android:
         drive: real

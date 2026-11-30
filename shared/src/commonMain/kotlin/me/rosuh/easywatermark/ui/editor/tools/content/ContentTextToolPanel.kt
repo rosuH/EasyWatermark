@@ -108,6 +108,8 @@ private fun TemplateChipsRow(context: EditorToolPanelContext) {
             // ChoiceChips "通到窗口边": the first chip stays on the gutter, the rest run to the edge.
             contentPadding = PaddingValues(start = gutter),
             itemTestTag = { EditorTestTags.panelControl(EditorTool.Content, "template-$it") },
+            // A pick asks first: arrows only move focus, Enter / Space pick (one dialog, not one per key).
+            selectOnFocus = false,
         )
     }
     UseTemplateDialog(confirm, onDismiss = { confirm = null }, onUse = context.events.onUseTemplate)

@@ -501,6 +501,11 @@ def android_share_in(serial: str, media_id: str) -> None:
         "android.intent.extra.STREAM",
         f"{MEDIA}/{media_id}",
         "--grant-read-uri-permission",
+        # UI refresh phase 4 debug switch (removed in phase 7): editor cases drive the product's new
+        # phone editor even when someone left the remembered old-editor switch on for a comparison.
+        "--ez",
+        "ewm_legacy_editor",
+        "false",
         "-f",
         "1",
     )

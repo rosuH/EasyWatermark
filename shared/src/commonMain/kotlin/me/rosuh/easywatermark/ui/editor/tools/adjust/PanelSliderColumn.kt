@@ -5,8 +5,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSliderDefaults
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -20,21 +20,15 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
  */
 @Composable
 internal fun rememberPanelSliderColumn(labels: List<String>): Dp? {
-    val pointer = LocalEwmDensity.current == EwmDensity.Pointer
+    val ewmDensity = LocalEwmDensity.current
+    val pointer = ewmDensity == EwmDensity.Pointer
     // The label style EwmSlider draws its label in (Touch `label`, Pointer `label-sm`).
     val style = if (pointer) EwmTheme.type.labelSm else EwmTheme.type.label
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(labels, style, pointer, density, measurer) {
+    return remember(labels, style, ewmDensity, density, measurer) {
         val widestPx = labels.maxOfOrNull { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width } ?: 0
         val widest = with(density) { ceil(widestPx.toFloat()).toDp() }
-        widest.takeIf { it > sliderLabelColumn(pointer) }
+        widest.takeIf { it > EwmSliderDefaults.labelColumn(ewmDensity) }
     }
 }
-
-/**
- * EwmSlider's own label column (Slider page "私有几何", `--ewm-slider-label`: 64 Touch, 56 Pointer).
- * The kit keeps it private; mirrored here only to decide whether a panel needs a wider shared one.
- * Spec gap reported: the kit should expose it (`EwmSliderDefaults.labelColumn(density)`).
- */
-private fun sliderLabelColumn(pointer: Boolean): Dp = if (pointer) 56.dp else 64.dp

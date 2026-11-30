@@ -18,7 +18,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" label=\"Content\""
+        "selector": "id=\"editorTool-content\""
       }
     }
   },
@@ -61,7 +61,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextConfirm\""
+        "selector": "id=\"editorTypingDone\""
       }
     }
   },

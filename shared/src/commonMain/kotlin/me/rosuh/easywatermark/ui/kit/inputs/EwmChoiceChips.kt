@@ -22,6 +22,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -79,6 +82,10 @@ enum class EwmChoiceChipsLayout { Scroll, Wrap }
  * [contentPadding]: for the dock panel's edge-to-edge row pass `PaddingValues(start = gutter)` and
  * let the row run to the window edges. [itemTestTag] tags each chip; [interactionSources] (one per
  * item) are for the catalog's static states.
+ *
+ * [selectOnFocus] false: arrows (and Home / End) move focus only and Enter or Space chooses the
+ * focused chip, for a host whose choice is not free (the phone's template chips confirm before they
+ * replace the text, so choosing on every arrow would open a dialog per key press).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -95,6 +102,7 @@ fun <K> EwmChoiceChips(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     itemTestTag: ((K) -> String)? = null,
     interactionSources: List<MutableInteractionSource>? = null,
+    selectOnFocus: Boolean = true,
 ) {
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
@@ -118,7 +126,20 @@ fun <K> EwmChoiceChips(
                 source = sources[index],
                 modifier = Modifier
                     .then(if (itemTestTag != null) Modifier.testTag(itemTestTag(item.key)) else Modifier)
-                    .ewmRovingItem(roving, index, positions, skip = { !enabled }, onMove = { onSelect(items[it].key) }),
+                    .ewmRovingItem(
+                        roving,
+                        index,
+                        positions,
+                        skip = { !enabled },
+                        onMove = { if (selectOnFocus) onSelect(items[it].key) },
+                        // Enter / Space choose the focused chip; taken on key down, so the chip's own
+                        // click (on key up) does not choose it a second time.
+                        onKey = if (selectOnFocus) {
+                            null
+                        } else {
+                            { event -> if (enabled && chooseKey(event)) { onSelect(item.key); true } else false }
+                        },
+                    ),
                 onClick = { onSelect(item.key) },
             )
         }
@@ -167,6 +188,9 @@ fun <K> EwmChoiceChips(
         ) { chips() }
     }
 }
+
+private fun chooseKey(event: KeyEvent): Boolean =
+    event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar || event.key == Key.DirectionCenter
 
 /** ChoiceChips page: the widest chip, about 16 CJK characters of template. Private geometry, not a token. */
 private val ChipMaxWidth = 240.dp

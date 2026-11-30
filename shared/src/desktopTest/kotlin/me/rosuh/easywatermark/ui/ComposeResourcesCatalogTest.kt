@@ -50,7 +50,7 @@ class ComposeResourcesCatalogTest {
                 assertTrue(pick != "Choose picture", "action_pick should be translated, got: $pick")
                 assertTrue(about.isNotBlank())
                 assertTrue(pick.isNotBlank())
-                assertEquals("更多…", getString(Res.string.pick_via_system))
+                assertEquals("改用系统选择", getString(Res.string.pick_via_system))
                 assertEquals("字体", getString(Res.string.font_panel_title))
                 assertEquals("重置视图", getString(Res.string.preview_reset_view))
                 assertEquals("已添加 2 个，重复 1 个，失败 0 个", getString(Res.string.font_import_summary, 2, 1, 0))

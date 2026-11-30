@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,82 @@ fun EwmTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     interactionSource: MutableInteractionSource? = null,
 ) {
+    TextFieldFrame(contentDescription, modifier, value.isEmpty(), placeholder, enabled, interactionSource) { fieldModifier, style, source, cursor, decoration ->
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = fieldModifier,
+            enabled = enabled,
+            textStyle = style,
+            singleLine = singleLine,
+            minLines = 1,
+            maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(1),
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            interactionSource = source,
+            cursorBrush = cursor,
+            decorationBox = decoration,
+        )
+    }
+}
+
+/**
+ * [EwmTextField] over a [TextFieldValue], for a caller that owns the selection and the IME
+ * composition: the typing state opens with the caret after the existing text
+ * (`TextFieldValue(text, TextRange(text.length))`) and keeps the composing region while the
+ * keyboard composes. Hand back every value [onValueChange] gives, selection and composition
+ * included; the look and behaviour are the String overload's.
+ */
+@Composable
+fun EwmTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    singleLine: Boolean = false,
+    maxLines: Int = 3,
+    enabled: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    interactionSource: MutableInteractionSource? = null,
+) {
+    TextFieldFrame(contentDescription, modifier, value.text.isEmpty(), placeholder, enabled, interactionSource) { fieldModifier, style, source, cursor, decoration ->
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = fieldModifier,
+            enabled = enabled,
+            textStyle = style,
+            singleLine = singleLine,
+            minLines = 1,
+            maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(1),
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            interactionSource = source,
+            cursorBrush = cursor,
+            decorationBox = decoration,
+        )
+    }
+}
+
+/** What both [EwmTextField] overloads share: the box, its states and the placeholder; [field] draws the BasicTextField. */
+@Composable
+private fun TextFieldFrame(
+    contentDescription: String,
+    modifier: Modifier,
+    empty: Boolean,
+    placeholder: String?,
+    enabled: Boolean,
+    interactionSource: MutableInteractionSource?,
+    field: @Composable (
+        modifier: Modifier,
+        style: TextStyle,
+        source: MutableInteractionSource,
+        cursor: SolidColor,
+        decoration: @Composable (inner: @Composable () -> Unit) -> Unit,
+    ) -> Unit,
+) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val colors = EwmTheme.colors
     val m = textFieldMetrics()
@@ -74,10 +151,8 @@ fun EwmTextField(
         EwmIndication(shape, if (enabled) colors.hover else Color.Unspecified, Color.Unspecified)
     }
     CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(colors.accentText, colors.textSelection)) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = modifier
+        field(
+            modifier
                 .semantics { this.contentDescription = contentDescription }
                 // Spec: `inline-size: 100%`; the caller's modifier (a weight in a row) sets the width.
                 .fillMaxWidth()
@@ -86,34 +161,27 @@ fun EwmTextField(
                 .ewmFocusRing(source, shape, showOnPointerFocus = m.pointer)
                 .background(colors.field, shape)
                 .indication(source, hoverOnly),
-            enabled = enabled,
-            textStyle = m.style.merge(TextStyle(color = ink)),
-            singleLine = singleLine,
-            minLines = 1,
-            maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(1),
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            interactionSource = source,
-            cursorBrush = SolidColor(colors.accentText),
-            decorationBox = { inner ->
-                Box(
-                    Modifier.padding(horizontal = m.padH, vertical = m.padV),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (value.isEmpty() && placeholder != null) {
-                        EwmText(
-                            placeholder,
-                            Modifier.clearAndSetSemantics {},
-                            style = m.style,
-                            color = if (enabled) colors.ink2 else colors.ink3,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    inner()
+            m.style.merge(TextStyle(color = ink)),
+            source,
+            SolidColor(colors.accentText),
+        ) { inner ->
+            Box(
+                Modifier.padding(horizontal = m.padH, vertical = m.padV),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (empty && placeholder != null) {
+                    EwmText(
+                        placeholder,
+                        Modifier.clearAndSetSemantics {},
+                        style = m.style,
+                        color = if (enabled) colors.ink2 else colors.ink3,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            },
-        )
+                inner()
+            }
+        }
     }
 }
 

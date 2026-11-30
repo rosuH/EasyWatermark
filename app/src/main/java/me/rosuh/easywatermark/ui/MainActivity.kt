@@ -156,7 +156,8 @@ class MainActivity : ComponentActivity() {
     /**
      * UI refresh phase 4 debug switch (EditorShellSwitch, removed in phase 7): `--ez ewm_legacy_editor
      * true|false` forces the old phone editor and is remembered until changed, so agent scripts that
-     * plainly reopen the app keep it. Store capture drives the old editor's tab hooks, so it forces it too.
+     * plainly reopen the app keep it. Store capture runs on the new phone editor (its tab and sheet
+     * hooks map onto the dock in `EditorScreen`).
      */
     private fun applyLegacyEditorSwitch(intent: Intent?) {
         if (!BuildConfig.DEBUG) return
@@ -165,7 +166,7 @@ class MainActivity : ComponentActivity() {
             prefs.edit().putBoolean("legacy_editor", intent.getBooleanExtra("ewm_legacy_editor", false)).apply()
         }
         me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyPhoneEditor =
-            prefs.getBoolean("legacy_editor", false) || storeSeedScene != null
+            prefs.getBoolean("legacy_editor", false)
     }
 
     private fun handleShareIntent(intent: Intent?) {

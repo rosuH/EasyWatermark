@@ -82,6 +82,12 @@ internal data class PreviewInteraction(
     val onConfig: (WatermarkConfigChange) -> Unit,
     val onEditText: () -> Unit,
     val onClear: () -> Unit = {},
+    /**
+     * False: the watermark cannot be selected, dragged, transformed or dropped on the remove target
+     * (the phone editor's typing state: an edit from the draft's bounds would outlive Cancel); photo
+     * pan and zoom still work. A selection shown when it turns false is dropped.
+     */
+    val watermarkGestures: Boolean = true,
 )
 internal val PreviewToolbarHeight = 48.dp
 internal val LocalPreviewInteraction = staticCompositionLocalOf<PreviewInteraction?> { null }
@@ -536,6 +542,9 @@ internal fun InteractiveOverlayPreview(
                 handleTransformActive = false
             }
         }
+        LaunchedEffect(interaction.watermarkGestures) {
+            if (!interaction.watermarkGestures) selected = null
+        }
         // One conflated cell-only raster at a time, including the exact final cell before commit.
         LaunchedEffect(Unit) {
             snapshotFlow { draft }.filterNotNull().conflate().collect { request ->
@@ -973,6 +982,7 @@ internal fun InteractiveOverlayPreview(
                             fun snapEnterPhotoPx(): Float = 5.dp.toPx() * photo.width / fit.width / zoom
                             fun snapExitPhotoPx(): Float = 9.dp.toPx() * photo.width / fit.width / zoom
                             fun hitAt(position: Offset): PreviewCellHit? {
+                                if (!current.watermarkGestures) return null
                                 if (startOverlay.alpha <= .01f ||
                                     (config.markMode == WatermarkMode.Text && config.text.isBlank())
                                 ) return null
@@ -1032,7 +1042,8 @@ internal fun InteractiveOverlayPreview(
                             val down = firstDown
                             val wasSelected = selected != null
                             var activeTarget: PreviewCellHit? = if (repeat) {
-                                selected?.let { it.copy(origin = origin + Offset(it.column * cellSize.width, it.row * cellSize.height)) }
+                                selected?.takeIf { current.watermarkGestures }
+                                    ?.let { it.copy(origin = origin + Offset(it.column * cellSize.width, it.row * cellSize.height)) }
                             } else {
                                 hitAt(down.position)
                                     ?: currentEvent.changes.filter { it.pressed }.firstNotNullOfOrNull { hitAt(it.position) }

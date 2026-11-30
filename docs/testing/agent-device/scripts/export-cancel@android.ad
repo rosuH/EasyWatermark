@@ -1,6 +1,6 @@
 context platform=android
 open me.rosuh.easywatermark.debug
-press label="Save"
+press id="sharedComposeSaveButton"
 wait "label=\"Export to the album\""
 press value="Export to the album"
 wait "label=\"Cancel export\"" 20000

@@ -2,14 +2,18 @@ context platform=ios
 env WATERMARK="EWM AGENT DEVICE"
 open me.rosuh.easywatermark.ios
 press id="store-seed-editor"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible" 90000
+wait "id=\"sharedComposeSaveButton\" visible" 90000
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
+# Phone editor (UI refresh 4-Z): the text row opens the typing state; Done in the top bar writes.
+press id="editorTool-content"
+wait id="watermarkTextContent"
 press id="watermarkTextContent"
 wait id="watermarkTextEditField"
 fill id="watermarkTextEditField" "${WATERMARK}"
-press id="watermarkTextConfirm"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible" 90000
+press id="editorTypingDone"
+wait "id=\"sharedComposeSaveButton\" visible"
+wait absent id="editorTypingDone" 5000
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
 close

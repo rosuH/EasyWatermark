@@ -300,14 +300,14 @@ Covered: 3 / 30.
   - Slider ranges match the config rules (`EditorOptionCatalogTest.slider_ranges_match_config_rules`)
 - L1:
   - Skipping the picker, an injected photo opens the editor (`L1ProductUiTest.seamFeedShowsEditor`)
-  - Changing tab or tile mode updates the live watermark (`L1ProductUiTest.editorTabAndTileModeUpdatesConfig`)
+  - The Tile tool's Single mode updates the live watermark (`L1ProductUiTest.editorTabAndTileModeUpdatesConfig`)
 - L2:
   - The iOS photo picker opens (`PickerFlowUITests.testPhotosPickerOpens`) (ios)
   - Fixture image renders in preview and can export (`PickerFlowUITests.testFixtureRenderPreviewAndExport`) (ios)
-  - Editor bottom tabs do not crash (`PickerFlowUITests.testEditorBottomTabsDoNotCrash`) (ios)
+  - Editor tool tabs do not crash (`PickerFlowUITests.testEditorBottomTabsDoNotCrash`) (ios)
   - Tile mode can be changed on device (`PickerFlowUITests.testSharedComposeTileModeChanges`) (ios)
-  - Style catalog can be opened on device (`PickerFlowUITests.testSharedComposeStyleCatalogNavigation`) (ios)
-  - Typeface can be changed on device (`PickerFlowUITests.testSharedComposeTextTypefaceChanges`) (ios)
+  - Every editor tool panel can be opened on device (`PickerFlowUITests.testSharedComposeStyleCatalogNavigation`) (ios)
+  - Font weight can be changed on device (`PickerFlowUITests.testSharedComposeTextTypefaceChanges`) (ios)
   - Text size can be changed on device (`PickerFlowUITests.testSharedComposeTextSizeChanges`) (ios)
   - Rotation can be changed on device (`PickerFlowUITests.testSharedComposeWatermarkDegreeChanges`) (ios)
   - Opacity can be changed on device (`PickerFlowUITests.testSharedComposeWatermarkAlphaChanges`) (ios)
@@ -382,7 +382,7 @@ Covered: 3 / 30.
 
 - Path: `editor` → `about`
 - Trigger: `system` `EditorTopBar.onGoAboutScreen`
-- Drive: android `real`; ios `real`; desktop `real`
+- Drive: android `real`; ios `real`; desktop `real` via application menu (macOS app menu About, Windows / Linux Help › About); not in the editor toolbar (ADR-0046-D5)
 - Owners: `shared/ui`
 - L0:
   - Back from About opened in the editor returns to the editor (`ProductShellNavTest.aboutBack_fromEditor_returnsEditor_notLaunch`)
@@ -412,7 +412,7 @@ Covered: 3 / 30.
 - L1:
   - In-app gallery pick enters the editor (`L1ProductUiTest.inAppGalleryPickEntersEditor`)
 
-### Open the template sheet (`editor-to-template-sheet`)
+### Open the template list (`editor-to-template-sheet`)
 
 - Path: `editor` → `template_sheet`
 - Trigger: `tag` `watermarkTextTemplateIcon`
@@ -434,7 +434,7 @@ Covered: 3 / 30.
 - Drive: android `real`; ios `real`; desktop `real`
 - Owners: `shared/ui`
 - L1:
-  - The text sheet changes the watermark wording (`L1ProductUiTest.textEditSheetUpdatesWatermark`)
+  - Typing the text and Done changes the watermark wording (`L1ProductUiTest.textEditSheetUpdatesWatermark`)
 - L2:
   - Watermark text can be changed on device (`PickerFlowUITests.testSharedComposeTextContentChanges`) (ios)
 
@@ -454,7 +454,7 @@ Covered: 3 / 30.
   - Short RGB hex is accepted (`TextColorOptionTest.parse_accepts_short_rgb`)
   - Normalize-to-empty is rejected (`TextColorOptionTest.parse_rejects_after_normalize_empty`)
 - L1:
-  - Custom color sheet changes the watermark color (`L1ProductUiTest.customColorSheetUpdatesWatermark`)
+  - A custom hex color in the Color panel changes the watermark color (`L1ProductUiTest.customColorSheetUpdatesWatermark`)
 
 ### Open save / export (`editor-to-save-export-sheet`)
 
@@ -474,16 +474,16 @@ Covered: 3 / 30.
   - Editor-open-via-share with partial baseline profile (`EditorJourneyBenchmark.editorOpenViaShare_partialBaselineProfile`) (android, perf)
   - Editor-open-via-share with no compilation (`EditorJourneyBenchmark.editorOpenViaShare_noCompilation`) (android, perf)
 
-### Pick a watermark icon (`editor-to-icon-picker`)
+### Import a sticker image (`editor-to-icon-picker`)
 
 - Path: `editor` → `icon_picker`
 - Trigger: `tag` `sharedComposeIconWatermarkOption`
 - Drive: android `none` via PickVisualMedia cells not automatable; ios `seam` via PhotosPicker opens; grid cells not addressable; desktop `none` via AWT FileDialog
 - Owners: `shared/ui`, `app/session`, `iosApp`, `desktopApp`
 - L1:
-  - Tapping the icon option injects a watermark image (no system picker) (`L1ProductUiTest.iconOptionPickUpdatesWatermark`)
+  - Sticker mode's Import tile injects a watermark image (no system picker) (`L1ProductUiTest.iconOptionPickUpdatesWatermark`)
 - L2:
-  - Icon picker opens on device (`PickerFlowUITests.testSharedComposeIconPickerOpens`) (ios)
+  - Sticker import opens the photo picker on device (`PickerFlowUITests.testSharedComposeIconPickerOpens`) (ios)
 
 ### Add more photos (`editor-to-add-more-picker`)
 
@@ -606,16 +606,16 @@ Covered: 3 / 30.
 - Drive: android `real`; ios `real`; desktop `real`
 - Owners: `shared/ui`
 - L1:
-  - Changing tab or tile mode updates the live watermark (`L1ProductUiTest.editorTabAndTileModeUpdatesConfig`)
+  - The Tile tool's Single mode updates the live watermark (`L1ProductUiTest.editorTabAndTileModeUpdatesConfig`)
 
-### Change typeface / fill-stroke in Style (`editor-typeface-style`)
+### Change weight / fill-stroke in Font (`editor-typeface-style`)
 
 - Path: `editor` → `editor`
-- Trigger: `tag` `editorControl-TextTypeFace`
+- Trigger: `tag` `editorPaintStyle`
 - Drive: android `real`; ios `real`; desktop `real`
 - Owners: `shared/ui`
 - L1:
-  - Style typeface Bold updates the live watermark (`L1ProductUiTest.editorTypefaceBoldUpdatesConfig`)
+  - The Font tool's Bold weight updates the live watermark (`L1ProductUiTest.editorTypefaceBoldUpdatesConfig`)
 
 ### Switch the focused photo on the filmstrip (`editor-filmstrip-switch`)
 
@@ -733,16 +733,16 @@ Covered: 3 / 30.
 |---|---|---|---|
 | `system` | `app/src/main/java/me/rosuh/easywatermark/ui/MainActivity.kt` | — | — |
 | `launch` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/LaunchScreen.kt` | idle | `launch-idle`, `launch-about-entry`, `launch-gallery-entry` |
-| `editor` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorScreen.kt` | content, style, layout, compact, medium, expanded, wide | `editor-text-mode`, `editor-image-mode`, `editor-option-text`, `editor-option-degree`, `editor-option-tile-repeat`, `editor-option-tile-single`, `editor-option-alpha`, `editor-option-color`, `editor-option-size`, `editor-option-gaps`, `editor-option-typeface`, `editor-option-style`, `editor-photo-strip`, `editor-preview-pinch-or-scroll` |
+| `editor` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorScreen.kt` | content, font, color, adjust, tile, typing, library, compact, medium, expanded, wide | `editor-text-mode`, `editor-image-mode`, `editor-option-text`, `editor-option-degree`, `editor-option-tile-repeat`, `editor-option-tile-single`, `editor-option-alpha`, `editor-option-color`, `editor-option-size`, `editor-option-gaps`, `editor-option-typeface`, `editor-option-style`, `editor-photo-strip`, `editor-preview-pinch-or-scroll` |
 | `about` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/AboutScreenShell.kt` | root | `about-root`, `about-dynamic-color`, `about-bounds` |
 | `open_source` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/OpenSourceScreen.kt` | open | `about-open-source` |
 | `gallery` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/GalleryDialogShell.kt` | empty, populated, selected, dismiss, confirm | `gallery-empty`, `gallery-populated`, `gallery-selected-n`, `gallery-dismiss`, `gallery-confirm` |
-| `template_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/compose/TemplateListSheet.kt` | list, edit, confirm-use, confirm-delete | `editor-templates` |
-| `text_edit_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/compose/TextContentOption.kt` | open | `editor-option-text` |
-| `custom_color_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/compose/CustomColorPicker.kt` | open | `editor-option-color` |
+| `template_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/content/TemplateLibraryPanel.kt` | list, edit, confirm-use, confirm-delete | `editor-templates` |
+| `text_edit_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/content/ContentTypingPanel.kt` | typing | `editor-option-text` |
+| `custom_color_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/color/ColorToolPanel.kt` | picker | `editor-option-color` |
 | `save_export_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/save/SaveExportSheetShell.kt` | open, exporting, done, failed | `export-sheet-open`, `export-format-jpeg`, `export-format-png`, `export-quality`, `export-progress-k-of-n`, `export-done`, `export-failure` |
-| `icon_picker` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/compose/IconWatermarkOption.kt` | system-ui | — |
-| `add_more_picker` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorTopBar.kt` | system-ui | — |
+| `icon_picker` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/sticker/ContentStickerToolPanel.kt` | system-ui | — |
+| `add_more_picker` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/EditorPhoneScreen.kt` | system-ui | — |
 | `share_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/save/SaveExportSheetShell.kt` | — | `export-share` |
 | `crash_recovery` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/RecoveryScreen.kt` | open | — |
 | `library_read_upsell` | `shared/src/iosMain/kotlin/me/rosuh/easywatermark/ui/IosProductRootHost.kt` | denied, limited, restricted | — |

@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.em
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_importing
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_remove
@@ -52,6 +54,8 @@ import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.foundation.EwmBusyGlyph
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
+import me.rosuh.easywatermark.ui.kit.containers.LabelFontStep
+import me.rosuh.easywatermark.ui.kit.containers.LabelMinFontSize
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
@@ -174,21 +178,43 @@ fun EwmStickerActionTile(
         shape = shape,
         interactionSource = interactionSource,
     ) { contentColor ->
+        // The row tile is 64 high: its stack keeps the pointer's tight gap so two names fit (see ActionTileLabel).
+        val tight = pointer || shape == EwmStickerTileShape.Row
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (pointer) EwmTheme.space.space2 else EwmTheme.space.space4, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(if (tight) EwmTheme.space.space2 else EwmTheme.space.space4, Alignment.CenterVertically),
         ) {
             EwmIcon(kind.glyph, LocalEwmDensity.current.icon, contentDescription = null, tint = contentColor)
-            EwmText(
-                label,
-                style = EwmTheme.type.labelSm,
-                color = contentColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Clip,
-            )
+            ActionTileLabel(label, contentColor, Modifier.weight(1f, fill = false))
         }
     }
+}
+
+/**
+ * A special tile's name (StickerTile: `label-sm`, at most two lines, words may break). The cell is
+ * fixed (64 in the phone row, the column width in the library) and the glyph takes its share first,
+ * so the name gets only the height left: when two lines of `label-sm` do not fit there (English "No
+ * sticker" in a 48–60 wide row tile; German or Russian names at 320 wide), the name steps down to the
+ * ToolTabs floor, line height scaling with it, instead of running into the cell's edge and the
+ * selection bar. Clipped, not "…": an ellipsis would make every size "fit" on one cut line, so the
+ * step-down would never run (the page breaks words anyway). The full name stays the tile's
+ * accessible text.
+ */
+@Composable
+private fun ActionTileLabel(label: String, color: Color, modifier: Modifier) {
+    val base = EwmTheme.type.labelSm
+    // An em line height follows the stepped font size, so two shrunk lines need less height too.
+    val style = base.copy(lineHeight = (base.lineHeight.value / base.fontSize.value).em)
+    EwmText(
+        label,
+        modifier,
+        style = style,
+        color = color,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Clip,
+        autoSize = TextAutoSize.StepBased(minFontSize = LabelMinFontSize, maxFontSize = base.fontSize, stepSize = LabelFontStep),
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -288,7 +314,12 @@ private fun StickerCell(
                 shape == EwmStickerTileShape.Row -> EwmTheme.space.space8
                 else -> maxWidth * ContentGeometry.StickerArtInset
             }
-            Box(Modifier.fillMaxSize().padding(horizontal = pad, vertical = padV), contentAlignment = Alignment.Center) {
+            // A special tile of the 64-high row keeps its name clear of the selection bar (space-4 above
+            // the edge): the content ends space-8 above the edge and starts space-2 below the top.
+            val rowSpecial = special && shape == EwmStickerTileShape.Row
+            val padTop = if (rowSpecial) EwmTheme.space.space2 else padV
+            val padBottom = if (rowSpecial) EwmTheme.space.space8 else padV
+            Box(Modifier.fillMaxSize().padding(start = pad, end = pad, top = padTop, bottom = padBottom), contentAlignment = Alignment.Center) {
                 if (busy) {
                     EwmBusyGlyph(density.icon, tint = colors.ink2)
                 } else {

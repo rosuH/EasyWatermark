@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -17,6 +19,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_list_empty
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_text_placeholder
@@ -56,9 +60,20 @@ object ContentTypingPanel : EditorTypingPanel {
         val templatesOpen = context.dock.typingTemplatesOpen
         val template = session.kind != EditorTypingKind.EditWatermark
         val name = stringResource(if (template) Res.string.editor_template_text_placeholder else Res.string.editor_watermark_text)
+        // The field owns its caret and the keyboard's composing region; the dock owns the text. It
+        // opens with the caret after the text (typing continues the watermark, it does not prepend),
+        // and a draft replaced from outside (a template picked from the keyboard-area list, the
+        // remove target) puts the caret at its end again.
+        var field by remember { mutableStateOf(TextFieldValue(session.draft, TextRange(session.draft.length))) }
+        val shown = if (field.text == session.draft) field else TextFieldValue(session.draft, TextRange(session.draft.length))
         EwmTextField(
-            value = session.draft,
-            onValueChange = context.dock::editDraft,
+            value = shown,
+            onValueChange = { next ->
+                // Against the live draft, not this composition's: two key events can land before a recomposition.
+                val changed = next.text != dock.typing?.draft
+                field = next
+                if (changed) dock.editDraft(next.text)
+            },
             contentDescription = name,
             modifier = Modifier
                 .fillMaxWidth()

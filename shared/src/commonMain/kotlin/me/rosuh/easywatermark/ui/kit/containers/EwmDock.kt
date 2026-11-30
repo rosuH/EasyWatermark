@@ -85,6 +85,9 @@ sealed interface EwmDockState {
  *   [ewmDockLibraryHeight] of [windowHeight]; the top edge travels over `dur-sheet`. [library]
  *   must scroll itself (a lazy grid or list, or a `verticalScroll` column): it gets a bounded
  *   height. [libraryManage] gives the body's bottom padding to StickerGrid's pinned delete foot.
+ *   [libraryHeader], when not null, replaces the whole header row (title, actions and close) in
+ *   the same `bar-touch` frame: the sticker library's manage bar (ADR-0041-A6: select-all
+ *   Checkbox, "n selected", the check that leaves the mode).
  * - [EwmDockState.Typing]: [templatesToggle] (`EwmIconButton(TemplateList)` toggle, pressed while
  *   the list is open) and [input] (the TextField) on one bar; with `templatesOpen` the
  *   [templates] (TemplateRows, scrolled here) take [keyboardHeight] where the keyboard was.
@@ -120,6 +123,7 @@ fun <T> EwmDock(
     input: @Composable () -> Unit = {},
     templates: @Composable ColumnScope.() -> Unit = {},
     tabTestTag: ((T) -> String)? = null,
+    libraryHeader: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = EwmTheme.colors
     val motion = EwmTheme.motion
@@ -172,6 +176,7 @@ fun <T> EwmDock(
                         manage = libraryManage,
                         actions = libraryActions,
                         close = libraryClose,
+                        header = libraryHeader,
                         content = library,
                     )
                 }
@@ -283,6 +288,7 @@ private fun DockLibrary(
     manage: Boolean,
     actions: @Composable RowScope.() -> Unit,
     close: @Composable () -> Unit,
+    header: (@Composable RowScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val space = EwmTheme.space
@@ -296,9 +302,13 @@ private fun DockLibrary(
             horizontalArrangement = Arrangement.spacedBy(space.space4),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EwmText(title, Modifier.weight(1f).semantics { heading() }, style = EwmTheme.type.title)
-            actions()
-            close()
+            if (header != null) {
+                header()
+            } else {
+                EwmText(title, Modifier.weight(1f).semantics { heading() }, style = EwmTheme.type.title)
+                actions()
+                close()
+            }
         }
         Column(
             Modifier

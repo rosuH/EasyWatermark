@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
@@ -66,6 +67,17 @@ class EwmStickerGridItem(
     val familyStart: Boolean = false,
     val busy: Boolean = false,
 )
+
+/** One tile of [EwmStickerGrid], for [EwmStickerGrid]'s `itemTestTag`: a special tile or a sticker by its key. */
+sealed interface EwmStickerGridTile {
+    data object None : EwmStickerGridTile
+    data object Import : EwmStickerGridTile
+
+    /** 全部 (the single row only). */
+    data object All : EwmStickerGridTile
+
+    data class Sticker(val key: Any) : EwmStickerGridTile
+}
 
 /** Which of the StickerGrid page's two arrangements. */
 enum class EwmStickerGridLayout {
@@ -108,6 +120,9 @@ class EwmStickerGridLabels(
  *
  * Keyboard: outside manage mode the choice tiles (无 and the stickers) are one Tab stop with 2-D
  * arrows; 导入 and 全部 are Tab stops of their own.
+ *
+ * [enabled] false makes every tile inert (`opacity-inert`, no input), as manage mode does to the
+ * tiles it does not tick. [itemTestTag] tags each tile, the special ones included.
  */
 @Composable
 fun EwmStickerGrid(
@@ -131,15 +146,19 @@ fun EwmStickerGrid(
     manageBar: (@Composable () -> Unit)? = null,
     deleteFoot: (@Composable () -> Unit)? = null,
     mark: @Composable (checked: Boolean) -> Unit = { EwmSelectionMark(it) },
+    enabled: Boolean = true,
+    itemTestTag: ((EwmStickerGridTile) -> String)? = null,
 ) {
     val groupLabel = stringResource(Res.string.ewm_content_sticker_grid_label)
+    val tag: (EwmStickerGridTile) -> Modifier = { tile -> if (itemTestTag != null) Modifier.testTag(itemTestTag(tile)) else Modifier }
     when (layout) {
         EwmStickerGridLayout.Row -> StickerRow(
             mine, builtIns, applied, labels, onApply, onClear, onImport, onOpenAll, onEnterManage, onContextMenu, groupLabel, modifier,
+            enabled, tag,
         )
         EwmStickerGridLayout.Library -> StickerLibrary(
             mine, builtIns, applied, labels, onApply, onClear, onImport, manage, onToggle, onEnterManage, onRemove,
-            onContextMenu, scrollState, mineAction, manageBar, deleteFoot, mark, groupLabel, modifier,
+            onContextMenu, scrollState, mineAction, manageBar, deleteFoot, mark, groupLabel, modifier, enabled, tag,
         )
     }
 }
@@ -276,6 +295,8 @@ private fun StickerLibrary(
     mark: @Composable (Boolean) -> Unit,
     groupLabel: String,
     modifier: Modifier,
+    enabled: Boolean,
+    tag: (EwmStickerGridTile) -> Modifier,
 ) {
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
@@ -313,9 +334,12 @@ private fun StickerLibrary(
     // Reveal the applied row once per opening (only when this grid scrolls itself).
     var revealed by rememberSaveable { mutableStateOf(false) }
     var appliedRow by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    // An applied key no tile holds (a file the library does not know) has no row to reveal: the
+    // opening is over, or the reveal would wait and fire on a later tap, which must never scroll.
+    val appliedHasTile = applied != null && (mine.any { it.key == applied } || builtIns.any { it.key == applied })
     if (scrollState != null && !revealed) {
         LaunchedEffect(appliedRow, applied) {
-            if (applied == null) {
+            if (applied == null || !appliedHasTile) {
                 revealed = true
                 return@LaunchedEffect
             }
@@ -372,14 +396,21 @@ private fun StickerLibrary(
                         line.cells.forEach { cell ->
                             val cellModifier = Modifier.weight(1f)
                             val thisChoice = if (cell is LibraryCell.Import) -1 else choiceIndex++
-                            val focus = if (!managing && thisChoice >= 0) {
+                            val focus = if (!managing && enabled && thisChoice >= 0) {
                                 Modifier.ewmRovingItem(roving, thisChoice, positions, skip, moveTo)
                             } else {
                                 Modifier
                             }
+                            val cellTag = tag(
+                                when (cell) {
+                                    LibraryCell.None -> EwmStickerGridTile.None
+                                    LibraryCell.Import -> EwmStickerGridTile.Import
+                                    is LibraryCell.Sticker -> EwmStickerGridTile.Sticker(cell.item.key)
+                                },
+                            )
                             LibraryTile(
                                 cell, applied, labels, manage, onApply, onClear, onImport, onToggle, onEnterManage, onRemove,
-                                onContextMenu, mark, cellModifier.then(focus),
+                                onContextMenu, mark, cellModifier.then(cellTag).then(focus), enabled,
                             )
                         }
                         repeat(columns - line.cells.size) { Spacer(Modifier.weight(1f)) }
@@ -413,18 +444,20 @@ private fun LibraryTile(
     onContextMenu: ((Any, Offset) -> Unit)?,
     mark: @Composable (Boolean) -> Unit,
     modifier: Modifier,
+    enabled: Boolean,
 ) {
     val managing = manage != null
     when (cell) {
         LibraryCell.None -> EwmStickerActionTile(
-            EwmStickerActionKind.None, labels.none, onClear, modifier, selected = applied == null, inert = managing,
+            EwmStickerActionKind.None, labels.none, onClear, modifier, selected = applied == null, inert = managing || !enabled,
         )
         LibraryCell.Import -> EwmStickerActionTile(
-            EwmStickerActionKind.Import, labels.import, onImport, modifier, inert = managing,
+            EwmStickerActionKind.Import, labels.import, onImport, modifier, inert = managing || !enabled,
         )
         is LibraryCell.Sticker -> {
             val item = cell.item
             val state = when {
+                !enabled -> EwmStickerManage.Inert
                 !managing -> EwmStickerManage.Off
                 cell.mine && !item.busy -> if (item.key in manage) EwmStickerManage.Checked else EwmStickerManage.Unchecked
                 else -> EwmStickerManage.Inert
@@ -484,6 +517,8 @@ private fun StickerRow(
     onContextMenu: ((Any, Offset) -> Unit)?,
     groupLabel: String,
     modifier: Modifier,
+    enabled: Boolean,
+    tag: (EwmStickerGridTile) -> Modifier,
 ) {
     val gap = EwmTheme.space.space8
     val keys = (mine + builtIns).map { it.key }
@@ -499,8 +534,14 @@ private fun StickerRow(
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
             val shape = EwmStickerTileShape.Row
-            EwmStickerActionTile(EwmStickerActionKind.None, labels.none, onClear, Modifier.weight(1f), selected = applied == null, shape = shape)
-            EwmStickerActionTile(EwmStickerActionKind.Import, labels.import, onImport, Modifier.weight(1f), shape = shape)
+            EwmStickerActionTile(
+                EwmStickerActionKind.None, labels.none, onClear, Modifier.weight(1f).then(tag(EwmStickerGridTile.None)),
+                selected = applied == null, inert = !enabled, shape = shape,
+            )
+            EwmStickerActionTile(
+                EwmStickerActionKind.Import, labels.import, onImport, Modifier.weight(1f).then(tag(EwmStickerGridTile.Import)),
+                inert = !enabled, shape = shape,
+            )
             stickers.forEach { item ->
                 val own = item.key in mineKeys
                 EwmStickerTile(
@@ -508,7 +549,8 @@ private fun StickerRow(
                     name = item.name,
                     applied = item.key == applied,
                     onClick = { onApply(item.key) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(tag(EwmStickerGridTile.Sticker(item.key))),
+                    manage = if (enabled) EwmStickerManage.Off else EwmStickerManage.Inert,
                     busy = item.busy,
                     shape = shape,
                     onLongClick = if (own && onEnterManage != null) ({ onEnterManage(item.key) }) else null,
@@ -516,8 +558,8 @@ private fun StickerRow(
                 )
             }
             EwmStickerActionTile(
-                EwmStickerActionKind.All, labels.all, onOpenAll, Modifier.weight(1f), shape = shape,
-                contentDescription = labels.allDescription,
+                EwmStickerActionKind.All, labels.all, onOpenAll, Modifier.weight(1f).then(tag(EwmStickerGridTile.All)), shape = shape,
+                inert = !enabled, contentDescription = labels.allDescription,
             )
         }
     }

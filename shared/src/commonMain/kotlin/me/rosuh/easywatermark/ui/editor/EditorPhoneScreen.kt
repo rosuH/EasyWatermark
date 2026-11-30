@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.ui.editor
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,13 +35,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -139,6 +145,8 @@ internal fun EditorPhoneScreen(
     val selected = selectedImage ?: imageList.firstOrNull()
     val hasProgressiveSlots = progressiveSlots?.state?.slots?.isNotEmpty() == true
     val hasPreviewContent = selected != null || hasProgressiveSlots
+    // Pending / Failed import slots alone are not a photo: no list may grow over their import strip.
+    val photoReady = selected != null
     val emptyText = stringResource(if (hasProgressiveSlots) Res.string.ios_import_preparing else Res.string.tips_no_image_selected)
     val lowResolutionHint = selected
         ?.takeIf { PreviewResolutionPolicy.isLowResolutionSource(it.width, it.height) }
@@ -158,17 +166,23 @@ internal fun EditorPhoneScreen(
     val stageNotices = remember { StageNoticeState() }
     val keyboard = LocalSoftwareKeyboardController.current
     // ADR-0043-D7: the photo follows the draft while the watermark text is typed. After Done it keeps
-    // the committed text until the host's watermark leaves the text it had, so the photo never
-    // flashes the old text while the host persists. (text before Done, committed text)
-    var doneText by remember { mutableStateOf<Pair<String, String>?>(null) }
-    LaunchedEffect(waterMark.text) { if (doneText?.first != waterMark.text) doneText = null }
+    // the committed text only until the host's text equals it (then the host draws it anyway), so
+    // the photo never flashes the old text while the host persists. If the host's text moves to
+    // anything else first (another write won), the override goes too. Done's write itself is not
+    // droppable: every host applies `Text` outside the conflated slider queue.
+    var doneText by remember { mutableStateOf<DoneText?>(null) }
+    LaunchedEffect(waterMark.text) {
+        val done = doneText ?: return@LaunchedEffect
+        if (waterMark.text == done.committed || waterMark.text != done.before) doneText = null
+    }
     val typingWatermark = dock.state.typing?.takeIf { it.kind == EditorTypingKind.EditWatermark }
-    val previewTextDraft = typingWatermark?.draft ?: doneText?.takeIf { it.first == waterMark.text }?.second
+    val previewTextDraft = typingWatermark?.draft
+        ?: doneText?.takeIf { waterMark.text == it.before && waterMark.text != it.committed }?.committed
     fun commitTyping() {
         val session = dock.commitTyping() ?: return
         when (val kind = session.kind) {
             EditorTypingKind.EditWatermark -> {
-                doneText = waterMark.text to session.draft
+                if (session.draft != waterMark.text) doneText = DoneText(before = waterMark.text, committed = session.draft)
                 events.onConfigChange(WatermarkConfigChange.Text(session.draft))
             }
             // As the old template sheet did: the edit stamps the modification time.
@@ -189,6 +203,10 @@ internal fun EditorPhoneScreen(
         // Gestures while typing start from what the photo shows (the draft); they never write text.
         config = waterMark.withPreviewTextDraft(previewTextDraft),
         onConfig = events.onConfigChange,
+        // No watermark edits in any typing state (a drag from the draft's bounds would outlive
+        // Cancel; the remove target would clear the real watermark while a template is typed).
+        // Photo pan and zoom stay.
+        watermarkGestures = dock.state.typing == null,
         // ADR-0040-A5 with 0043-D7 (lead's ruling): the second tap on a selected text watermark types.
         onEditText = { dock.enterTyping(EditorTypingKind.EditWatermark, waterMark.text) },
         onClear = {
@@ -227,17 +245,22 @@ internal fun EditorPhoneScreen(
                 // Guide 04 "紧凑、矮": under 600 wide and under 560 high (phone split screen).
                 val compactShort = maxWidth < breakpoint.bpMedium && maxHeight < breakpoint.bpShort
                 val windowHeight = maxHeight
-                val view = dock.viewState(compactShort, waterMark.markMode)
-                SideEffect { dock.syncFacts(compactShort, waterMark.markMode) }
+                val view = dock.viewState(compactShort, waterMark.markMode, photoReady)
+                SideEffect { dock.syncFacts(compactShort, waterMark.markMode, photoReady) }
 
                 val density = LocalDensity.current
                 val navBottom = with(density) { WindowInsets.navigationBars.exclude(consumedInsets).getBottom(this).toDp() }
                 val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
-                // The keyboard-area template list takes the keyboard's last height (Dock); without a
-                // soft keyboard (Desktop) it takes the expanded list's height (guide 07 is silent).
-                var lastKeyboard by remember { mutableStateOf(0.dp) }
-                LaunchedEffect(imeBottom) { if (imeBottom > lastKeyboard) lastKeyboard = imeBottom }
-                val keyboardHeight = if (lastKeyboard > 0.dp) lastKeyboard else ewmDockLibraryHeight(windowHeight)
+                // The keyboard-area template list stands where the keyboard was (Dock): the keyboard's
+                // height when the list was opened, less what of the keyboard is still on screen, so
+                // list and keyboard together never take more than the keyboard alone while it slides
+                // away. Without a soft keyboard (Desktop) it takes the expanded list's height (guide 07
+                // is silent).
+                var keyboardAtToggle by remember { mutableStateOf<Dp?>(null) }
+                val keyboardHeight = ((keyboardAtToggle ?: ewmDockLibraryHeight(windowHeight)) - imeBottom).coerceAtLeast(0.dp)
+                // The preview keeps its size (and the host its preview bucket) while typing or while a
+                // soft keyboard is up: see EditorPhoneStage's hold.
+                val holdStage = view.typing != null || imeBottom > 0.dp
 
                 val context = EditorToolPanelContext(
                     waterMark = waterMark,
@@ -251,6 +274,7 @@ internal fun EditorPhoneScreen(
                     stageNotices = stageNotices,
                     hostSlots = hostSlots,
                     stickers = stickers,
+                    memory = dock.memory,
                 )
 
                 Column(Modifier.fillMaxSize()) {
@@ -286,6 +310,8 @@ internal fun EditorPhoneScreen(
                             .weight(1f)
                             .fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        hold = holdStage,
+                        holdShrinksOnly = view.typing != null,
                         preview = preview,
                     )
                     if (!compactShort) {
@@ -317,7 +343,11 @@ internal fun EditorPhoneScreen(
                         safeBottom = navBottom,
                         keyboardHeight = keyboardHeight,
                         onToggleTemplates = { open ->
-                            if (open) keyboard?.hide()
+                            if (open) {
+                                // The keyboard's height now, not the tallest seen since the editor opened.
+                                if (imeBottom > 0.dp) keyboardAtToggle = imeBottom
+                                keyboard?.hide()
+                            }
                             dock.dispatch(EditorDockEvent.ToggleTypingTemplates)
                         },
                     )
@@ -326,6 +356,9 @@ internal fun EditorPhoneScreen(
         }
     }
 }
+
+/** Done's commit of the watermark text: the host's text when Done was pressed, and the text committed. */
+private data class DoneText(val before: String, val committed: String)
 
 /** The stage band's one notice (`EditorStageNotices`), held by the shell. */
 private class StageNoticeState : EditorStageNotices {
@@ -407,6 +440,7 @@ private class LibraryBinding(
     val closeLabel: String,
     val pinsFoot: Boolean,
     val actions: @Composable RowScope.() -> Unit,
+    val header: (@Composable RowScope.() -> Unit)?,
     val body: @Composable ColumnScope.() -> Unit,
 )
 
@@ -424,6 +458,7 @@ private fun <S> bindTypedLibrary(list: EditorDockList, panel: EditorDockLibraryP
         closeLabel = panel.closeLabel(context, state),
         pinsFoot = panel.pinsFoot(context, state),
         actions = { with(panel) { HeaderActions(context, state) } },
+        header = panel.header(context, state),
         body = { with(panel) { Body(context, state) } },
     )
 }
@@ -447,6 +482,18 @@ private fun PhoneDock(
     // A fresh list state per opening: rememberState runs inside this key.
     val library = view.expandedList?.let { list -> key(list) { bindLibrary(list, tools.library(list), context) } }
     val typingMode = view.mode as? EditorDockMode.Typing
+    // The trigger that opened a list (template button, font row, "All") leaves with the panel: with a
+    // keyboard in use, focus goes to the list itself so Esc still reaches the shell and Tab walks into
+    // the list (Desktop narrow windows). Not to the close button: its tooltip would take the first Esc.
+    // Touch input moves no focus.
+    val libraryFocus = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    LaunchedEffect(view.expandedList) {
+        if (view.expandedList != null && inputMode.inputMode == InputMode.Keyboard) {
+            withFrameNanos { }
+            runCatching { libraryFocus.requestFocus() }
+        }
+    }
     EwmDock(
         tabs = tabs,
         selected = view.selectedTab,
@@ -477,7 +524,13 @@ private fun PhoneDock(
         },
         library = {
             if (library != null) {
-                Column(Modifier.fillMaxSize().testTag(EditorTestTags.library(library.list))) { library.body(this) }
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .focusRequester(libraryFocus)
+                        .focusable()
+                        .testTag(EditorTestTags.library(library.list)),
+                ) { library.body(this) }
             }
         },
         templatesToggle = {
@@ -500,6 +553,7 @@ private fun PhoneDock(
             }
         },
         tabTestTag = { EditorTestTags.tool(it) },
+        libraryHeader = library?.header,
     )
 }
 

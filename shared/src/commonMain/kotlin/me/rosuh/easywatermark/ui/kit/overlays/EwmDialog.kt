@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -102,6 +103,8 @@ fun EwmDialog(
  * end as a [confirmVariant] lg block button: [EwmButtonVariant.Danger] for what cannot be undone,
  * [EwmButtonVariant.Primary] for the 更快预览 explanation. Same order on every platform. [onConfirm]
  * and [onDismiss] run the action; they do not close the dialog (set [visible] false in them).
+ * [confirmTestTag] / [dismissTestTag] tag the two buttons (tests and agent scripts match on tags,
+ * never on the localised labels).
  * [onDismiss] defaults to [onDismissRequest].
  */
 @Composable
@@ -117,13 +120,15 @@ fun EwmDialog(
     confirmVariant: EwmButtonVariant = EwmButtonVariant.Danger,
     text: String? = null,
     icon: EwmGlyph? = null,
+    confirmTestTag: String? = null,
+    dismissTestTag: String? = null,
 ) {
     EwmDialog(
         visible = visible,
         onDismissRequest = onDismissRequest,
         title = title,
-        confirmButton = { EwmDialogButton(confirmText, onConfirm, confirmVariant) },
-        dismissButton = { EwmDialogButton(dismissText, onDismiss, EwmButtonVariant.Secondary) },
+        confirmButton = { EwmDialogButton(confirmText, onConfirm, confirmVariant, confirmTestTag.asTestTag()) },
+        dismissButton = { EwmDialogButton(dismissText, onDismiss, EwmButtonVariant.Secondary, dismissTestTag.asTestTag()) },
         modifier = modifier,
         text = text,
         icon = icon,
@@ -132,9 +137,11 @@ fun EwmDialog(
 
 /** A Dialog action: an lg block `EwmButton` (the Dialog sets its width: half the row, or the whole row stacked). */
 @Composable
-internal fun EwmDialogButton(text: String, onClick: () -> Unit, variant: EwmButtonVariant) {
-    EwmButton(text, onClick, variant = variant, size = EwmButtonSize.Lg, fill = true)
+internal fun EwmDialogButton(text: String, onClick: () -> Unit, variant: EwmButtonVariant, modifier: Modifier = Modifier) {
+    EwmButton(text, onClick, modifier, variant = variant, size = EwmButtonSize.Lg, fill = true)
 }
+
+private fun String?.asTestTag(): Modifier = if (this != null) Modifier.testTag(this) else Modifier
 
 @Composable
 private fun DialogPanel(

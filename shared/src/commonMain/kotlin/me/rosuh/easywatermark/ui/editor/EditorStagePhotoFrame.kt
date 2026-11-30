@@ -31,7 +31,8 @@ internal class StagePhotoFrameSink {
     fun rectIn(stage: LayoutCoordinates): Rect? {
         val source = surface?.takeIf { it.isAttached && stage.isAttached } ?: return null
         val rect = reader?.invoke() ?: return null
-        return rect.translate(stage.localPositionOf(source, Offset.Zero))
+        // Both corners: the stage may show the preview scaled while it holds its size (typing).
+        return Rect(stage.localPositionOf(source, rect.topLeft), stage.localPositionOf(source, rect.bottomRight))
     }
 }
 

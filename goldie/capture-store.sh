@@ -70,7 +70,7 @@ screenshot_scene() {
 record_live_tour() {
   local file="$RAW/preview-tour.mp4"
   local argent="${GOLDIE_ARGENT_BIN:-/Users/rosu/n/lib/node_modules/goldie/node_modules/@swmansion/argent/dist/cli.js}"
-  echo "  preview tour (seed photo, then live Style / color / Layout / Save)"
+  echo "  preview tour (seed photo, then live Color tool / swatch / Tile gap / Export)"
   launch_seed photo
   sleep 13
   pin_status_bar

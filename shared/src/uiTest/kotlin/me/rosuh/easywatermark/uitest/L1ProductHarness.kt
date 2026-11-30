@@ -34,6 +34,7 @@ import me.rosuh.easywatermark.data.model.ExportedMedia
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.MediaRef
+import me.rosuh.easywatermark.data.model.Sticker
 import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
@@ -69,6 +70,8 @@ import me.rosuh.easywatermark.ui.RecoveryScreen
 import me.rosuh.easywatermark.ui.SharedProductDrawables
 import me.rosuh.easywatermark.ui.about.AboutScreen
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
+import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.clampPreviewOffsetDrag
 import androidx.compose.ui.platform.testTag
 import me.rosuh.easywatermark.ui.icons.EwmIcons
@@ -96,6 +99,10 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * In-memory L1 product tree: [ProductShellHost] + [LaunchScreen] / [EditorScreen] /
  * [AboutScreen], with [SaveExportSheetShell] overlaid like the Desktop host.
+ *
+ * The editor is the product's: the phone shell (tool tabs, dock, typing state; UI refresh phase 4)
+ * on Compact / Medium, the old inspector on Expanded and wider until phase 5. The phone shell's
+ * sticker panels read [L1Session.stickers] through an [EditorStickerBinding] as the hosts do.
  *
  * Watermark config is the real [WaterMarkRepository] + [WatermarkConfigEditor] over
  * [InMemoryPreferencesDataStore]. UI and test assertions read [repo.waterMark].
@@ -159,6 +166,11 @@ internal class L1Session {
     var lastOpenSourceLink by mutableStateOf<String?>(null)
     var lastAboutLink by mutableStateOf<String?>(null)
 
+    /** The user's own stickers, newest first (the hosts' catalog order). */
+    var stickers by mutableStateOf(emptyList<Sticker>())
+    var stickerImports by mutableStateOf(0)
+    private var nextStickerId = 1
+
     /**
      * Host-style back: About returns to [aboutReturn]; Editor back leaves to Launch
      * and drops the selection (Session [AppIntent.NavigateBack]).
@@ -197,6 +209,8 @@ internal class L1Session {
         width = 64,
         height = 48,
     )
+    /** The image the fake system picker hands back for a sticker import. */
+    val importedIcon = MediaRef("mem://l1-icon")
     val galleryImages = listOf(
         GalleryImage(id = 1, uri = MediaRef("mem://gal-1"), name = "a.jpg", size = 1, date = 0),
         GalleryImage(id = 2, uri = MediaRef("mem://gal-2"), name = "b.jpg", size = 1, date = 0),
@@ -288,6 +302,32 @@ internal class L1Session {
                 is WatermarkConfigChange.VerticalGap -> editor.updateVertical(change.gap)
             }
         }
+    }
+
+    /**
+     * The hosts' import: the system picker's image (here always [importedIcon]) joins the library
+     * first and is applied.
+     */
+    fun importSticker() {
+        stickerImports += 1
+        stickers = listOf(Sticker("l1-sticker-${nextStickerId++}", importedIcon)) + stickers
+        applyChange(WatermarkConfigChange.Icon(importedIcon))
+    }
+
+    fun applyBuiltInSticker(sticker: BuiltInSticker) {
+        applyChange(WatermarkConfigChange.Icon(MediaRef("mem://l1/icon-builtin-${sticker.storageKey}.png")))
+    }
+
+    fun deleteStickers(targets: List<Sticker>) {
+        val ids = targets.map { it.id }.toSet()
+        val appliedGone = targets.any { it.icon == waterMark.iconUri }
+        stickers = stickers.filterNot { it.id in ids }
+        if (appliedGone) clearIcon()
+    }
+
+    /** What the hosts' "no sticker" does: the icon goes, the mode stays. */
+    fun clearIcon() {
+        repoScope.launch { repo.updateIcon(MediaRef.Empty) }
     }
 
     fun addTemplate(content: String) {
@@ -602,8 +642,17 @@ private fun L1Editor(
         onUpdateTemplate = { session.updateTemplate(it) },
         onDeleteTemplate = { session.deleteTemplate(it) },
         layoutClass = layoutClass,
-        // UI refresh phase 4: L1 still drives the old phone editor (three tabs) until the tools exist.
-        legacyPhoneEditor = true,
+        onClearWatermark = { session.clearIcon() },
+        // The product's editor: never the debug switch's old phone editor, whatever another test set.
+        legacyPhoneEditor = false,
+        stickers = EditorStickerBinding(
+            stickers = session.stickers,
+            onApplyBuiltIn = { sticker, _ -> session.applyBuiltInSticker(sticker) },
+            onApplyUser = { sticker -> session.applyChange(WatermarkConfigChange.Icon(sticker.icon)) },
+            onImport = { session.importSticker() },
+            onDelete = { session.deleteStickers(it) },
+            onReload = {},
+        ),
     )
 }
 

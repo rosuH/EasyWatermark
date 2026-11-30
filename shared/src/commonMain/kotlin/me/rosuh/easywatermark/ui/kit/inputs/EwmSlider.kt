@@ -226,6 +226,17 @@ fun EwmSlider(
     }
 }
 
+/** What callers of [EwmSlider] may read about its fixed geometry. */
+object EwmSliderDefaults {
+    /**
+     * The slider's own label column (Slider page "私有几何", `--ewm-slider-label`: 64 Touch, 56
+     * Pointer). A panel whose widest label is longer passes that width as every row's `labelWidth`
+     * so the tracks still line up.
+     */
+    fun labelColumn(density: EwmDensity): Dp =
+        if (density == EwmDensity.Pointer) SliderGeometry.Pointer.labelColumn else SliderGeometry.Touch.labelColumn
+}
+
 /**
  * Slider page "私有几何": geometry only this component has, fixed by the spec (`--ewm-slider-*`),
  * not design tokens. Touch, then Pointer.

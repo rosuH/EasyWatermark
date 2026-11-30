@@ -44,6 +44,8 @@ import me.rosuh.easywatermark.ui.kit.content.EwmStickerGrid
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridDefaults
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridItem
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLayout
+import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridTile
+import me.rosuh.easywatermark.ui.kit.content.EwmStickerManageBar
 import me.rosuh.easywatermark.ui.kit.inputs.EwmCheckbox
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonSize
@@ -86,14 +88,11 @@ class StickerLibraryState internal constructor(manage: Set<String>?) {
  * the first import shows the 我的 row.
  *
  * Manage mode (the pencil beside the title, or a long press on one of the user's stickers, also in
- * the content row): the title becomes "n selected" and the pencil becomes the select-all Checkbox and
- * the check that leaves the mode; the user's stickers tick, everything else goes inert, 删除（n） is
- * pinned at the bottom and asks first (Dialog, EditorPhoneConfirm). Back / Esc leaves manage mode
- * before the dock collapses; deleting the last sticker leaves it too.
- *
- * Not as the page says, because the shell's header cannot do it: the page replaces the whole title
- * row (title, pencil, close) with the manage bar; here the shell keeps its close button at the end
- * and the select-all Checkbox sits after the title (reported to the lead).
+ * the content row): the whole title row (title, pencil, close) becomes the manage bar, the
+ * select-all Checkbox, "n selected" and the check that leaves the mode (ADR-0041-A6, through the
+ * dock's header override); the user's stickers tick, everything else goes inert, 删除（n） is pinned
+ * at the bottom and asks first (Dialog, EditorPhoneConfirm). The check, Back and Esc leave manage
+ * mode before the dock collapses; deleting the last sticker leaves it too.
  */
 object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
     @Composable
@@ -127,40 +126,44 @@ object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
 
     @Composable
     override fun RowScope.HeaderActions(context: EditorToolPanelContext, state: StickerLibraryState) {
-        val mine = context.stickers.stickers
-        val manage = state.manage
-        if (manage == null) {
-            // The pencil exists only while there is something to manage (ADR-0041-A5).
-            if (mine.isNotEmpty()) {
-                Box(Modifier.testTag(StickerTags.Manage)) {
-                    EwmStickerGridDefaults.ManageButton(
-                        stringResource(Res.string.sticker_manage),
-                        { state.manage = emptySet() },
-                        Modifier.testTag(StickerTags.OldManage),
-                        size = EwmIconButtonSize.Regular,
-                    )
-                }
-            }
-            return
+        // The pencil exists only while there is something to manage (ADR-0041-A5); manage mode has its own header.
+        if (state.manage != null || context.stickers.stickers.isEmpty()) return
+        Box(Modifier.testTag(StickerTags.Manage)) {
+            EwmStickerGridDefaults.ManageButton(
+                stringResource(Res.string.sticker_manage),
+                { state.manage = emptySet() },
+                Modifier.testTag(StickerTags.OldManage),
+                size = EwmIconButtonSize.Regular,
+            )
         }
-        val ids = mine.map { it.id }
+    }
+
+    @Composable
+    override fun header(context: EditorToolPanelContext, state: StickerLibraryState): (@Composable RowScope.() -> Unit)? {
+        val manage = state.manage ?: return null
+        val ids = context.stickers.stickers.map { it.id }
         val selectAll = when {
             manage.isEmpty() -> ToggleableState.Off
             ids.all { it in manage } -> ToggleableState.On
             else -> ToggleableState.Indeterminate
         }
+        val count = stringResource(Res.string.sticker_selected_count, manage.size)
         val selectAllLabel = stringResource(Res.string.sticker_select_all)
-        EwmCheckbox(
-            selectAll,
-            onClick = { state.manage = if (selectAll == ToggleableState.On) emptySet() else ids.toSet() },
-            modifier = Modifier.testTag(StickerTags.SelectAll).semantics { contentDescription = selectAllLabel },
-        )
-        EwmIconButton(
-            EwmIcons.Check,
-            stringResource(Res.string.preview_selection_done),
-            { state.manage = null },
-            Modifier.testTag(StickerTags.ManageDone),
-        )
+        val doneLabel = stringResource(Res.string.preview_selection_done)
+        return {
+            EwmStickerManageBar(
+                count = count,
+                selectAll = {
+                    EwmCheckbox(
+                        selectAll,
+                        onClick = { state.manage = if (selectAll == ToggleableState.On) emptySet() else ids.toSet() },
+                        modifier = Modifier.testTag(StickerTags.SelectAll).semantics { contentDescription = selectAllLabel },
+                    )
+                },
+                done = { EwmIconButton(EwmIcons.Check, doneLabel, { state.manage = null }, Modifier.testTag(StickerTags.ManageDone)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 
     @Composable
@@ -225,6 +228,14 @@ object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
             onRemove = if (pointer) ({ key -> state.askDelete(mine.filter { it.id == key }) }) else null,
             onContextMenu = if (pointer) ({ key, at -> (key as? String)?.let { state.menu = it to at } }) else null,
             scrollState = state.scroll,
+            itemTestTag = { tile ->
+                when (tile) {
+                    EwmStickerGridTile.None -> StickerTags.None
+                    EwmStickerGridTile.Import -> StickerTags.Import
+                    EwmStickerGridTile.All -> StickerTags.All
+                    is EwmStickerGridTile.Sticker -> StickerTags.tile(tile.key)
+                }
+            },
             deleteFoot = {
                 Box(Modifier.fillMaxWidth().testTag(StickerTags.OldDelete)) {
                     EwmStickerGridDefaults.DeleteButton(

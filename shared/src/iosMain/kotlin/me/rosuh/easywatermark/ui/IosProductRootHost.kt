@@ -373,6 +373,17 @@ class IosProductRootHost(
             statusLine = "Failed: ${t.message}"
         }
     }
+    /**
+     * ADR-0043-D7 typing preview: one draft render in flight plus the latest pending, cell-only
+     * against the photo already shown (no source load: every keystroke is a cell, not a decode).
+     * Started raster work finishes, but a burst of keystrokes no longer queues one render each.
+     */
+    private val textDraftRenders = IosDraftRenderConflator<Int>(
+        scope = hostScope,
+    ) { gen ->
+        if (disposed || gen != previewGen) return@IosDraftRenderConflator
+        runCatching { renderTextDraftCell(gen) }.onFailure { t -> statusLine = "Failed: ${t.message}" }
+    }
     private var isSaving by mutableStateOf(false)
     /**
      * Presentation-only optimistic editor shell while picker IO runs (Session still Launch).
@@ -438,8 +449,7 @@ class IosProductRootHost(
      * Production device builds never call this (Swift caller is simulator-only).
      */
     fun applyStoreCaptureScene(scene: String) {
-        // Store capture drives the old phone editor's tab hooks (UI refresh phase 4 debug switch).
-        me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyPhoneEditor = true
+        // The tab / option / template hooks map onto the new phone editor's dock (EditorScreen).
         when (scene) {
             "photo", "style", "color", "layout" -> {
                 val second = services.session.launchScreenUiStateFlow.value.selectedImageList
@@ -852,6 +862,7 @@ class IosProductRootHost(
             // a dead host (suite isolation + single-scene rebuild safety).
             progressiveImport.close()
             configChangeRenders.close()
+            textDraftRenders.close()
             services.session.cancelExport()
             previewGen += 1
             // Synchronously mark the preview repository closed when uncontended *before*
@@ -1200,8 +1211,7 @@ class IosProductRootHost(
                                 if (textDraft != previewTextDraft) {
                                     previewTextDraft = textDraft
                                     previewGen++
-                                    val gen = previewGen
-                                    hostScope.launch { renderPreviewForCurrentSelection(gen = gen) }
+                                    textDraftRenders.submit(previewGen)
                                 }
                             }
                             val dragItem = launchUi.curImageInfo ?: sessionImages.firstOrNull()
@@ -1420,6 +1430,22 @@ class IosProductRootHost(
                             // F2: typed WatermarkConfigChange from shared controls (no from()).
                             if (change is WatermarkConfigChange.Icon) {
                                 onPickIcon()
+                                return@EditorScreen
+                            }
+                            if (change is WatermarkConfigChange.Text) {
+                                // The typing state's Done is a commit: the conflated queue below keeps
+                                // only the newest request, so a slider moved before the repaint returns
+                                // would replace it (preview showing the new text, export the old).
+                                scope.launch {
+                                    previewGen += 1
+                                    val gen = previewGen
+                                    runCatching {
+                                        val committed = services.session.applyConfigIf({ !disposed }, change)
+                                        if (committed != null && gen == previewGen) {
+                                            renderPreviewForCurrentSelection(gen = gen, forceWaterMark = committed)
+                                        }
+                                    }.onFailure { t -> statusLine = "Failed: ${t.message}" }
+                                }
                                 return@EditorScreen
                             }
                             // Do not drop slider ticks on isBusy — one persist+paint in flight + latest.
@@ -2618,6 +2644,31 @@ class IosProductRootHost(
                 "offsetY" to oy,
             ),
         )
+    }
+
+    /**
+     * The typing draft on the photo as currently shown (ADR-0043-D7, AGENTS.md Preview): only the
+     * text cell is composed again, against the live photo layer; nothing loads or decodes the source
+     * and the preview bucket is not consulted (the shell holds the preview's size while typing).
+     * Without live layers for the current photo it falls back to the full paint.
+     */
+    private suspend fun renderTextDraftCell(gen: Int) {
+        val launch = services.session.launchScreenUiStateFlow.value
+        val cur = launch.curImageInfo ?: launch.selectedImageList.firstOrNull()
+        val path = cur?.uri?.value.orEmpty()
+        val photo = previewBitmap
+        val wm = launch.waterMark.withPreviewTextDraft(previewTextDraft)
+        if (cur == null || photo == null || overlayCell == null || path.isBlank() || previewSourcePath != path || wm.markMode != WatermarkMode.Text) {
+            renderPreviewForCurrentSelection(gen = gen)
+            return
+        }
+        val overlay = if (wm.text.isBlank()) {
+            emptyOverlayCellFor(wm, photo.width)
+        } else {
+            withContext(Dispatchers.Default) { composeIosOverlayCell(wm, photo.width, cur.offsetX, cur.offsetY) }
+        }
+        if (disposed || gen != previewGen) return
+        publishLiveLayers(path, photo, overlay)
     }
 
     private fun hasLiveLayers(): Boolean =

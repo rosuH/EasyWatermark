@@ -897,7 +897,7 @@ class SetupSafetyChecks(unittest.TestCase):
             return rect[0] <= point[0] < rect[2] and rect[1] <= point[1] < rect[3]
 
         clamp = runner.parse_script(scripts / "editor-clamp-drag@ios.ad", "ios")
-        single = next(row for row in clamp if row["command"] == "press" and row["args"] == 'label="Single"')
+        single = next(row for row in clamp if row["command"] == "press" and row["args"] == 'id="editorPanel-tile-mode-single"')
         pans = [row for row in clamp if row["command"] == "gesture" and
                 shlex.split(row["args"])[0] == "pan"]
         self.assertEqual(1, len(pans))
@@ -1567,6 +1567,7 @@ class SetupSafetyChecks(unittest.TestCase):
         self.assertEqual(["android.intent.extra.STREAM", uri], args[args.index("--eu") + 1:args.index("--eu") + 3])
         self.assertEqual("android.intent.action.SEND", args[args.index("-a") + 1])
         self.assertIn("--grant-read-uri-permission", args)
+        self.assertEqual(["ewm_legacy_editor", "false"], args[args.index("--ez") + 1:args.index("--ez") + 3])
         self.assertEqual("1", args[args.index("-f") + 1])
 
     def test_partial_setup_failure_restores_and_backup_failure_never_deletes(self):
@@ -2345,7 +2346,7 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
                      'cmd': ['fake-sdk', 'batch', '--steps-file', str(self.source), '--platform', 'android',
                              '--serial', 'owned-serial', '--session', 'owned-session']}
         self.nonce = 'EWM ' + self.state['marker']
-        self.exists = self.in_list = self.applied = self.stopped = self.inline = False
+        self.exists = self.in_list = self.applied = self.stopped = False
         self.fault = None
         self.calls, self.events, self.restores = [], [], []
         self.stack = contextlib.ExitStack()
@@ -2368,23 +2369,25 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
                 result['label'] = label
             return result
         if self.in_list:
-            nodes = [node(10, 'templateListSheet', parent=None), node(11, 'templateAddButton'), node(12)]
+            # The phone editor's expanded template dock: a tagged row holds an apply area named by the text.
+            nodes = [node(10, 'editorPanel-templates', parent=None), node(11, 'templateAddButton'), node(12)]
             if self.exists:
-                nodes += [node(13, 'templateRow-2', self.nonce, 12), node(14, 'templateDeleteButton-2')]
+                nodes += [node(13, 'templateRow-2', parent=12), node(15, label=self.nonce, parent=13, kind='android.widget.Button'),
+                          node(14, 'templateDeleteButton-2', parent=13)]
                 if self.fault == 'ambiguous':
-                    nodes += [node(16, 'templateRow-3', self.nonce, 12, 125), node(17, 'templateDeleteButton-3')]
-            nodes += [node(20, 'templateRow-1', 'Existing user template', 12, 150 if self.exists else 100),
-                      node(21, 'templateDeleteButton-1')]
+                    nodes += [node(16, 'templateRow-3', parent=12, y=125), node(18, label=self.nonce, parent=16, y=125),
+                              node(17, 'templateDeleteButton-3', parent=16)]
+            y = 150 if self.exists else 100
+            nodes += [node(20, 'templateRow-1', parent=12, y=y), node(22, label='Existing user template', parent=20, y=y),
+                      node(21, 'templateDeleteButton-1', parent=20)]
             if self.fault == 'prefix' and self.applied:
                 nodes[-2]['label'] = 'Concurrent edit'
         else:
-            if self.inline:
-                field = node(11, 'watermarkTextEditField', self.nonce if self.applied else 'original text', kind='android.widget.EditText')
-                field['editable'] = True
-                nodes = [node(10, parent=None), node(12, 'watermarkTextTemplateIcon'), field]
-            else:
-                nodes = [node(10, 'watermarkTextContent', parent=None),
-                         node(11, label=self.nonce if self.applied else 'original text', kind='android.widget.TextView')]
+            # The Content panel at rest: the text row (one button "Watermark text, <text>") and the list button.
+            text = self.nonce if self.applied else 'original text'
+            nodes = [node(10, 'watermarkTextContent', parent=None),
+                     node(11, label='Watermark text, ' + text, kind='android.widget.Button'),
+                     node(12, 'watermarkTextTemplateIcon', parent=None)]
         return {'appBundleId': 'me.rosuh.easywatermark.debug', 'truncated': False,
                 'visibility': {'partial': False}, 'snapshotQuality': {'state': 'healthy'}, 'nodes': nodes}
 
@@ -2406,13 +2409,16 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
             elif command == 'press':
                 if selector == 'id="watermarkTextTemplateIcon"':
                     self.in_list = True
-                elif selector == 'id="templateEditConfirm"':
+                elif selector == 'id="editorDockLibraryClose"':
+                    self.in_list = False
+                elif selector == 'id="editorTypingDone"':
                     self.exists = True
                     if self.fault in {'stop', 'stop-cleanup-fails'}:
                         self.stopped = True
-                elif selector == 'id="templateUseConfirm"':
-                    self.applied, self.in_list = True, False
-                elif selector == 'id="templateDeleteConfirm"':
+                elif selector == 'label="Use"':
+                    # The list stays open after a use (ADR-0043-D10).
+                    self.applied = True
+                elif selector == 'label="Delete"':
                     if self.fault == 'stop-cleanup-fails':
                         return 1
                     self.exists = False
@@ -2452,11 +2458,13 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
             self.assertEqual(hashlib.sha256(Path(phase['script']).read_bytes()).hexdigest(), phase['script_sha256'])
             self.assertEqual(hashlib.sha256(original).hexdigest(), phase['canonical_source_sha256'])
             mapped.extend(m['step'] for m in phase['mapping'] if m['kind'] == 'action')
-        self.assertEqual(list(range(1, 53)), mapped)
-        self.assertEqual(49, len([e for e in self.events if e.get('shot')]))
+        self.assertEqual(list(range(1, 51)), mapped)
+        self.assertEqual(47, len([e for e in self.events if e.get('shot')]))
+        self.assertEqual('dock', proof['entry'])
         selectors = [v.get('target', {}).get('selector') for c, v in self.calls if c == 'press']
-        self.assertLess(selectors.index('id="templateEditConfirm"'), selectors.index('id="templateRow-2" label="' + self.nonce + '"'))
-        self.assertLess(selectors.index('id="templateUseConfirm"'), selectors.index('id="templateDeleteButton-2"'))
+        self.assertLess(selectors.index('id="editorTypingDone"'), selectors.index('label="' + self.nonce + '"'))
+        self.assertLess(selectors.index('label="Use"'), selectors.index('id="editorDockLibraryClose"'))
+        self.assertLess(selectors.index('id="editorDockLibraryClose"'), selectors.index('id="templateDeleteButton-2"'))
         self.assertEqual(4, len([c for c, _ in self.calls if c == 'open']))
         self.assertEqual([self.state], self.restores)
         self.release.assert_called_once()
@@ -2471,38 +2479,15 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
         self.assertEqual([self.state], self.restores)
         self.release.assert_called_once()
 
-    def test_template_inline_entry_has_exact_content_and_contiguous_global_mapping(self):
-        self.inline = True
-        self.assertFalse(any(n.get('identifier') == 'watermarkTextContentInline' for n in self.snapshot()['nodes']))
-        code, _, extra = self.run_case()
-        self.assertEqual(0, code)
-        proof = extra['template_crud']
-        self.assertEqual('inline', proof['entry'])
-        self.assertEqual([4, 5, 20, 21, 32, 45, 46], proof['omitted_source_steps'])
-        mapping = [m for p in proof['phases'] for m in p['mapping'] if m['kind'] == 'action']
-        self.assertEqual(list(range(1, 46)), [m['step'] for m in mapping])
-        self.assertEqual([n for n in range(1, 53) if n not in proof['omitted_source_steps']], [m['source_step'] for m in mapping])
-        self.assertFalse(any(v.get('target', {}).get('selector') == 'id="watermarkTextContent"' for _, v in self.calls))
-        self.assertTrue(proof['applied_exactly'])
-        self.assertEqual(42, len([e for e in self.events if e.get('shot')]))
-
-    def test_template_inline_invalid_observable_controls_refuse_before_add(self):
-        self.inline = True
-        for fault in ('missing-field', 'duplicate-field', 'not-editable', 'not-hittable', 'wrong-type', 'missing-icon', 'duplicate-icon'):
+    def test_template_dock_entry_needs_the_text_row_and_the_list_button(self):
+        for fault in ('missing-icon', 'duplicate-text'):
             with self.subTest(fault=fault):
                 data = self.snapshot()
-                field = next(n for n in data['nodes'] if n.get('identifier') == 'watermarkTextEditField')
-                icon = next(n for n in data['nodes'] if n.get('identifier') == 'watermarkTextTemplateIcon')
-                if fault == 'missing-field':
-                    data['nodes'].remove(field)
-                elif fault == 'duplicate-field':
-                    data['nodes'].append({**field, 'index': 20})
-                elif fault == 'missing-icon':
-                    data['nodes'].remove(icon)
-                elif fault == 'duplicate-icon':
-                    data['nodes'].append({**icon, 'index': 20, 'hittable': False})
+                if fault == 'missing-icon':
+                    data['nodes'] = [n for n in data['nodes'] if n.get('identifier') != 'watermarkTextTemplateIcon']
                 else:
-                    field[{'not-editable': 'editable', 'not-hittable': 'hittable', 'wrong-type': 'type'}[fault]] = 'android.view.View' if fault == 'wrong-type' else False
+                    text = next(n for n in data['nodes'] if n.get('identifier') == 'watermarkTextContent')
+                    data['nodes'].append({**text, 'index': 30})
                 self.spec['step_evidence_root'] = str(self.root / fault)
                 self.calls.clear()
                 self.restores.clear()
@@ -2512,7 +2497,7 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
                 self.assertNotEqual(0, code)
                 self.assertEqual('unverified', extra['template_crud']['status'])
                 self.assertFalse(self.exists)
-                self.assertFalse(any(v.get('target', {}).get('selector') == 'id="templateEditConfirm"' for _, v in self.calls))
+                self.assertFalse(any(v.get('target', {}).get('selector') == 'id="editorTypingDone"' for _, v in self.calls))
                 self.assertEqual([self.state], self.restores)
                 self.release.assert_called_once()
 
@@ -2564,7 +2549,7 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
         self.assertNotEqual(0, code)
         self.assertIn('derived', extra['template_crud']['reason'])
         self.assertFalse(self.exists)
-        self.assertFalse(any(v.get('target', {}).get('selector') == 'id="templateEditConfirm"' for _, v in self.calls))
+        self.assertFalse(any(v.get('target', {}).get('selector') == 'id="editorTypingDone"' for _, v in self.calls))
         self.assertEqual([self.state], self.restores)
 
     def test_template_private_restore_failure_keeps_false_and_still_closes_session(self):
@@ -2730,12 +2715,12 @@ class AndroidClampChecks(unittest.TestCase):
                 if self.fault == 'unstable' and self.style_snapshots == 3:
                     self.offset[0] += 8
                 nodes += [node(3, identifier='editorControl-TileMode'),
-                          node(4, parentIndex=3, label='Single', type='android.widget.TextView', selected=False)]
+                          node(4, parentIndex=3, identifier='editorPanel-tile-mode-single', label='Single', type='android.view.View', selected=False)]
             elif self.inline:
                 nodes += [node(3, identifier='watermarkTextEditField', type='android.widget.EditText', editable=True, hittable=True, value=self.text)]
             else:
                 nodes += [node(3, identifier='watermarkTextContent', hittable=True),
-                          node(4, parentIndex=3, type='android.widget.TextView', label=self.text)]
+                          node(4, parentIndex=3, type='android.widget.Button', label='Watermark text, ' + self.text)]
             nodes += [node(2, label='Watermark preview', rect=rect),
                       node(5, rect={'x': 0, 'y': 910, 'width': 1080, 'height': 70})]
             nodes += [node(i + 6, parentIndex=5, label='image', type='android.widget.ImageView', hittable=True,
@@ -2784,8 +2769,9 @@ class AndroidClampChecks(unittest.TestCase):
                 selector = target.get('selector', '')
                 if selector == 'label="Choose images"':
                     self.in_picker = True
-                elif selector in ('role="textview" label="Style"', 'role="textview" label="Content"'):
-                    self.tab = 'Style' if 'Style' in selector else 'Content'
+                elif selector in ('id="editorTool-tile"', 'id="editorTool-content"'):
+                    # 'Style' names the Tile tool's state here (the old Style tab held tile mode).
+                    self.tab = 'Style' if 'tile' in selector else 'Content'
                 elif target['kind'] == 'ref':
                     index = int(target['ref'].lstrip('@e')) - self.ref_generation
                     if self.in_picker:
@@ -3157,7 +3143,7 @@ class AndroidExportFileChecks(unittest.TestCase):
     def snapshot(self):
         return {'appBundleId':setup.ANDROID_PACKAGE,'truncated':False,'visibility':{'partial':False},'snapshotQuality':{'state':'healthy'},'nodes':[
             {'index':1,'identifier':'watermarkTextContent','parentIndex':None,'hittable':True},
-            {'index':2,'parentIndex':1,'type':'android.widget.TextView','label':self.text}]}
+            {'index':2,'parentIndex':1,'type':'android.widget.Button','label':'Watermark text, '+self.text}]}
     def batch(self,cmd,rows,log,tee,on_proc,on_event,should_stop,platform,env,**kwargs):
         for row in rows:
             command,inp=row['command'],row['input'];self.calls.append(command)

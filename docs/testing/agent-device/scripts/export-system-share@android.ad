@@ -1,6 +1,6 @@
 context platform=android
 open me.rosuh.easywatermark.debug
-press label="Save"
+press id="sharedComposeSaveButton"
 wait "label=\"Output format\""
 press value="PNG"
 press value="Export to the album"

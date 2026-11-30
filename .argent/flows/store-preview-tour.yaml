@@ -1,43 +1,42 @@
 # Live App Store preview. Capture starts recording first, then this
 # fragment drives real chrome (not store-seed jumps) so the clip shows
-# tab motion, a color change, spacing, and the export sheet.
+# tool motion, a color change, spacing, and the export sheet.
+# UI refresh 4-Z: the phone editor's five tool tabs replace Content / Style /
+# Layout. Coordinates are ESTIMATED for the 440x956 pt store simulator from the
+# 360x640 L1 frame plus the iPhone safe areas (dock rows keep their height from
+# the bottom); re-measure them on a capture before shipping a preview.
 executionPrerequisite: >-
   Editor is open on Content with the Skytree sample (store seed photo).
 steps:
   - echo: Hold Content so the tiled mark reads
   - wait: 1800
-  - echo: Style tab (bottom center, editorTab-1)
+  - echo: Color tool (third of five tabs, editorTool-color)
   - tap:
       x: 0.50
-      y: 0.939
+      y: 0.935
   - wait: 1400
-  - echo: Color tool in the Style option row (4th of 6)
+  - echo: Cyan swatch (second row, second column of the swatches)
   - tap:
-      x: 0.583
-      y: 0.860
-  - wait: 1000
-  - echo: Cyan swatch so the mark recolors on the photo
-  - tap:
-      x: 0.688
-      y: 0.822
+      x: 0.20
+      y: 0.815
   - wait: 1800
-  - echo: Layout tab (bottom right, editorTab-2)
+  - echo: Tile tool (fifth tab, editorTool-tile)
   - tap:
-      x: 0.833
-      y: 0.939
+      x: 0.90
+      y: 0.935
   - wait: 900
-  - echo: Drag horizontal spacing (slider track under the filmstrip)
+  - echo: Drag horizontal spacing (the Tile panel's second row)
   - tool: gesture-swipe
     args:
-      fromX: 0.10
-      fromY: 0.822
-      toX: 0.65
-      toY: 0.822
+      fromX: 0.35
+      fromY: 0.815
+      toX: 0.80
+      toY: 0.815
       durationMs: 1600
       settle: true
   - wait: 2000
-  - echo: Save (download icon, second from right in the top bar)
+  - echo: Export (top bar, right)
   - tap:
-      x: 0.82
-      y: 0.085
+      x: 0.85
+      y: 0.092
   - wait: 4000
