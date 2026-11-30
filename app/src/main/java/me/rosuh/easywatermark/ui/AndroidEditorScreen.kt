@@ -120,6 +120,8 @@ fun AndroidEditorScreen(
     openTemplateSheetRequest: Int = 0,
     onDeleteStickers: ((List<me.rosuh.easywatermark.data.model.Sticker>) -> Unit)? = null,
     onReloadStickers: () -> Unit = {},
+    /** UI refresh phase 6: the export of the new editors (EditorScreen `export`). */
+    export: me.rosuh.easywatermark.ui.export.EditorExportBinding? = null,
 ) {
     val colorModel = remember { FuncTitleModel(FuncType.Color) }
     val editorScope = rememberCoroutineScope()
@@ -265,6 +267,7 @@ fun AndroidEditorScreen(
             onBack = onBack,
             onAddMoreImages = onAddMoreImages,
             onShowSaveDialog = onShowSaveDialog,
+            export = export,
             onGoAboutScreen = onGoAboutScreen,
             onClearWatermark = onClearWatermark,
             onImageSelected = onImageSelected,

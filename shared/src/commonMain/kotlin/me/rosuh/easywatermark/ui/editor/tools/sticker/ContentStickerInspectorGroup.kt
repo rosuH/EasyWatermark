@@ -14,11 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -71,7 +69,6 @@ object ContentStickerInspectorGroup : EditorInspectorGroup {
         val binding = context.stickers
         val mine = binding.stickers
         val pointer = context.density == EwmDensity.Pointer
-        val haptics = LocalHapticFeedback.current
         // Taken as the group enters composition: true only after the user's switch to sticker mode.
         val revealOnOpening = remember { context.inspector?.takeStickerReveal() == true }
         val state = remember {
@@ -114,7 +111,6 @@ object ContentStickerInspectorGroup : EditorInspectorGroup {
                 manage = manage,
                 onToggle = { key -> state.manage = state.manage?.toggled(key) },
                 onEnterManage = { key ->
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     state.manage = setOfNotNull(key as? String)
                 },
                 // One sticker, confirmed, no manage mode: the hover badge and the Delete key (Pointer), the

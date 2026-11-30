@@ -15,8 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,7 +73,6 @@ private fun StickerRow(context: EditorToolPanelContext, modifier: Modifier) {
     val applied = appliedStickerKey(context.waterMark, mine)
     val labels = stickerGridLabels()
     val groupLabel = stringResource(Res.string.ewm_content_sticker_grid_label)
-    val haptics = LocalHapticFeedback.current
     val gap = EwmTheme.space.space8
     val shape = EwmStickerTileShape.Row
     // The order is taken when the row appears (entering the panel, collapsing the library) and when
@@ -115,7 +112,6 @@ private fun StickerRow(context: EditorToolPanelContext, modifier: Modifier) {
                             }
                             is String -> byId[itemKey]?.let { sticker ->
                                 UserRowTile(sticker, mine.indexOf(sticker), applied == itemKey, shape, onClick = { binding.apply(itemKey, null, mine) }) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     binding.handoff?.manageWith = sticker.id
                                     context.dock.expand(EditorDockList.Stickers)
                                 }

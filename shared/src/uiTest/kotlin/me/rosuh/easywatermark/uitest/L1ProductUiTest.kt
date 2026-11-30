@@ -401,16 +401,12 @@ class L1ProductUiTest {
         onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true).performClick()
         waitUntil(timeoutMillis = 5_000) { session.exportRecovery.showCancel }
         waitForTag("sharedComposeExportCancel")
-        val primaryNode = onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true)
+        // UI refresh phase 6 (ExportPhone): while the export runs the commit slot holds Cancel export
+        // alone, where Export was; the Sheet is locked (its close is disabled).
         val cancelNode = onNodeWithTag("sharedComposeExportCancel", useUnmergedTree = true)
-        primaryNode.assertIsDisplayed()
-        primaryNode.assertIsNotEnabled()
-        val primaryBounds = primaryNode.fetchSemanticsNode().boundsInRoot
-        val cancelBounds = cancelNode.fetchSemanticsNode().boundsInRoot
-        assertTrue(
-            primaryBounds.bottom <= cancelBounds.top,
-            "Cancel button ($cancelBounds) must sit strictly below disabled primary button ($primaryBounds)",
-        )
+        cancelNode.assertIsDisplayed()
+        onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag("sharedComposeExportClose", useUnmergedTree = true).assertIsNotEnabled()
         cancelNode.performClick()
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) {
@@ -864,7 +860,7 @@ class L1ProductUiTest {
         mainClock.autoAdvance = false
         onNodeWithTag("launchAboutButton", useUnmergedTree = true).performClick()
         repeat(2) { mainClock.advanceTimeByFrame() }
-        mainClock.advanceTimeBy(EwmTheme.motion.shellMediumMs / 2L)
+        mainClock.advanceTimeBy(EwmTheme.motion.durView / 2L)
         assertEquals(ProductShellNav.Route.About, session.route)
         val back = onNodeWithTag("aboutBack", useUnmergedTree = true)
         back.assertIsEnabled()
@@ -889,17 +885,27 @@ class L1ProductUiTest {
         val session = L1Session()
         setContent { L1ProductTree(session, motionPolicy = MotionPolicy.Full) }
         waitForTag("sharedComposeLaunchScreen")
+        // Where the arrow rests once About is in place, measured on a first round trip.
+        onNodeWithTag("launchAboutButton", useUnmergedTree = true).performClick()
+        waitForTag("aboutBack")
+        waitForIdle()
+        val restingBackLeft = onNodeWithTag("aboutBack", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+        onNodeWithTag("aboutBack", useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertEquals(ProductShellNav.Route.Launch, session.route)
         mainClock.autoAdvance = false
         onNodeWithTag("launchAboutButton", useUnmergedTree = true).performClick()
         repeat(2) { mainClock.advanceTimeByFrame() }
-        mainClock.advanceTimeBy(EwmTheme.motion.shellMediumMs / 4L)
+        mainClock.advanceTimeBy(EwmTheme.motion.durView / 8L)
         assertEquals(ProductShellNav.Route.About, session.route)
         val back = onNodeWithTag("aboutBack", useUnmergedTree = true).fetchSemanticsNode()
-        // boundsInRoot includes the page's scale and translation; size is unscaled.
-        // Checking both prevents a draw-only scale from disguising the wrong hit box.
+        // boundsInRoot includes the page's layer translation (ADR-0044-D1: About comes in from
+        // space-48 on the end side). Checking it against the settled place below proves the hit
+        // box is where the arrow is painted mid-move, not where it will rest.
         val bounds = back.boundsInRoot
-        val scale = bounds.width / back.size.width
-        assertTrue(scale in 0.75f..0.99f, "back must still be visibly scaled: $scale")
+        val step = with(back.layoutInfo.density) { EwmTheme.space.space48.toPx() }
+        val shift = bounds.left - restingBackLeft
+        assertTrue(shift > 0.5f && shift < step, "back must still be on its way in: shift=$shift step=$step")
         val paintedCenter = bounds.center
         assertTrue(onRoot().fetchSemanticsNode().boundsInRoot.contains(paintedCenter))
         // Keep down/up on this frozen frame. click() advances the input clock
@@ -912,7 +918,7 @@ class L1ProductUiTest {
         assertEquals(
             ProductShellNav.Route.Launch,
             session.route,
-            "click on the visible arrow must pop About during enter (scale=$scale)",
+            "click on the visible arrow must pop About during enter (shift=$shift)",
         )
         mainClock.autoAdvance = true
         awaitIdle()

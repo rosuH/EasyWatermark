@@ -3,7 +3,6 @@ package me.rosuh.easywatermark.ui.kit.foundation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -16,10 +15,10 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.platform.LocalHapticFeedback
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.nodeEwmHaptics
 import me.rosuh.easywatermark.ui.theme.EwmMotion
 
 // The two pointer gestures guide 08 gives row actions and names: a secondary (right) click on
@@ -135,7 +134,7 @@ private class EwmContextMenuTriggerNode(
                     }
                     if (!touchLongPress) return@awaitEachGesture
                     val at = awaitTouchLongPress(down) ?: return@awaitEachGesture
-                    currentValueOf(LocalHapticFeedback).performHapticFeedback(HapticFeedbackType.LongPress)
+                    nodeEwmHaptics().perform(EwmHapticEvent.LongPress)
                     open(at)
                     consumeUntilUp()
                 }

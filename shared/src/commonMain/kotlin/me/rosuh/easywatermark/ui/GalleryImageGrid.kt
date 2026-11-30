@@ -37,11 +37,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,6 +55,9 @@ import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.cd_selected
 import me.rosuh.easywatermark.shared.generated.resources.cd_unselected
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.EwmHaptics
+import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
@@ -139,7 +139,7 @@ fun GalleryImageGrid(
 ) {
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
+    val haptic = currentEwmHaptics()
 
     var dragActive by remember { mutableStateOf(false) }
     // P3: freeze the list identity for the drag session so a host rebuild of [images]
@@ -191,7 +191,7 @@ fun GalleryImageGrid(
             onSetSelectedState.value(list[index], index, selected)
         }
         if (drag.shouldTick()) {
-            haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            haptic.perform(EwmHapticEvent.DragSelectStep)
         }
     }
 
@@ -246,8 +246,7 @@ fun GalleryImageGrid(
                         drag.maxSpeedPxPerSec =
                             GalleryDragAutoScroll.MAX_SPEED_DP_PER_SEC.dp.toPx()
                         onSetSelectedState.value(list[idx], idx, true)
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        PlatformHaptics.selectionTick()
+                        haptic.perform(EwmHapticEvent.LongPress)
                         startAutoScroll()
                     },
                     onDrag = { change, _ ->
@@ -307,7 +306,7 @@ private fun GalleryImageCell(
     markInset: Dp,
     selectedPhrase: String,
     unselectedPhrase: String,
-    haptic: HapticFeedback,
+    haptic: EwmHaptics,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     thumbnail: @Composable (image: Image, contentDescription: String, modifier: Modifier) -> Unit,
@@ -341,7 +340,7 @@ private fun GalleryImageCell(
                 indication = null,
                 role = Role.Checkbox,
                 onValueChange = {
-                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    haptic.perform(EwmHapticEvent.TapSelect)
                     onToggle()
                 },
             )

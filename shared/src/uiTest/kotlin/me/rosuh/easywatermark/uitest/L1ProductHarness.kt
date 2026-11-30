@@ -87,7 +87,13 @@ import me.rosuh.easywatermark.ui.iconPainter
 import me.rosuh.easywatermark.ui.label
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUi
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUiState
-import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
+import me.rosuh.easywatermark.ui.export.EditorExportAction
+import me.rosuh.easywatermark.ui.export.EditorExportBinding
+import me.rosuh.easywatermark.ui.export.EditorExportDestination
+import me.rosuh.easywatermark.ui.export.EditorExportItem
+import me.rosuh.easywatermark.ui.export.EditorExportPanel
+import me.rosuh.easywatermark.ui.kit.content.EwmExportItemState
+import me.rosuh.easywatermark.ui.save.ExportFailureUserKind
 import me.rosuh.easywatermark.ui.theme.AppTheme
 import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
@@ -98,7 +104,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * In-memory L1 product tree: [ProductShellHost] + [LaunchScreen] / [EditorScreen] /
- * [AboutScreen], with [SaveExportSheetShell] overlaid like the Desktop host.
+ * [AboutScreen]; export is the new editors' own (phase 6: the Sheet, the inspector page), bound like the hosts.
  *
  * The editor is the product's: the phone shell (tool tabs, dock, typing state; UI refresh phase 4)
  * on Compact / Medium, the five-group inspector shell (phase 5) on Expanded and wider; never the
@@ -490,9 +496,6 @@ internal fun L1ProductTree(
                             ProductShellNav.Route.About -> L1About(session)
                         }
                     }
-                    if (session.showSave) {
-                        L1SaveSheet(session, previewBitmap)
-                    }
                     if (session.showGallery) {
                         L1Gallery(session, previewBitmap)
                     }
@@ -632,6 +635,7 @@ private fun L1Editor(
         onBack = { session.route = ProductShellNav.Route.Launch },
         onAddMoreImages = { session.addMoreImage() },
         onShowSaveDialog = { session.showSave = true },
+        export = l1ExportBinding(session, previewBitmap),
         onGoAboutScreen = {
             session.aboutReturn = ProductShellNav.Route.Editor
             session.route = ProductShellNav.Route.About
@@ -700,45 +704,54 @@ private fun L1Gallery(session: L1Session, previewBitmap: ImageBitmap) {
     )
 }
 
-@Composable
-private fun L1SaveSheet(session: L1Session, previewBitmap: ImageBitmap) {
+/**
+ * The export as the Desktop / Android hosts bind it (UI refresh phase 6: the phone shell's Sheet,
+ * the inspector's export page): an album destination with Share and View in gallery after it.
+ */
+private fun l1ExportBinding(session: L1Session, previewBitmap: ImageBitmap): EditorExportBinding = EditorExportBinding(
+    open = session.showSave,
+    running = session.exportRecovery.isExporting,
+    onDismiss = { if (!session.exportRecovery.isExporting) session.showSave = false },
+    onCancel = { session.cancelHeldExport() },
+) {
     val recovery: ExportRecoveryUiState = session.exportRecovery
-    SaveExportSheetShell(
-        items = session.images,
-        selectedFormat = session.outputPrefs.outputFormat,
+    val start = { if (session.holdExport) session.beginHeldExport() else session.exportSelected() }
+    EditorExportPanel(
+        recovery = recovery,
+        items = session.images.map { image ->
+            val state = when {
+                recovery.isExporting -> EwmExportItemState.Busy
+                recovery.isAllSuccess -> EwmExportItemState.Done
+                recovery.isFinished && recovery.failureCount > 0 -> EwmExportItemState.Failed
+                else -> EwmExportItemState.Idle
+            }
+            EditorExportItem(
+                key = image.uri.value,
+                ref = image.uri,
+                stem = image.uri.value.substringAfterLast('/').substringBeforeLast('.'),
+                extension = ".jpg",
+                widthPx = image.width,
+                heightPx = image.height,
+                state = state,
+                failure = if (state == EwmExportItemState.Failed) ExportFailureUserKind.Io else null,
+            )
+        },
+        format = session.outputPrefs.outputFormat,
         quality = session.outputPrefs.compressLevel,
-        primaryActionLabel = "Export",
-        exportListSubtitle = ExportRecoveryUi.summaryLine(recovery),
-        imageCount = session.images.size,
-        isExporting = recovery.isExporting,
-        showCancelButton = recovery.showCancel,
-        showRetryFailedButton = recovery.showRetryFailed,
-        statusContentDescription = ExportRecoveryUi.contentDescription(recovery),
-        countsLine = ExportRecoveryUi.distinctCountsLine(recovery),
-        exportTotalCount = recovery.totalCount,
-        exportSuccessCount = recovery.successCount,
-        exportFailureCount = recovery.failureCount,
-        useLargeDialog = false,
-        onDismiss = { session.showSave = false },
-        onFormatClick = { format ->
-            session.outputPrefs = session.outputPrefs.copy(outputFormat = format)
-        },
-        onQualityChange = { quality ->
-            session.outputPrefs = session.outputPrefs.copy(compressLevel = quality)
-        },
-        onExportClick = {
-            if (session.holdExport) session.beginHeldExport() else session.exportSelected()
-        },
-        onCancelClick = { session.cancelHeldExport() },
-        onRetryFailedClick = { session.exportSelected() },
-        onOpenGalleryClick = { session.openGalleryClicks += 1 },
-        itemKey = { it.uri.value },
-        thumbnail = { _, thumbModifier ->
+        destination = EditorExportDestination.Album,
+        onFormatChange = { format -> session.outputPrefs = session.outputPrefs.copy(outputFormat = format) },
+        onQualityChange = { quality -> session.outputPrefs = session.outputPrefs.copy(compressLevel = quality) },
+        onExport = start,
+        onCancel = { session.cancelHeldExport() },
+        onRetryFailed = { session.exportSelected() },
+        share = EditorExportAction(recovery.canShare) {},
+        view = EditorExportAction(recovery.isFinished && recovery.hasAnySuccess) { session.openGalleryClicks += 1 },
+        thumbnail = {
             Image(
                 bitmap = previewBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = thumbModifier,
+                modifier = Modifier.fillMaxSize(),
             )
         },
     )

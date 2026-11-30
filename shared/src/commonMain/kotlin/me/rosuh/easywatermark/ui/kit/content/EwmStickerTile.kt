@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.em
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_importing
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_remove
@@ -111,7 +113,8 @@ enum class EwmStickerTileShape { Square, Row }
  * readers and the Tooltip only, never drawn.
  *
  * Touch: tap applies (the library stays open); [onLongClick] (the user's own stickers) enters manage
- * mode. Pointer: hovering one of the user's stickers ([onRemove] or [onRemoveAt] non-null) shows the
+ * mode, and the tile plays the long-press haptic itself (callers do not). Pointer: hovering one of
+ * the user's stickers ([onRemove] or [onRemoveAt] non-null) shows the
  * `delete` badge on its top-end corner, which asks before deleting (the host anchors a Popover to
  * it); a secondary click calls [onContextMenu] with the pointer in window coordinates (Menu "删除"
  * at `EwmMenuAnchor.AtWindow`).
@@ -303,12 +306,24 @@ private fun StickerCell(
     // A press on the badge keeps it until the release: a platform that reports the pointer leaving
     // the tile as the press starts (iOS) must not take the badge away before its click lands.
     var badgePressed by remember { mutableStateOf(false) }
+    val haptics = currentEwmHaptics()
 
     val gesture = when {
         checkable -> Modifier.toggleable(checked, source, indication = null, role = Role.Checkbox) { onClick() }
         onLongClick != null && enabled && radio -> Modifier
             .semantics { selected = showApplied }
-            .combinedClickable(source, indication = null, role = Role.RadioButton, onLongClick = onLongClick, onClick = onClick)
+            // The long-press haptic comes from the window's haptics (guide 05 "长按"), not Compose's own.
+            .combinedClickable(
+                source,
+                indication = null,
+                role = Role.RadioButton,
+                onLongClick = {
+                    haptics.perform(EwmHapticEvent.LongPress)
+                    onLongClick()
+                },
+                hapticFeedbackEnabled = false,
+                onClick = onClick,
+            )
         radio -> Modifier.selectable(showApplied, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
         else -> Modifier.combinedClickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
     }

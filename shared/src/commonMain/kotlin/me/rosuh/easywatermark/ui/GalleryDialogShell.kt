@@ -247,7 +247,8 @@ fun GalleryDialogShell(
                             stringResource(Res.string.gallery_done),
                             onClick = {
                                 pendingDismissSelection = snapshotSelected()
-                                dialogHelper.triggerDismiss()
+                                // A choice hands over to the editor: the page leaves going forward.
+                                dialogHelper.triggerDismiss(forward = pendingDismissSelection.isNotEmpty())
                             },
                             modifier = Modifier.testTag("sharedComposeGalleryConfirm"),
                             variant = EwmButtonVariant.Primary,

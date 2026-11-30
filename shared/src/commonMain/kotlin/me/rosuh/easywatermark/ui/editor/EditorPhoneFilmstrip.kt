@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -46,7 +45,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -68,18 +66,21 @@ import me.rosuh.easywatermark.shared.generated.resources.ios_import_retry
 import me.rosuh.easywatermark.ui.EditorFilmstripInteraction
 import me.rosuh.easywatermark.ui.EditorMediaSlot
 import me.rosuh.easywatermark.ui.EditorProgressiveSlotPresentation
-import me.rosuh.easywatermark.ui.PlatformHaptics
 import me.rosuh.easywatermark.ui.centeredItemIndex
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripCell
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripCounter
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripStatus
+import me.rosuh.easywatermark.ui.kit.foundation.ewmScrollToItem
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenu
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuAnchor
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuItem
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
 import org.jetbrains.compose.resources.stringResource
 
 /** The filmstrip's height for the density: `filmstrip-touch` 64 / `filmstrip-pointer` 76. */
@@ -280,9 +281,10 @@ internal fun <T> EditorPhoneFilmstripScaffold(
     val overscroll = rememberOverscrollEffect()
     val snapFling = rememberSnapFlingBehavior(lazyListState = listState)
     val coroutineScope = rememberCoroutineScope()
-    val composeHaptic = LocalHapticFeedback.current
+    val haptics by rememberUpdatedState(currentEwmHaptics())
     val density = LocalDensity.current
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
+    val motionPolicy = currentMotionPolicy()
     val gap = EwmTheme.space.space4
     // Cell width across the strip: the thumbnail plus space-4 on both sides (Filmstrip "单元").
     val cellWidth = (if (pointer) EwmTheme.size.thumbPointer else EwmTheme.size.thumbTouch) + gap * 2
@@ -301,14 +303,12 @@ internal fun <T> EditorPhoneFilmstripScaffold(
     val lastAppliedState = rememberUpdatedState(lastAppliedKey)
     val selectedKeyState = rememberUpdatedState(selectedKey)
 
-    fun applyCenteredSelection(target: T, fromUser: Boolean) {
+    // [tick]: a finger picked it (tap); keys and programmatic changes switch silently (guide 05 换照片).
+    fun applyCenteredSelection(target: T, tick: Boolean) {
         val key = keyOfState.value(target)
         if (!EditorFilmstripInteraction.shouldPublishOnTap(canSelectState.value(target), key, lastAppliedKey)) return
         lastAppliedKey = key
-        if (fromUser) {
-            composeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            PlatformHaptics.selectionTick()
-        }
+        if (tick) haptics.perform(EwmHapticEvent.PhotoChange)
         onItemSelectedState.value(target)
     }
 
@@ -326,7 +326,8 @@ internal fun <T> EditorPhoneFilmstripScaffold(
         // Mark before scrolling so isScrollInProgress never counts as a user fling.
         programmaticScroll = true
         try {
-            if (animated) listState.animateScrollToItem(target.first, target.second) else listState.scrollToItem(target.first, target.second)
+            // ADR-0044-D7: a dur-view tween, not the default spring; a jump under Reduced and Off.
+            if (animated) listState.ewmScrollToItem(target.first, target.second, motionPolicy) else listState.scrollToItem(target.first, target.second)
         } finally {
             programmaticScroll = false
         }
@@ -392,8 +393,7 @@ internal fun <T> EditorPhoneFilmstripScaffold(
                     return@collect
                 }
                 lastAppliedKey = key
-                composeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                PlatformHaptics.selectionTick()
+                haptics.perform(EwmHapticEvent.PhotoChange)
                 onItemSelectedState.value(target)
             }
     }
@@ -425,7 +425,7 @@ internal fun <T> EditorPhoneFilmstripScaffold(
                     selectedKey = selectedKeyState.value,
                     delta = delta,
                 ) ?: return@onPreviewKeyEvent true
-                applyCenteredSelection(current[nextIndex], fromUser = true)
+                applyCenteredSelection(current[nextIndex], tick = false)
                 coroutineScope.launch { scrollToIndexProgrammatic(nextIndex) }
                 true
             },
@@ -449,7 +449,7 @@ internal fun <T> EditorPhoneFilmstripScaffold(
             ) { index, item ->
                 cell(item, index, keyOf(item) == selectedKey) {
                     if (canSelect(item)) {
-                        applyCenteredSelection(item, fromUser = true)
+                        applyCenteredSelection(item, tick = true)
                         coroutineScope.launch { scrollToIndexProgrammatic(index) }
                     }
                 }
@@ -500,7 +500,7 @@ internal fun EditorPhoneFilmstripCounter(
     showCount: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val composeHaptic = LocalHapticFeedback.current
+    val haptics = currentEwmHaptics()
     val slots = progressive?.state?.slots.orEmpty()
     val focusedId = progressive?.state?.focusedImportId
     val readySlots = slots.filterIsInstance<EditorMediaSlot.Ready>()
@@ -514,8 +514,7 @@ internal fun EditorPhoneFilmstripCounter(
     }.coerceAtLeast(0)
     fun go(to: Int) {
         if (to !in 0 until count || to == index) return
-        composeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        PlatformHaptics.selectionTick()
+        haptics.perform(EwmHapticEvent.PhotoChange)
         val ready = readySlots.getOrNull(to)
         if (useSlots && ready != null) progressive?.onSelectReady(ready.importId) else if (!useSlots) onImageSelected(imageList[to])
     }

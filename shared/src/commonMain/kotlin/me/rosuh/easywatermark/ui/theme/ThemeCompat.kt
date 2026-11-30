@@ -161,7 +161,7 @@ object EwmSpaceTokens {
 object EwmMotionTokens {
     /** Guide 12 keeps it ("logoSweepMs 保留"), but v21 has no token: BrandLogo needs a home. */
     const val logoSweepMs: Int = 2500
-    /** Kept at 340: the full-width About transition is replaced in a later phase (ADR-0044-D1). */
+    /** Unused since phase 6 (About moves by the one page transition, ADR-0044-D1); goes with this file. */
     const val shellMediumMs: Int = 340
     val shellShortMs: Int get() = EwmMotion.Default.durView
 

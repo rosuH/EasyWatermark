@@ -129,7 +129,10 @@ class DesktopFileMenuTest {
         val file = window.substringAfter("MenuBar {").substringBefore("if (!isMac)")
         assertTrue(window.contains("val layerOpen = inEditor && editorModalLayer"))
         assertTrue(file.contains("enabled = !layerOpen,"), "Add images…")
-        assertEquals(2, Regex("""enabled = inEditor && !layerOpen,""").findAll(file).count(), "Export… and Save As…")
+        assertEquals(1, Regex("""enabled = inEditor && !layerOpen,""").findAll(file).count(), "Save As…")
+        // UI refresh phase 6 (ExportDesktop): the open export page is such a layer, yet Export… (⌘S) toggles it closed.
+        assertTrue(file.contains("enabled = inEditor && (!layerOpen || exportToggles),"), "Export…")
+        assertTrue(window.contains("val exportToggles = inEditor && showSaveSheet &&"), "only the new editors' open export")
     }
 
     private fun read(path: String): String {

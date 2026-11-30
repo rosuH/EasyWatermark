@@ -19,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -30,11 +29,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.ui.kit.foundation.EwmAnchoredPopup
 import me.rosuh.easywatermark.ui.kit.foundation.EwmPopupAlign
 import me.rosuh.easywatermark.ui.kit.foundation.EwmPopupSide
@@ -155,7 +155,7 @@ internal fun rememberEwmTooltipState(enabled: Boolean): EwmTooltipState {
 internal fun Modifier.ewmTooltipTrigger(state: EwmTooltipState, enabled: Boolean, touchLongPress: Boolean): Modifier {
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
     val inputModes = LocalInputModeManager.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = currentEwmHaptics()
     return this
         .pointerInput(pointer, enabled, touchLongPress) {
             if (!enabled) return@pointerInput
@@ -174,7 +174,7 @@ internal fun Modifier.ewmTooltipTrigger(state: EwmTooltipState, enabled: Boolean
                             state.suppressed = true
                             if (!pointer && touchLongPress) {
                                 awaitTouchLongPress(event.changes.first())?.let {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    haptics.perform(EwmHapticEvent.LongPress)
                                     state.held = true
                                     try {
                                         consumeUntilUp()

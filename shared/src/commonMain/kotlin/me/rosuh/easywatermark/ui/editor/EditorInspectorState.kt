@@ -174,8 +174,11 @@ data class EditorShortcutLabels(val addImages: String?, val export: String?) {
  * one, the toolbar's Export (and the tabbed inspector's) toggles the page instead of calling
  * `onShowSaveDialog`. [running]: an export runs — ‹ is disabled and does nothing, Esc calls
  * [onCancelExport]; system Back does nothing either (ADR-0026-A6 open point 1, conservative).
- * Without one (today), Export calls `onShowSaveDialog` and the host's old export presentation opens
- * (the centred dialog on inspector windows, through `usesLargeScreenDialog`).
+ * Without one, Export calls `onShowSaveDialog` and the host's old export presentation opens.
+ *
+ * [open] / [onOpenChange] (phase 6): the host holds whether the page is open (its export state, so
+ * the page survives a change of shell and the host's own commands, Desktop ⌘S, can toggle it); the
+ * shell asks through [onOpenChange] and shows the page while [open]. Null [open]: the shell keeps it.
  */
 @Stable
 class EditorInspectorExportPage(
@@ -183,5 +186,7 @@ class EditorInspectorExportPage(
     val running: Boolean,
     val onCancelExport: () -> Unit,
     val footer: (@Composable ColumnScope.() -> Unit)? = null,
+    val open: Boolean? = null,
+    val onOpenChange: ((Boolean) -> Unit)? = null,
     val content: @Composable ColumnScope.() -> Unit,
 )

@@ -125,7 +125,7 @@
     <string name="cd_font_selected">Selected</string>
     <string name="cd_font_close">Close font panel</string>
     <string name="cd_open_font_panel">Choose watermark font</string>
-    <string name="dialog_save_export_list_title">Export list(%1$s)</string>
+    <string name="dialog_save_export_list_title">Export list (%1$s)</string>
     <string name="dialog_open_in_gallery">View in gallery</string>
     <string name="dialog_save_config_format">Format</string>
     <string name="dialog_save_config_quality">Quality</string>
@@ -381,4 +381,17 @@
     <string name="desktop_menu_export">Export…</string>
     <string name="desktop_window_title">EasyWatermark — Desktop</string>
     <!-- ui-refresh phase 5 5D: keys of worker 5D go directly below this line -->
+    <!-- ui-refresh phase 6 6A -->
+    <!-- Export destination line on Android (guide 11 "导出的文案"). -->
+    <string name="export_destination_album">Destination: Gallery</string>
+    <!-- Export destination line on iOS. -->
+    <string name="export_destination_photos">Destination: Photos</string>
+    <!-- Row name of the export folder on the Desktop export page, aligned with Format and Quality. -->
+    <string name="export_destination_label">Destination</string>
+    <!-- Button beside the export folder (ADR-0046-D13: no ellipsis on buttons). -->
+    <string name="export_choose_folder">Choose folder</string>
+    <!-- Desktop action after an export (ADR-0046-D16). -->
+    <string name="export_view_in_folder">View in folder</string>
+    <!-- A photo the watermark could not be applied to, in the export list (guide 11). -->
+    <string name="export_failure_render">Could not apply the watermark. Try again.</string>
 </resources>

@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.MyApp
@@ -111,6 +112,11 @@ import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.image.ProductAsyncImage
 import me.rosuh.easywatermark.ui.image.ProductThumb
 import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
+import me.rosuh.easywatermark.ui.export.EditorExportAction
+import me.rosuh.easywatermark.ui.export.EditorExportBinding
+import me.rosuh.easywatermark.ui.export.EditorExportDestination
+import me.rosuh.easywatermark.ui.export.EditorExportPanel
+import me.rosuh.easywatermark.ui.export.editorExportItems
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 @BuildCompat.PrereleaseSdkCheck
@@ -294,7 +300,11 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(
                 compositionLocalOf<WindowSizeClass> { error("SizeClass not present") } provides calculateWindowSizeClass(
                     this
-                )
+                ),
+                // ADR-0044-D10: the window's haptics (guide 05 table), read by kit and editor.
+                me.rosuh.easywatermark.ui.haptics.LocalEwmHaptics provides androidx.compose.ui.platform.LocalView.current.let { view ->
+                    remember(view) { me.rosuh.easywatermark.platform.AndroidEwmHaptics(view) }
+                },
             ) {
                 // ADR-0027: wallpaper accent = system available ∧ follow-wallpaper pref (reactive).
                 var wallpaperDynamicOn by remember {
@@ -479,6 +489,50 @@ class MainActivity : ComponentActivity() {
                                     currentDoExport()
                                 }
                             }
+                            // UI refresh phase 6: the new editors draw the export themselves (phone Sheet,
+                            // inspector page) from this; the legacy editor keeps the old sheet below.
+                            val legacyExport = me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor
+                            // Changes twice per export: the editor does not recompose on every photo.
+                            val exportRunning by remember(viewModel) {
+                                viewModel.saveExportUiState.map { it.isSaving }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(viewModel.saveExportUiState.value.isSaving)
+                            val startExport: () -> Unit = {
+                                if (viewModel.launchScreenUiStateFlow.value.selectedImageList.isNotEmpty()) {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        doExport()
+                                    } else {
+                                        permissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                    }
+                                }
+                            }
+                            val exportBinding = EditorExportBinding(
+                                open = showSaveSheet && !legacyExport,
+                                running = exportRunning,
+                                onDismiss = {
+                                    if (!viewModel.saveExportUiState.value.isSaving) showSaveSheet = false
+                                },
+                                onCancel = { viewModel.cancelExport() },
+                            ) {
+                                // P1: export job ticks recompose the export alone, not the editor.
+                                val job by viewModel.saveExportUiState.collectAsStateWithLifecycle()
+                                val images = viewModel.launchScreenUiStateFlow.value.selectedImageList
+                                val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJobState(job, images.size)
+                                val hasOutputs = currentOutputUris().isNotEmpty()
+                                EditorExportPanel(
+                                    recovery = recovery,
+                                    items = editorExportItems(images, running = job.isSaving, finished = job.isFinished),
+                                    format = userPreferences.outputFormat,
+                                    quality = userPreferences.compressLevel,
+                                    destination = EditorExportDestination.Album,
+                                    onFormatChange = { viewModel.updateOutputFormat(it) },
+                                    onQualityChange = { viewModel.updateOutputQuality(it) },
+                                    onExport = startExport,
+                                    onCancel = { viewModel.cancelExport() },
+                                    onRetryFailed = startExport,
+                                    share = EditorExportAction(recovery.canShare && hasOutputs, shareExports),
+                                    view = EditorExportAction(job.isFinished && hasOutputs, openFirstExport),
+                                )
+                            }
                             val pickMultipleMedia =
                                 rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
                                     val append = appendPickedImages
@@ -659,6 +713,7 @@ class MainActivity : ComponentActivity() {
                                                 onShowSaveDialog = {
                                                     showSaveSheet = true
                                                 },
+                                                export = exportBinding,
                                                 templates = templates,
                                                 onUseTemplate = { template ->
                                                     template.content?.let { viewModel.updateText(it) }
@@ -796,7 +851,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (showSaveSheet) {
+                            if (showSaveSheet && legacyExport) {
                                 // P1: export job ticks only recompose the save sheet, not Editor.
                                 val saveExportState by viewModel.saveExportUiState
                                     .collectAsStateWithLifecycle()

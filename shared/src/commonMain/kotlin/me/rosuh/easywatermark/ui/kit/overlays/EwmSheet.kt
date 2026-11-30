@@ -71,6 +71,7 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
+import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
 import org.jetbrains.compose.resources.stringResource
 
 /** Sheet page, private geometry (not tokens): the grabber bar. */
@@ -202,6 +203,11 @@ private fun SheetPanel(
     }
     fun settleBack() {
         settle?.cancel()
+        // Going back to place is travel: Reduced and Off put the panel back at once (ADR-0044-D2).
+        if (!motionAllowsTravel(policy)) {
+            onDrag(0f)
+            return
+        }
         settle = scope.launch {
             animate(dragY(), 0f, animationSpec = ewmTween(policy, motion.durSheet, motion.easeStandard)) { v, _ -> onDrag(v) }
         }

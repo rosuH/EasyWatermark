@@ -43,7 +43,8 @@ class RestrainedMotionSeamsTest {
             "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/ProductShellHost.kt",
         )
         assertTrue(overlay.contains("OpenSourceOverlayHost"), "shared host exists")
-        assertTrue(overlay.contains("openSourceEnter") && overlay.contains("openSourceExit"))
+        // ADR-0044-D1: the licences page moves by the one page transition, About under it too.
+        assertTrue(overlay.contains("EwmPageMotion") && overlay.contains("placement.spec"), "page transition")
         assertTrue(overlay.contains("visible = visible"), "keep composed so exit can play")
         assertTrue(android.contains("OpenSourceOverlayHost("))
         assertTrue(desktop.contains("OpenSourceOverlayHost("))
@@ -60,17 +61,13 @@ class RestrainedMotionSeamsTest {
             Regex("""if\s*\(\s*showOpenSource\s*\)\s*\{[\s\S]*OpenSourceScreen\(""").containsMatchIn(ios),
             "iOS must not hard-cut OpenSourceScreen",
         )
-        assertTrue(shell.contains("fun openSourceEnter"))
-        assertTrue(shell.contains("fun openSourceExit"))
-        assertTrue(
-            shell.contains("slideInHorizontally") && shell.contains("fadeIn"),
-            "open source uses short H-slide+fade",
-        )
-        val openSourceBlock = shell.substringAfter("fun openSourceEnter").substringBefore("fun transform")
-        assertFalse(
-            openSourceBlock.contains("UnderCoveredScale") || openSourceBlock.contains("0.75"),
-            "Open Source must not use About 0.75/0.5 cover",
-        )
+        assertTrue(shell.contains("aboutUnderLicences"), "About under the licences page leaves as a page does")
+        for (src in listOf(shell, overlay)) {
+            assertFalse(
+                src.contains("UnderCoveredScale") || src.contains("0.75f") || src.contains("shellMediumMs"),
+                "no About 0.75 / 0.5 cover, no 340 ms family (ADR-0044-D1)",
+            )
+        }
     }
 
     @Test
@@ -106,7 +103,8 @@ class RestrainedMotionSeamsTest {
         assertFalse(gate.contains("isHostHoldActive"))
         assertTrue(host.contains("ColdLaunchReveal.observeFirstBase"))
         assertTrue(host.contains("playProcessFirstReveal"))
-        assertTrue(host.contains("contentEnterScale"))
+        assertTrue(host.contains("PopScale"), "iOS / Desktop reveal grows from 0.97")
+        assertTrue(host.contains("motionAllowsTravel(motionPolicy)"), "Reduced keeps the fade alone (ADR-0044-D2)")
         assertTrue(host.contains("coldLayerActive"))
         assertTrue(androidHost.contains("playProcessFirstReveal = false"))
         assertFalse(androidHost.contains("installSplashScreen"))

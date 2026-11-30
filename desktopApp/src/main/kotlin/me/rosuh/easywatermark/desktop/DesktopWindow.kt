@@ -1005,6 +1005,12 @@ fun launchDesktopWindow() = application {
     }
 
     fun openExportSheet() {
+        // UI refresh phase 6 (ExportDesktop): on the new editors Export (toolbar, ⌘S, File › Export…)
+        // toggles the export page; a running export holds it. The legacy editor keeps its old sheet.
+        if (showSaveSheet && !me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor) {
+            if (!session.exportJobState.value.isSaving) showSaveSheet = false
+            return
+        }
         if (busy) return
         session.resetJobStatus()
         showSaveSheet = true
@@ -1246,6 +1252,8 @@ fun launchDesktopWindow() = application {
         val inEditor = productRoute == ProductShellNav.Route.Editor
         // An editor layer holding the keyboard disables the File menu too (its accelerators with it).
         val layerOpen = inEditor && editorModalLayer
+        // The new editors' open export counts as a layer, yet File › Export… (⌘S) closes it again (ExportDesktop).
+        val exportToggles = inEditor && showSaveSheet && !me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor
         val saveAsDialogTitle = stringResource(Res.string.desktop_save_as_dialog_title)
         MenuBar {
             Menu(stringResource(Res.string.desktop_menu_file), mnemonic = 'F') {
@@ -1258,7 +1266,7 @@ fun launchDesktopWindow() = application {
                 // Export and Save As act on the editor's batch: nothing to act on elsewhere.
                 Item(
                     stringResource(Res.string.desktop_menu_export),
-                    enabled = inEditor && !layerOpen,
+                    enabled = inEditor && (!layerOpen || exportToggles),
                     shortcut = DesktopFileCommand.Export.keyShortcut(isMac),
                     onClick = { openExportSheet() },
                 )
@@ -1312,6 +1320,8 @@ fun launchDesktopWindow() = application {
                     .drawBehind { drawRect(chromeController.top.stage) },
             ) {
             ProvideMotionPolicy(platformMotionPolicy()) {
+            // ADR-0044-D10 / guide 05: Desktop has no haptics.
+            me.rosuh.easywatermark.ui.haptics.ProvideEwmHaptics(me.rosuh.easywatermark.ui.haptics.EwmHaptics.None) {
             // E1: Session-only current for filmstrip (no host selectedSessionImage mirror).
             val selectedForStrip = launchUi.curImageInfo
                 ?: sessionImages.firstOrNull()
@@ -1321,6 +1331,121 @@ fun launchDesktopWindow() = application {
             val savePainter = SharedProductDrawables.savePainter()
             val logoToolbarPainter = SharedProductDrawables.logoToolbarPainter()
             val templateListPainter = SharedProductDrawables.templateListPainter()
+
+            // Export, shared by the new editors' export (UI refresh phase 6: the inspector's export
+            // page, the Sheet of narrow windows) and the legacy editor's old sheet further down.
+            val legacyExport = me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor
+            val chooseFolderTitle = stringResource(Res.string.desktop_choose_folder_dialog_title)
+            val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
+            val pickExportFolder: () -> Unit = {
+                DesktopExportFolderChooser.choose(
+                    owner = window,
+                    title = chooseFolderTitle,
+                    current = outputDir,
+                )?.let { picked ->
+                    outputDir = picked
+                    status = "Export folder: ${picked.path}"
+                }
+            }
+            val runBatchExport: () -> Unit = {
+                val exportItems = sessionImages
+                scope.launch {
+                    fileJobs += 1
+                    try {
+                        if (exportItems.isNotEmpty()) {
+                            withContext(Dispatchers.IO) {
+                                session.exportAndAwait(exportItems)
+                            }
+                            var last: File? = null
+                            for (info in exportItems) {
+                                val outPath = (info.result?.data as? MediaRef)?.value
+                                if (outPath != null) last = File(outPath)
+                            }
+                            // Explicit batch Export branch — track last real save for Reveal.
+                            last?.let { lastSavedFile = it }
+                            val exp = session.exportJobState.value
+                            // I0: counts + destination path; no raw exception text.
+                            status = "Exported ${exp.successCount}/${exp.totalCount} " +
+                                "(${exp.failureCount} failed) → ${outputDir.path}"
+                        } else {
+                            // Fixture-only path (no session selection). Not a Session batch —
+                            // markExportFinished is allowed here only (D5 U4).
+                            val out = withContext(Dispatchers.IO) {
+                                val fmt = userConfigRepo.userPreferences.first().outputFormat
+                                val target = DesktopSaveDecision.resolveUniqueOutputFile(outputDir, fmt)
+                                val o = DesktopWatermarkFlow.runSaveFlow(
+                                    repo, userConfigRepo, outputFile = target,
+                                    offsetX = 0.5f, offsetY = 0.5f,
+                                    fontAccess = fontAccess,
+                                )
+                                File(o.outputPath)
+                            }
+                            lastSavedFile = out
+                            session.markExportFinished(completedCount = 1, totalCount = 1)
+                            status = "Saved: ${out.path}"
+                        }
+                    } catch (_: Throwable) {
+                        // I0: never surface raw Throwable.message in product chrome.
+                        status = exportErrorGeneric
+                    } finally {
+                        fileJobs -= 1
+                    }
+                }
+            }
+            val revealExportFolder: () -> Unit = {
+                // In the file manager: the folder of the last real save, else the export folder.
+                val folder = lastSavedFile?.parentFile ?: outputDir
+                if (Desktop.isDesktopSupported()) {
+                    try {
+                        Desktop.getDesktop().open(folder)
+                    } catch (_: Throwable) {
+                        status = "Open folder failed"
+                    }
+                }
+            }
+            val exportBinding = me.rosuh.easywatermark.ui.export.EditorExportBinding(
+                open = showSaveSheet && !legacyExport,
+                running = exportJobState.isSaving,
+                onDismiss = { if (!exportJobState.isSaving) showSaveSheet = false },
+                onCancel = { session.cancelExport() },
+            ) {
+                val items = sessionImages
+                val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJobState(exportJobState, items.size)
+                me.rosuh.easywatermark.ui.export.EditorExportPanel(
+                    recovery = recovery,
+                    items = me.rosuh.easywatermark.ui.export.editorExportItems(
+                        items,
+                        running = exportJobState.isSaving,
+                        finished = exportJobState.isFinished,
+                    ),
+                    format = outputFormat,
+                    quality = outputQuality,
+                    destination = me.rosuh.easywatermark.ui.export.EditorExportDestination.Folder(
+                        desktopFolderDisplayPath(outputDir),
+                        pickExportFolder,
+                    ),
+                    onFormatChange = { fmt ->
+                        scope.launch {
+                            userConfigRepo.updateFormat(fmt)
+                            outputFormat = fmt
+                        }
+                    },
+                    onQualityChange = { q ->
+                        scope.launch {
+                            userConfigRepo.updateCompressLevel(q)
+                            outputQuality = q
+                        }
+                    },
+                    onExport = runBatchExport,
+                    onCancel = { session.cancelExport() },
+                    onRetryFailed = runBatchExport,
+                    view = me.rosuh.easywatermark.ui.export.EditorExportAction(
+                        recovery.hasAnySuccess || lastSavedFile != null,
+                        revealExportFolder,
+                    ),
+                    startEnabled = !busy,
+                )
+            }
 
             // Drop is import-only on Launch and Editor (never writes output).
             val shellModifier = Modifier.fillMaxSize()
@@ -1736,6 +1861,7 @@ fun launchDesktopWindow() = application {
                         onBack = { session.onBackPressed() },
                         onAddMoreImages = { pickOpenImages(window, append = true) },
                         onShowSaveDialog = { openExportSheet() },
+                        export = exportBinding,
                         // ADR-0046-D5: About is in the application menu, not the editor toolbar.
                         onGoAboutScreen = null,
                         onClearWatermark = { clearLiveSticker() },
@@ -1903,7 +2029,7 @@ fun launchDesktopWindow() = application {
             )
 
             // C2: shared Android Compose export panel; Desktop only implements FS write + reveal/share edges.
-            if (showSaveSheet) {
+            if (showSaveSheet && legacyExport) {
                 val exportItems = sessionImages
                 // ADR-0028: export thumbs load via ProductAsyncImage; Coil memory cache handles hits.
                 val exportTotalFixed = exportItems.size
@@ -2010,62 +2136,6 @@ fun launchDesktopWindow() = application {
                     else -> ""
                 }
                 val chooseFolderLabel = stringResource(Res.string.desktop_choose_folder)
-                val chooseFolderTitle = stringResource(Res.string.desktop_choose_folder_dialog_title)
-                val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
-                val pickExportFolder: () -> Unit = {
-                    DesktopExportFolderChooser.choose(
-                        owner = window,
-                        title = chooseFolderTitle,
-                        current = outputDir,
-                    )?.let { picked ->
-                        outputDir = picked
-                        status = "Export folder: ${picked.path}"
-                    }
-                }
-                val runBatchExport: () -> Unit = {
-                    scope.launch {
-                        fileJobs += 1
-                        try {
-                            if (exportItems.isNotEmpty()) {
-                                withContext(Dispatchers.IO) {
-                                    session.exportAndAwait(exportItems)
-                                }
-                                var last: File? = null
-                                for (info in exportItems) {
-                                    val outPath = (info.result?.data as? MediaRef)?.value
-                                    if (outPath != null) last = File(outPath)
-                                }
-                                // Explicit batch Export branch — track last real save for Reveal.
-                                last?.let { lastSavedFile = it }
-                                val exp = session.exportJobState.value
-                                // I0: counts + destination path; no raw exception text.
-                                status = "Exported ${exp.successCount}/${exp.totalCount} " +
-                                    "(${exp.failureCount} failed) → ${outputDir.path}"
-                            } else {
-                                // Fixture-only path (no session selection). Not a Session batch —
-                                // markExportFinished is allowed here only (D5 U4).
-                                val out = withContext(Dispatchers.IO) {
-                                    val fmt = userConfigRepo.userPreferences.first().outputFormat
-                                    val target = DesktopSaveDecision.resolveUniqueOutputFile(outputDir, fmt)
-                                    val o = DesktopWatermarkFlow.runSaveFlow(
-                                        repo, userConfigRepo, outputFile = target,
-                                        offsetX = 0.5f, offsetY = 0.5f,
-                                        fontAccess = fontAccess,
-                                    )
-                                    File(o.outputPath)
-                                }
-                                lastSavedFile = out
-                                session.markExportFinished(completedCount = 1, totalCount = 1)
-                                status = "Saved: ${out.path}"
-                            }
-                        } catch (_: Throwable) {
-                            // I0: never surface raw Throwable.message in product chrome.
-                            status = exportErrorGeneric
-                        } finally {
-                            fileJobs -= 1
-                        }
-                    }
-                }
                 // Bottom sheet (not center dialog): matches phone export chrome; avoids
                 // floating mid-window panel on Desktop (owner 2026-08-10).
                 SaveExportSheetShell(
@@ -2188,8 +2258,20 @@ fun launchDesktopWindow() = application {
                     }
                 }
             }
+            } // ProvideEwmHaptics
             } // ProvideMotionPolicy
             } // window-root stage Box
         } // AppTheme
     } // Window
+}
+
+/**
+ * The export folder as the Desktop export page shows it (ExportDesktop "~/Pictures"): the home folder
+ * as `~` on macOS and Linux; the full path elsewhere.
+ */
+internal fun desktopFolderDisplayPath(dir: File): String {
+    val path = dir.path
+    val home = System.getProperty("user.home")?.takeIf { it.isNotBlank() } ?: return path
+    if (File.separatorChar != '/') return path
+    return if (path == home || path.startsWith("$home/")) "~" + path.removePrefix(home) else path
 }

@@ -1,6 +1,10 @@
 package me.rosuh.easywatermark.ui.editor
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -146,6 +150,8 @@ internal fun EditorPhoneScreen(
     stickers: EditorStickerBinding = EditorStickerBinding.Empty,
     typingCommit: EditorTypingCommit = remember { EditorTypingCommit() },
     stageSelection: StageSelectionSink? = null,
+    /** The host's export Sheet is open (UI refresh phase 6): the top bar's Export shows expanded (ADR-0046-D14). */
+    exportOpen: Boolean = false,
 ) {
     val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
@@ -267,23 +273,33 @@ internal fun EditorPhoneScreen(
 
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                        val typing = view.typing
-                        if (typing != null) {
-                            TypingTopBar(typing, onCancel = ::cancelTyping, onDone = ::commitTyping)
-                        } else {
-                            EditorTopBar(
-                                counter = if (layoutSpec.filmstrip == EditorFilmstripPlacement.TopBarCounter) {
-                                    { showCount ->
-                                        EditorPhoneFilmstripCounter(imageList, selected, progressiveSlots, onImageSelected, showCount)
-                                    }
-                                } else {
-                                    null
-                                },
-                                onBack = onBack,
-                                onAddMoreImages = onAddMoreImages,
-                                onShowSaveDialog = onShowSaveDialog,
-                                onGoAboutScreen = onGoAboutScreen,
-                            )
+                        // Guide 05 输入文字: the bar's content fades in over dur-quick, the one it replaces
+                        // gives way at once; a recomposition does not replay it.
+                        val barIn = ewmFadeIn()
+                        AnimatedContent(
+                            targetState = view.typing,
+                            contentKey = { it != null },
+                            transitionSpec = { (barIn togetherWith fadeOut(snap())) using null },
+                            label = "EditorPhoneTopBar",
+                        ) { typing ->
+                            if (typing != null) {
+                                TypingTopBar(typing, onCancel = ::cancelTyping, onDone = ::commitTyping)
+                            } else {
+                                EditorTopBar(
+                                    counter = if (layoutSpec.filmstrip == EditorFilmstripPlacement.TopBarCounter) {
+                                        { showCount ->
+                                            EditorPhoneFilmstripCounter(imageList, selected, progressiveSlots, onImageSelected, showCount)
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onBack = onBack,
+                                    onAddMoreImages = onAddMoreImages,
+                                    onShowSaveDialog = onShowSaveDialog,
+                                    exportOpen = exportOpen,
+                                    onGoAboutScreen = onGoAboutScreen,
+                                )
+                            }
                         }
                     }
                     EditorPhoneStage(
@@ -375,6 +391,7 @@ private fun EditorTopBar(
     onAddMoreImages: () -> Unit,
     onShowSaveDialog: () -> Unit,
     onGoAboutScreen: (() -> Unit)?,
+    exportOpen: Boolean,
 ) {
     val addLabel = stringResource(Res.string.cd_add_more_images)
     val aboutLabel = stringResource(Res.string.about_title_about)
@@ -400,6 +417,7 @@ private fun EditorTopBar(
                 onShowSaveDialog,
                 iconOnly,
                 Modifier.testTag(if (iconOnly) "sharedComposeSaveButtonIconOnly" else "sharedComposeSaveButton"),
+                expanded = exportOpen,
             )
         },
     )

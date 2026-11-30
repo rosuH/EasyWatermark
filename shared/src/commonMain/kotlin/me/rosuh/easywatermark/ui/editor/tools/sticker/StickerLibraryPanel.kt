@@ -14,8 +14,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import me.rosuh.easywatermark.data.model.Sticker
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.cd_sticker_close
@@ -114,7 +112,6 @@ object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
     override fun ColumnScope.Body(context: EditorToolPanelContext, state: StickerLibraryState) {
         val binding = context.stickers
         val mine = binding.stickers
-        val haptics = LocalHapticFeedback.current
         val pointer = context.density == EwmDensity.Pointer
 
         val reload by rememberUpdatedState(binding.onReload)
@@ -149,7 +146,6 @@ object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
             manage = manage,
             onToggle = { key -> state.manage = state.manage?.toggled(key) },
             onEnterManage = { key ->
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 state.manage = setOfNotNull(key as? String)
             },
             // Pointer only (the kit shows the badge on Pointer): one sticker, confirmed, no manage mode.

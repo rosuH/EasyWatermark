@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -47,7 +46,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +66,8 @@ import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
 import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
 import me.rosuh.easywatermark.ui.editor.StageNudgeOrigin
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.ui.kit.content.EwmStageRemoveTarget
 import me.rosuh.easywatermark.ui.kit.content.EwmStageTools
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
@@ -521,7 +521,8 @@ internal fun InteractiveOverlayPreview(
         val currentOverlay by rememberUpdatedState(overlay)
         val currentCommit by rememberUpdatedState(onOffsetCommit)
         val currentRender by rememberUpdatedState(renderCell)
-        val haptic = LocalHapticFeedback.current
+        // Snap and remove-zone haptics (guide 05): fired once per entry where the state flips below.
+        val haptic = currentEwmHaptics()
         val currentHaptic by rememberUpdatedState(haptic)
         val isTextBlank = interaction.config.markMode == WatermarkMode.Text && interaction.config.text.isBlank()
         val overlayEmpty = overlay.alpha <= 0.01f || isTextBlank
@@ -1211,7 +1212,7 @@ internal fun InteractiveOverlayPreview(
                                                     if (!repeat) {
                                                         val snap = snapWatermarkDegree(config.degree + rawRotation, angleSnapped)
                                                         if (snap.snapped && !angleSnapped) {
-                                                            currentHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            currentHaptic.perform(EwmHapticEvent.Snap)
                                                         }
                                                         angleSnapped = snap.snapped
                                                         snap.degree
@@ -1250,7 +1251,7 @@ internal fun InteractiveOverlayPreview(
                                                             hitRadiusPx = 42.dp.toPx(),
                                                         )
                                                         if (nextOverTrash && !overTrash) {
-                                                            currentHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            currentHaptic.perform(EwmHapticEvent.RemoveZoneEnter)
                                                         }
                                                         overTrash = nextOverTrash
                                                     } else {
@@ -1271,7 +1272,7 @@ internal fun InteractiveOverlayPreview(
                                                             exitThresholdPx = snapExitPhotoPx(),
                                                         )
                                                         if ((snapPos.snappedX && !snapX) || (snapPos.snappedY && !snapY)) {
-                                                            currentHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            currentHaptic.perform(EwmHapticEvent.Snap)
                                                         }
                                                         snapX = snapPos.snappedX
                                                         snapY = snapPos.snappedY
@@ -1432,7 +1433,7 @@ internal fun InteractiveOverlayPreview(
                                     }
                                     val snap = snapWatermarkDegree(transformRawDegree, angleSnapped)
                                     if (snap.snapped && !angleSnapped) {
-                                        currentHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        currentHaptic.perform(EwmHapticEvent.Snap)
                                     }
                                     angleSnapped = snap.snapped
                                     val nextSize = (transformStartSize * (dist / transformStartDist))

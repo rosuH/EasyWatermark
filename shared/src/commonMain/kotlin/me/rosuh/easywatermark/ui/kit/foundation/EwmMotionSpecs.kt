@@ -11,6 +11,8 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -69,6 +71,45 @@ suspend fun <T, V : AnimationVector> Animatable<T, V>.ewmAnimateTravelTo(
     easing: Easing = EwmMotion.Default.easeStandard,
 ) {
     if (motionAllowsTravel(policy)) animateTo(target, ewmTween(policy, durationMs, easing)) else snapTo(target)
+}
+
+/**
+ * Scrolls a lazy list so [index] lands at [scrollOffset] (as [LazyListState.scrollToItem] takes it)
+ * along a path that counts as travel (the filmstrip to the current photo, guide 05 / ADR-0044-D7):
+ * a [durationMs] tween with [easing] under Full, never the default spring; a jump under Reduced and
+ * Off. An item out of view is reached on an estimate from the visible items' pitch, then placed
+ * exactly.
+ */
+suspend fun LazyListState.ewmScrollToItem(
+    index: Int,
+    scrollOffset: Int,
+    policy: MotionPolicy,
+    durationMs: Int = EwmMotion.Default.durView,
+    easing: Easing = EwmMotion.Default.easeStandard,
+) {
+    val info = layoutInfo
+    val first = info.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }
+    if (!motionAllowsTravel(policy) || first == null) {
+        scrollToItem(index, scrollOffset)
+        return
+    }
+    // Where items sit when the list's first visible item is scrolled to its start.
+    val base = first.offset + firstVisibleItemScrollOffset
+    val seen = info.visibleItemsInfo.firstOrNull { it.index == index }
+    val delta = if (seen != null) {
+        seen.offset - (base - scrollOffset)
+    } else {
+        val items = info.visibleItemsInfo
+        val pitch = if (items.size > 1) {
+            (items.last().offset - items.first().offset) / (items.last().index - items.first().index).coerceAtLeast(1)
+        } else {
+            first.size
+        }
+        (index - firstVisibleItemIndex) * pitch - firstVisibleItemScrollOffset + scrollOffset
+    }
+    if (delta != 0) animateScrollBy(delta.toFloat(), ewmTween(policy, durationMs, easing))
+    // Lands exactly (a no-op when the tween already did; corrects an estimate).
+    scrollToItem(index, scrollOffset)
 }
 
 // region Fades (Hint, inspector group content, filmstrip, export check, empty state)

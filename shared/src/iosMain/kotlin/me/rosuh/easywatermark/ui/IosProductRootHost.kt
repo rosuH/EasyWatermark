@@ -968,6 +968,8 @@ class IosProductRootHost(
         ) {
             // I3: UIAccessibility reduce motion → MotionPolicy.Reduced when enabled.
             ProvideMotionPolicy(platformMotionPolicy()) {
+            // ADR-0044-D10: the window's haptics (guide 05 table) straight from UIKit.
+            me.rosuh.easywatermark.ui.haptics.ProvideEwmHaptics(remember { me.rosuh.easywatermark.ui.haptics.IosEwmHaptics() }) {
             val waterMark by services.waterMarkRepo.waterMark.collectAsState(WaterMark.default)
             val launchUi by services.session.launchScreenUiStateFlow.collectAsState()
             // exportJobState is collected only while the save sheet is open (see showSaveSheet
@@ -983,6 +985,155 @@ class IosProductRootHost(
             val aboutReturn = ProductShellNav.routeFromLaunchUi(launchUi.aboutReturnUiState)
             val shellBase = ProductShellNav.overlayBase(productRoute, aboutReturn)
             val scope = rememberCoroutineScope()
+
+            // Export, shared by the new editors' export (UI refresh phase 6: the phone Sheet, the
+            // iPad inspector's export page) and the legacy editor's old sheet further down.
+            val legacyExport = me.rosuh.easywatermark.ui.editor.EditorShellSwitch.forceLegacyEditor
+            val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
+            val exportingLabel = stringResource(Res.string.dialog_save_exporting)
+            val runIosExportBatch: (Boolean) -> Unit = { retryFailedOnly ->
+                val exportItems = sessionImages
+                scope.launch {
+                    val alreadyPersistedPaths = if (retryFailedOnly) {
+                        sheetPhotosResult?.persistedPaths.orEmpty()
+                    } else {
+                        emptySet()
+                    }
+                    isSaving = true
+                    sheetExportFinished = false
+                    sheetExportCancelRequested = false
+                    sheetPhotosResult = null
+                    statusLine = exportingLabel
+                    try {
+                        val images = exportItems.ifEmpty {
+                            error("Nothing to export")
+                        }
+                        // Batch pipeline: per-item JobState.Ing → Success + exportJob ticks.
+                        withContext(Dispatchers.Default) {
+                            services.session.exportAndAwait(images)
+                        }
+                        // D4: await Photos per render success before counting persisted.
+                        val lastPath = images
+                            .asReversed()
+                            .firstOrNull {
+                                it.jobState is JobState.Success &&
+                                    (it.result?.data as? MediaRef)?.value != null
+                            }
+                            ?.let { (it.result?.data as? MediaRef)?.value }
+                        val photosResult = persistRenderSuccessesToPhotos(
+                            images = images,
+                            loadBytes = { path ->
+                                NSData.dataWithContentsOfFile(path)
+                                    ?.let { IosByteArrayInterop.fromNSData(it) }
+                            },
+                            photosSave = photosSaveEdge,
+                            shouldStop = { sheetExportCancelRequested },
+                            alreadyPersistedPaths = alreadyPersistedPaths,
+                        )
+                        sheetPhotosResult = photosResult
+                        outputPath = lastPath
+                        sheetExportFinished = true
+                        isSaving = false
+                        statusLine = photosPersistStatusLine(
+                            batchSize = images.size,
+                            result = photosResult,
+                        )
+                        // Restore editor main preview if joint cache pressure blanked it mid-export.
+                        ensureEditorPreviewAfterExport()
+                    } catch (_: Throwable) {
+                        // I0: never surface raw Throwable.message in product chrome.
+                        statusLine = exportErrorGeneric
+                        isSaving = false
+                        sheetExportFinished = true
+                        ensureEditorPreviewAfterExport()
+                    }
+                }
+            }
+            val exportBinding = me.rosuh.easywatermark.ui.export.EditorExportBinding(
+                open = showSaveSheet && !legacyExport,
+                running = isSaving,
+                onDismiss = {
+                    if (!isSaving && !services.session.exportJobState.value.isSaving) {
+                        showSaveSheet = false
+                        rebindEditorPreviewIfBlank(scope)
+                    }
+                },
+                onCancel = {
+                    sheetExportCancelRequested = true
+                    services.session.cancelExport()
+                },
+            ) {
+                // Collected here only: export ticks recompose the export, not the editor.
+                val exportJob by services.session.exportJobState.collectAsState()
+                val finished = sheetExportFinished || (exportJob.isFinished && !isSaving)
+                val exporting = isSaving || exportJob.isSaving
+                val images = sessionImages.ifEmpty {
+                    if (previewBitmap != null) listOf(ImageInfo(MediaRef("preview"))) else emptyList()
+                }
+                val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJob(
+                    isSaving = exporting,
+                    isFinished = finished,
+                    successCount = sheetPhotosResult?.persistedCount
+                        ?: exportJob.successCount.coerceAtLeast(exportJob.completedCount),
+                    failureCount = exportJob.failureCount +
+                        (sheetPhotosResult?.photosFailureMessages?.size ?: 0),
+                    processedCount = exportJob.processedCount
+                        .coerceAtLeast(exportJob.successCount + exportJob.failureCount),
+                    totalCount = exportJob.totalCount.takeIf { it > 0 } ?: images.size,
+                )
+                val sharePath = sessionImages.asReversed().firstNotNullOfOrNull { info ->
+                    if (info.jobState is JobState.Success) (info.result?.data as? MediaRef)?.value else null
+                }
+                val persistedPaths = sheetPhotosResult?.persistedPaths
+                me.rosuh.easywatermark.ui.export.EditorExportPanel(
+                    recovery = recovery,
+                    items = me.rosuh.easywatermark.ui.export.editorExportItems(images, running = exporting, finished = finished) { info ->
+                        val raw = info.jobState
+                        // A render reaches Photos after the Session's success: only a photo that
+                        // reached Photos is done; one Photos refused failed (it needs the add-only
+                        // permission); after a cancel the rest has no mark.
+                        if (raw is JobState.Success && finished && (persistedPaths != null || sheetExportCancelRequested)) {
+                            val outPath = (raw.result.data as? MediaRef)?.value ?: (info.result?.data as? MediaRef)?.value
+                            when {
+                                outPath != null && persistedPaths?.contains(outPath) == true -> raw
+                                sheetExportCancelRequested || persistedPaths == null -> JobState.Ready
+                                else -> JobState.Failure(
+                                    me.rosuh.easywatermark.data.model.Result.failure<MediaRef>(
+                                        code = me.rosuh.easywatermark.session.ExportErrorCodes.PERMISSION,
+                                    ),
+                                )
+                            }
+                        } else {
+                            raw
+                        }
+                    },
+                    format = outputFormat,
+                    quality = outputQuality,
+                    destination = me.rosuh.easywatermark.ui.export.EditorExportDestination.Photos,
+                    onFormatChange = { fmt ->
+                        scope.launch {
+                            services.userConfigRepo.updateFormat(fmt)
+                            outputFormat = fmt
+                        }
+                    },
+                    onQualityChange = { q ->
+                        scope.launch {
+                            services.userConfigRepo.updateCompressLevel(q)
+                            outputQuality = q
+                        }
+                    },
+                    onExport = { runIosExportBatch(false) },
+                    onCancel = {
+                        sheetExportCancelRequested = true
+                        services.session.cancelExport()
+                    },
+                    onRetryFailed = { runIosExportBatch(true) },
+                    share = me.rosuh.easywatermark.ui.export.EditorExportAction(
+                        recovery.canShare && sharePath != null && !sheetExportCancelRequested,
+                    ) { sharePath?.let(onShare) },
+                    startEnabled = !isBusy,
+                )
+            }
 
             var templates by remember { mutableStateOf(emptyList<Template>()) }
             // About overlay keeps Editor composed — collect while the under screen is Editor.
@@ -1374,6 +1525,7 @@ class IosProductRootHost(
                             sheetPhotosResult = null
                             showSaveSheet = true
                         },
+                        export = exportBinding,
                         onGoAboutScreen = { openAboutFromEditor() },
                         onClearWatermark = { clearLiveSticker() },
                         // UI refresh phase 4: the new phone shell's sticker panels.
@@ -1568,7 +1720,7 @@ class IosProductRootHost(
             )
 
             // C2: shared export panel (Android Compose parity). Photos write + Share are Swift edges.
-            if (showSaveSheet) {
+            if (showSaveSheet && legacyExport) {
                 // Collect export job only inside the sheet composition — not at product root —
                 // so isSaving/completedCount ticks do not force Editor filmstrip/preview to recompose.
                 val exportJob by services.session.exportJobState.collectAsState()
@@ -1685,65 +1837,6 @@ class IosProductRootHost(
                 val listItems = exportItems.ifEmpty {
                     if (previewBitmap != null) listOf(ImageInfo(MediaRef("preview"))) else emptyList()
                 }
-                val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
-                val exportingLabel = stringResource(Res.string.dialog_save_exporting)
-                val runIosExportBatch: (Boolean) -> Unit = { retryFailedOnly ->
-                    scope.launch {
-                        val alreadyPersistedPaths = if (retryFailedOnly) {
-                            sheetPhotosResult?.persistedPaths.orEmpty()
-                        } else {
-                            emptySet()
-                        }
-                        isSaving = true
-                        sheetExportFinished = false
-                        sheetExportCancelRequested = false
-                        sheetPhotosResult = null
-                        statusLine = exportingLabel
-                        try {
-                            val images = exportItems.ifEmpty {
-                                error("Nothing to export")
-                            }
-                            // Batch pipeline: per-item JobState.Ing → Success + exportJob ticks.
-                            withContext(Dispatchers.Default) {
-                                services.session.exportAndAwait(images)
-                            }
-                            // D4: await Photos per render success before counting persisted.
-                            val lastPath = images
-                                .asReversed()
-                                .firstOrNull {
-                                    it.jobState is JobState.Success &&
-                                        (it.result?.data as? MediaRef)?.value != null
-                                }
-                                ?.let { (it.result?.data as? MediaRef)?.value }
-                            val photosResult = persistRenderSuccessesToPhotos(
-                                images = images,
-                                loadBytes = { path ->
-                                    NSData.dataWithContentsOfFile(path)
-                                        ?.let { IosByteArrayInterop.fromNSData(it) }
-                                },
-                                photosSave = photosSaveEdge,
-                                shouldStop = { sheetExportCancelRequested },
-                                alreadyPersistedPaths = alreadyPersistedPaths,
-                            )
-                            sheetPhotosResult = photosResult
-                            outputPath = lastPath
-                            sheetExportFinished = true
-                            isSaving = false
-                            statusLine = photosPersistStatusLine(
-                                batchSize = images.size,
-                                result = photosResult,
-                            )
-                            // Restore editor main preview if joint cache pressure blanked it mid-export.
-                            ensureEditorPreviewAfterExport()
-                        } catch (_: Throwable) {
-                            // I0: never surface raw Throwable.message in product chrome.
-                            statusLine = exportErrorGeneric
-                            isSaving = false
-                            sheetExportFinished = true
-                            ensureEditorPreviewAfterExport()
-                        }
-                    }
-                }
                 SaveExportSheetShell(
                     items = listItems,
                     useLargeDialog = usesLargeScreenDialog(lastEditorLayoutClass),
@@ -1849,6 +1942,7 @@ class IosProductRootHost(
                     }
                 }
             }
+            } // ProvideEwmHaptics
             } // ProvideMotionPolicy
         } // AppTheme
         } // ComposeUIViewController

@@ -103,13 +103,17 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarDefaults
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarFile
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarVariant
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripAddCell
+import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.EwmMotion
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
+import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -216,13 +220,20 @@ internal fun EditorInspectorScreen(
     val textFieldFocus = remember { FocusRequester() }
     val feet = remember { mutableStateListOf<PinnedFootEntry>() }
     val actions = remember { InspectorActionsImpl(textFieldFocus, feet, memory) }
+    val motionPolicy = currentMotionPolicy()
     fun reveal(tool: EditorTool, animate: Boolean) {
         memory.setExpanded(tool, true)
         scope.launch {
             // The unfolded group and the spans settle first.
             withFrameNanos { }
             val top = groupSpans[tool]?.top ?: return@launch
-            if (animate) groupsScroll.animateScrollTo(top) else groupsScroll.scrollTo(top)
+            // Scrolling to a group is travel: a dur-view tween under Full (not the default spring),
+            // a jump under Reduced and Off (ADR-0044-D2).
+            if (animate && motionAllowsTravel(motionPolicy)) {
+                groupsScroll.animateScrollTo(top, ewmTween(motionPolicy, EwmMotion.Default.durView))
+            } else {
+                groupsScroll.scrollTo(top)
+            }
         }
     }
     actions.revealTool = { reveal(it, animate = true) }
@@ -279,7 +290,13 @@ internal fun EditorInspectorScreen(
     )
 
     // Pages: typing, export, then an expanded list where the window shows lists as pages.
-    val exportShown = exportPage != null && memory.exportOpen
+    // Whether the export page is open: the host's when it holds it (EditorInspectorExportPage.open), else the shell's.
+    val exportOpen = exportPage?.open ?: memory.exportOpen
+    fun setExportOpen(open: Boolean) {
+        val request = exportPage?.onOpenChange
+        if (exportPage?.open != null && request != null) request(open) else memory.exportOpen = open
+    }
+    val exportShown = exportPage != null && exportOpen
     val page = editorInspectorPage(view, tabbed = rail, exportOpen = exportShown) { list ->
         groups.group(list.owner, markMode).listPresentation(list, ewmDensity)
     }
@@ -298,20 +315,24 @@ internal fun EditorInspectorScreen(
     fun toggleExport() {
         if (exportPage == null) {
             onShowSaveDialog()
-        } else if (memory.exportOpen) {
-            if (!exportPage.running) memory.exportOpen = false
+        } else if (exportOpen) {
+            if (!exportPage.running) setExportOpen(false)
         } else {
             // The export page replaces whatever list was open.
             if (view.expandedList != null) dock.collapse()
-            memory.exportOpen = true
+            setExportOpen(true)
         }
     }
     val exportRunning = exportPage != null && exportShown && exportPage.running
+    // A list opened over the host's export page (a window that grew with the phone's list open) gives way to it.
+    LaunchedEffect(exportShown) {
+        if (exportShown && view.expandedList != null) dock.collapse()
+    }
     // Back closes the top layer; during a running export it does nothing (‹ is disabled too).
     val canGoBack = exportShown || dock.canGoBack
     fun goBack(): Boolean = when {
         exportShown -> {
-            if (!exportRunning) memory.exportOpen = false
+            if (!exportRunning) setExportOpen(false)
             true
         }
         else -> dock.goBack()
@@ -397,7 +418,7 @@ internal fun EditorInspectorScreen(
                     tools = tools,
                     dock = dock,
                     exportPage = exportPage,
-                    onCloseExport = { if (exportPage?.running != true) memory.exportOpen = false },
+                    onCloseExport = { if (exportPage?.running != true) setExportOpen(false) },
                     onCancelTyping = ::cancelTyping,
                     onCommitTyping = ::commitTyping,
                 )

@@ -76,6 +76,9 @@ import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerHandoff
 import me.rosuh.easywatermark.ui.editor.EditorInspectorExportPage
 import me.rosuh.easywatermark.ui.editor.EditorInspectorScreen
 import me.rosuh.easywatermark.ui.editor.EditorShellKind
+import me.rosuh.easywatermark.ui.export.EditorExportBinding
+import me.rosuh.easywatermark.ui.export.EditorExportSheet
+import me.rosuh.easywatermark.ui.export.editorInspectorExportPage
 import me.rosuh.easywatermark.ui.editor.EditorShortcutLabels
 import me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets
 import me.rosuh.easywatermark.ui.editor.EditorTypingCommit
@@ -316,9 +319,17 @@ fun EditorScreen(
      * UI refresh 5-R: true while a layer of the editor holds the keyboard (a popover, a menu, a
      * dialog or sheet, the typing state), false otherwise and when the editor leaves. The host's
      * window-level commands (Desktop ⌘O, ⌘S, ⌘0 and its File menu), which see a key before the focused
-     * layer does, do nothing meanwhile.
+     * layer does, do nothing meanwhile. The export (its Sheet, or its inspector page while open)
+     * counts as such a layer.
      */
     onModalLayerChange: (Boolean) -> Unit = {},
+    /**
+     * UI refresh phase 6: the host's export for the new shells (the phone shell's Sheet, the
+     * inspector's export page, ADR-0026-A6), replacing its old sheet there; null keeps Export calling
+     * [onShowSaveDialog] alone. The legacy editor ignores it (the host keeps its old sheet for it).
+     * Export opens through [onShowSaveDialog] (the host's open path) and shows while [EditorExportBinding.open].
+     */
+    export: EditorExportBinding? = null,
 ) {
     // Above the branch, so a window that crosses a breakpoint (fold / unfold, a Desktop resize, iPad
     // multitasking) keeps them: the dock's tool, expanded list and typing session; the inspector's
@@ -354,7 +365,7 @@ fun EditorScreen(
         }
         // The kit's popovers, menus and dialogs inside the editor count here (they take the keyboard).
         val modalLayers = remember { EwmModalLayers() }
-        ReportModalLayer(modalLayers, phoneDock, onModalLayerChange)
+        ReportModalLayer(modalLayers, phoneDock, onModalLayerChange, exportOpen = export?.open == true)
         val removeCurrent by rememberUpdatedState(onRemoveCurrentPhoto)
         // Bubbling: a focused text field (or a sticker tile, which deletes its sticker) has had the key.
         val shellModifier = if (onRemoveCurrentPhoto == null) {
@@ -362,7 +373,7 @@ fun EditorScreen(
         } else {
             modifier.onKeyEvent { event ->
                 val remove = removeCurrent
-                if (remove == null || phoneDock.typing != null || modalLayers.any || !isRemovePhotoKey(event)) return@onKeyEvent false
+                if (remove == null || phoneDock.typing != null || modalLayers.any || export?.open == true || !isRemovePhotoKey(event)) return@onKeyEvent false
                 remove()
                 true
             }
@@ -404,7 +415,9 @@ fun EditorScreen(
                     stickers = stickers.withHandoff(stickerHandoff),
                     typingCommit = typingCommit,
                     stageSelection = stageSelection,
+                    exportOpen = export?.open == true,
                 )
+                if (export != null) EditorExportSheet(export)
             } else {
                 EditorInspectorScreen(
                     imageList = imageList,
@@ -430,7 +443,7 @@ fun EditorScreen(
                     stickers = stickers.withHandoff(stickerHandoff),
                     typingCommit = typingCommit,
                     stageSelection = stageSelection,
-                    exportPage = inspectorExportPage,
+                    exportPage = export?.let { editorInspectorExportPage(it, onOpen = onShowSaveDialog) } ?: inspectorExportPage,
                     titleBar = titleBar,
                     shortcuts = shortcuts,
                 )
@@ -786,9 +799,9 @@ fun EditorScreen(
  * recomposes only this.
  */
 @Composable
-private fun ReportModalLayer(layers: EwmModalLayers, dock: EditorDockController, report: (Boolean) -> Unit) {
+private fun ReportModalLayer(layers: EwmModalLayers, dock: EditorDockController, report: (Boolean) -> Unit, exportOpen: Boolean) {
     val latest by rememberUpdatedState(report)
-    val held = layers.any || dock.typing != null
+    val held = layers.any || dock.typing != null || exportOpen
     SideEffect { latest(held) }
     DisposableEffect(Unit) { onDispose { latest(false) } }
 }

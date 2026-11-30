@@ -130,6 +130,14 @@ private class ActiveFraming(
 private class LayerArt(val far: MarkArt, val near: MarkArt)
 
 /**
+ * Whether the backdrop's drift (and the framing that follows its far layer) runs: under Full motion
+ * only, once the field is drawable, while Launch is resumed and uncovered (ADR-0045-D4, guide 05:
+ * Reduced and Off stand at the rest arrangement, no framing). Pure, pinned by tests.
+ */
+internal fun launchBackdropRuns(ready: Boolean, policy: MotionPolicy, resumed: Boolean, covered: Boolean): Boolean =
+    ready && policy == MotionPolicy.Full && resumed && !covered
+
+/**
  * The Launch backdrop (ADR-0045-D3 to D5; LaunchPhone "底纹"; guide 12 "Launch 的取景"): the
  * saved watermark [mark] as two layers drifting along its angle, faded out toward the Lockup and,
  * now and then, one far mark framed. Fills the window, under the system bars too; decoration only
@@ -249,7 +257,7 @@ internal fun LaunchBackdrop(
     }
 
     // D4: the drift runs under Full only, while resumed and uncovered.
-    val running = ready && policy == MotionPolicy.Full && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !covered
+    val running = launchBackdropRuns(ready, policy, lifecycleState.isAtLeast(Lifecycle.State.RESUMED), covered)
     val clock = remember { LaunchClock() }
     val currentPlan by rememberUpdatedState(plan)
     val currentField by rememberUpdatedState(field)
