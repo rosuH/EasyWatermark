@@ -1643,7 +1643,7 @@ fun launchDesktopWindow() = application {
                     }
                     // I1: window size in Dp → pure EditorLayoutClass (Expanded on typical Desktop).
                     // UI refresh 5-0: the editor takes the macOS title band itself (`titleBar`): the
-                    // inspector's toolbar merges into it, the other layouts stay below it.
+                    // phone shell's top bar and the inspector's toolbar merge into it, the rail stays below it.
                     BoxWithConstraints(modifier = shellModifier) {
                     val layoutClass = remember(maxWidth, maxHeight) {
                         editorLayoutClass(maxWidth.value, maxHeight.value)

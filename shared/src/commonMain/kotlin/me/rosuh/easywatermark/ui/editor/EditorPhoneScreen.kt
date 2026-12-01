@@ -163,6 +163,13 @@ internal fun EditorPhoneScreen(
     exportOpen: Boolean = false,
     /** The filmstrip's right-click Remove (EditorDesktopMenus): offered on Pointer, for more than one photo, while no export is open. */
     filmstripRemove: EditorFilmstripRemove? = null,
+    /**
+     * A window title bar the shell runs under (macOS full-window content, Desktop narrow windows):
+     * the top bar takes the band as the inspector's toolbar does, starting after
+     * [EditorTitleBarInsets.toolbarStart]; everything else is below the top bar. [EditorTitleBarInsets.None]
+     * changes nothing.
+     */
+    titleBar: EditorTitleBarInsets = EditorTitleBarInsets.None,
 ) {
     val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
@@ -293,7 +300,7 @@ internal fun EditorPhoneScreen(
                             label = "EditorPhoneTopBar",
                         ) { typing ->
                             if (typing != null) {
-                                TypingTopBar(typing, onCancel = ::cancelTyping, onDone = ::commitTyping)
+                                TypingTopBar(typing, onCancel = ::cancelTyping, onDone = ::commitTyping, startInset = titleBar.toolbarStart)
                             } else {
                                 EditorTopBar(
                                     counter = if (layoutSpec.filmstrip == EditorFilmstripPlacement.TopBarCounter) {
@@ -308,6 +315,7 @@ internal fun EditorPhoneScreen(
                                     onShowSaveDialog = onShowSaveDialog,
                                     exportOpen = exportOpen,
                                     onGoAboutScreen = onGoAboutScreen,
+                                    startInset = titleBar.toolbarStart,
                                 )
                             }
                         }
@@ -426,12 +434,14 @@ private fun EditorTopBar(
     onShowSaveDialog: () -> Unit,
     onGoAboutScreen: (() -> Unit)?,
     exportOpen: Boolean,
+    startInset: Dp,
 ) {
     val addLabel = stringResource(Res.string.cd_add_more_images)
     val aboutLabel = stringResource(Res.string.about_title_about)
     val exportText = stringResource(Res.string.desktop_export)
     EwmTopBar(
         variant = EwmTopBarVariant.Editor,
+        startInset = startInset,
         navigation = { EwmTopBarDefaults.BackButton(onBack) },
         counter = counter,
         action = {
@@ -464,11 +474,12 @@ internal fun typingTitle(session: EditorTypingSession): String = stringResource(
 )
 
 @Composable
-private fun TypingTopBar(session: EditorTypingSession, onCancel: () -> Unit, onDone: () -> Unit) {
+private fun TypingTopBar(session: EditorTypingSession, onCancel: () -> Unit, onDone: () -> Unit, startInset: Dp) {
     val title = typingTitle(session)
     EwmTopBar(
         variant = EwmTopBarVariant.Typing,
         title = title,
+        startInset = startInset,
         navigation = {
             EwmTopBarDefaults.CancelButton(stringResource(Res.string.tips_cancel_dialog), onCancel, Modifier.testTag(EditorTestTags.TypingCancel))
         },

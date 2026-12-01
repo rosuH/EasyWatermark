@@ -1,6 +1,5 @@
 package me.rosuh.easywatermark.ui
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -148,7 +147,7 @@ fun EditorScreen(
     stickers: EditorStickerBinding = EditorStickerBinding.Empty,
     /**
      * UI refresh phase 5: a window title bar the content runs under (macOS full-window content):
-     * the inspector's toolbar merges into it, everything else stays below it.
+     * the phone shell's top bar and the inspector's toolbar merge into it, the rail layout stays below it.
      */
     titleBar: EditorTitleBarInsets = EditorTitleBarInsets.None,
     /** UI refresh phase 5: shortcut text for the inspector toolbar's Pointer tooltips (Desktop). */
@@ -271,7 +270,8 @@ fun EditorScreen(
                 onTemplatesWanted = onTemplateSheetVisibilityChange,
                 overlayBackHandler = overlayBackHandler,
                 layoutClass = layoutClass,
-                modifier = shellModifier.padding(top = titleBar.top),
+                modifier = shellModifier,
+                titleBar = titleBar,
                 stickers = stickers.withHandoff(stickerHandoff),
                 typingCommit = typingCommit,
                 stageSelection = stageSelection,

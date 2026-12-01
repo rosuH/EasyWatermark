@@ -150,8 +150,8 @@ internal fun inspectorToolInView(
 
 /**
  * Insets the host gives the editor for a window title bar the content runs under (macOS
- * full-window content): [top] keeps the phone dock and the rail layout below it;
- * the five-group layout's toolbar merges into the title bar instead and starts after [toolbarStart]
+ * full-window content): [top] keeps the rail layout below it; the phone shell's top bar and the
+ * five-group layout's toolbar merge into the title bar instead and start after [toolbarStart]
  * (the traffic lights, EditorDesktop `--ewm-top-bar-inset` 76). [None] elsewhere.
  */
 @Immutable
