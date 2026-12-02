@@ -20,7 +20,7 @@ The runtime we ship is a stock JDK 17 (Zulu in `release.yml`), which has no AWT 
 ## Decision
 
 - **0047-D1 — FlatLaf's native macOS library places the lights.** `:desktopApp` depends on `com.formdev:flatlaf` 3.6.1 (Apache 2.0) and calls `FlatNativeMacLibrary.setWindowButtonsSpacing(window, Large)` and `getWindowButtonsBounds(window)`. FlatLaf is never installed as the Look and Feel. All references live in `DesktopMacWindowButtons.kt`; off macOS no FlatLaf class loads.
-- **0047-D2 — Geometry.** “Large” gives the window an empty unified `NSToolbar`: lights 18.5 pt from the left and the top, centres at 25.5 pt (measured on macOS 27.3). The title band stays 52 dp; the 48 dp bar is lowered 2 dp (`toolbarTop`) so its centre meets the lights'. `toolbarStart` is the reported lights' area less the bar's own `space-8` (90 dp on macOS 27.3), replacing the hard-coded 76.
+- **0047-D2 — Geometry.** “Large” gives the window an empty unified `NSToolbar`: lights 18.5 pt from the left and the top, centres at 25.5 pt (measured on macOS 27.3). The title band stays 52 dp; the 48 dp bar is lowered 2 dp (`toolbarTop`) so its centre meets the lights'. `toolbarStart` is the reported lights' area less the bar's own `space-8` and one more `space-8` (82 dp on macOS 27.3, where the area is 98 wide: the last light's 16 pt frame ends at 80, plus an 18 pt margin), replacing the hard-coded 76. The bar's first control box therefore starts one `space-8` inside the reported area, 10 pt clear of the last light's frame (its focus ring, drawn 4 pt outside the box, 6 pt clear), and the Back glyph about 20.5 pt after the last light's disc. The same inset applies to the editor toolbar, the inspector toolbar and the About / licences bar. There is no run-time switch: the spacing is always `Large`, with the fallback below.
 - **0047-D3 — Same position for the window's life.** The spacing is applied once the window has its peer and re-asserted on every chrome re-apply; the lights do not move between Launch, editor, About and gallery.
 - **0047-D4 — Fallback.** Another OS, a missing or refused library, or any error keeps the lights at AppKit's default and the band at 52 / 76 / 0, without a crash.
 - **0047-D5 — Release pipeline unchanged.** No JVM arguments, runtime-image modules or packaging config change; the distributable grows by about 0.9 MB. Rollback HEAD: `084b23bc`.
@@ -39,6 +39,6 @@ Real window on macOS 27.3, packaged `createDistributable` app: clicks on Back, A
 
 - A Developer ID signed and notarized build relies on Compose re-signing the dylib inside the FlatLaf jar, as it does for Skiko. Not tested.
 - FlatLaf is recorded in `THIRD_PARTY_NOTICES.md` only (owner 2026-12-02); the in-app licence list, shared with Android and iOS which do not ship it, does not list it.
+- The 82 dp inset (fix-9g) is not yet seen in a real window: the gap numbers above are derived from the 90 dp capture less one `space-8`. `:desktopApp:test` 11 passing (the switch test removed).
 - Not checked: light/dark switch, About and licences pages in the real window, double-click on the band, Windows and Linux real windows.
-- The Back glyph starts about 28 pt after the last light; tightening to about 20 pt is one spacing token.
-- The prototype switches `-Dewm.desktop.macButtonsSpacing` and `-Dewm.desktop.macButtonsLog` are still in the code.
+- The prototype switches (`-Dewm.desktop.macButtonsSpacing`, `-Dewm.desktop.macButtonsLog`) and the `Medium` spacing are removed (fix-9g); going back to AppKit's default placement means a code change or the rollback HEAD above.

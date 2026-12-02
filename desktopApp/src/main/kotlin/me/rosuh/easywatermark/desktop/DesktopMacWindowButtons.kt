@@ -40,61 +40,37 @@ internal data class MacTitleBand(val height: Dp, val toolbarStart: Dp, val toolb
 }
 
 /**
- * How far AppKit moves the lights in and down, through FlatLaf's native library: it gives the
- * window an empty NSToolbar (`Medium` = unified compact, `Large` = unified), which makes the title
- * bar taller and lays the lights out as unified-toolbar windows have them. [Off] adds nothing (the
- * window as before 9f). `-Dewm.desktop.macButtonsSpacing=medium|large|off` overrides [Chosen].
- */
-internal enum class MacWindowButtonsSpacing(val nativeValue: Int) {
-    Off(0),
-    Medium(1),
-    Large(2),
-    ;
-
-    companion object {
-        /**
-         * Large: on macOS 27.3 it puts the 14 pt lights 18.5 pt from the left and the top (centre
-         * 25.5, a 52 pt row's middle); Medium gives 11.5 / 12.5 (centre 19.5), further from option A.
-         */
-        val Chosen = Large
-
-        fun fromProperty(value: String? = System.getProperty("ewm.desktop.macButtonsSpacing")): MacWindowButtonsSpacing =
-            entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) } ?: Chosen
-    }
-}
-
-/**
- * [MacTitleBand] for the lights' area FlatLaf reports ([buttons], window points): x and y are 0,
- * the width runs from the window's edge past the last light by one leading margin (AppKit's own
- * rule, and what option A asks: the gap after the lights equals their left and top margins), the
- * height is AppKit's title-bar view (66 pt for `Large` on macOS 27, taller than the lights need).
+ * [MacTitleBand] for the lights' area FlatLaf reports ([buttons], window points) once AppKit has
+ * moved them: x and y are 0, the width runs from the window's edge past the last light by one
+ * leading margin (AppKit's own rule: 98 on macOS 27.3, the last light's 16 pt frame ending at 80
+ * plus the 18 margin), the height is AppKit's title-bar view (66 pt on macOS 27, taller than the
+ * lights need).
  *
- * [MacTitleBand.toolbarStart] puts the bar's first control where that area ends: a bar adds its
- * own `space-8` ([barPadding], EwmTopBar) after its start inset, so the inset is the area's end
- * less that padding.
+ * [MacTitleBand.toolbarStart] is the area's end less the bar's own `space-8` ([barPadding],
+ * EwmTopBar) and one more `space-8` ([barOverlap]), so the bar's first control box starts one
+ * `space-8` inside the area AppKit reports: the Back glyph about 20 pt after the last light's disc
+ * on macOS 27.3, not the 28 it sat at with the box on the area's end. That is fine because the
+ * area ends a full margin (18 pt) past the last light's frame: the box still starts 10 pt clear
+ * of the frame, its hover / pressed layer stays inside the box, and its focus ring (2 offset + 2
+ * width, the only thing drawn outside the box) stays 6 pt clear, more than `space-4`.
  *
- * [MacTitleBand.height] stays [MacFullWindowContentTopInset]: with [MacWindowButtonsSpacing.Large]
- * AppKit centres the lights in a 52 pt row (frames 18 pt from the top and from the row's bottom,
- * as measured on macOS 27.3), and the report gives the title bar's height, not that row. The bar
- * ([barHeight], `bar-pointer`) is centred in the same row by [MacTitleBand.toolbarTop]. Medium has
- * no such row (lights centred in its 40 pt bar, above the bar's middle): the bar stays at the top.
+ * [MacTitleBand.height] stays [MacFullWindowContentTopInset]: AppKit centres the lights in a 52 pt
+ * row (frames 18 pt from the top and from the row's bottom, as measured on macOS 27.3), and the
+ * report gives the title bar's height, not that row. The bar ([barHeight], `bar-pointer`) is
+ * centred in the same row by [MacTitleBand.toolbarTop].
  * Null when the report is unusable (no peer yet, an error), which keeps the band the caller has.
  */
 internal fun macTitleBandFor(
     buttons: Rectangle?,
-    spacing: MacWindowButtonsSpacing = MacWindowButtonsSpacing.Large,
     barPadding: Dp = EwmSpace.Default.space8,
+    barOverlap: Dp = EwmSpace.Default.space8,
     barHeight: Dp = EwmSize.Default.barPointer,
 ): MacTitleBand? {
     if (buttons == null || buttons.width <= 0 || buttons.height <= 0) return null
     return MacTitleBand(
         height = MacFullWindowContentTopInset,
-        toolbarStart = ((buttons.x + buttons.width).dp - barPadding).coerceAtLeast(0.dp),
-        toolbarTop = if (spacing == MacWindowButtonsSpacing.Large) {
-            ((MacFullWindowContentTopInset - barHeight) / 2).coerceAtLeast(0.dp)
-        } else {
-            0.dp
-        },
+        toolbarStart = ((buttons.x + buttons.width).dp - barPadding - barOverlap).coerceAtLeast(0.dp),
+        toolbarTop = ((MacFullWindowContentTopInset - barHeight) / 2).coerceAtLeast(0.dp),
     )
 }
 
@@ -103,22 +79,24 @@ internal interface MacWindowButtonsPort {
     /** Whether the window has its native peer (the calls below need it). */
     val ready: Boolean
 
-    /** Asks for [spacing] ([MacWindowButtonsSpacing.nativeValue]); false when the library is not there. */
-    fun setSpacing(spacing: Int): Boolean
+    /**
+     * Asks AppKit for FlatLaf's large window-button spacing (an empty unified `NSToolbar`: the
+     * lights 18.5 pt from the left and the top on macOS 27.3); false when the library is not there.
+     */
+    fun setLargeSpacing(): Boolean
 
     /** The lights' area in window points, or null. */
     fun bounds(): Rectangle?
 }
 
 /**
- * One window's traffic-light placement (fix-9f prototype). [band] is Compose state: the editor
+ * One window's traffic-light placement (ADR-0047). [band] is Compose state: the editor
  * and About lay out against it. macOS only, and only when FlatLaf's native library loads: FlatLaf
  * is never the Look and Feel here, only `FlatNativeMacLibrary` is called. Any failure (other OS,
- * library missing or refused, a JDK it does not support, `Off`) leaves [band] at
+ * library missing or refused, a JDK it does not support) leaves [band] at
  * [MacTitleBand.Default] and the window as AppKit made it.
  */
 internal class MacWindowButtons(
-    private val spacing: MacWindowButtonsSpacing,
     private val port: MacWindowButtonsPort,
     mac: Boolean = isMacOs(),
     /** Runs a block once AppKit has had a layout pass (a Swing timer; tests run it at once). */
@@ -127,8 +105,8 @@ internal class MacWindowButtons(
     var band: MacTitleBand by mutableStateOf(if (mac) MacTitleBand.Default else MacTitleBand.None)
         private set
 
-    /** Whether the native side is still worth asking: false off macOS, for `Off`, and once it failed. */
-    var usable = mac && spacing != MacWindowButtonsSpacing.Off
+    /** Whether the native side is still worth asking: false off macOS and once it failed. */
+    var usable = mac
         private set
 
     /**
@@ -139,7 +117,7 @@ internal class MacWindowButtons(
     fun apply() {
         if (!usable || !port.ready) return
         val ok = try {
-            port.setSpacing(spacing.nativeValue)
+            port.setLargeSpacing()
         } catch (_: Throwable) {
             false
         }
@@ -161,10 +139,7 @@ internal class MacWindowButtons(
         } catch (_: Throwable) {
             null
         }
-        System.getProperty("ewm.desktop.macButtonsLog")?.let { path ->
-            runCatching { java.io.File(path).appendText("${System.currentTimeMillis()} $spacing reported=$reported\n") }
-        }
-        val next = macTitleBandFor(reported, spacing) ?: return
+        val next = macTitleBandFor(reported) ?: return
         if (next != band) band = next
     }
 
@@ -176,10 +151,10 @@ internal class MacWindowButtons(
          * apply the spacing as soon as the window gets its peer (before AppKit first orders it on
          * screen) and read the lights back on every resize and show.
          */
-        fun of(window: Window, spacing: MacWindowButtonsSpacing = MacWindowButtonsSpacing.fromProperty()): MacWindowButtons {
+        fun of(window: Window): MacWindowButtons {
             val root = (window as? RootPaneContainer)?.rootPane
             (root?.getClientProperty(Key) as? MacWindowButtons)?.let { return it }
-            val buttons = MacWindowButtons(spacing, FlatLafMacButtons(window))
+            val buttons = MacWindowButtons(FlatLafMacButtons(window))
             if (root == null) return buttons
             root.putClientProperty(Key, buttons)
             if (buttons.usable) {
@@ -206,9 +181,12 @@ internal class MacWindowButtons(
 private class FlatLafMacButtons(private val window: Window) : MacWindowButtonsPort {
     override val ready: Boolean get() = window.isDisplayable
 
-    override fun setSpacing(spacing: Int): Boolean =
+    override fun setLargeSpacing(): Boolean =
         com.formdev.flatlaf.ui.FlatNativeMacLibrary.isLoaded() &&
-            com.formdev.flatlaf.ui.FlatNativeMacLibrary.setWindowButtonsSpacing(window, spacing)
+            com.formdev.flatlaf.ui.FlatNativeMacLibrary.setWindowButtonsSpacing(
+                window,
+                com.formdev.flatlaf.ui.FlatNativeMacLibrary.BUTTONS_SPACING_LARGE,
+            )
 
     override fun bounds(): Rectangle? =
         if (com.formdev.flatlaf.ui.FlatNativeMacLibrary.isLoaded()) {
