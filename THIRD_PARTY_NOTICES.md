@@ -109,3 +109,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 - **Projects:** [Roboto Condensed](https://github.com/googlefonts/roboto), [IBM Plex Mono](https://github.com/IBM/plex), [Dream Han Sans CN](https://github.com/Pal3love/dream-han-cjk), [Noto Serif SC](https://github.com/notofonts/noto-cjk)
 - **Use:** Glyph outlines only. The lettering in the built-in sticker art (`shared/src/commonMain/composeResources/drawable/ic_sticker_*.webp`) is converted to plain path data by the generator in `docs/design/sticker-pack/` (see its *Lettering* section for which face each mark uses). No font binary ships in the app, none is linked, and no `font-family` reference survives the conversion.
 - **License:** [SIL Open Font License 1.1](https://openfontlicense.org/) for all four.
+
+## FlatLaf
+
+- **Project:** [FlatLaf](https://github.com/JFormDesigner/FlatLaf) (`com.formdev:flatlaf` 3.6.1)
+- **Use:** Desktop (macOS) only: its native macOS library places the window's close, minimize and zoom buttons on the toolbar's centre line (`desktopApp/.../DesktopMacWindowButtons.kt`, ADR-0047). FlatLaf is not installed as the Look and Feel. Bundled unmodified in the Desktop distributable; not part of the Android or iOS apps, and not listed on the in-app Open source licenses page.
+- **License:** Apache License 2.0 (<https://www.apache.org/licenses/LICENSE-2.0>); Copyright FormDev Software GmbH

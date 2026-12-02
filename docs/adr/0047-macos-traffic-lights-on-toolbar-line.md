@@ -38,7 +38,7 @@ Real window on macOS 27.3, packaged `createDistributable` app: clicks on Back, A
 ## Open points
 
 - A Developer ID signed and notarized build relies on Compose re-signing the dylib inside the FlatLaf jar, as it does for Skiko. Not tested.
-- FlatLaf is not yet in `THIRD_PARTY_NOTICES.md` or the in-app licence list (that list is shared with Android and iOS, which do not ship it).
+- FlatLaf is recorded in `THIRD_PARTY_NOTICES.md` only (owner 2026-12-02); the in-app licence list, shared with Android and iOS which do not ship it, does not list it.
 - Not checked: light/dark switch, About and licences pages in the real window, double-click on the band, Windows and Linux real windows.
 - The Back glyph starts about 28 pt after the last light; tightening to about 20 pt is one spacing token.
 - The prototype switches `-Dewm.desktop.macButtonsSpacing` and `-Dewm.desktop.macButtonsLog` are still in the code.
