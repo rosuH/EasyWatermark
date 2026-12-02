@@ -155,6 +155,30 @@ class EditorTitleBandUiTest {
     }
 
     /**
+     * Fix 9f: on macOS the traffic lights sit centred in a 52 row (FlatLaf's large spacing), so the
+     * host lowers the band's bar by [EditorTitleBarInsets.toolbarTop] (2 = (52 - 48) / 2): the phone
+     * bar and the inspector toolbar move down together, their rows on the lights' (centre 26), and
+     * only the start and that offset change.
+     */
+    @Test
+    fun macBand_toolbarTop_lowersBothBarsOntoTheLightsRow() {
+        val lowered = mac.copy(toolbarStart = 90.dp, toolbarTop = 2.dp)
+        var inspectorBack: DpRect? = null
+        run(DpSize(1280.dp, 800.dp), KitTheme.DarkPointer, lowered) { inspectorBack = bounds(EditorTestTags.Back) }
+        var before: Layout? = null
+        run(narrow, KitTheme.DarkPointer, mac) { before = layout() }
+        run(narrow, KitTheme.DarkPointer, lowered) {
+            val band = layout()
+            assertEquals(26.dp, band.back.centerY, "the phone bar's row is the lights' row")
+            assertEquals(26.dp, inspectorBack!!.centerY, "the inspector toolbar's row is the lights' row")
+            assertEquals(before!!.back.left + 14.dp, band.back.left, "the start follows toolbarStart")
+            assertEquals(before!!.back.top + 2.dp, band.back.top)
+            assertTrue(band.back.top < lowered.top && band.export.top < lowered.top, "the bar stays in the band")
+            assertTrue(band.stage.top >= band.back.bottom, "the stage stays under the bar")
+        }
+    }
+
+    /**
      * None (Android, iOS, Windows, Linux): the bar from the window's top and `space-8` from its start,
      * one bar height (touch 52, pointer 48), the stage right under it. The rects are the layout at
      * fb7ef782, before the band change (the semantics bounds include the touch targets).

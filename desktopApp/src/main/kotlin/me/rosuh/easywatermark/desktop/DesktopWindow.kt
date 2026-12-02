@@ -34,7 +34,6 @@ import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.awt.SwingWindow
@@ -154,15 +153,6 @@ private val IMAGE_EXTENSIONS: Set<String> =
 // About's rating row opens the project page on Desktop (the other About links are AboutLinks).
 private const val ABOUT_URL_RATE =
     "https://github.com/rosuH/EasyWatermark#readme"
-
-/**
- * AboutDesktop: on macOS the page toolbar shares the title band and starts after the traffic
- * lights (the design system's 76: lights at `space-16`, three 12 discs `space-8` apart, then a
- * gap); Windows and Linux have a system title bar and keep none.
- */
-private fun macTrafficLightsStartInset(): Dp = if (isMacOs()) MacTrafficLightsStartInset else 0.dp
-
-private val MacTrafficLightsStartInset = 76.dp
 
 /** Short label for the current output preference, e.g. "JPEG / 80". */
 private fun describePref(p: UserPreferences): String = "${p.outputFormat} / ${p.compressLevel}"
@@ -1233,6 +1223,10 @@ fun launchDesktopWindow() = application {
         SideEffect {
             desktopFrame = window
         }
+        // AboutDesktop / EditorDesktop: on macOS the page toolbar shares the title band and starts
+        // after the traffic lights, wherever AppKit put them (MacWindowButtons); Windows and Linux
+        // have a system title bar and keep none (MacTitleBand.None).
+        val macBand = remember(window) { MacWindowButtons.of(window) }.band
         LaunchedEffect(window) {
             realizeMacTitleBarAfterShown(window, chromeController.top.stage)
         }
@@ -1441,7 +1435,8 @@ fun launchDesktopWindow() = application {
                             showOpenSource = false
                             session.onBackPressed()
                         },
-                        topBarStartInset = macTrafficLightsStartInset(),
+                        topBarStartInset = macBand.toolbarStart,
+                        topBarTopInset = macBand.toolbarTop,
                         modifier = shellModifier,
                     )
                 }
@@ -1861,8 +1856,9 @@ fun launchDesktopWindow() = application {
                         layoutClass = layoutClass,
                         titleBar = if (isMacOs()) {
                             me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets(
-                                top = MacFullWindowContentTopInset,
-                                toolbarStart = macTrafficLightsStartInset(),
+                                top = macBand.height,
+                                toolbarStart = macBand.toolbarStart,
+                                toolbarTop = macBand.toolbarTop,
                             )
                         } else {
                             me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets.None
@@ -1903,7 +1899,8 @@ fun launchDesktopWindow() = application {
                 onOpenLink = { url ->
                     openUrlInBrowser(url)?.let { status = it }
                 },
-                topBarStartInset = macTrafficLightsStartInset(),
+                topBarStartInset = macBand.toolbarStart,
+                topBarTopInset = macBand.toolbarTop,
             )
 
             // Toast page: the window's one toast host (import, Save As, drop), `space-16` above

@@ -152,10 +152,11 @@ internal fun inspectorToolInView(
  * Insets the host gives the editor for a window title bar the content runs under (macOS
  * full-window content): [top] keeps the rail layout below it; the phone shell's top bar and the
  * five-group layout's toolbar merge into the title bar instead and start after [toolbarStart]
- * (the traffic lights, EditorDesktop `--ewm-top-bar-inset` 76). [None] elsewhere.
+ * (the traffic lights, EditorDesktop `--ewm-top-bar-inset` 76), [toolbarTop] below the window's
+ * top, so the bar's row meets the lights' row. [None] elsewhere.
  */
 @Immutable
-data class EditorTitleBarInsets(val top: Dp, val toolbarStart: Dp) {
+data class EditorTitleBarInsets(val top: Dp, val toolbarStart: Dp, val toolbarTop: Dp = 0.dp) {
     companion object {
         val None = EditorTitleBarInsets(0.dp, 0.dp)
     }

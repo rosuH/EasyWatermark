@@ -168,6 +168,9 @@ internal fun applyProductWindowChrome(
             if (window.isDisplayable) {
                 applyMacStyleBitsViaPeer(window)
             }
+            // Before the peer exists this only installs the listeners that move the lights as
+            // soon as it does; afterwards it re-asserts the spacing (no-op off macOS).
+            MacWindowButtons.of(window).apply()
         } catch (_: Throwable) {
             // Best-effort only.
         }

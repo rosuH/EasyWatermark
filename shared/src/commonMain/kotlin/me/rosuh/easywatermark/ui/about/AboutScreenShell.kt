@@ -52,7 +52,8 @@ private const val CreditDesignerName = "tovi"
  * Desktop, Android before 12 or without dynamic colour); [preferInAppGallery] null hides "Use
  * in-app gallery" (everything but Android). Toggling takes effect at once.
  *
- * [topBarStartInset] is the room the window keeps at the bar's start (macOS traffic lights).
+ * [topBarStartInset] is the room the window keeps at the bar's start (macOS traffic lights);
+ * [topBarTopInset] lowers the bar onto the lights' row.
  */
 @Composable
 fun AboutScreen(
@@ -69,6 +70,7 @@ fun AboutScreen(
     preferInAppGallery: Boolean? = null,
     onTogglePreferInAppGallery: (Boolean) -> Unit = {},
     topBarStartInset: Dp = 0.dp,
+    topBarTopInset: Dp = 0.dp,
 ) {
     EwmScreenTheme(EwmColorMode.FollowSystem) {
         val privacyUrl = AboutLinks.privacyPolicy(Locale.current.language)
@@ -80,6 +82,7 @@ fun AboutScreen(
             modifier = modifier,
             backArmed = LocalAboutBackArmed.current,
             topBarStartInset = topBarStartInset,
+            topBarTopInset = topBarTopInset,
         ) {
             EwmListRowGroup(title = stringResource(Res.string.about_title_info)) {
                 EwmListRow(

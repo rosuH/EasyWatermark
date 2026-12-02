@@ -506,6 +506,7 @@ internal fun EditorInspectorScreen(
                             shortcuts = shortcuts,
                             modifier = Modifier
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                                .padding(top = titleBar.toolbarTop)
                                 .testTag(EditorTestTags.Toolbar),
                         )
                     }

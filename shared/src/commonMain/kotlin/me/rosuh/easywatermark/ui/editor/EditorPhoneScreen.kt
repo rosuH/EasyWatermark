@@ -289,7 +289,12 @@ internal fun EditorPhoneScreen(
                 )
 
                 Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                            .padding(top = titleBar.toolbarTop),
+                    ) {
                         // Guide 05 输入文字: the bar's content fades in over dur-quick, the one it replaces
                         // gives way at once; a recomposition does not replay it.
                         val barIn = ewmFadeIn()

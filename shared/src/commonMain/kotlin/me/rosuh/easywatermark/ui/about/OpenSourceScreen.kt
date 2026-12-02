@@ -46,6 +46,7 @@ fun OpenSourceScreen(
     modifier: Modifier = Modifier,
     libraries: List<OssLibrary> = EwmOpenSourceLibraries,
     topBarStartInset: Dp = 0.dp,
+    topBarTopInset: Dp = 0.dp,
 ) {
     EwmScreenTheme(EwmColorMode.FollowSystem) {
         AboutPageFrame(
@@ -55,6 +56,7 @@ fun OpenSourceScreen(
             columnTestTag = { "openSourceContentMaxWidth" },
             modifier = modifier,
             topBarStartInset = topBarStartInset,
+            topBarTopInset = topBarTopInset,
         ) {
             EwmListRowGroup {
                 libraries.forEach { library ->

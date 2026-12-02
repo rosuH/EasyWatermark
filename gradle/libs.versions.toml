@@ -50,6 +50,9 @@ coil = "3.6.0"
 # Align with CMP JetBrains material3:1.12.0-alpha03 (= androidx 1.5.0-alpha22). Do not
 # float ahead of CMP — :app BOM must not win with stable 1.4.0 either.
 material3 = "1.5.0-alpha22"
+# Desktop prototype (fix-9f): FlatLaf's macOS native library only, to place the traffic lights on
+# the toolbar's centre line. Not installed as Look and Feel; :desktopApp only.
+flatlaf = "3.6.1"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -99,6 +102,8 @@ coil-kt-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.r
 kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlin" }
 kotlin-coroutine-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlin-coroutine-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
+# fix-9f: :desktopApp macOS traffic-light placement (FlatNativeMacLibrary), never Android/iOS.
+flatlaf = { group = "com.formdev", name = "flatlaf", version.ref = "flatlaf" }
 # ADR-0017: Desktop ViewModel.viewModelScope Main dispatcher
 kotlin-coroutine-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version.ref = "coroutines" }
 # Issue 26 / C4.4R.S1: iosTest Main harness (setMain/runTest). Requires owner confirmation (F17).

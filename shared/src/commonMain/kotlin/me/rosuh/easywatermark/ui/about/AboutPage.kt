@@ -43,7 +43,8 @@ import me.rosuh.easywatermark.ui.usesLargeScreenDialog
  * back arrow. Body padding `space-8` / `space-24` on touch, `space-24` / `space-48` on pointer.
  *
  * On pointer the bar reads as the Desktop toolbar: `surface` with the one `line` below it.
- * [topBarStartInset] is the room the window keeps at the bar's start (macOS traffic lights).
+ * [topBarStartInset] is the room the window keeps at the bar's start (macOS traffic lights);
+ * [topBarTopInset] lowers the bar so its row meets the lights' (macOS: their 52 pt row's middle).
  *
  * [backArmed] false leaves the back on screen but inert and out of the accessibility tree (About
  * while its exit plays or while Open source licences covers it), so exactly one back is ever live.
@@ -60,6 +61,7 @@ internal fun AboutPageFrame(
     modifier: Modifier = Modifier,
     backArmed: Boolean = true,
     topBarStartInset: Dp = 0.dp,
+    topBarTopInset: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = EwmTheme.colors
@@ -76,7 +78,8 @@ internal fun AboutPageFrame(
             variant = EwmTopBarVariant.Page,
             modifier = Modifier
                 .then(if (pointer) Modifier.ewmHairline(EwmEdge.Bottom, colors.line) else Modifier)
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(top = topBarTopInset),
             title = title,
             startInset = topBarStartInset,
             navigation = {

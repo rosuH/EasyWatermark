@@ -20,7 +20,8 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmPagePlacement
  * so exit can play. It moves by the one page transition ([EwmPageMotion], ADR-0044-D1): in from
  * the end side going forward, out towards it going back; About underneath moves with it
  * ([me.rosuh.easywatermark.ui.ProductShellHost]'s `openSourceOpen`).
- * [topBarStartInset] is the room the window keeps at the bar's start (macOS traffic lights).
+ * [topBarStartInset] is the room the window keeps at the bar's start (macOS traffic lights);
+ * [topBarTopInset] lowers the bar onto the lights' row.
  */
 @Composable
 fun OpenSourceOverlayHost(
@@ -29,6 +30,7 @@ fun OpenSourceOverlayHost(
     onOpenLink: (String) -> Unit,
     modifier: Modifier = Modifier,
     topBarStartInset: Dp = 0.dp,
+    topBarTopInset: Dp = 0.dp,
 ) {
     val placement = ewmPagePlacement()
     AnimatedVisibility(
@@ -59,6 +61,7 @@ fun OpenSourceOverlayHost(
                     alpha = placement.alpha(p)
                 },
             topBarStartInset = topBarStartInset,
+            topBarTopInset = topBarTopInset,
         )
     }
 }

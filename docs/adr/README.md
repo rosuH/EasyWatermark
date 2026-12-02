@@ -53,3 +53,4 @@ Early KMP/CMP decisions trace to the archived CMP migration plan ([`2026-06-12-c
 | [0044](0044-motion-and-haptics.md) | Motion and haptics: one page transition, Reduced removes travel, per-item export progress, haptic table, predictive back, no ripple | **Proposed** (2026-11-29) |
 | [0045](0045-launch-backdrop-and-framing.md) | Launch: Lockup, drop area on wide windows, drifting two-layer backdrop of the user's watermark, framing | **Proposed** (2026-11-29) |
 | [0046](0046-ui-refresh-micro-decisions.md) | UI refresh micro-decisions: About, colour alpha, style glyphs, templates, desktop ⌘O, button order and sizes | **Proposed** (2026-11-29) |
+| [0047](0047-macos-traffic-lights-on-toolbar-line.md) | macOS traffic lights on the toolbar centre line through FlatLaf's native library (not the Look and Feel); fallback to AppKit default; release pipeline unchanged | **Proposed** (2026-12-02) |

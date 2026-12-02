@@ -82,15 +82,19 @@ class DesktopAboutTitleBarChromeTest {
         val page = readFirst(
             "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/AboutPage.kt",
         )
+        val buttons = readFirst(
+            "desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopMacWindowButtons.kt",
+        )
         val aboutBlock = window.substringAfter("ProductShellNav.Route.About -> {").substringBefore(
             "ProductShellNav.Route.Editor -> {",
         )
         assertTrue(
-            aboutBlock.contains("topBarStartInset = macTrafficLightsStartInset()"),
+            aboutBlock.contains("topBarStartInset = macBand.toolbarStart"),
             "Desktop About must give the toolbar the traffic-light room",
         )
         assertTrue(
-            window.contains("if (isMacOs()) MacTrafficLightsStartInset else 0.dp"),
+            buttons.contains("mac: Boolean = isMacOs()") &&
+                buttons.contains("if (mac) MacTitleBand.Default else MacTitleBand.None"),
             "the traffic-light room is macOS only (Windows / Linux keep a system title bar)",
         )
         assertFalse(
@@ -104,7 +108,7 @@ class DesktopAboutTitleBarChromeTest {
         )
         val licencesCall = window.substringAfter("OpenSourceOverlayHost(").substringBefore(")\n")
         assertTrue(
-            licencesCall.contains("topBarStartInset = macTrafficLightsStartInset()"),
+            licencesCall.contains("topBarStartInset = macBand.toolbarStart"),
             "the licences page over About keeps the same toolbar position",
         )
         // The window chrome no longer changes per route (no photo theme, ADR-0027-A1); the
