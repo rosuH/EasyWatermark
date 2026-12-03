@@ -35,10 +35,13 @@ The runtime we ship is a stock JDK 17 (Zulu in `release.yml`), which has no AWT 
 
 Real window on macOS 27.3, packaged `createDistributable` app: clicks on Back, Add images and Export; a click at 56 pt on the inspector; dragging by the band; entering full screen. Leaving full screen confirmed by the owner. Tests as reported by the implementation worker: `:shared:desktopTest` 1251, `:shared:iosSimulatorArm64Test` 1121, `:app:testDebugUnitTest` 158, `:desktopApp:test` 12, all passing.
 
+Second pass (2026-12-03, same machine, build at the 82 dp inset): Back's box at x 90 and the lights' frames at 18 / 41 / 64 (16 wide) in the phone shell at 620 × 800, the inspector at 1280 × 800, About and Open source licenses; the Back glyph about 20.5 pt after the last disc; About and licences seen in the light theme. `:desktopApp:test` 11 passing as reported by the implementation worker (the switch test removed).
+
 ## Open points
 
 - A Developer ID signed and notarized build relies on Compose re-signing the dylib inside the FlatLaf jar, as it does for Skiko. Not tested.
 - FlatLaf is recorded in `THIRD_PARTY_NOTICES.md` only (owner 2026-12-02); the in-app licence list, shared with Android and iOS which do not ship it, does not list it.
-- The 82 dp inset (fix-9g) is not yet seen in a real window: the gap numbers above are derived from the 90 dp capture less one `space-8`. `:desktopApp:test` 11 passing (the switch test removed).
-- Not checked: light/dark switch, About and licences pages in the real window, double-click on the band, Windows and Linux real windows.
+- Not checked: switching light/dark while the app runs, Windows and Linux real windows.
+- Double-clicking the band does not zoom the window, with a synthetic double-click; the build at the rollback HEAD behaves the same, so this is not from this change. Not tried by hand.
+- Releases are unsigned today (ADR-0031), so the signing point above matters only if that changes.
 - The prototype switches (`-Dewm.desktop.macButtonsSpacing`, `-Dewm.desktop.macButtonsLog`) and the `Medium` spacing are removed (fix-9g); going back to AppKit's default placement means a code change or the rollback HEAD above.
