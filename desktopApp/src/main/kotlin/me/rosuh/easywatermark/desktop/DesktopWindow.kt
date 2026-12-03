@@ -1109,13 +1109,17 @@ fun launchDesktopWindow() = application {
         exitApplication()
     }
 
-    // ADR-0026 E2E: optional initial size via -Dewm.desktop.widthDp / -Dewm.desktop.heightDp.
-    val e2eW = System.getProperty("ewm.desktop.widthDp")?.toFloatOrNull()
-    val e2eH = System.getProperty("ewm.desktop.heightDp")?.toFloatOrNull()
+    // ADR-0026 E2E: optional start size via -Dewm.desktop.widthDp / -Dewm.desktop.heightDp (both, or
+    // the default size), clamped up to the window's minimum (desktopStartSize: 360 dp wide). The size
+    // is not saved between runs; every run starts at the default or the asked size.
+    val e2eStartSize = desktopStartSize(
+        widthDp = System.getProperty("ewm.desktop.widthDp")?.toFloatOrNull(),
+        heightDp = System.getProperty("ewm.desktop.heightDp")?.toFloatOrNull(),
+    )
     // Form-inspector E2E: 0=Content 1=Style 2=Layout (default Content).
     val e2eInspectorTab = System.getProperty("ewm.desktop.inspectorTab")?.toIntOrNull() ?: 0
-    val windowState = if (e2eW != null && e2eH != null && e2eW > 0f && e2eH > 0f) {
-        rememberWindowState(width = e2eW.dp, height = e2eH.dp)
+    val windowState = if (e2eStartSize != null) {
+        rememberWindowState(size = e2eStartSize)
     } else {
         rememberWindowState()
     }
@@ -1136,6 +1140,9 @@ fun launchDesktopWindow() = application {
         init = { composeWindow ->
             // Client properties are ignored after the window is displayable.
             applyProductWindowChrome(composeWindow, windowChromeColor)
+            // Minimum content 360 dp wide on every OS (the phone shell's width; the macOS title band
+            // clips the editor toolbar below it); the height floor is only the title band.
+            installDesktopMinimumSize(composeWindow)
         },
         onPreviewKeyEvent = preview@{ event ->
             // This handler sees a key before the focused layer does: while an editor layer holds the

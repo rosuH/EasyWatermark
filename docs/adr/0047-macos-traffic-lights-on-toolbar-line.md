@@ -24,6 +24,7 @@ The runtime we ship is a stock JDK 17 (Zulu in `release.yml`), which has no AWT 
 - **0047-D3 — Same position for the window's life.** The spacing is applied once the window has its peer and re-asserted on every chrome re-apply; the lights do not move between Launch, editor, About and gallery.
 - **0047-D4 — Fallback.** Another OS, a missing or refused library, or any error keeps the lights at AppKit's default and the band at 52 / 76 / 0, without a crash.
 - **0047-D5 — Release pipeline unchanged.** No JVM arguments, runtime-image modules or packaging config change; the distributable grows by about 0.9 MB. Rollback HEAD: `084b23bc`.
+- **0047-D6 — Desktop window minimum width 360 dp (owner 2026-12-03: “加，宽 360”).** On macOS, Windows and Linux the window's content cannot be narrower than 360 dp; a requested start width below it opens at 360. Reason: after the title-band inset the editor toolbar clips below about 214 dp and the typing bar's Cancel and Done overlap below 224 dp. The owner decided the width only; height is left effectively unconstrained (52 dp, the title band), since no product minimum height exists.
 
 ## Consequences
 

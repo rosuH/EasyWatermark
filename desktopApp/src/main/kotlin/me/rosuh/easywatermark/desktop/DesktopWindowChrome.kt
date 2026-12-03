@@ -13,10 +13,17 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import java.awt.Color
+import java.awt.Dimension
+import java.awt.Insets
 import java.awt.Window
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
+import java.awt.event.HierarchyEvent
 import javax.swing.JRootPane
+import kotlin.math.ceil
 import javax.swing.RootPaneContainer
 import javax.swing.SwingUtilities
 import androidx.compose.ui.graphics.luminance
@@ -111,6 +118,88 @@ internal fun <T> desktopBatchWithout(batch: List<T>, matches: (T) -> Boolean): P
  * taller than the minimal 28pt bar so IconButtons clear the lights comfortably.
  */
 internal val MacFullWindowContentTopInset: Dp = 52.dp
+
+/**
+ * The narrowest content the Desktop window gives the product shell, on macOS, Windows and Linux
+ * alike (owner's decision): the phone shell's width. Narrower, the editor's toolbar (which starts
+ * after the macOS traffic lights) clips its buttons, and while typing Cancel and Done overlap and
+ * the title wraps.
+ */
+internal val DesktopMinContentWidth: Dp = 360.dp
+
+/**
+ * The content height floor. No product rule sets a minimum window height (`bpShort` only switches
+ * the editor to its short layouts, which exist below it), and AWT's minimum size needs both
+ * dimensions, so this is only the macOS title band ([MacFullWindowContentTopInset]): the traffic
+ * lights' row stays whole. Windows and Linux use the same floor.
+ */
+internal val DesktopMinContentHeight: Dp = MacFullWindowContentTopInset
+
+/** Whole window units (= dp) that hold [dp]. */
+private fun Dp.toWindowUnits(): Int = ceil(value.toDouble()).toInt()
+
+/**
+ * The AWT minimum size that keeps the content at least [DesktopMinContentWidth] ×
+ * [DesktopMinContentHeight]: AWT sizes include the frame's [insets] (the system title bar and
+ * borders on Windows and Linux; none at the sides under the macOS full-window content), and the
+ * layout sees the content. Window units are dp on Compose Desktop on every OS and screen: Compose
+ * sets a `DpSize` as the same number of AWT units and takes its density from the screen's
+ * `GraphicsConfiguration` scale, and the JDK keeps AWT units logical across HiDPI screens, so a
+ * move between screens changes neither. Null [insets] (no peer yet) count as none.
+ */
+internal fun desktopWindowMinimumSize(insets: Insets?): Dimension = Dimension(
+    DesktopMinContentWidth.toWindowUnits() + (insets?.let { it.left + it.right } ?: 0).coerceAtLeast(0),
+    DesktopMinContentHeight.toWindowUnits() + (insets?.let { it.top + it.bottom } ?: 0).coerceAtLeast(0),
+)
+
+/**
+ * The optional start size the E2E and capture launchers ask for (`-Dewm.desktop.widthDp` /
+ * `-Dewm.desktop.heightDp`, ADR-0026): null unless both are positive, finite numbers (the default
+ * size then), else each clamped up to the content minimum ([DesktopMinContentWidth],
+ * [DesktopMinContentHeight]) so a request below it opens at the minimum instead of below it. The
+ * size is the window's, insets included; AWT then grows it by the frame's insets where there are
+ * any ([desktopWindowMinimumSize]).
+ */
+internal fun desktopStartSize(widthDp: Float?, heightDp: Float?): DpSize? {
+    if (widthDp == null || heightDp == null) return null
+    if (!widthDp.isFinite() || !heightDp.isFinite() || widthDp <= 0f || heightDp <= 0f) return null
+    return DpSize(
+        widthDp.dp.coerceAtLeast(DesktopMinContentWidth),
+        heightDp.dp.coerceAtLeast(DesktopMinContentHeight),
+    )
+}
+
+/** The minimum size to set given the one [current]ly set and the frame's [insets]; null when unchanged. */
+internal fun desktopMinimumSizeUpdate(current: Dimension?, insets: Insets?): Dimension? =
+    desktopWindowMinimumSize(insets).takeIf { it != current }
+
+/**
+ * Gives [window] its minimum size ([desktopWindowMinimumSize]) now and again whenever the frame's
+ * insets may have changed: when the native peer is made (before that the insets are unknown) and
+ * on every move or resize (a move to another screen can change the frame). AWT itself enlarges a
+ * window, or a requested size, that is below the minimum. Idempotent; call it from the window's
+ * `init`.
+ */
+internal fun installDesktopMinimumSize(window: Window) {
+    val root = (window as? RootPaneContainer)?.rootPane
+    if (root?.getClientProperty(DesktopMinimumSizeKey) == true) return
+    fun refresh() {
+        desktopMinimumSizeUpdate(if (window.isMinimumSizeSet) window.minimumSize else null, window.insets)
+            ?.let { window.minimumSize = it }
+    }
+    refresh()
+    root?.putClientProperty(DesktopMinimumSizeKey, true)
+    root?.addHierarchyListener { e ->
+        if (e.changeFlags and HierarchyEvent.DISPLAYABILITY_CHANGED.toLong() != 0L && window.isDisplayable) refresh()
+    }
+    window.addComponentListener(object : ComponentAdapter() {
+        override fun componentResized(e: ComponentEvent) = refresh()
+        override fun componentMoved(e: ComponentEvent) = refresh()
+        override fun componentShown(e: ComponentEvent) = refresh()
+    })
+}
+
+private const val DesktopMinimumSizeKey = "ewm.desktopMinimumSize"
 
 /**
  * JetBrains Runtime's per-window macOS appearance (`NSWindow.appearance`), applied at runtime when
