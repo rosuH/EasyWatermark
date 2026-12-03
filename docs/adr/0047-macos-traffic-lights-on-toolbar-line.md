@@ -45,3 +45,4 @@ Second pass (2026-12-03, same machine, build at the 82 dp inset): Back's box at 
 - Double-clicking the band does not zoom the window, with a synthetic double-click; the build at the rollback HEAD behaves the same, so this is not from this change. Not tried by hand.
 - Releases are unsigned today (ADR-0031), so the signing point above matters only if that changes.
 - The prototype switches (`-Dewm.desktop.macButtonsSpacing`, `-Dewm.desktop.macButtonsLog`) and the `Medium` spacing are removed (fix-9g); going back to AppKit's default placement means a code change or the rollback HEAD above.
+- The native bounds read still runs on the AWT event thread, not AppKit's main thread: FlatLaf 3.6.1 reads the window's views from the calling thread. fix-9h keeps it rare (after an apply only, not on resize or show once settled, never in full screen); upstream fixes the threading in the unreleased 3.8.1. Upgrade when it is released.

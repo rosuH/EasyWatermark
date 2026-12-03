@@ -100,14 +100,16 @@ data class EwmTopBarFile(
  *   content description).
  * - [primaryAction]: the one primary Button md `导出` with the export icon (Typing: `完成`, text
  *   accent, disabled while the text is empty). On an Editor bar with a [counter] it is asked for
- *   `iconOnly = true` in long languages at 320 (a 40 square, name kept for screen readers).
+ *   `iconOnly = true` in long languages at 320 (a 40 square, name kept for screen readers); so it
+ *   is on an Editor bar with a [startInset] when what is left after the inset cannot hold it.
  * - [counter]: Editor in compact short windows, the Filmstrip counter `‹ 2 / 3 ›`, asked for
  *   `showCount = false` when the bar is short (the count stays for screen readers).
  *
  * Buttons in the bar never shrink, wrap or ellipsize: their labels must be one line
  * (`maxLines = 1, softWrap = false`). What gives way, in order: Toolbar ① the file stem shortens
  * to 80 ② [action] icon only ③ the pixel size goes ④ the stem shortens to nothing (the
- * extension stays); Editor with a counter ① the count ② [primaryAction] icon only.
+ * extension stays); Editor with a counter ① the count ② [primaryAction] icon only; Editor with a
+ * [startInset] and no counter: [primaryAction] icon only.
  *
  * A slot composed in both of its forms (full and compact) has only the chosen one measured and
  * placed; the other stays composed but unplaced, so tests should tag the forms apart.
@@ -187,7 +189,9 @@ fun EwmTopBar(
                     if (variant == EwmTopBarVariant.Toolbar && file != null) FileParts(file)
                     primaryAction?.let {
                         Box(Modifier.layoutId(Slot.Primary)) { it(false) }
-                        if (variant == EwmTopBarVariant.Editor && counter != null) {
+                        // Beside the counter, and after a window's start inset (a narrow macOS
+                        // window leaves the bar too little width for the full button).
+                        if (variant == EwmTopBarVariant.Editor && (counter != null || startInset > 0.dp)) {
                             Box(Modifier.layoutId(Slot.PrimaryCompact)) { it(true) }
                         }
                     }

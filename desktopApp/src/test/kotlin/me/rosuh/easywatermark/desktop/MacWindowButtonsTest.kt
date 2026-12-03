@@ -17,19 +17,30 @@ class MacWindowButtonsTest {
 
     private class FakePort(
         override var ready: Boolean = true,
+        override var showing: Boolean = true,
+        var inFullScreen: Boolean = false,
         var spacingResult: () -> Boolean = { true },
         var reported: () -> Rectangle? = { null },
     ) : MacWindowButtonsPort {
         var asked = 0
+        var reads = 0
         override fun setLargeSpacing(): Boolean {
             asked++
             return spacingResult()
         }
-        override fun bounds(): Rectangle? = reported()
+        override fun bounds(): Rectangle? {
+            reads++
+            return reported()
+        }
+        override fun fullScreen(): Boolean = inFullScreen
     }
 
     private fun buttons(port: FakePort, mac: Boolean = true) =
         MacWindowButtons(port, mac = mac, later = { it() })
+
+    /** A [MacWindowButtons] whose delayed read waits in [queue] until the test runs it. */
+    private fun queued(port: FakePort, queue: MutableList<() -> Unit>) =
+        MacWindowButtons(port, mac = true, later = { queue += it })
 
     @Test
     fun band_startsTheBarsFirstControlOneSpace8InsideTheLightsArea() {
@@ -103,8 +114,8 @@ class MacWindowButtonsTest {
         assertEquals(MacTitleBand.Default, b.band)
         assertFalse(b.usable)
         b.apply()
-        b.refresh()
         assertEquals(1, port.asked, "no second attempt once the library failed")
+        assertEquals(0, port.reads)
         assertEquals(MacTitleBand.Default, b.band)
     }
 
@@ -123,8 +134,103 @@ class MacWindowButtonsTest {
         val port = FakePort(reported = { if (calls++ == 0) Rectangle(0, 0, 98, 66) else throw IllegalStateException() })
         val b = buttons(port)
         b.apply()
-        b.refresh()
+        assertEquals(2, port.reads, "the immediate read, then the one after the layout pass")
         assertEquals(MacTitleBand(52.dp, 82.dp, 2.dp), b.band)
+        assertFalse(b.settled, "a failed read does not settle")
+    }
+
+    @Test
+    fun reads_onlyAfterAnApply_andNeverAgainOnceSettled() {
+        val port = FakePort(reported = { Rectangle(0, 0, 98, 66) })
+        val b = buttons(port)
+        b.apply()
+        assertEquals(2, port.reads)
+        assertTrue(b.settled)
+        // Chrome re-applies (screen changes, theme) still assert the spacing, which FlatLaf leaves
+        // alone when it is already set, but read nothing.
+        repeat(5) { b.apply() }
+        assertEquals(6, port.asked)
+        assertEquals(2, port.reads)
+        assertEquals(MacTitleBand(52.dp, 82.dp, 2.dp), b.band)
+    }
+
+    @Test
+    fun applies_whileTheDelayedReadIsPending_readNothingMore() {
+        // realizeMacTitleBarAfterShown applies three times in a row.
+        val queue = mutableListOf<() -> Unit>()
+        val port = FakePort(reported = { Rectangle(0, 0, 98, 66) })
+        val b = queued(port, queue)
+        repeat(3) { b.apply() }
+        assertEquals(1, port.reads)
+        assertEquals(1, queue.size, "one delayed read")
+        queue.removeAt(0)()
+        assertEquals(2, port.reads)
+        assertTrue(b.settled)
+    }
+
+    @Test
+    fun fullScreen_readsNothing_andTheNextApplyAfterItReadsAgain() {
+        val port = FakePort(inFullScreen = true, reported = { Rectangle(0, 0, 98, 66) })
+        val b = buttons(port)
+        b.apply()
+        assertEquals(0, port.reads)
+        assertEquals(MacTitleBand.Default, b.band)
+        assertFalse(b.settled)
+        port.inFullScreen = false
+        b.apply()
+        assertEquals(2, port.reads)
+        assertTrue(b.settled)
+        assertEquals(MacTitleBand(52.dp, 82.dp, 2.dp), b.band)
+    }
+
+    @Test
+    fun fullScreen_enteredBeforeTheDelayedRead_skipsIt() {
+        val queue = mutableListOf<() -> Unit>()
+        val port = FakePort(reported = { Rectangle(0, 0, 98, 66) })
+        val b = queued(port, queue)
+        b.apply()
+        port.inFullScreen = true
+        queue.removeAt(0)()
+        assertEquals(1, port.reads)
+        assertFalse(b.settled)
+    }
+
+    @Test
+    fun readBeforeTheWindowIsShown_movesTheBandButDoesNotSettle() {
+        // The first apply runs when the peer is made, before AppKit orders the window on screen.
+        val port = FakePort(showing = false, reported = { Rectangle(0, 0, 98, 66) })
+        val b = buttons(port)
+        b.apply()
+        assertEquals(MacTitleBand(52.dp, 82.dp, 2.dp), b.band)
+        assertFalse(b.settled)
+        port.showing = true
+        b.apply()
+        assertTrue(b.settled)
+        assertEquals(4, port.reads)
+    }
+
+    @Test
+    fun unusableReports_doNotSettle() {
+        var area: Rectangle? = null
+        val port = FakePort(reported = { area })
+        val b = buttons(port)
+        b.apply()
+        assertFalse(b.settled)
+        assertEquals(MacTitleBand.Default, b.band)
+        area = Rectangle(0, 0, 98, 66)
+        b.apply()
+        assertTrue(b.settled)
+    }
+
+    @Test
+    fun aNewPeer_readsAgain() {
+        val port = FakePort(reported = { Rectangle(0, 0, 98, 66) })
+        val b = buttons(port)
+        b.apply()
+        assertTrue(b.settled)
+        b.peerCreated()
+        assertEquals(4, port.reads)
+        assertTrue(b.settled)
     }
 
     @Test
@@ -133,7 +239,7 @@ class MacWindowButtonsTest {
         val windows = buttons(windowsPort, mac = false)
         assertFalse(windows.usable)
         windows.apply()
-        windows.refresh()
+        windows.peerCreated()
         assertEquals(0, windowsPort.asked)
         assertEquals(MacTitleBand.None, windows.band)
     }

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.MediaRef
@@ -175,6 +177,43 @@ class EditorTitleBandUiTest {
             assertEquals(before!!.back.top + 2.dp, band.back.top)
             assertTrue(band.back.top < lowered.top && band.export.top < lowered.top, "the bar stays in the band")
             assertTrue(band.stage.top >= band.back.bottom, "the stage stays under the bar")
+        }
+    }
+
+    /** The placed node tagged [tag] (a slot's unplaced form is still composed), relative to the window, or null. */
+    private fun ComposeUiTest.placed(tag: String): DpRect? =
+        onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+            .firstOrNull { it.layoutInfo.isPlaced }
+            ?.let { node -> with(Density(1f)) { local(node.boundsInRoot.let { DpRect(it.left.toDp(), it.top.toDp(), it.right.toDp(), it.bottom.toDp()) }) } }
+
+    /**
+     * Fix 9h: a very narrow macOS window (the Desktop window has no minimum size). After the
+     * traffic lights' start inset the phone bar cannot hold Back, Add more images and the full
+     * Export, so Export keeps only its icon, the rule the bar already has beside the filmstrip
+     * counter; nothing runs past the bar's end. Without the band the same width keeps the full Export.
+     */
+    @Test
+    fun macBand_narrowWindow_exportKeepsOnlyItsIcon() {
+        val large = EditorTitleBarInsets(top = 52.dp, toolbarStart = 82.dp, toolbarTop = 2.dp)
+        val tiny = DpSize(220.dp, 620.dp)
+        run(tiny, KitTheme.DarkPointer, large) {
+            val back = phoneBack()
+            val add = bounds("sharedComposeAddMoreButton")
+            assertEquals(null, placed("sharedComposeSaveButton"), "the full Export is not placed")
+            val export = assertNotNull(placed("sharedComposeSaveButtonIconOnly"), "the icon-only Export is placed")
+            assertTrue(back.left >= large.toolbarStart, "Back starts after the traffic lights: $back")
+            assertTrue(back.right <= add.left && add.right <= export.left, "no overlap: $back $add $export")
+            assertTrue(export.right <= tiny.width - 8.dp, "Export ends inside the bar's end padding: $export")
+        }
+        run(tiny, KitTheme.DarkPointer, EditorTitleBarInsets.None) {
+            val export = assertNotNull(placed("sharedComposeSaveButton"), "without the band the full Export is placed")
+            assertTrue(export.right <= tiny.width - 8.dp, "and fits: $export")
+            assertEquals(null, placed("sharedComposeSaveButtonIconOnly"))
+        }
+        // At a normal width the band keeps the full Export.
+        run(narrow, KitTheme.DarkPointer, large) {
+            assertTrue(placed("sharedComposeSaveButton") != null)
+            assertEquals(null, placed("sharedComposeSaveButtonIconOnly"))
         }
     }
 

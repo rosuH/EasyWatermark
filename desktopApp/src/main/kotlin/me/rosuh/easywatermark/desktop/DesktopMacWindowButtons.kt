@@ -79,6 +79,9 @@ internal interface MacWindowButtonsPort {
     /** Whether the window has its native peer (the calls below need it). */
     val ready: Boolean
 
+    /** Whether the window is on screen (AppKit has laid its title bar out for display). */
+    val showing: Boolean
+
     /**
      * Asks AppKit for FlatLaf's large window-button spacing (an empty unified `NSToolbar`: the
      * lights 18.5 pt from the left and the top on macOS 27.3); false when the library is not there.
@@ -87,6 +90,9 @@ internal interface MacWindowButtonsPort {
 
     /** The lights' area in window points, or null. */
     fun bounds(): Rectangle?
+
+    /** Whether the window is in full screen (the lights hidden, the area FlatLaf reports remembered). */
+    fun fullScreen(): Boolean
 }
 
 /**
@@ -110,9 +116,26 @@ internal class MacWindowButtons(
         private set
 
     /**
-     * Asks AppKit for the spacing, then reads back where the lights went. Idempotent (FlatLaf keeps
-     * one toolbar per window and only restyles it when the style differs), so every chrome
-     * re-apply may call it. A no-op before the window has its peer.
+     * Whether [band] is final for this peer: the read after an apply's layout pass gave a usable
+     * area while the window was on screen and not in full screen. From then on nothing reads the
+     * lights again: they sit where the spacing put them whatever the window's size (the same area
+     * at 620 × 800, 980 × 540 and 1280 × 800 on macOS 27.3).
+     */
+    var settled = false
+        private set
+
+    /** The read after the layout pass is scheduled and has not run yet. */
+    private var pending = false
+
+    /**
+     * Asks AppKit for the spacing, then reads back where the lights went: once at once and once
+     * after AppKit's next layout pass ([later]), and only until [settled]. Every chrome re-apply may
+     * call it: FlatLaf leaves a window whose toolbar already has the asked style alone (no AppKit
+     * work), and a settled band is not read again. A no-op before the window has its peer.
+     *
+     * The reads stay this rare because FlatLaf 3.6.1 reads AppKit's views from the calling thread
+     * (the AWT event thread), not AppKit's; there is no read on resize, on show once settled, or in
+     * full screen (the lights are hidden and FlatLaf reports remembered values).
      */
     fun apply() {
         if (!usable || !port.ready) return
@@ -126,21 +149,34 @@ internal class MacWindowButtons(
             band = MacTitleBand.Default
             return
         }
-        refresh()
+        if (settled || pending) return
+        read(settle = false)
         // AppKit lays the title bar out on its next pass: read again once that has happened.
-        later(::refresh)
+        pending = true
+        later {
+            pending = false
+            read(settle = true)
+        }
     }
 
-    /** Reads the lights' area again (resize, show); keeps [band] when the read is unusable. */
-    fun refresh() {
+    /** A new native window (the peer was made again): its lights have not been placed yet. */
+    fun peerCreated() {
+        settled = false
+        apply()
+    }
+
+    /** Reads the lights' area; keeps [band] when the read is unusable or the window is in full screen. */
+    private fun read(settle: Boolean) {
         if (!usable || !port.ready) return
         val reported = try {
+            if (port.fullScreen()) return
             port.bounds()
         } catch (_: Throwable) {
             null
         }
         val next = macTitleBandFor(reported) ?: return
         if (next != band) band = next
+        if (settle && port.showing) settled = true
     }
 
     companion object {
@@ -149,7 +185,7 @@ internal class MacWindowButtons(
         /**
          * The window's instance, created on first use. On macOS it installs the listeners that
          * apply the spacing as soon as the window gets its peer (before AppKit first orders it on
-         * screen) and read the lights back on every resize and show.
+         * screen) and once more when it is shown if the band has not settled by then.
          */
         fun of(window: Window): MacWindowButtons {
             val root = (window as? RootPaneContainer)?.rootPane
@@ -160,12 +196,13 @@ internal class MacWindowButtons(
             if (buttons.usable) {
                 root.addHierarchyListener { e ->
                     if (e.changeFlags and HierarchyEvent.DISPLAYABILITY_CHANGED.toLong() != 0L && window.isDisplayable) {
-                        buttons.apply()
+                        buttons.peerCreated()
                     }
                 }
                 window.addComponentListener(object : ComponentAdapter() {
-                    override fun componentResized(e: ComponentEvent) = buttons.refresh()
-                    override fun componentShown(e: ComponentEvent) = buttons.refresh()
+                    override fun componentShown(e: ComponentEvent) {
+                        if (!buttons.settled) buttons.apply()
+                    }
                 })
                 if (window.isDisplayable) SwingUtilities.invokeLater { buttons.apply() }
             }
@@ -181,6 +218,8 @@ internal class MacWindowButtons(
 private class FlatLafMacButtons(private val window: Window) : MacWindowButtonsPort {
     override val ready: Boolean get() = window.isDisplayable
 
+    override val showing: Boolean get() = window.isShowing
+
     override fun setLargeSpacing(): Boolean =
         com.formdev.flatlaf.ui.FlatNativeMacLibrary.isLoaded() &&
             com.formdev.flatlaf.ui.FlatNativeMacLibrary.setWindowButtonsSpacing(
@@ -194,4 +233,8 @@ private class FlatLafMacButtons(private val window: Window) : MacWindowButtonsPo
         } else {
             null
         }
+
+    override fun fullScreen(): Boolean =
+        com.formdev.flatlaf.ui.FlatNativeMacLibrary.isLoaded() &&
+            com.formdev.flatlaf.ui.FlatNativeMacLibrary.isWindowFullScreen(window)
 }
