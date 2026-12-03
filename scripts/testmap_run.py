@@ -2409,31 +2409,37 @@ def _cancel_gate_evidence(spec: dict, code: int) -> dict:
                for path, key in ((source, "source_sha256"), (derived, "script_sha256"))):
             raise ValueError("Cancel source/derived digest mismatch")
         rows = parse_script(source, platform)
+
+        def matching(command, *tokens, absent=False):
+            return [r for r in rows if r["command"] == command and all(t in r["args"] for t in tokens)
+                    and ("absent" in r["args"]) == absent]
+        # Android export sheet after the UI refresh: Cancel and Retry are named by test id, the
+        # list heading names the cancelled outcome, and the result slot keeps Share (Primary) and
+        # View in gallery, disabled until something was saved and live after the Retry.
         required = [
-            [r for r in rows if r["command"] == "press" and "Cancel export" in r["args"]],
-            [r for r in rows if r["command"] == "wait" and "Export cancelled." in r["args"]],
-            [r for r in rows if r["command"] == "wait" and "absent" in r["args"] and "Share" in r["args"]],
-            [r for r in rows if r["command"] == "wait" and "absent" in r["args"] and "View in gallery" in r["args"]],
+            matching("press", "sharedComposeExportCancel"),
+            matching("wait", "Export cancelled (0 of 1 saved)"),
+            matching("wait", "sharedComposeExportPrimary", "enabled=false"),
+            matching("wait", "sharedComposeExportOpenGallery", "enabled=false"),
         ]
         retry_required = [
-            [r for r in rows if r["command"] == "press" and "Retry failed" in r["args"]],
-            [r for r in rows if r["command"] == "wait" and "absent" not in r["args"]
-             and "Processed 1 · Succeeded 1 · Failed 0" in r["args"]],
-            [r for r in rows if r["command"] == "wait" and "absent" not in r["args"] and "Share" in r["args"]],
-            [r for r in rows if r["command"] == "wait" and "absent" not in r["args"] and "View in gallery" in r["args"]],
+            matching("press", "sharedComposeExportRetryFailed"),
+            matching("wait", "sharedComposeExportCounts", "Processed 1 · Succeeded 1 · Failed 0"),
+            matching("wait", "sharedComposeExportPrimary", "enabled=true"),
+            matching("wait", "sharedComposeExportOpenGallery", "enabled=true"),
         ]
         if platform == "ios":
-            def matching(command, *tokens, absent=False):
-                return [r for r in rows if r["command"] == command and all(t in r["args"] for t in tokens)
-                        and ("absent" in r["args"]) == absent]
             if failure:
                 required = [matching("press", "sharedComposeExportPrimary"),
                             matching("wait", "sharedComposeExportCounts", "Processed 1 · Succeeded 0 · Failed 1"),
                             matching("wait", "sharedComposeExportRetryFailed")]
             else:
+                # iOS after the UI refresh: the zero-size outcome probe is not in the iOS tree, so the
+                # export list's heading names the cancelled outcome; Share stays in the slot, dimmed,
+                # and its disabled state is not observable, so the list's count says nothing saved.
                 required = [matching("press", "sharedComposeExportCancel"),
-                            matching("wait", "sharedComposeExportOutcomeDetail", "Export cancelled (0 of 1 saved)"),
-                            matching("wait", "sharedComposeExportPrimary", "Share", absent=True),
+                            matching("wait", "Export cancelled (0 of 1 saved)"),
+                            matching("wait", "sharedComposeExportCounts", "Processed 1 · Succeeded 0 · Failed 0"),
                             matching("wait", "View in gallery", absent=True)]
             retry_required = [matching("press", "sharedComposeExportRetryFailed"),
                               matching("wait", "sharedComposeExportCounts", "Processed 1 · Succeeded 1 · Failed 0"),
@@ -2819,14 +2825,16 @@ def _run_android_failure_recovery(spec, setup_state, manifest, evidence, rows, r
         expected = [
             ("open", {"app": "me.rosuh.easywatermark.debug"}),
             ("press", {"target": {"kind": "selector", "selector": 'id="sharedComposeSaveButton"'}}),
-            ("wait", {"selector": 'label="Export to the album"', "timeoutMs": 15000}),
-            ("press", {"target": {"kind": "selector", "selector": 'role="textview" label="Export to the album"'}}),
-            ("wait", {"selector": 'label="Processed 1 · Succeeded 0 · Failed 1"', "timeoutMs": 30000}),
-            ("wait", {"absent": 'label="Share"', "timeoutMs": 5000}),
-            ("wait", {"selector": 'role="textview" label="Retry failed"', "timeoutMs": 15000}),
-            ("press", {"target": {"kind": "selector", "selector": 'role="textview" label="Retry failed"'}}),
-            ("wait", {"selector": 'label="Processed 1 · Succeeded 1 · Failed 0"', "timeoutMs": 90000}),
-            ("wait", {"selector": 'label="Share"', "timeoutMs": 15000}),
+            # UI refresh export sheet: the commit slot and Retry are named by their test ids.
+            ("wait", {"selector": 'id="sharedComposeExportPrimary"', "timeoutMs": 15000}),
+            ("press", {"target": {"kind": "selector", "selector": 'id="sharedComposeExportPrimary"'}}),
+            ("wait", {"selector": 'id="sharedComposeExportCounts" label="Processed 1 · Succeeded 0 · Failed 1"', "timeoutMs": 30000}),
+            # Share stays in the result slot, disabled while nothing was saved.
+            ("wait", {"selector": 'id="sharedComposeExportPrimary" enabled=false', "timeoutMs": 5000}),
+            ("wait", {"selector": 'id="sharedComposeExportRetryFailed"', "timeoutMs": 15000}),
+            ("press", {"target": {"kind": "selector", "selector": 'id="sharedComposeExportRetryFailed"'}}),
+            ("wait", {"selector": 'id="sharedComposeExportCounts" label="Processed 1 · Succeeded 1 · Failed 0"', "timeoutMs": 90000}),
+            ("wait", {"selector": 'id="sharedComposeExportPrimary" enabled=true', "timeoutMs": 15000}),
             ("close", {}),
         ]
         if actions != [{"command": command, "input": value} for command, value in expected]:
@@ -2873,7 +2881,7 @@ def _run_android_failure_recovery(spec, setup_state, manifest, evidence, rows, r
 
 
 
-_TEMPLATE_SOURCE_SHA256 = "2c5f6d6a098200b03ff477acc7dea9f5ad2fbae1a10ee1e4a3cd45da2205b31d"
+_TEMPLATE_SOURCE_SHA256 = "3975640aeed38ffb5eff4a003c0d9139f8456b45ba272d3e4b734ee33bdd0909"
 
 
 def _single_batch_response(output: str, command: str) -> dict:
@@ -2943,12 +2951,41 @@ def _template_row_label(data: dict, row: dict) -> str:
     return labels[0] if labels else ""
 
 
+# The Content panel's tagged wrappers and the one clickable control inside each (UI refresh 4-Z).
+_CONTENT_ENTRY_CONTROLS = {
+    "watermarkTextContent": "editorPanel-content-text",
+    "watermarkTextTemplateIcon": "editorPanel-content-templateList",
+}
+
+
+def _content_entry_hittable(data: dict, entry: dict) -> bool:
+    """A Content panel entry (text row or template-list button) is pressable.
+
+    Since the UI refresh the tagged wrapper is not itself clickable; exactly one control with
+    its known tag inside it is.
+    """
+    if entry.get("hittable") is True:
+        return True
+    tag = _CONTENT_ENTRY_CONTROLS.get(_template_tag(entry))
+    inner = [node for node in _template_descendants(data, entry) if tag and _template_tag(node) == tag]
+    return len(inner) == 1 and inner[0].get("hittable") is True
+
+
 def _editor_text_values(data: dict) -> set:
     # The phone Content panel shows the text as one button named "Watermark text, <text>" (EwmTextFieldDisplay).
     prefix = "Watermark text, "
     return {str(node["label"]).removeprefix(prefix)
             for node in _template_descendants(data, _template_node(data, "watermarkTextContent"))
             if str(node.get("label") or "").startswith(prefix)}
+
+
+def _template_row_hittable(data: dict, row: dict) -> bool:
+    # The phone editor's TemplateRow is a group; its untagged apply area is the clickable child.
+    if row.get("hittable") is True:
+        return True
+    areas = [node for node in data["nodes"] if node.get("parentIndex") == row["index"]
+             and not _template_tag(node) and node.get("hittable") is True]
+    return len(areas) == 1
 
 
 def _template_rows(data: dict) -> list[dict]:
@@ -2963,7 +3000,7 @@ def _template_rows(data: dict) -> list[dict]:
     if rows:
         viewport = next((node for node in nodes if node["index"] == rows[0].get("parentIndex")), {})
         top = viewport.get("rect", {}).get("y")
-        if top is None or abs(rows[0]["rect"]["y"] - top) > 2 or rows[0].get("hittable") is not True:
+        if top is None or abs(rows[0]["rect"]["y"] - top) > 2 or not _template_row_hittable(data, rows[0]):
             raise ValueError("Template list is not observably at its first row")
     elif not any(node.get("label") == "No templates yet" for node in nodes):
         raise ValueError("No rows without the actual empty-list state")
@@ -3134,8 +3171,8 @@ def _run_android_template_crud(spec, state, source, logf, *, tee_stdout=False,
         # rest panel holds both the text row and the template-list button (UI refresh 4-Z).
         observed = phase("entry-observation", actions[:3] + [actions[8]], 0,
                          precondition=True, source_steps=[1, 2, 3, 0])[0]
-        icons = [n for n in observed["nodes"] if _template_tag(n) == "watermarkTextTemplateIcon" and n.get("hittable") is True]
-        texts = [n for n in observed["nodes"] if _template_tag(n) == "watermarkTextContent" and n.get("hittable") is True]
+        icons = [n for n in observed["nodes"] if _template_tag(n) == "watermarkTextTemplateIcon" and _content_entry_hittable(observed, n)]
+        texts = [n for n in observed["nodes"] if _template_tag(n) == "watermarkTextContent" and _content_entry_hittable(observed, n)]
         if len(icons) == 1 and len(texts) == 1:
             entry, omitted = "dock", set()
         else:
@@ -3220,7 +3257,7 @@ def _run_android_template_crud(spec, state, source, logf, *, tee_stdout=False,
         save()
     return code
 
-_EXPORT_SOURCE_SHA256 = "f64e421ae4f22a44b193b3e5646b250e307895bf5eaacb8c8b907d5460b52b11"
+_EXPORT_SOURCE_SHA256 = "364be1c2d0a72bea182c1ea358cf2b9303af4ee40f12c13a96e5569cb7134262"
 
 
 def _export_png_metadata_geometry(source: Path, output: Path, sentinel: str):
@@ -3428,7 +3465,7 @@ def _run_android_export_file(spec, state, source, logf, *, tee_stdout=False, on_
         compact = [n for n in observed["nodes"] if _template_tag(n)=="watermarkTextContent"]
         if len(fields)==1 and not compact and fields[0].get("editable") is True and fields[0].get("hittable") is True:
             omitted={5,6,8}
-        elif len(compact)==1 and compact[0].get("hittable") is True and not fields:
+        elif len(compact)==1 and _content_entry_hittable(observed,compact[0]) and not fields:
             omitted=set()
         else: raise ValueError("Export Content entry is absent or ambiguous")
         proof["omitted_source_steps"]=sorted(omitted)
@@ -4236,7 +4273,7 @@ def _run_android_ai_journey(spec, logf, *, tee_stdout=False, on_proc=None,
 
 
 _FILMSTRIP_SOURCE_SHA256 = "48c216de638929b431c73e3e1db682acab7896c735bca6a4bf3c32b3ed0a951c"
-_CLAMP_SOURCE_SHA256 = "fc6c351c032386c620d212be8eae9d10752af96e40f174001dfcbd26c22e2d49"
+_CLAMP_SOURCE_SHA256 = "9b21f3cb673465cf13a745feb7f042177d31a2ef7042f18a2fe44522cc408a04"
 
 
 def _run_android_clamp(spec, state, source, logf, *, tee_stdout=False, on_proc=None,
@@ -4547,7 +4584,7 @@ def _run_android_clamp(spec, state, source, logf, *, tee_stdout=False, on_proc=N
         compact = [n for n in observed["nodes"] if _template_tag(n) == "watermarkTextContent"]
         if len(fields) == 1 and not compact and fields[0].get("editable") is True and fields[0].get("hittable") is True:
             omitted = {28, 29, 32}
-        elif len(compact) == 1 and compact[0].get("hittable") is True and not fields:
+        elif len(compact) == 1 and _content_entry_hittable(observed, compact[0]) and not fields:
             omitted = set()
         else:
             raise ValueError("CLAMP Content entry is absent or ambiguous")
@@ -4599,24 +4636,27 @@ def _run_android_clamp(spec, state, source, logf, *, tee_stdout=False, on_proc=N
         live_rows[indices.index(46)] = row
         execute("select-watermark", 46, 46)
         execute("pan", 47, 47)
-        after1, _ = measure("after-1", 48, 50)
-        after2, bound = measure("after-2", 51, 53)
+        # Selection chrome uses the theme accent, which can be the fixture's own gold
+        # (#FFB800); clear the selection so only watermark pixels are measured.
+        execute("deselect", 48, 49)
+        after1, _ = measure("after-1", 50, 52)
+        after2, bound = measure("after-2", 53, 55)
         proof["after_stable"] = compare_clamp_pixels(after1, after2)
         proof["pan_observed"] = compare_clamp_pixels(before2, after2, gesture["delta"])
-        bind_ref(54, bound["B"], 53)
-        data, pixels, _ = bracket("focus-B", 54, 57)
-        bound, focused, _ = editor(data, pixels, 57)
+        bind_ref(56, bound["B"], 55)
+        data, pixels, _ = bracket("focus-B", 56, 59)
+        bound, focused, _ = editor(data, pixels, 59)
         if focused != "B":
             raise ValueError("CLAMP filmstrip did not show owned B")
-        bind_ref(58, bound["A"], 57)
-        returned1, _ = measure("return-A-1", 58, 61)
-        returned2, _ = measure("return-A-2", 62, 64)
+        bind_ref(60, bound["A"], 59)
+        returned1, _ = measure("return-A-1", 60, 63)
+        returned2, _ = measure("return-A-2", 64, 66)
         proof["return_stable"] = compare_clamp_pixels(returned1, returned2)
         proof["same_selection_offset"] = compare_clamp_pixels(after2, returned2)
         proof["return_still_displaced"] = compare_clamp_pixels(before2, returned2, gesture["delta"])
-        execute("reopen", 65, 67)
-        reopened1, _ = measure("reopened-1", 68, 70)
-        reopened2, _ = measure("reopened-2", 71, 73)
+        execute("reopen", 67, 69)
+        reopened1, _ = measure("reopened-1", 70, 72)
+        reopened2, _ = measure("reopened-2", 73, 75)
         proof["reopen_stable"] = compare_clamp_pixels(reopened1, reopened2)
         proof["session_reopen_observed"] = compare_clamp_pixels(after2, reopened2)
         proof["reopen_still_displaced"] = compare_clamp_pixels(before2, reopened2, gesture["delta"])
@@ -4625,7 +4665,7 @@ def _run_android_clamp(spec, state, source, logf, *, tee_stdout=False, on_proc=N
             raise ValueError("CLAMP app process changed across SDK reopen")
         media()
         union()
-        execute("close", 74, 74)
+        execute("close", 76, 76)
         if executed != indices:
             raise ValueError("CLAMP canonical action coverage is incomplete")
         proof["status"], code = "evidence_complete", 0

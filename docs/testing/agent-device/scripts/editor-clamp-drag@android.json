@@ -393,6 +393,22 @@
   {
     "command": "wait",
     "input": {
+      "selector": "id=\"previewSelectionDone\" enabled=true",
+      "timeoutMs": 10000
+    }
+  },
+  {
+    "command": "press",
+    "input": {
+      "target": {
+        "kind": "selector",
+        "selector": "id=\"previewSelectionDone\""
+      }
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
       "stable": true,
       "quietMs": 300,
       "timeoutMs": 10000

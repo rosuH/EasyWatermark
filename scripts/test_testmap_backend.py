@@ -803,6 +803,23 @@ else: sys.exit('unexpected fake device command: ' + repr(args))
 """
 
 
+def write_fake_ios_tcc(devices: Path, udid: str, decisions: dict) -> Path:
+    """A temporary stand-in for a simulator's TCC.db; never a real CoreSimulator path."""
+    import sqlite3
+    db = devices / udid / 'data' / 'Library' / 'TCC' / 'TCC.db'
+    db.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(db)
+    try:
+        connection.execute('CREATE TABLE IF NOT EXISTS access (service TEXT, client TEXT, auth_value INTEGER)')
+        connection.execute('DELETE FROM access')
+        connection.executemany('INSERT INTO access VALUES (?, ?, ?)',
+                               [(service, setup.IOS_BUNDLE, value) for service, value in decisions.items()])
+        connection.commit()
+    finally:
+        connection.close()
+    return db
+
+
 class SetupSafetyChecks(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -820,6 +837,10 @@ class SetupSafetyChecks(unittest.TestCase):
         self.stack.enter_context(patch.object(setup, 'SETUP_BACKUPS', self.root / 'locks'))
         self.stack.enter_context(patch.object(setup, 'make_fixtures', side_effect=self.fixtures))
         self.stack.enter_context(patch.object(setup, '_device_clock', return_value={"device_ms": 100000, "offset_min_ms": 10, "offset_max_ms": 20}))
+        # The fake iOS simulator already holds the "Keep Add Only" Photos decision.
+        self.stack.enter_context(patch.object(setup, 'IOS_SIMULATOR_DEVICES', self.root / 'simulators'))
+        write_fake_ios_tcc(self.root / 'simulators', 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE',
+                           {'kTCCServicePhotos': 0, 'kTCCServicePhotosAdd': 2})
         self.addCleanup(self.temp.cleanup)
         self.addCleanup(self.stack.close)
 
@@ -1699,7 +1720,7 @@ class SetupSafetyChecks(unittest.TestCase):
                 counts = next(row for row in rows if row["command"] == "wait" and "sharedComposeExportCounts" in row["args"])
                 self.assertIn("Processed 3 · Succeeded 3 · Failed 0", counts["args"])
                 terminal = [row for row in rows if row["command"] == "wait" and
-                            shlex.split(row["args"]) == ['id="sharedComposeExportPrimary" label="Share, Share" visible', '15000']]
+                            shlex.split(row["args"]) == ['id="sharedComposeExportPrimary" label="Share" visible', '15000']]
                 self.assertEqual(1, len(terminal))
                 self.assertLess(counts["n"], terminal[0]["n"])
                 if edge == "export-system-share":
@@ -1712,10 +1733,11 @@ class SetupSafetyChecks(unittest.TestCase):
                     self.assertLess(terminal[0]["n"], next(row["n"] for row in rows if row["command"] == "close"))
 
         cancel = runner.parse_script(setup.REPO_ROOT / "docs/testing/agent-device/scripts/export-cancel@ios.ad", "ios")
+        # The outcome probe is zero-size and absent from the iOS tree; the export list reads it.
         outcome = [row for row in cancel if row["command"] == "wait" and
-                   shlex.split(row["args"]) == ['id="sharedComposeExportOutcomeDetail" label="Export cancelled (0 of 1 saved)" visible', '15000']]
+                   shlex.split(row["args"]) == ['label="Export cancelled (0 of 1 saved)" visible', '15000']]
         no_share = [row for row in cancel if row["command"] == "wait" and
-                    shlex.split(row["args"]) == ['absent', 'id="sharedComposeExportPrimary" label="Share, Share"', '5000']]
+                    shlex.split(row["args"]) == ['id="sharedComposeExportCounts" label="Processed 1 · Succeeded 0 · Failed 0" visible', '5000']]
         self.assertEqual(1, len(outcome))
         self.assertEqual(1, len(no_share))
         self.assertFalse(any('Export cancelled.' in row["args"] for row in cancel))
@@ -1724,7 +1746,7 @@ class SetupSafetyChecks(unittest.TestCase):
         saved = next(row for row in cancel if row["command"] == "wait" and
                      'Processed 1 · Succeeded 1 · Failed 0' in row["args"])
         share = next(row for row in cancel if row["command"] == "wait" and
-                     shlex.split(row["args"]) == ['id="sharedComposeExportPrimary" label="Share, Share" visible', '15000'])
+                     shlex.split(row["args"]) == ['id="sharedComposeExportPrimary" label="Share" visible', '15000'])
         self.assertLess(outcome[0]["n"], no_share[0]["n"])
         self.assertLess(no_share[0]["n"], retry["n"])
         self.assertLess(retry["n"], saved["n"])
@@ -2407,7 +2429,7 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
                     derived = Path(log.secondary.name).parent / 'add-persist.json'
                     derived.write_text(derived.read_text() + ' ')
             elif command == 'press':
-                if selector == 'id="watermarkTextTemplateIcon"':
+                if selector == 'id="editorPanel-content-templateList"':
                     self.in_list = True
                 elif selector == 'id="editorDockLibraryClose"':
                     self.in_list = False
@@ -2655,6 +2677,7 @@ class AndroidClampChecks(unittest.TestCase):
         self.offset, self.text, self.tab = [0, 0], 'original text', 'Content'
         self.fault, self.inline, self.stopped, self.style_snapshots = None, False, False, 0
         self.in_picker, self.selected, self.focus, self.ref_generation, self.pan_done = False, set(), 'A', 0, False
+        self.watermark_selected = False
         self.calls, self.events = [], []
         self.stack = contextlib.ExitStack()
         self.addCleanup(self.stack.close)
@@ -2719,18 +2742,24 @@ class AndroidClampChecks(unittest.TestCase):
             elif self.inline:
                 nodes += [node(3, identifier='watermarkTextEditField', type='android.widget.EditText', editable=True, hittable=True, value=self.text)]
             else:
-                nodes += [node(3, identifier='watermarkTextContent', hittable=True),
-                          node(4, parentIndex=3, type='android.widget.Button', label='Watermark text, ' + self.text)]
+                # UI refresh Content panel: the tagged wrapper holds the one clickable text display.
+                nodes += [node(3, identifier='watermarkTextContent'),
+                          node(9, parentIndex=3, identifier='editorPanel-content-text', hittable=True),
+                          node(4, parentIndex=9, type='android.widget.Button', label='Watermark text, ' + self.text)]
             nodes += [node(2, label='Watermark preview', rect=rect),
                       node(5, rect={'x': 0, 'y': 910, 'width': 1080, 'height': 70})]
-            nodes += [node(i + 6, parentIndex=5, label='image', type='android.widget.ImageView', hittable=True,
-                           rect={'x': 460 + i * 60, 'y': 920, 'width': 48, 'height': 48}) for i in range(2)]
+            # UI refresh filmstrip: a clickable cell named "Photo N of 2" holds an unclickable square image.
+            for i in range(2):
+                nodes += [node(i + 6, parentIndex=5, hittable=True, rect={'x': 460 + i * 60, 'y': 920, 'width': 48, 'height': 48}),
+                          node(i + 10, parentIndex=i + 6, label='Photo %d of 2' % (i + 1), rect={'x': 460 + i * 60, 'y': 920, 'width': 48, 'height': 48}),
+                          node(i + 12, parentIndex=i + 6, label='image', type='android.view.View',
+                               rect={'x': 464 + i * 60, 'y': 924, 'width': 40, 'height': 40})]
             if self.fault == 'filmstrip-single-photo':
-                nodes=[n for n in nodes if n['index']!=7]
+                nodes=[n for n in nodes if n['index'] not in (7, 11, 13)]
             if self.fault == 'filmstrip-AX-drift' and self.ref_generation//100%2==0:
                 rect['x']+=1
             if self.fault == 'duplicate-thumb':
-                nodes.append(node(8, parentIndex=5, label='image', type='android.widget.ImageView', hittable=True, rect=nodes[-1]['rect']))
+                nodes.append(node(8, parentIndex=7, label='image', type='android.view.View', rect=nodes[-1]['rect']))
         return {'appBundleId': 'me.rosuh.easywatermark.debug', 'truncated': False,
                 'visibility': {'partial': False}, 'snapshotQuality': {'state': 'healthy'}, 'nodes': nodes}
 
@@ -2752,6 +2781,10 @@ class AndroidClampChecks(unittest.TestCase):
                 draw = ImageDraw.Draw(image)
                 draw.rectangle((x, y, x + 8, y + 63), fill=(255, 184, 0))
                 draw.rectangle((x, y + 55, x + 71, y + 63), fill=(255, 184, 0))
+                if self.watermark_selected:
+                    # The default dark accent is the fixture's own gold: selection chrome
+                    # in that colour must be cleared before glyph pixels are measured.
+                    draw.rectangle((x - 12, y - 12, x + 83, y + 75), outline=(255, 184, 0), width=3)
         image.save(path)
 
     def batch(self, cmd, rows, log, tee, on_proc, on_event, should_stop, platform, env, deadline_s=420):
@@ -2769,6 +2802,11 @@ class AndroidClampChecks(unittest.TestCase):
                 selector = target.get('selector', '')
                 if selector == 'label="Choose images"':
                     self.in_picker = True
+                elif selector == 'id="previewSelectionDone"':
+                    self.assertTrue(self.watermark_selected, 'Done only clears a real selection')
+                    self.watermark_selected = False
+                elif target['kind'] == 'point':
+                    self.watermark_selected = True
                 elif selector in ('id="editorTool-tile"', 'id="editorTool-content"'):
                     # 'Style' names the Tile tool's state here (the old Style tab held tile mode).
                     self.tab = 'Style' if 'tile' in selector else 'Content'
@@ -2827,6 +2865,27 @@ class AndroidClampChecks(unittest.TestCase):
         self.assertEqual(a['_mask'], b['_mask'])
         self.assertEqual(1.0, compare_clamp_pixels(a, b)['pixel_similarity'])
 
+    def test_gold_accent_selection_chrome_is_cleared_before_measuring(self):
+        from testmap_steps import clamp_pixels, compare_clamp_pixels
+        self.tab = 'Style'
+        before, after = self.root / 'before.png', self.root / 'after.png'
+        self.png(before)
+        self.watermark_selected = True
+        self.png(after)
+        rect = {'x': 60, 'y': 100, 'width': 960, 'height': 800}
+        a = clamp_pixels(before, rect, Path(self.state['fixtures']['A']))
+        b = clamp_pixels(after, rect, Path(self.state['fixtures']['A']))
+        # Chrome in the fixture's own gold cannot be told apart by colour.
+        with self.assertRaisesRegex(ValueError, 'shape dimensions changed'):
+            compare_clamp_pixels(a, b)
+        source = json.loads(self.source.read_text())
+        pan = next(i for i, a in enumerate(source) if a['command'] == 'gesture')
+        self.assertEqual([
+            {'command': 'wait', 'input': {'selector': 'id="previewSelectionDone" enabled=true', 'timeoutMs': 10000}},
+            {'command': 'press', 'input': {'target': {'kind': 'selector', 'selector': 'id="previewSelectionDone"'}}},
+        ], source[pan + 1:pan + 3])
+        self.assertEqual('snapshot', source[pan + 4]['command'])
+
     def test_real_pixels_phases_mapping_and_inline(self):
         import hashlib
         self.inline = True
@@ -2842,8 +2901,8 @@ class AndroidClampChecks(unittest.TestCase):
         self.assertEqual(8, len(proof['provider_readbacks']))
         self.assertEqual(8, len(proof['date_queries']))
         mapping = [m for phase in proof['phases'] for m in phase['mapping'] if m['kind'] == 'action']
-        self.assertEqual(list(range(1, 72)), [m['step'] for m in mapping])
-        self.assertEqual([n for n in range(1, 75) if n not in (28, 29, 32)], [m['source_step'] for m in mapping])
+        self.assertEqual(list(range(1, 74)), [m['step'] for m in mapping])
+        self.assertEqual([n for n in range(1, 77) if n not in (28, 29, 32)], [m['source_step'] for m in mapping])
         for phase in proof['phases']:
             self.assertEqual(phase['source_sha256'], hashlib.sha256(Path(phase['source']).read_bytes()).hexdigest())
             self.assertEqual(phase['script_sha256'], hashlib.sha256(Path(phase['script']).read_bytes()).hexdigest())
@@ -2851,7 +2910,7 @@ class AndroidClampChecks(unittest.TestCase):
         for binding in proof['ref_bindings']:
             self.assertEqual(binding['snapshot']['sha256'], hashlib.sha256(Path(binding['snapshot']['path']).read_bytes()).hexdigest())
             self.assertEqual(binding['png_bracket']['sha256'], hashlib.sha256(Path(binding['png_bracket']['png']).read_bytes()).hexdigest())
-        self.assertEqual(69, len([e for e in self.events if e.get('shot')]))
+        self.assertEqual(71, len([e for e in self.events if e.get('shot')]))
         selection = next(phase for phase in proof['phases'] if phase['phase'] == 'select-watermark')
         tap = runner.parse_script(Path(selection['source']))[0]
         self.assertEqual('press', tap['command'])
@@ -3148,7 +3207,7 @@ class AndroidExportFileChecks(unittest.TestCase):
         for row in rows:
             command,inp=row['command'],row['input'];self.calls.append(command)
             if command=='fill':self.text=inp['text']
-            if command=='press' and inp['target'].get('selector')=='role="textview" label="Export to the album"':self.exported=True
+            if command=='press' and inp['target'].get('selector')=='id="sharedComposeExportPrimary"':self.exported=True
             if command=='screenshot':setup.write_png(Path(inp['path']),2,2,lambda y:b'\x11\x22\x33'*2)
             data=self.snapshot() if command=='snapshot' else {}
             log.write(json.dumps({'success':True,'data':{'total':1,'executed':1,'results':[{'step':1,'command':command,'ok':True,'data':data}]}})+'\n')
@@ -3239,6 +3298,111 @@ class AndroidExportFileChecks(unittest.TestCase):
         proof=json.loads(next((self.root/'run').glob('scripts/*/export-file.json')).read_text())
         self.assertFalse(self.deleted);self.assertEqual('claimed',proof['cleanup'])
         self.assertFalse(proof['private_restored']);self.restore.assert_called_once();self.release.assert_called_once()
+
+
+class AndroidUiRefreshHarnessChecks(unittest.TestCase):
+    """Android harness readers of the refreshed editor (UI refresh 4-Z onward)."""
+
+    def gate(self, dump):
+        clock, reads = [0.0], []
+        def tick():
+            clock[0] += 1
+            return clock[0]
+        def read(serial):
+            reads.append(dump)
+            return dump
+        with patch.object(setup, 'android_frame_hash', return_value=b'same'), \
+                patch.object(setup, 'android_ui_xml', side_effect=read), \
+                patch.object(setup.time, 'time', side_effect=tick), patch.object(setup.time, 'sleep'):
+            try:
+                setup.android_wait_editor_ready('fake-serial')
+            finally:
+                self.assertTrue(reads, 'the gate must read a real dump')
+
+    def test_editor_gate_needs_the_primary_test_id_and_no_launch_or_about_marker(self):
+        editor = '<node resource-id="sharedComposeSaveButton" text="" content-desc=""/><node text="Export"/>'
+        self.gate(editor)
+        # A label alone is not the editor; About or Launch markers beside the id are not either.
+        for wrong in ('<node text="Export"/>', '<node text="Save"/>',
+                      editor + '<node text="Version"/>', editor + '<node text="Choose images"/>'):
+            with self.subTest(dump=wrong):
+                with self.assertRaisesRegex(ValueError, 'need id sharedComposeSaveButton'):
+                    self.gate(wrong)
+
+    def test_content_entry_is_pressable_only_through_its_one_known_control(self):
+        def snap(*nodes):
+            return {'nodes': list(nodes)}
+        wrapper = {'index': 1, 'parentIndex': None, 'identifier': 'watermarkTextContent'}
+        inner = {'index': 2, 'parentIndex': 1, 'identifier': 'editorPanel-content-text', 'hittable': True}
+        self.assertTrue(runner._content_entry_hittable(snap(wrapper, inner), wrapper))
+        self.assertFalse(runner._content_entry_hittable(snap(wrapper, dict(inner, hittable=None)), wrapper))
+        self.assertFalse(runner._content_entry_hittable(snap(wrapper, inner, dict(inner, index=3)), wrapper))
+        self.assertFalse(runner._content_entry_hittable(snap(wrapper, dict(inner, identifier='other')), wrapper))
+        icon = {'index': 4, 'parentIndex': None, 'identifier': 'watermarkTextTemplateIcon'}
+        button = {'index': 5, 'parentIndex': 4, 'identifier': 'editorPanel-content-templateList', 'hittable': True}
+        self.assertTrue(runner._content_entry_hittable(snap(icon, button), icon))
+        self.assertTrue(runner._content_entry_hittable(snap(dict(wrapper, hittable=True)), dict(wrapper, hittable=True)))
+
+    def test_template_row_is_pressable_through_one_untagged_apply_area(self):
+        row = {'index': 1, 'parentIndex': None, 'identifier': 'templateRow-1'}
+        area = {'index': 2, 'parentIndex': 1, 'identifier': None, 'hittable': True}
+        delete = {'index': 3, 'parentIndex': 1, 'identifier': 'templateDeleteButton-1', 'hittable': True}
+        self.assertTrue(runner._template_row_hittable({'nodes': [row, area, delete]}, row))
+        self.assertFalse(runner._template_row_hittable({'nodes': [row, delete]}, row))
+        self.assertFalse(runner._template_row_hittable({'nodes': [row, area, dict(area, index=4)]}, row))
+
+
+class IosPhotosPreconditionChecks(unittest.TestCase):
+    """iOS setup reads the simulator's Photos decision and never writes it."""
+    UDID = 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE'
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.devices = Path(self.temp.name) / 'simulators'
+        (self.devices / self.UDID / 'data').mkdir(parents=True)
+        self.stack = contextlib.ExitStack()
+        self.stack.enter_context(patch.object(setup, 'IOS_SIMULATOR_DEVICES', self.devices))
+        self.addCleanup(self.temp.cleanup)
+        self.addCleanup(self.stack.close)
+
+    def test_decided_states_pass_and_are_read_only(self):
+        for decisions in ({'kTCCServicePhotos': 0, 'kTCCServicePhotosAdd': 2},
+                          {'kTCCServicePhotos': 3}, {'kTCCServicePhotos': 2}):
+            with self.subTest(decisions=decisions):
+                db = write_fake_ios_tcc(self.devices, self.UDID, decisions)
+                before = db.read_bytes()
+                setup.ios_require_photos_decided(self.UDID)
+                self.assertEqual(before, db.read_bytes())
+
+    def test_undecided_states_fail_with_the_preparation_commands(self):
+        with self.assertRaisesRegex(ValueError, 'Photos precondition is unmet.*simctl privacy'):
+            setup.ios_require_photos_decided(self.UDID)  # no TCC.db yet: never asked
+        for decisions in ({'kTCCServicePhotosAdd': 2}, {'kTCCServicePhotos': 0},
+                          {'kTCCServicePhotos': 0, 'kTCCServicePhotosAdd': 0}):
+            with self.subTest(decisions=decisions):
+                write_fake_ios_tcc(self.devices, self.UDID, decisions)
+                with self.assertRaisesRegex(ValueError, 'Photos precondition is unmet'):
+                    setup.ios_require_photos_decided(self.UDID)
+
+    def test_unknown_simulator_and_other_clients_do_not_count(self):
+        with self.assertRaisesRegex(ValueError, 'no CoreSimulator data directory'):
+            setup.ios_require_photos_decided('BBBBBBBB-BBBB-CCCC-DDDD-EEEEEEEEEEEE')
+        db = write_fake_ios_tcc(self.devices, self.UDID, {'kTCCServicePhotos': 2})
+        import sqlite3
+        connection = sqlite3.connect(db)
+        connection.execute("UPDATE access SET client = 'com.example.other'")
+        connection.commit()
+        connection.close()
+        self.assertEqual({'kTCCServicePhotos': None, 'kTCCServicePhotosAdd': None},
+                         setup.ios_photos_authorization(self.UDID))
+
+    def test_ios_setup_stops_before_touching_the_app_when_undecided(self):
+        with patch.object(setup, 'simctl') as simctl, patch.object(setup, 'SETUP_BACKUPS', Path(self.temp.name) / 'locks'):
+            with self.assertRaisesRegex(ValueError, 'Photos precondition is unmet'):
+                setup.apply_setup('editor', platform='ios', folder=Path(self.temp.name) / 'evidence',
+                                  marker='edge', udid=self.UDID)
+            simctl.assert_not_called()
+        self.assertEqual([], list((Path(self.temp.name) / 'locks').glob('*.lock')))
 
 if __name__ == '__main__':
     unittest.main()

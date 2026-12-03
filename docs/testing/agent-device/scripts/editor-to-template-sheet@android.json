@@ -50,7 +50,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextTemplateIcon\""
+        "selector": "id=\"editorPanel-content-templateList\""
       }
     }
   },
@@ -89,7 +89,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"templateAddButton\""
+        "selector": "id=\"editorPanel-content-templateAdd\""
       }
     }
   },
@@ -183,7 +183,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextTemplateIcon\""
+        "selector": "id=\"editorPanel-content-templateList\""
       }
     }
   },
@@ -278,7 +278,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextTemplateIcon\""
+        "selector": "id=\"editorPanel-content-templateList\""
       }
     }
   },
@@ -394,7 +394,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextTemplateIcon\""
+        "selector": "id=\"editorPanel-content-templateList\""
       }
     }
   },

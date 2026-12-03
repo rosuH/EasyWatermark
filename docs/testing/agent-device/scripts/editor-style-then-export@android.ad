@@ -19,8 +19,8 @@ press id="editorTool-color"
 wait id="colorSwatch-FF000000"
 press id="colorSwatch-FF000000"
 press id="sharedComposeSaveButton"
-wait "label=\"Output format\""
-press value="PNG"
-press value="Export to the album"
+wait id="sharedComposeExportSheet"
+press id="sharedComposeExportFormat-PNG"
+press id="sharedComposeExportPrimary"
 wait "label=\"Processed 1 · Succeeded 1 · Failed 0\"" 90000
 close

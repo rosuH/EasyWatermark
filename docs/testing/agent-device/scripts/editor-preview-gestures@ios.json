@@ -240,6 +240,16 @@
     }
   },
   {
+    "command": "press",
+    "input": {
+      "target": {
+        "kind": "point",
+        "x": 120,
+        "y": 259
+      }
+    }
+  },
+  {
     "command": "wait",
     "input": {
       "selector": "id=\"previewWatermarkTarget\"",
@@ -249,7 +259,7 @@
   {
     "command": "wait",
     "input": {
-      "absent": "id=\"previewEditText\"",
+      "absent": "id=\"watermarkTextEditField\"",
       "timeoutMs": 3000
     }
   },
@@ -361,7 +371,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "label=\"PNG, PNG\""
+        "selector": "id=\"sharedComposeExportFormat-PNG\""
       }
     }
   },

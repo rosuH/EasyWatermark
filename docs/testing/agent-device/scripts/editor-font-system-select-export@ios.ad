@@ -24,7 +24,8 @@ type "Times New Roman" --delay-ms 100
 wait "id=\"editorFontSearch\" value=\"Times New Roman\" visible" 15000
 wait "id=\"editorFontEntry-system:ios:Times New Roman\"" 15000
 press "id=\"editorFontEntry-system:ios:Times New Roman\""
-wait label="Selected" 15000
+# UI refresh: the chosen row reads "Selected" as its accessibility value (EwmFontRow stateDescription), not a separate checkmark label.
+wait "id=\"editorFontEntry-system:ios:Times New Roman\" value=\"Selected\"" 15000
 # The font list has no Done: a pick applies at once; close returns to the panel.
 press id="editorDockLibraryClose"
 wait id="editorFontEntryRow"
@@ -32,8 +33,8 @@ wait text "Times New Roman" 15000
 wait 500
 press id="sharedComposeSaveButton"
 wait "id=\"sharedComposeExportSheet\" visible" 20000
-press "label=\"PNG, PNG\""
+press id="sharedComposeExportFormat-PNG"
 press id="sharedComposeExportPrimary"
 wait "id=\"sharedComposeExportCounts\" label=\"Processed 3 · Succeeded 3 · Failed 0\" visible" 90000
-wait "id=\"sharedComposeExportPrimary\" label=\"Share, Share\" visible" 15000
+wait "id=\"sharedComposeExportPrimary\" label=\"Share\" visible" 15000
 close
