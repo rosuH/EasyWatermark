@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -82,7 +83,8 @@ import org.jetbrains.compose.resources.stringResource
  * A number you can read exactly and type (ValueField page): the end of a slider row on Pointer
  * density. Mono digits, [unit] (`°`, `%`) after the number. Enter or leaving the field commits;
  * the input is corrected to the nearest valid value in [valueRange] on [step] (never an error) and
- * [onCommit] gets it, then the text is selected for the next entry. Esc restores the committed
+ * [onCommit] gets it, then the text is selected for the next entry; the soft keyboard's Done
+ * commits the same way and then leaves the field, so the keyboard closes. Esc restores the committed
  * text; ↑ ↓ step (⇧ ten steps) and commit at once.
  *
  * [contentDescription] is the accessible name, the same as the slider row's label. [highlighted]: the slider is being
@@ -148,7 +150,8 @@ sealed interface EwmHexChip {
 /**
  * The colour's hex value (ValueField `--hex`): `#` and six digits, upper case, read from the start,
  * with an optional colour [chip]. Input is corrected on commit: `#`, `0x` and spaces dropped, three
- * digits expanded (3a7 → 33AA77); anything else restores the committed colour. [color]'s alpha is
+ * digits expanded (3a7 → 33AA77); anything else restores the committed colour (Done then keeps
+ * the field focused, the text selected for another try). [color]'s alpha is
  * ignored (the picker has no alpha channel); [onCommit] receives an opaque colour. [chipTestTag]
  * tags the chip itself (the button that opens the picker), apart from [modifier]'s field.
  */
@@ -170,7 +173,7 @@ fun EwmHexField(
         correct = { text ->
             val parsed = ewmParseHexInput(text)
             if (parsed != null && parsed != currentRgb) onCommit(Color(0xFF000000.toInt() or parsed))
-            ewmFormatHex(parsed ?: currentRgb)
+            parsed?.let(::ewmFormatHex)
         },
         stepBy = null,
         contentDescription = contentDescription,
@@ -203,12 +206,13 @@ private class ChipSpec(val color: Color, val toggle: EwmHexChip.Toggle?, val tes
 /**
  * The shared box of both fields: the input is the ground (focus ring, hover), unit / prefix / chip
  * drawn on it, digits left to right even in a mirrored layout. [correct] commits a typed text and
- * returns the text to show; [stepBy] (numbers only) steps by ±units and commits.
+ * returns the text to show, or null when the text is rejected (the committed text comes back);
+ * [stepBy] (numbers only) steps by ±units and commits.
  */
 @Composable
 private fun CommitField(
     committedText: String,
-    correct: (String) -> String,
+    correct: (String) -> String?,
     stepBy: ((String, Int) -> String)?,
     contentDescription: String,
     modifier: Modifier,
@@ -244,6 +248,7 @@ private fun CommitField(
     val padEnd = sp.space8 + (if (unit != null) ch else 0.dp)
     val width = ch * digits + sp.space8 * 2 + lead
 
+    val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(TextFieldValue(committedText)) }
     // The user typed since the last commit (Enter, Done, Esc, a step). A clean draft follows the
@@ -322,7 +327,7 @@ private fun CommitField(
                                     showSelected(committedText); true
                                 }
                                 Key.Enter, Key.NumPadEnter -> {
-                                    showSelected(correct(draftText())); true
+                                    showSelected(correct(draftText()) ?: committedText); true
                                 }
                                 Key.DirectionUp, Key.DirectionDown -> {
                                     val step = stepBy ?: return@onPreviewKeyEvent false
@@ -337,7 +342,14 @@ private fun CommitField(
                     textStyle = textStyle,
                     singleLine = true,
                     keyboardOptions = keyboard,
-                    keyboardActions = KeyboardActions(onDone = { showSelected(correct(draftText())) }),
+                    // The soft keyboard's Done (hardware Enter is handled above and keeps focus for
+                    // the next entry): commit, then let go of focus so the keyboard closes. A
+                    // rejected value keeps focus with the committed text selected, as Enter does.
+                    keyboardActions = KeyboardActions(onDone = {
+                        val accepted = correct(draftText())
+                        showSelected(accepted ?: committedText)
+                        if (accepted != null) focusManager.clearFocus()
+                    }),
                     interactionSource = source,
                     cursorBrush = SolidColor(colors.accentText),
                     // Padding inside the decoration, so a click anywhere on the box focuses the input.

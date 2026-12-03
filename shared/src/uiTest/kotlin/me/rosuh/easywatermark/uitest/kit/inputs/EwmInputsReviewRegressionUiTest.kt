@@ -18,9 +18,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -270,6 +272,81 @@ class EwmInputsReviewRegressionUiTest {
             onNodeWithTag("p0").performKeyInput { pressKey(Key.DirectionRight) }
             waitForIdle()
             onNodeWithTag("p1").assertIsFocused()
+        }
+    }
+
+    // endregion
+
+    // region 6 — the soft keyboard's Done commits and lets the keyboard go; Enter and a rejected value keep focus
+
+    private fun androidx.compose.ui.test.ComposeUiTest.hexInput() = onAllNodes(hasSetTextAction()).onFirst()
+
+    @Test
+    fun hexField_done_withAValidValue_commitsAndReleasesFocus() {
+        var color by mutableStateOf(Color(0xFFFFB800))
+        val commits = mutableListOf<Color>()
+        runKitTest(content = {
+            EwmHexField(color, { commits += it; color = it }, "色值")
+        }) {
+            hexInput().requestFocus()
+            hexInput().performTextReplacement("00D1FF")
+            hexInput().performImeAction()
+            waitForIdle()
+            assertEquals(listOf(Color(0xFF00D1FF)), commits)
+            hexInput().assertIsNotFocused()
+            assertEquals("00D1FF", hexInput().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        }
+    }
+
+    @Test
+    fun hexField_done_withARejectedValue_keepsFocus_andTheCommittedColourSelected() {
+        var color by mutableStateOf(Color(0xFFFFB800))
+        val commits = mutableListOf<Color>()
+        runKitTest(content = {
+            EwmHexField(color, { commits += it; color = it }, "色值")
+        }) {
+            hexInput().requestFocus()
+            hexInput().performTextReplacement("zzz")
+            hexInput().performImeAction()
+            waitForIdle()
+            assertTrue(commits.isEmpty(), "a rejected value committed $commits")
+            assertEquals(Color(0xFFFFB800), color)
+            hexInput().assertIsFocused()
+            val config = hexInput().fetchSemanticsNode().config
+            assertEquals("FFB800", config[SemanticsProperties.EditableText].text)
+            assertEquals(TextRange(0, 6), config[SemanticsProperties.TextSelectionRange])
+        }
+    }
+
+    @Test
+    fun hexField_hardwareEnter_commitsAndKeepsFocusForTheNextEntry() {
+        var color by mutableStateOf(Color(0xFFFFB800))
+        runKitTest(theme = KitTheme.DarkPointer, content = {
+            EwmHexField(color, { color = it }, "色值")
+        }) {
+            hexInput().requestFocus()
+            hexInput().performTextReplacement("00D1FF")
+            hexInput().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(Color(0xFF00D1FF), color)
+            hexInput().assertIsFocused()
+            assertEquals(TextRange(0, 6), hexInput().fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        }
+    }
+
+    @Test
+    fun valueField_done_commitsAndReleasesFocus() {
+        var value by mutableFloatStateOf(20f)
+        runKitTest(content = {
+            EwmValueField(value, { value = it }, "大小", valueRange = 0f..100f)
+        }) {
+            val field = onNodeWithContentDescription("大小")
+            field.requestFocus()
+            field.performTextReplacement("140")
+            field.performImeAction()
+            waitForIdle()
+            assertEquals(100f, value)
+            field.assertIsNotFocused()
         }
     }
 
