@@ -1,6 +1,6 @@
 # ADR-0047: macOS traffic lights sit on the toolbar's centre line (FlatLaf native library)
 
-**Status:** Proposed (2026-12-02) — pending owner sign-off
+**Status:** Accepted (owner 2026-12-03)
 **Date:** 2026-12-02
 **Owner decision:** “按 A 做” (lights on the toolbar's centre line, equal left and top margins) and “先用 FlatLaf 做本地原型”; the owner confirmed leaving full screen by hand
 **Related:** ADR-0026 (large-window presentation), ADR-0031 / ADR-0034 (Desktop packaging and release), ADR-0042 (design system baseline), ADR-0046 (Desktop toolbar and menus)
