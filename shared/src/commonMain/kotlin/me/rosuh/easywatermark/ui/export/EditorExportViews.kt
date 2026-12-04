@@ -467,12 +467,15 @@ private fun ExportThumbnail(panel: EditorExportPanel, item: EditorExportItem) {
         custom(item)
     } else {
         // ADR-0028: the product thumb by source path, decoded off the main thread; the box has the
-        // photo's own aspect, so the whole photo shows.
+        // photo's own aspect, so the whole photo shows. Each change of the row's state is an
+        // export that read the photo again: a thumb that could not load then (an unreadable source
+        // that Retry failed now exports) loads again instead of staying blank.
         ProductAsyncImage(
             thumb = ProductThumb(ref = item.ref, maxEdgePx = ProductThumb.UI_THUMB_MAX_EDGE),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
+            reloadKey = item.state,
         )
     }
 }
