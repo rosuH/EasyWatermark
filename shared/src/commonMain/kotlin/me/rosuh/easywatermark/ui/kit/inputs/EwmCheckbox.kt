@@ -29,6 +29,7 @@ import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
@@ -92,6 +93,7 @@ fun EwmCheckbox(
                     Modifier
                         .ewmTargetOverhang()
                         .triStateToggleable(state, source, indication = null, enabled = enabled, role = Role.Checkbox, onClick = onClick)
+                        .ewmInteractionGuard(source)
                         .ewmMinimumTarget()
                 } else {
                     Modifier

@@ -30,8 +30,8 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
  * Put it right AFTER the gesture modifier and before the visible size, so the gesture node (hit
  * area and semantics bounds) is the grown box while the ground, indication and focus ring follow
  * the visible box:
- * `Modifier.clickable(source, indication = null) { … }.ewmMinimumTarget().size(visible)
- *   .ewmFocusRing(source, shape).background(ground, shape).indication(source, rememberEwmIndication(shape))`.
+ * `Modifier.clickable(source, indication = null) { … }.ewmInteractionGuard(source).ewmMinimumTarget()
+ *   .size(visible).ewmFocusRing(source, shape).background(ground, shape).indication(source, rememberEwmIndication(shape))`.
  * Before the gesture modifier it would only reserve layout space: the hit area would stay small
  * for a mouse (the platform's own touch expansion covers fingers only).
  *

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
@@ -101,6 +102,7 @@ fun EwmSwitch(
                     Modifier
                         .ewmTargetOverhang()
                         .toggleable(checked, source, indication = null, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+                        .ewmInteractionGuard(source)
                         .ewmMinimumTarget()
                 } else {
                     Modifier

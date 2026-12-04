@@ -41,6 +41,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
@@ -131,6 +132,7 @@ fun EwmTemplateRow(
                 )
                 .ewmTooltipTrigger(tooltip, enabled && pointer && cut, touchLongPress = false)
                 .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onApply)
+                .ewmInteractionGuard(source)
                 // The name is the whole template; the drawn text may be cut (two lines, "…").
                 .semantics { contentDescription = text }
                 // Inset: the list around the rows clips.

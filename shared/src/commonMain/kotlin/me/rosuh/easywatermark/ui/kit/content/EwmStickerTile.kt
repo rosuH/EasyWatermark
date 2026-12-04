@@ -80,6 +80,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSelectionMark
@@ -310,6 +311,7 @@ private fun StickerCell(
 
     val gesture = when {
         checkable -> Modifier.toggleable(checked, source, indication = null, role = Role.Checkbox) { onClick() }
+            .ewmInteractionGuard(source)
         onLongClick != null && enabled && radio -> Modifier
             .semantics { selected = showApplied }
             // The long-press haptic comes from the window's haptics (guide 05 "长按"), not Compose's own.
@@ -324,8 +326,11 @@ private fun StickerCell(
                 hapticFeedbackEnabled = false,
                 onClick = onClick,
             )
+            .ewmInteractionGuard(source)
         radio -> Modifier.selectable(showApplied, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .ewmInteractionGuard(source)
         else -> Modifier.combinedClickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .ewmInteractionGuard(source)
     }
     val cellSize = when (shape) {
         EwmStickerTileShape.Square -> Modifier.fillMaxWidth().aspectRatio(1f).heightIn(min = density.target)

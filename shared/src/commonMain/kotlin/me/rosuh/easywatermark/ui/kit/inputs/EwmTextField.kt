@@ -37,6 +37,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmIndication
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -213,6 +214,7 @@ fun EwmTextFieldDisplay(
         modifier
             .semantics { this.contentDescription = if (value.isEmpty()) contentDescription else "$contentDescription, $value" }
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .ewmInteractionGuard(source)
             // 40 high, a 48 target: it sits in the dock's 48 row.
             .ewmMinimumTarget()
             .fillMaxWidth()

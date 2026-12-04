@@ -35,6 +35,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmContentColor
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmDelayedBusy
@@ -145,6 +146,7 @@ fun EwmButton(
                     onClick()
                 }
             }
+            .ewmInteractionGuard(source)
             .ewmMinimumTarget()
             .then(
                 when {

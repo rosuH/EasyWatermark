@@ -23,6 +23,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
@@ -97,8 +98,10 @@ fun EwmIconButton(
 
     val gesture = if (checked != null) {
         Modifier.toggleable(checked, source, indication = null, enabled = enabled, role = Role.Switch) { onClick() }
+            .ewmInteractionGuard(source)
     } else {
         Modifier.clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .ewmInteractionGuard(source)
     }
     val tip = if (tooltip) rememberEwmTooltipState(enabled) else null
     Box(

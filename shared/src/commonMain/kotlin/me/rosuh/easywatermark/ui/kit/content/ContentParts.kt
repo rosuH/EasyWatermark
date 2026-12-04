@@ -28,6 +28,7 @@ import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 
@@ -108,6 +109,7 @@ internal fun ContentRemoveBadge(
             // tabindex="-1" in the page: never a Tab stop.
             .focusProperties { canFocus = false }
             .clickable(source, indication = null, role = Role.Button, onClick = onClick)
+            .ewmInteractionGuard(source)
             .ewmMinimumTarget(),
         contentAlignment = Alignment.Center,
     ) {

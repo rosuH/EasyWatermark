@@ -34,6 +34,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmContentColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSwitch
@@ -91,6 +92,7 @@ fun EwmListRow(
     val shape = RoundedCornerShape(LocalEwmDensity.current.radius)
     val gesture = if (onClick != null) {
         Modifier.clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .ewmInteractionGuard(source)
     } else {
         Modifier
     }
@@ -144,7 +146,9 @@ fun EwmListSwitchRow(
     // How much the touch switch is taller than the row's content box (row-touch minus its padding).
     val overlap = size.controlSmTouch - (size.rowTouch - space.space12 * 2)
     RowFrame(
-        modifier = modifier.toggleable(checked, source, indication = null, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
+        modifier = modifier
+            .toggleable(checked, source, indication = null, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .ewmInteractionGuard(source),
         source = source,
         shape = shape,
         interactive = enabled,

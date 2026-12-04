@@ -50,6 +50,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
@@ -183,6 +184,7 @@ private fun ClearButton(label: String, size: Dp, icon: Dp, enabled: Boolean, mod
         modifier
             .semantics { contentDescription = label }
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .ewmInteractionGuard(source)
             .ewmMinimumTarget()
             .size(size)
             .ewmFocusRing(source, shape)

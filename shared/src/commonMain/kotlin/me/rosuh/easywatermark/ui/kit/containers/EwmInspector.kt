@@ -67,6 +67,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmHairline
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmPanelSwitch
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
@@ -582,6 +583,7 @@ private fun <T> GroupToggle(
     val interactive = if (collapsible) {
         Modifier
             .toggleable(expanded, source, indication = null, role = Role.Button, onValueChange = onExpandedChange)
+            .ewmInteractionGuard(source)
             .semantics { stateDescription = if (expanded) expandedLabel else collapsedLabel }
             .ewmMinimumTarget()
     } else {

@@ -41,6 +41,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSingleLine
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
@@ -109,6 +110,7 @@ fun EwmFontRow(
         modifier
             .fillMaxWidth()
             .selectable(selected, source, indication = null, enabled = available, role = Role.RadioButton, onClick = onClick)
+            .ewmInteractionGuard(source)
             .semantics { if (state != null) stateDescription = state }
             .heightIn(min = density.row)
             .ewmFocusRing(source, shape, inset = true)
@@ -179,6 +181,7 @@ fun EwmFontRowTrigger(
         modifier
             .fillMaxWidth()
             .clickable(source, indication = null, role = Role.Button, onClick = onClick)
+            .ewmInteractionGuard(source)
             .semantics { this.contentDescription = contentDescription }
             .heightIn(min = if (pointer) EwmTheme.size.controlPointer else EwmTheme.size.controlMdTouch)
             .ewmFocusRing(source, shape)

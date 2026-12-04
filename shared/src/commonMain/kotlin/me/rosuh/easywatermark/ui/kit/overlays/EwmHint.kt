@@ -29,6 +29,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeOut
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -115,6 +116,7 @@ private fun HintRow(
                     // The hit area reaches the target without growing the caption row (Hint page `__dismiss`).
                     .ewmTargetOverhang()
                     .clickable(source, indication = null, role = Role.Button, onClick = onDismissRequest)
+                    .ewmInteractionGuard(source)
                     .ewmMinimumTarget(),
                 contentAlignment = Alignment.Center,
             ) {

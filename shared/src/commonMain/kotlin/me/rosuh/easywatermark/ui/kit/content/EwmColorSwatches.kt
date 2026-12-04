@@ -51,6 +51,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
@@ -221,6 +222,7 @@ fun EwmColorSwatch(
     Box(
         modifier
             .selectable(selected, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .ewmInteractionGuard(source)
             .semantics { this.contentDescription = contentDescription }
             .ewmMinimumTarget()
             .size(metrics.cellWidth, metrics.cellHeight)

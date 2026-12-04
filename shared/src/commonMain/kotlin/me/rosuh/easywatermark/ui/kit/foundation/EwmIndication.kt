@@ -68,11 +68,14 @@ fun EwmStateLayer.pressedColor(colors: EwmColors): Color = when (this) {
  * ADR-0044-D12: the only press / hover feedback in the kit. While the interaction source reports
  * hover it paints [hover] in [shape], while pressed [pressed], each fading in and out over
  * `dur-fast` with `ease-standard` (instant under [me.rosuh.easywatermark.ui.theme.MotionPolicy.Off]).
- * No ripple, no scale, no travel. Hover only ever comes from a pointer.
+ * No ripple, no scale, no travel. Hover only ever comes from a pointer. The gesture modifier that
+ * feeds the source carries an [ewmInteractionGuard] right after it, so a touch never leaves the
+ * hover or pressed ground behind (this node is given a filtered view of the source and cannot
+ * correct it itself).
  *
  * It paints over whatever was drawn before it in the modifier chain and under everything after it,
- * so put the control's resting ground first: `Modifier.background(ground, shape).clickable(source,
- * indication = rememberEwmIndication(shape))`, or `.indication(source, …)` after the ground.
+ * so put the control's resting ground first: `Modifier.clickable(source, indication = null)
+ * .ewmInteractionGuard(source) … .background(ground, shape).indication(source, rememberEwmIndication(shape))`.
  */
 @Stable
 class EwmIndication(

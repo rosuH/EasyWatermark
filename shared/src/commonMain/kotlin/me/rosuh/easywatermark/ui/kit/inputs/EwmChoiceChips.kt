@@ -51,6 +51,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
@@ -222,6 +223,7 @@ private fun Chip(
         modifier
             .semantics { contentDescription = text }
             .selectable(selected, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .ewmInteractionGuard(source)
             .ewmMinimumTarget()
             .height(height)
             .widthIn(max = ChipMaxWidth)
@@ -256,6 +258,7 @@ private fun AddChip(label: String, enabled: Boolean, height: Dp, insetRing: Bool
     Row(
         Modifier
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .ewmInteractionGuard(source)
             .ewmMinimumTarget()
             .height(height)
             .ewmFocusRing(source, shape, inset = insetRing)

@@ -77,6 +77,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -341,8 +342,10 @@ fun EwmMenuScope.EwmMenuItem(
     }
     val gesture = if (checked != null) {
         Modifier.selectable(chosen, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = choose)
+            .ewmInteractionGuard(source)
     } else {
         Modifier.clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = choose)
+            .ewmInteractionGuard(source)
     }
     Row(
         modifier

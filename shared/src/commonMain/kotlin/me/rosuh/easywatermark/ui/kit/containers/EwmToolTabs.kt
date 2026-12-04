@@ -46,6 +46,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
@@ -166,6 +167,7 @@ fun EwmToolTabItem(
     Column(
         modifier
             .selectable(selected, source, indication = null, role = Role.Tab, onClick = onClick)
+            .ewmInteractionGuard(source)
             .ewmMinimumTarget()
             .heightIn(min = density.target)
             .ewmFocusRing(source, shape),

@@ -73,6 +73,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmIndication
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -414,6 +415,7 @@ private fun Chip(chip: ChipSpec, size: Dp, enabled: Boolean, modifier: Modifier)
                 if (toggle.expanded) collapse { toggle.onToggle(); true } else expand { toggle.onToggle(); true }
             }
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = toggle.onToggle)
+            .ewmInteractionGuard(source)
             .ewmMinimumTarget(),
         contentAlignment = Alignment.Center,
     ) {

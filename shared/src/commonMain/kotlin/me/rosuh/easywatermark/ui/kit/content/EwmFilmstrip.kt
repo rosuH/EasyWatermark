@@ -69,6 +69,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmColumnPositions
 import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
@@ -145,7 +146,7 @@ fun EwmFilmstripCell(
     val gesture = when {
         failed -> Modifier.clickable(source, indication = null, role = Role.Button, onClick = onClick)
         else -> Modifier.selectable(showSelected, source, indication = null, enabled = !pending, role = Role.RadioButton, onClick = onClick)
-    }
+    }.ewmInteractionGuard(source)
     val itemHovered by itemHover.collectIsHoveredAsState()
     val cellHovered by source.collectIsHoveredAsState()
     Box(modifier.hoverable(itemHover)) {
@@ -255,6 +256,7 @@ fun EwmFilmstripAddCell(
     Box(
         modifier
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .ewmInteractionGuard(source)
             .semantics { contentDescription = label }
             .size(if (vertical) metrics.cellLong else metrics.cellShort, if (vertical) metrics.cellShort else metrics.cellLong)
             .ewmFocusRing(source, shape, inset = true),

@@ -50,6 +50,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
@@ -270,6 +271,7 @@ private fun Segment(
             .then(if (option.showLabel) Modifier else Modifier.semantics { contentDescription = option.label })
             .then(if (tip != null) Modifier.ewmTooltipTrigger(tip, enabled, touchLongPress = false) else Modifier)
             .selectable(selected, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .ewmInteractionGuard(source)
             .padding(vertical = blockInset)
             .ewmFocusRing(source, shape)
             .background(ground, shape)
