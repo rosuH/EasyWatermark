@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.uitest.kit.containers
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -20,6 +21,12 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -28,7 +35,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.containers.EwmDock
+import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspector
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorList
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorPage
@@ -38,6 +48,8 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorTabbed
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorWidth
 import me.rosuh.easywatermark.ui.kit.containers.EwmToolTab
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
+import me.rosuh.easywatermark.ui.theme.EwmSize
+import me.rosuh.easywatermark.ui.theme.EwmSpace
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
@@ -129,6 +141,67 @@ class EwmInspectorUiTest {
             onNodeWithText("Font").performClick()
             onNodeWithText("panel font").assertIsDisplayed()
             onAllNodes(hasText("panel adjust")).assertCountEquals(0)
+        }
+    }
+
+    /**
+     * One rhythm for the same panels: the short window's tabbed inspector lays a tool's dock rows out
+     * as the phone dock does — 48 rows 0 apart, `space-8` above and below — so a panel looks the same
+     * in portrait, split screen and landscape.
+     */
+    @Test
+    fun tabbed_laysThePanelOutWithTheDocksRhythm() {
+        val row = EwmSize.Default.rowTouch
+        val pad = EwmSpace.Default.space8
+        val tabs = sections.map { EwmToolTab(it.value, it.title, it.icon) }
+        val rows: @androidx.compose.runtime.Composable () -> Unit = {
+            Column(Modifier.testTag("rows")) {
+                repeat(3) { EwmDockRow(Modifier.testTag("row$it")) { EwmText("row $it") } }
+            }
+        }
+        // Unclipped: the scroll viewport clips getBoundsInRoot.
+        fun androidx.compose.ui.test.ComposeUiTest.box(tag: String): androidx.compose.ui.unit.DpRect {
+            val node = onNodeWithTag(tag).fetchSemanticsNode()
+            val d = node.layoutInfo.density.density
+            val left = (node.positionInRoot.x / d).dp
+            val top = (node.positionInRoot.y / d).dp
+            return androidx.compose.ui.unit.DpRect(left, top, left + (node.size.width / d).dp, top + (node.size.height / d).dp)
+        }
+        fun androidx.compose.ui.test.ComposeUiTest.assertRowsZeroApart(where: String) {
+            val bounds = (0..2).map { box("row$it") }
+            bounds.forEach { assertEquals(row.value, (it.bottom - it.top).value, 0.5f, "$where: a 48 row") }
+            bounds.zipWithNext().forEach { (a, b) -> assertEquals(a.bottom.value, b.top.value, 0.5f, "$where: rows 0 apart") }
+        }
+        // The phone dock: its 1 px line, space-8, the rows, space-8 (dock-panel 160).
+        var dockAbove = 0f
+        var dockBelow = 0f
+        runKitTest(size = DpSize(480.dp, 600.dp), motion = MotionPolicy.Off, content = {
+            Box(Modifier.width(390.dp)) {
+                EwmDock(tabs, "font", {}, panel = { rows() }, modifier = Modifier.testTag("dock"))
+            }
+        }) {
+            assertRowsZeroApart("dock")
+            val dock = onNodeWithTag("dock").getBoundsInRoot()
+            val panel = box("rows")
+            dockAbove = (panel.top - dock.top - 1.dp).value
+            dockBelow = EwmSize.Default.dockPanel.value - dockAbove - (panel.bottom - panel.top).value
+        }
+        assertEquals(pad.value, dockAbove, 0.5f)
+        assertEquals(pad.value, dockBelow, 0.5f)
+        // The tabbed inspector, short enough that the panel scrolls: space-8 above at the top,
+        // space-8 below once scrolled to the end.
+        runKitTest(size = DpSize(480.dp, 250.dp), motion = MotionPolicy.Off, content = {
+            EwmInspectorTabbed(tabs, "font", {}, footer = { EwmText("export button") }) { rows() }
+        }) {
+            assertRowsZeroApart("tabbed")
+            val viewport = onNode(hasScrollAction() and hasAnyDescendant(hasTestTag("rows")))
+            val viewportBox = viewport.getBoundsInRoot()
+            assertEquals(dockAbove, (box("rows").top - viewportBox.top).value, 0.5f, "tabbed: space above the rows")
+            viewport.performTouchInput { swipeUp() }
+            waitForIdle()
+            val end = box("rows")
+            assertTrue(end.bottom < viewportBox.bottom, "the panel scrolled to its end")
+            assertEquals(dockBelow, (viewportBox.bottom - end.bottom).value, 0.5f, "tabbed: space below the rows")
         }
     }
 

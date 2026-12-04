@@ -276,10 +276,19 @@ private fun DockPanelFrame(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = EwmTheme.size.dockPanel)
-            .padding(horizontal = LocalEwmDensity.current.gutter, vertical = EwmTheme.space.space8),
+            .ewmDockPanelPadding(),
         content = content,
     )
 }
+
+/**
+ * A dock panel's rhythm around its rows: the side gutter and `space-8` above and below; the rows
+ * themselves stand 0 apart. Shared by the phone dock and the tabbed inspector, so a panel looks the
+ * same in portrait, split screen and landscape.
+ */
+@Composable
+internal fun Modifier.ewmDockPanelPadding(): Modifier =
+    padding(horizontal = LocalEwmDensity.current.gutter, vertical = EwmTheme.space.space8)
 
 @Composable
 private fun DockLibrary(

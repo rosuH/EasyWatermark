@@ -205,7 +205,8 @@ internal val LabelFontStep = 1.sp
 private fun FitLabel(text: String, style: TextStyle, color: Color) {
     EwmText(
         text,
-        Modifier.fillMaxWidth(),
+        // space-2 each side: neighbouring names stay at least 4 apart in long languages.
+        Modifier.fillMaxWidth().padding(horizontal = EwmTheme.space.space2),
         style = style,
         color = color,
         textAlign = TextAlign.Center,

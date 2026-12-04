@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
@@ -58,7 +60,9 @@ object ContentStickerToolPanel : EditorToolPanel {
         val reload by rememberUpdatedState(binding.onReload)
         LaunchedEffect(Unit) { reload() }
         EwmDockRow(span = EwmDockRowSpan.Double) {
-            StickerRow(context, Modifier.weight(1f))
+            // Under the mode track at the distance text mode's field keeps (its 40 box sits space-4
+            // into its 48 row), not centred in the double row; the row below stays empty.
+            StickerRow(context, Modifier.weight(1f).align(Alignment.Top).padding(top = EwmTheme.space.space4))
         }
     }
 }

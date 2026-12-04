@@ -28,7 +28,7 @@ import org.jetbrains.compose.resources.stringResource
  * A segmented control fills what it is given (equal shares, labels stepping down, then stacking),
  * so it has no natural width to measure; this reads it from the same parts the control draws:
  * per segment the side padding, the "Aa" glyph, the gap and the label (paint) or at least a target
- * (weights), plus the track's inset on both sides.
+ * (weights), plus the track's inset on both sides and between neighbouring segments.
  */
 @Composable
 internal fun FontStyleRow(
@@ -51,8 +51,9 @@ internal fun FontStyleRow(
         val gap = if (pointer) space.space4 else space.space8
         val pad = space.space8 * 2
         val inset = space.space2 * 2
-        val paintWidth = (pad + glyph + gap + label) * 2 + inset
-        val weightWidth = max(density.target, pad + glyph) * WeightCount + inset
+        val between = space.space2
+        val paintWidth = (pad + glyph + gap + label) * PaintCount + inset + between * (PaintCount - 1)
+        val weightWidth = max(density.target, pad + glyph) * WeightCount + inset + between * (WeightCount - 1)
         paintWidth to weightWidth
     }
     StyleRowLayout(natural.first, natural.second, space.space8, space.space4, modifier.heightIn(min = density.row)) {
@@ -103,4 +104,5 @@ private fun StyleRowLayout(
 
 /** The "Aa" specimen the segments draw (a type sample, not copy). */
 private const val GlyphSample = "Aa"
+private const val PaintCount = 2
 private const val WeightCount = 4

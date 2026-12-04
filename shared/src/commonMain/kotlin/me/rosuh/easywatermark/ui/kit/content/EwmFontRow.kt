@@ -42,6 +42,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
+import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSingleLine
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
@@ -182,6 +183,8 @@ fun EwmFontRowTrigger(
             .fillMaxWidth()
             .clickable(source, indication = null, role = Role.Button, onClick = onClick)
             .ewmInteractionGuard(source)
+            // 40 high on Touch, a 48 target: it sits in the dock's 48 row (as EwmTextFieldDisplay).
+            .ewmMinimumTarget()
             .semantics { this.contentDescription = contentDescription }
             .heightIn(min = if (pointer) EwmTheme.size.controlPointer else EwmTheme.size.controlMdTouch)
             .ewmFocusRing(source, shape)

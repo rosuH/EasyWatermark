@@ -30,6 +30,16 @@ Each item can be signed or rejected on its own unless it names a dependency. An 
 - **0043-D9 (R20, from guide 07; the row does not say this)** — In the input state, the template-list button swaps the keyboard area for the template list at the keyboard's last height. Inside the input state, picking a template replaces the draft and returns to the keyboard; Cancel still restores the original. Whether a confirmation is shown follows 0046-D8. Editing a template uses the same state, titled "Edit template", and the photo does not follow it. Open point: the swap needs the IME height on Android and iOS. Desktop has none, so it needs a fixed fallback height. Depends on D7.
 - **0043-D10 (no sign-off row; from guide 07)** — On phone, the template list opens in the expanded dock instead of a sheet. Its title row ends in a + icon button for adding a template. Depends on D6.
 
+### Amendment 2026-12-04 — panel density on Touch (owner: “选 A”)
+
+On the owner's iPhone the Font panel read as crowded: three 40 dp bars 8 dp apart, and two neighbouring segments looked glued. The design system's own table disagrees with itself here: `dock-panel` is three 48 dp rows plus 8 above and below, which leaves 8 dp between 40 dp bodies, while the spacing table gives `space-12` between rows. The owner was shown the current panel, A (segmented track 32 dp, panel stays 160 dp) and B (rows 12 dp apart, panel 184 dp) side by side and chose A. This amendment records that choice only; the rest of this ADR keeps its status.
+
+- **0043-A1 — Segmented track is `control-sm-touch` (32 dp) on Touch.** The selected block is 28 dp with `radius-sm` inside the `radius-md` track; the hit target stays 48 dp. The panel stays 160 dp (D2 unchanged) and the photo keeps its size. In the Font panel the gaps become 12 / 12 / 16 / 16 dp. Pointer density is unchanged.
+- **0043-A2 — Segments sit `space-2` apart** inside the track, on Touch and Pointer, as stacked segments already do. Reason: `pressed` and `selected` share one colour, so two neighbours in a filled state merged into one block.
+- **0043-A3 — One rhythm.** The short-window tabbed inspector lays a tool's panel out as the dock does; the font row's trigger gets the 48 dp target; the sticker row sits the same distance under the mode switch as the text row; tool-tab labels keep `space-2` on each side.
+
+Not decided here: the Adjust panel's angle scale sitting close to the tool tabs, the sticker row's long action names in some languages, and the Color panel's density. The published design system still shows the 40 dp track; it needs the same change.
+
 ## What does not change
 
 - The watermark config model, the render pipeline and the live two-layer preview (ADR-0033). Slider ticks still must not re-decode the focus source.

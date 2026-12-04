@@ -7,11 +7,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,7 +32,11 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChipsLayout
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentGlyph
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
+import me.rosuh.easywatermark.ui.theme.EwmSize
+import me.rosuh.easywatermark.ui.theme.EwmSpace
 import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.MotionPolicy
+import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertClickFires
 import me.rosuh.easywatermark.uitest.kit.assertClickIgnored
 import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
@@ -124,6 +131,69 @@ class EwmChoiceUiTest {
         // Focus followed the choice, so the next key moves on from there.
         onNodeWithTag(tag(1)).performKeyInput { pressKey(Key.MoveEnd) }
         onNodeWithTag(tag(2)).assertIsSelected()
+    }
+
+    /** ADR-0043-A1: side by side, neighbouring segments stand the track's inset (`space-2`) apart, on Touch and Pointer. */
+    @Test
+    fun segmented_sideBySide_neighboursStandTheInsetApart() {
+        listOf(KitTheme.DarkTouch, KitTheme.DarkPointer).forEach { theme ->
+            runKitTest(theme, motion = MotionPolicy.Off, content = {
+                EwmSegmentedControl(
+                    listOf(EwmSegment(0, "a"), EwmSegment(1, "b"), EwmSegment(2, "c"), EwmSegment(3, "d")),
+                    0, {}, "gaps",
+                    modifier = Modifier.width(EwmTheme.size.inspectorS),
+                    itemTestTag = tag,
+                )
+            }) {
+                val bounds = (0..3).map { onNodeWithTag(tag(it)).getBoundsInRoot() }
+                bounds.zipWithNext().forEach { (a, b) ->
+                    assertEquals(EwmSpace.Default.space2.value, (b.left - a.right).value, 0.5f, "$theme: gap between $a and $b")
+                }
+                // The shares stay equal with the gaps taken out first.
+                val widths = bounds.map { (it.right - it.left).value }
+                assertTrue(widths.max() - widths.min() <= 1f, "$theme: equal shares, got $widths")
+            }
+        }
+    }
+
+    /**
+     * ADR-0043-A1: on Touch the visible track is `control-sm-touch` 32 with a 28 selected block,
+     * centred in a 48 hit area; Pointer keeps its 28 track (24 block) in a 28 target. Read from the
+     * pixels at the segment's leading edge (clear of the label): not `surface` = the track, neither
+     * `surface` nor `field` = the selected block.
+     */
+    @Test
+    fun segmented_trackIs32OnTouch_blockIs28_hitAreaStays48() {
+        listOf(
+            Triple(KitTheme.DarkTouch, EwmSize.Default.controlSmTouch, EwmSize.Default.targetTouch),
+            Triple(KitTheme.DarkPointer, EwmSize.Default.controlSmPointer, EwmSize.Default.targetPointer),
+        ).forEach { (theme, track, target) ->
+            runKitTest(theme, motion = MotionPolicy.Off, content = {
+                EwmSegmentedControl(
+                    listOf(EwmSegment(0, "JPEG"), EwmSegment(1, "PNG")),
+                    0, {}, "format",
+                    modifier = Modifier.width(EwmTheme.size.inspectorS),
+                    itemTestTag = tag,
+                )
+            }) {
+                waitForIdle()
+                val node = onNodeWithTag(tag(0)).fetchSemanticsNode()
+                val px = node.layoutInfo.density.density
+                assertEquals(target.value * px, node.size.height.toFloat(), 0.5f, "$theme: hit height")
+                onNodeWithTag(tag(1)).assertMinimumTarget(theme.density)
+                val colors = theme.colors
+                listOf(0, 1).forEach { index ->
+                    val map = onNodeWithTag(tag(index)).captureToImage().toPixelMap()
+                    val x = (12 * px).toInt()
+                    val column = (0 until map.height).map { map[x, it] }
+                    val trackRows = column.count { it != colors.surface }
+                    assertEquals(track.value * px, trackRows.toFloat(), 1f, "$theme segment $index: track height")
+                    val blockRows = column.count { it != colors.surface && it != colors.field }
+                    val block = if (index == 0) track - EwmSpace.Default.space2 * 2 else 0.dp
+                    assertEquals(block.value * px, blockRows.toFloat(), 1f, "$theme segment $index: selected block height")
+                }
+            }
+        }
     }
 
     @Test

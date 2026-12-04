@@ -61,6 +61,7 @@ import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
+import me.rosuh.easywatermark.ui.theme.EwmSize
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTestHost
 import me.rosuh.easywatermark.uitest.kit.KitTheme
@@ -283,6 +284,26 @@ class EditorPhoneShellUiTest {
         waitForIdle()
         assertEquals(listOf<WatermarkConfigChange>(WatermarkConfigChange.Text("© EasyWatermark")), shell.changes.filterIsInstance<WatermarkConfigChange.Text>())
         node(EditorTestTags.TypingDone).assertDoesNotExist()
+    }
+
+    /**
+     * Content panel: the sticker row sits under the 32 mode track at the distance text mode's 40
+     * field keeps (12), top-aligned in its double row rather than centred (20+); the panel keeps its
+     * three rows (48 + 96).
+     */
+    @Test
+    fun contentBodiesSitTheSameDistanceUnderTheModeTrack() = runShell { shell ->
+        val size = EwmSize.Default
+        fun ComposeUiTest.trackBottom() = node(EditorTestTags.ContentModeRow).getBoundsInRoot().bottom - (size.targetTouch - size.controlSmTouch) / 2
+        val field = node(EditorTestTags.panelControl(EditorTool.Content, "text")).getBoundsInRoot()
+        val textGap = field.top + (size.targetTouch - size.controlMdTouch) / 2 - trackBottom()
+        assertEquals(12f, textGap.value, 0.5f, "text field under the track")
+        runOnIdle { shell.waterMark = shell.waterMark.copy(markMode = WatermarkMode.Image) }
+        waitForIdle()
+        val stickerGap = node(EditorTestTags.panelControl(EditorTool.Content, "stickerRow")).getBoundsInRoot().top - trackBottom()
+        assertEquals(textGap.value, stickerGap.value, 0.5f, "sticker row under the track")
+        val panel = node(EditorTestTags.panel(EditorTool.Content)).getBoundsInRoot()
+        assertEquals((size.rowTouch * 3).value, (panel.bottom - panel.top).value, 0.5f, "the mode row and a double row")
     }
 
     @Test

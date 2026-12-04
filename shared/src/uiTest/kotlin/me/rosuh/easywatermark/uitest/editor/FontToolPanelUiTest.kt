@@ -2,12 +2,14 @@
 
 package me.rosuh.easywatermark.uitest.editor
 
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -22,6 +24,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -38,7 +42,11 @@ import me.rosuh.easywatermark.ui.FontPanelEvent
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
+import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.EwmSize
+import me.rosuh.easywatermark.ui.theme.EwmSpace
 import me.rosuh.easywatermark.uitest.kit.KitTheme
+import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 
 /**
  * The Font panel and the font list inside the real phone shell (UI refresh 4B; EditorPhoneStyle,
@@ -77,6 +85,52 @@ class FontToolPanelUiTest {
         // The trigger names the font (System default) for screen readers.
         val described = tagged("editorFontEntryRow").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription]
         assertEquals(listOf("Choose watermark font: System default"), described)
+    }
+
+    /**
+     * ADR-0043-A1 (方案 A): the panel keeps `dock-panel` 160 (three 48 rows, 0 apart, `space-8`
+     * above and below); its three bodies — the 40 trigger and the two 32 tracks — stand 12 / 12 /
+     * 16 / 16 apart. Read from the pixels of one column through all three (clear of their text):
+     * not `surface` = a body. The trigger's hit area is the full 48 target (as the text field's).
+     */
+    @Test
+    fun panelKeeps160_bodiesStand12_12_16_16Apart_triggerIsATarget() = runFontColorShell { _ ->
+        openFont()
+        val row = EwmSize.Default.rowTouch
+        val pad = EwmSpace.Default.space8
+        val panel = tagged(EditorTestTags.panel(EditorTool.Font)).getBoundsInRoot()
+        assertEquals((row * 3).value, (panel.bottom - panel.top).value, 0.5f, "three 48 rows")
+        listOf(fontRow, paint, weight).map { tagged(it).getBoundsInRoot() }.let { rows ->
+            rows.forEach { assertEquals(row.value, (it.bottom - it.top).value, 0.5f, "a 48 row: $it") }
+            rows.zipWithNext().forEach { (a, b) -> assertEquals(a.bottom.value, b.top.value, 0.5f, "rows 0 apart") }
+        }
+        val dock = tagged(EditorTestTags.Dock).getBoundsInRoot()
+        // The dock's 1 px line, then the frame: space-8, the rows, space-8, then the tool tabs.
+        assertEquals((dock.top + 1.dp + pad).value, panel.top.value, 0.5f, "space-8 above the rows")
+        val tabs = tagged(EditorTestTags.tool(EditorTool.Font)).getBoundsInRoot()
+        assertTrue(tabs.top >= panel.bottom + pad - 0.5.dp, "space-8 under the rows: rows end ${panel.bottom}, tabs start ${tabs.top}")
+        assertEquals(EwmSize.Default.dockPanel.value, (panel.bottom + pad - (panel.top - pad)).value, 0.5f, "dock-panel 160")
+
+        val node = tagged(EditorTestTags.Dock).fetchSemanticsNode()
+        val px = node.layoutInfo.density.density
+        val map = tagged(EditorTestTags.Dock).captureToImage().toPixelMap()
+        val stroke = tagged(EditorTestTags.panelControl(EditorTool.Font, "paint-stroke")).getBoundsInRoot()
+        val x = ((stroke.left + 12.dp - dock.left).value * px).toInt()
+        val from = ((panel.top - pad - dock.top).value * px).toInt()
+        val to = ((panel.bottom + pad - dock.top).value * px).toInt()
+        val surface = KitTheme.DarkTouch.colors.surface
+        // Alternating runs from the frame's top: gap, body, gap, body, gap, body, gap.
+        val runs = mutableListOf<Int>()
+        var last: Boolean? = null
+        for (y in from until to) {
+            val body = map[x, y] != surface
+            if (body == last) runs[runs.lastIndex]++ else runs += 1
+            last = body
+        }
+        val dp = runs.map { (it / px).roundToInt() }
+        assertEquals(listOf(12, 40, 12, 32, 16, 32, 16), dp, "gap / trigger / gap / fill-stroke track / gap / weights track / gap at x=$x")
+
+        tagged("editorFontEntryRow").assertMinimumTarget(EwmDensity.Touch)
     }
 
     @Test

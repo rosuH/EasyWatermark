@@ -201,8 +201,6 @@ fun <T> EwmInspectorTabbed(
     page: @Composable () -> Unit = {},
     panel: @Composable ColumnScope.(T) -> Unit,
 ) {
-    val space = EwmTheme.space
-    val gutter = LocalEwmDensity.current.gutter
     val panelSwitch = ewmPanelSwitch()
     InspectorFrame(modifier, width) { hovered ->
         DrillSwitch(pageKey, page) {
@@ -220,12 +218,9 @@ fun <T> EwmInspectorTabbed(
                         transitionSpec = { panelSwitch },
                         label = "EwmInspectorTabbedPanel",
                     ) { tool ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = gutter, end = gutter, top = space.space4, bottom = space.space12),
-                            verticalArrangement = Arrangement.spacedBy(space.space4),
-                        ) { panel(tool) }
+                        // The dock's panel rhythm (rows 0 apart, space-8 above and below): one look in
+                        // portrait, split screen and landscape.
+                        Column(Modifier.fillMaxWidth().ewmDockPanelPadding()) { panel(tool) }
                     }
                 }
                 EwmInspectorFooter(content = footer)

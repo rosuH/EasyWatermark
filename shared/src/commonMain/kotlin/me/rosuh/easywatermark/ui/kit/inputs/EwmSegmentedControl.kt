@@ -96,7 +96,10 @@ class EwmSegment<K>(
  * row (`--stacked`). [fill] false (the way of working at the end of an inspector group's title
  * row, the page's "no `ewm-grow`"): each segment takes its own width, at least a target, and the
  * group never stacks. The component is a full target tall (48 on Touch) with the visible track
- * centred in it, so every segment's hit area is the full target without overlapping its neighbours.
+ * (`control-sm-touch` 32 on Touch, `control-sm-pointer` 28 on Pointer) centred in it, so every
+ * segment's hit area is the full target without overlapping its neighbours. Side by side the
+ * segments stand the track's inset (`space-2`) apart, as stacked ones do, so the chosen block never
+ * touches its neighbour's pressed or hovered ground.
  *
  * [itemTestTag] tags each segment for tests; [interactionSources] (one per option) are for the
  * catalog's static hover / pressed / focused states.
@@ -116,7 +119,8 @@ fun <K> EwmSegmentedControl(
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
     val sp = EwmTheme.space
-    val trackHeight = if (pointer) EwmTheme.size.controlSmPointer else EwmTheme.size.controlMdTouch
+    // ADR-0043-A1: the Touch track is `control-sm-touch` 32 (a 28 block inside it); the hit area stays the target.
+    val trackHeight = if (pointer) EwmTheme.size.controlSmPointer else EwmTheme.size.controlSmTouch
     val inset = sp.space2
     val hitHeight = maxOf(density.target, trackHeight)
     val segmentShape = RoundedCornerShape(if (pointer) EwmTheme.radius.radiusXs else EwmTheme.radius.radiusSm)
@@ -146,11 +150,11 @@ fun <K> EwmSegmentedControl(
         },
     ) {
         val bounded = fill && constraints.hasBoundedWidth
-        // Side by side every segment gets an equal share; stack when a label at the smallest step
-        // still overflows its share.
+        // Side by side every segment gets an equal share of the track inside its inset and the
+        // inset-wide gaps between segments; stack when a label at the smallest step still overflows its share.
         val stacked = remember(items, maxWidth, labelStyle, localDensity, bounded) {
             if (!bounded) return@remember false
-            val share = (maxWidth - inset * 2) / count
+            val share = (maxWidth - inset * 2 - inset * (count - 1)) / count
             items.any { option ->
                 if (!option.showLabel) return@any false
                 val leadPx = when {
@@ -216,6 +220,8 @@ fun <K> EwmSegmentedControl(
                     .then(drawTrack)
                     .padding(horizontal = inset)
                     .selectableGroup(),
+                // The track's inset between neighbours too: segments never touch.
+                horizontalArrangement = Arrangement.spacedBy(inset),
             ) {
                 for (i in 0 until count) {
                     val share = if (bounded) Modifier.weight(1f) else Modifier
