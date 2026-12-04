@@ -10,7 +10,12 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -40,6 +45,7 @@ import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmDock
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspector
+import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorCaretTag
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorList
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorPage
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorRow
@@ -52,6 +58,8 @@ import me.rosuh.easywatermark.ui.theme.EwmSize
 import me.rosuh.easywatermark.ui.theme.EwmSpace
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
+import me.rosuh.easywatermark.uitest.kit.assertNoTravel
+import me.rosuh.easywatermark.uitest.kit.assertTravels
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
@@ -92,6 +100,68 @@ class EwmInspectorUiTest {
             onNodeWithText("rows of font").assertIsDisplayed()
         }
     }
+
+    // Guide 05 / ADR-0044: the caret's turn is travel. The caret's tag sits inside its rotation
+    // layer, so its bounds in root grow at any angle between 0 and 90 degrees (a square turned
+    // part-way), and its image shows the angle it is drawn at.
+
+    @Test
+    fun caret_underReducedMotion_standsAtItsFinalAngleFromTheFirstFrame() {
+        val expanded = mutableStateMapOf("content" to true, "font" to true, "adjust" to true)
+        runKitTest(size = size, motion = MotionPolicy.Reduced, content = { inspector(expanded) }) {
+            waitForIdle()
+            val open = caretImage()
+            val (frames, settled) = caretFramesWhile { expanded["content"] = false }
+            assertTrue(!settled.sameAs(open), "the caret did not turn when its group folded")
+            frames.forEachIndexed { i, frame ->
+                assertTrue(frame.sameAs(settled), "caret not at its folded angle on frame ${i + 1}")
+            }
+            assertNoTravel(EwmInspectorCaretTag) { expanded["content"] = true }
+            assertTrue(caretImage().sameAs(open), "the caret did not turn back when its group opened")
+        }
+    }
+
+    @Test
+    fun caret_underFullMotion_turnsThroughTheAnglesBetween() {
+        val expanded = mutableStateMapOf("content" to true, "font" to true, "adjust" to true)
+        runKitTest(size = size, motion = MotionPolicy.Full, content = { inspector(expanded) }) {
+            assertTravels(EwmInspectorCaretTag) { expanded["content"] = false }
+            assertTravels(EwmInspectorCaretTag) { expanded["content"] = true }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun inspector(expanded: MutableMap<String, Boolean>) = EwmInspector(
+        sections,
+        isExpanded = { expanded.getValue(it) },
+        onExpandedChange = { key, value -> expanded[key] = value },
+    ) { key -> EwmInspectorRow { EwmText("rows of $key") } }
+
+    /** The first group's caret as drawn now. */
+    private fun ComposeUiTest.caretImage(): PixelMap =
+        onAllNodesWithTag(EwmInspectorCaretTag, useUnmergedTree = true)[0].captureToImage().toPixelMap()
+
+    /** Pauses the clock, runs [change], records the caret on each of [count] frames, then lets it settle. */
+    private fun ComposeUiTest.caretFramesWhile(count: Int = 12, change: () -> Unit): Pair<List<PixelMap>, PixelMap> {
+        waitForIdle()
+        mainClock.autoAdvance = false
+        val frames = mutableListOf<PixelMap>()
+        try {
+            runOnUiThread(change)
+            repeat(count) {
+                mainClock.advanceTimeByFrame()
+                frames += caretImage()
+            }
+        } finally {
+            mainClock.autoAdvance = true
+        }
+        waitForIdle()
+        return frames to caretImage()
+    }
+
+    private fun PixelMap.sameAs(other: PixelMap): Boolean =
+        width == other.width && height == other.height &&
+            (0 until width).all { x -> (0 until height).all { y -> this[x, y] == other[x, y] } }
 
     @Test
     fun wideWindow_headersAreNotButtons() = runKitTest(size = size, content = {

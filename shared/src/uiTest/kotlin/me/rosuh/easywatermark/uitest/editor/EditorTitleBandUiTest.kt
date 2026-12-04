@@ -227,16 +227,31 @@ class EditorTitleBandUiTest {
         run(phone, KitTheme.DarkTouch, EditorTitleBarInsets.None) {
             val l = layout()
             assertEquals(DpRect(4.dp, 2.dp, 52.dp, 50.dp), l.back)
-            assertEquals(DpRect(269.dp, 2.dp, 374.dp, 50.dp), l.export)
+            assertExportAtTheEnd(l, top = 2.dp, right = 374.dp, bottom = 50.dp)
             assertEquals(DpRect(0.dp, 52.dp, 390.dp, 559.dp), l.stage)
             assertEquals(DpRect(0.dp, 623.dp, 390.dp, 844.dp), l.dock)
         }
         run(narrow, KitTheme.DarkPointer, EditorTitleBarInsets.None) {
             val l = layout()
             assertEquals(DpRect(8.dp, 8.dp, 40.dp, 40.dp), l.back)
-            assertEquals(DpRect(521.dp, 8.dp, 604.dp, 40.dp), l.export)
+            assertExportAtTheEnd(l, top = 8.dp, right = 604.dp, bottom = 40.dp)
             assertEquals(DpRect(0.dp, 48.dp, 620.dp, 515.dp), l.stage)
             assertEquals(DpRect(0.dp, 591.dp, 620.dp, 800.dp), l.dock)
         }
+    }
+
+    /**
+     * Export's row and end exactly. Its start is the end minus the "Export" label's width, which the
+     * platform's default UI font sets (macOS and the Linux CI runner differ), so only its order:
+     * after Add more images, which follows Back, with a width of its own.
+     */
+    private fun ComposeUiTest.assertExportAtTheEnd(l: Layout, top: Dp, right: Dp, bottom: Dp) {
+        val export = l.export
+        val add = bounds("sharedComposeAddMoreButton")
+        assertEquals(top, export.top, "Export's top: $export")
+        assertEquals(bottom, export.bottom, "Export's bottom: $export")
+        assertEquals(right, export.right, "Export's end: $export")
+        assertTrue(l.back.right <= add.left && add.right <= export.left, "Back, Add, Export in order: ${l.back} $add $export")
+        assertTrue(export.left < export.right, "Export has a width: $export")
     }
 }

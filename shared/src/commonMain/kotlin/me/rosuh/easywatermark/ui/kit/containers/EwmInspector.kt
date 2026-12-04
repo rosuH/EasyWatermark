@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
@@ -41,6 +42,7 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -81,6 +83,8 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
+import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
 import org.jetbrains.compose.resources.stringResource
 
 /** The inspector's three widths, picked by the screen from the window width (`bp-inspector-m` 1280, `bp-inspector-l` 1920). */
@@ -558,6 +562,9 @@ private fun GroupHeader(toggle: @Composable () -> Unit, trailing: @Composable ()
     }
 }
 
+/** Test tag on a collapsible group header's caret (inside its rotation layer). */
+internal const val EwmInspectorCaretTag = "ewm-inspector-caret"
+
 @Composable
 private fun <T> GroupToggle(
     section: EwmInspectorSection<T>,
@@ -599,12 +606,23 @@ private fun <T> GroupToggle(
         if (collapsible) {
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val folded = if (rtl) 90f else -90f
-            val angle by animateFloatAsState(if (expanded) 0f else folded, ewmTween(EwmTheme.motion.durQuick))
+            val target = if (expanded) 0f else folded
+            // The turn is travel (guide 05, ADR-0044): under Reduced and Off the caret stands at
+            // its target from the frame the state changes, not a frame later through the animation.
+            val travel = motionAllowsTravel(LocalMotionPolicy.current)
+            val angle by animateFloatAsState(
+                target,
+                if (travel) ewmTween(EwmTheme.motion.durQuick) else snap(),
+                label = "ewm-inspector-caret",
+            )
             EwmIcon(
                 EwmIcons.CaretDown,
                 EwmTheme.size.iconBadge,
                 contentDescription = null,
-                modifier = Modifier.graphicsLayer { rotationZ = angle },
+                // The tag sits inside the layer, so the caret's bounds in root follow its turn.
+                modifier = Modifier
+                    .graphicsLayer { rotationZ = if (travel) angle else target }
+                    .testTag(EwmInspectorCaretTag),
                 tint = ink,
             )
         }
