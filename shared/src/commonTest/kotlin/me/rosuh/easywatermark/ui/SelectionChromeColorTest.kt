@@ -1,6 +1,7 @@
 package me.rosuh.easywatermark.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.ui.theme.EwmDarkColors
 import me.rosuh.easywatermark.ui.theme.EwmLightColors
@@ -86,6 +87,52 @@ class SelectionChromeColorTest {
         assertTrue(okLabDistance(accent, 0xFFFF8C00.toInt()) < SELECTION_CHROME_CLOSE_DISTANCE)
         assertTrue(okLabDistance(accent, 0xFFB8860B.toInt()) >= SELECTION_CHROME_CLOSE_DISTANCE)
         assertTrue(okLabDistance(accent, 0xFFFFFFFF.toInt()) >= SELECTION_CHROME_CLOSE_DISTANCE)
+    }
+
+    @Test
+    fun accentChromeKeepsTheOriginalHalos() {
+        listOf(gold, EwmLightColors.accentText).forEach { accent ->
+            val halo = resolveSelectionChromeHalo(accent, accent)
+            assertEquals(Color.Black, halo.color)
+            assertEquals(Color.Black.copy(alpha = 0.34f), halo.line)
+            assertEquals(Color.Black.copy(alpha = 0.42f), halo.mark)
+            assertEquals(Color.Black.copy(alpha = 0.30f), halo.guide)
+            assertEquals(0.dp, halo.extraWidth)
+            assertEquals(2.2.dp, 2.2.dp + halo.extraWidth)
+            assertEquals(accent, halo.filledBorder)
+        }
+    }
+
+    @Test
+    fun lightNeutralChromeGetsAStrongBlackHalo() {
+        // Dark set: `ink` #F2F2F2 on a white photo reads only through its halo.
+        val halo = resolveSelectionChromeHalo(ink, gold)
+        assertEquals(Color.Black, halo.color)
+        assertStrongHalo(halo)
+        assertEquals(Color.Black.copy(alpha = halo.markAlpha), halo.filledBorder)
+    }
+
+    @Test
+    fun darkNeutralChromeGetsAStrongWhiteHalo() {
+        // Light set: `ink` #161616 on a black photo needs the white inverse.
+        val halo = resolveSelectionChromeHalo(EwmLightColors.ink, EwmLightColors.accentText)
+        assertEquals(Color.White, halo.color)
+        assertStrongHalo(halo)
+        assertEquals(Color.White.copy(alpha = halo.markAlpha), halo.filledBorder)
+    }
+
+    @Test
+    fun neutralChromeFromTheResolverGetsTheNeutralHalo() {
+        val chrome = chrome(0xFFFFB800)
+        assertEquals(Color.Black, resolveSelectionChromeHalo(chrome, gold).color)
+        assertTrue(resolveSelectionChromeHalo(chrome, gold).lineAlpha > 0.34f)
+    }
+
+    private fun assertStrongHalo(halo: SelectionChromeHalo) {
+        assertTrue(halo.lineAlpha in 0.6f..0.7f, "line ${halo.lineAlpha}")
+        assertTrue(halo.markAlpha > halo.lineAlpha, "mark ${halo.markAlpha}")
+        assertTrue(halo.guideAlpha >= 0.6f, "guide ${halo.guideAlpha}")
+        assertTrue(halo.extraWidth > 0.dp && halo.extraWidth <= 0.5.dp, "width ${halo.extraWidth}")
     }
 
     @Test

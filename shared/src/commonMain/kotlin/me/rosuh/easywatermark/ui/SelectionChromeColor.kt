@@ -1,6 +1,9 @@
 package me.rosuh.easywatermark.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.cbrt
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -44,6 +47,66 @@ internal fun resolveSelectionChromeColor(
 
 /** OKLab distance below which the chrome counts as close to the watermark; see [resolveSelectionChromeColor]. */
 internal const val SELECTION_CHROME_CLOSE_DISTANCE: Float = 0.12f
+
+/**
+ * The under-strokes ("halos") drawn beneath the selection chrome's lines so they read on any photo,
+ * and the edge of its filled surfaces (the handle while transforming, the angle HUD once snapped).
+ *
+ * Accent chrome keeps the original light black halos ([ACCENT]). Neutral chrome (`ink`, see
+ * [resolveSelectionChromeColor]) is near-white or near-black and vanishes on a photo of the same
+ * lightness, so the halo carries it there: the opposite of the chrome (black under a light chrome,
+ * white under a dark one), much stronger and slightly wider, and its filled surfaces take a halo
+ * edge instead of a same-coloured one.
+ */
+internal data class SelectionChromeHalo(
+    /** Opaque halo colour; the alphas below apply to it. */
+    val color: Color,
+    /** Under the frame and the tiled (REPEAT) hairline. */
+    val lineAlpha: Float,
+    /** Under the corner brackets, the tiled corner ticks and the transform cross. */
+    val markAlpha: Float,
+    /** Under the snap guides. */
+    val guideAlpha: Float,
+    /** Added to every halo stroke width; the coloured line widths stay. */
+    val extraWidth: Dp,
+    /** Border of the filled chrome surfaces. */
+    val filledBorder: Color,
+) {
+    val line: Color get() = color.copy(alpha = lineAlpha)
+    val mark: Color get() = color.copy(alpha = markAlpha)
+    val guide: Color get() = color.copy(alpha = guideAlpha)
+
+    companion object {
+        /** Halo values under accent chrome, unchanged from before the neutral fallback. */
+        fun accent(chrome: Color): SelectionChromeHalo = SelectionChromeHalo(
+            color = Color.Black,
+            lineAlpha = 0.34f,
+            markAlpha = 0.42f,
+            guideAlpha = 0.30f,
+            extraWidth = 0.dp,
+            filledBorder = chrome,
+        )
+    }
+}
+
+/**
+ * Halo for [chrome], the colour [resolveSelectionChromeColor] picked from [accent] and the neutral.
+ * Accent chrome keeps [SelectionChromeHalo.accent]; any other chrome is the neutral fallback and
+ * gets the strong inverse halo. Black or white follows the chrome's relative luminance against
+ * 0.179, where black and white text on it reach the same WCAG contrast.
+ */
+internal fun resolveSelectionChromeHalo(chrome: Color, accent: Color): SelectionChromeHalo {
+    if (chrome == accent) return SelectionChromeHalo.accent(chrome)
+    val inverse = if (chrome.luminance() > 0.179f) Color.Black else Color.White
+    return SelectionChromeHalo(
+        color = inverse,
+        lineAlpha = 0.66f,
+        markAlpha = 0.76f,
+        guideAlpha = 0.60f,
+        extraWidth = 0.4.dp,
+        filledBorder = inverse.copy(alpha = 0.76f),
+    )
+}
 
 /** OKLab distance of two colours' opaque RGB (alpha ignored), for tests and tuning. */
 internal fun okLabDistance(a: Int, b: Int): Float = OkLab.of(a).distanceTo(OkLab.of(b))

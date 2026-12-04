@@ -644,6 +644,11 @@ internal fun InteractiveOverlayPreview(
         val selectionColor = remember(accentText, neutralText, shownTextArgb) {
             resolveSelectionChromeColor(accentText, neutralText, shownTextArgb)
         }
+        // Under-strokes and filled-surface edge: the original light black halos under the accent,
+        // a strong inverse halo under the neutral chrome so it reads on a photo of its own lightness.
+        val selectionHalo = remember(selectionColor, accentText) {
+            resolveSelectionChromeHalo(selectionColor, accentText)
+        }
         // Content on a filled chrome surface (transforming handle, snapped HUD): `on-accent` as
         // before, or `surface` (the inverse of `ink`) once the chrome is neutral.
         val onSelectionColor = if (selectionColor == accentText) MaterialTheme.colorScheme.onPrimary else chromeColor
@@ -919,9 +924,9 @@ internal fun InteractiveOverlayPreview(
                                 right = fit.left + fit.width,
                                 bottom = fit.top + fit.height,
                             ) {
-                                val guideHalo = Color.Black.copy(alpha = 0.30f)
+                                val guideHalo = selectionHalo.guide
                                 val guideFill = selectionColor.copy(alpha = 0.88f)
-                                val guideHaloW = 2.dp.toPx() / zoom
+                                val guideHaloW = (2.dp + selectionHalo.extraWidth).toPx() / zoom
                                 val guideW = 1.dp.toPx() / zoom
                                 if (snapX) {
                                     val cx = fit.left + fit.width / 2f
@@ -939,9 +944,9 @@ internal fun InteractiveOverlayPreview(
                         if (hit != null && fit != null && shownOverlay.alpha > 0.01f && !isTextBlank) {
                             if (shownOverlay.tileMode == WatermarkTileMode.REPEAT) {
                                 // Whole-layer: hairline + corner ticks; no handles on canvas. Same
-                                // dark under-stroke as the single frame so it reads on light and gold content.
-                                val contrastHalo = Color.Black.copy(alpha = 0.34f)
-                                val tickHalo = Color.Black.copy(alpha = 0.42f)
+                                // under-stroke as the single frame so it reads on light and gold content.
+                                val contrastHalo = selectionHalo.line
+                                val tickHalo = selectionHalo.mark
                                 val stroke = Stroke(width = 1.dp.toPx() / zoom)
                                 val left = fit.left
                                 val top = fit.top
@@ -951,7 +956,7 @@ internal fun InteractiveOverlayPreview(
                                     contrastHalo,
                                     Offset(left, top),
                                     Size(fit.width, fit.height),
-                                    style = Stroke(width = 2.2.dp.toPx() / zoom),
+                                    style = Stroke(width = (2.2.dp + selectionHalo.extraWidth).toPx() / zoom),
                                 )
                                 drawRect(
                                     selectionColor.copy(alpha = 0.6f),
@@ -961,7 +966,7 @@ internal fun InteractiveOverlayPreview(
                                 )
                                 val tick = 12.dp.toPx() / zoom
                                 val tickW = 1.5.dp.toPx() / zoom
-                                val tickHaloW = 2.5.dp.toPx() / zoom
+                                val tickHaloW = (2.5.dp + selectionHalo.extraWidth).toPx() / zoom
                                 fun corner(x0: Float, y0: Float, dx: Float, dy: Float) {
                                     drawLine(tickHalo, Offset(x0, y0), Offset(x0 + dx, y0), strokeWidth = tickHaloW, cap = StrokeCap.Square)
                                     drawLine(tickHalo, Offset(x0, y0), Offset(x0, y0 + dy), strokeWidth = tickHaloW, cap = StrokeCap.Square)
@@ -973,8 +978,8 @@ internal fun InteractiveOverlayPreview(
                                 corner(left, bottom, tick, -tick)
                                 corner(right, bottom, -tick, -tick)
                             } else if (frame != null) {
-                                val contrastHalo = Color.Black.copy(alpha = 0.34f)
-                                val bracketHalo = Color.Black.copy(alpha = 0.42f)
+                                val contrastHalo = selectionHalo.line
+                                val bracketHalo = selectionHalo.mark
                                 val topLeftLocal = Offset(
                                     frame.centerCanvas.x - frame.halfW,
                                     frame.centerCanvas.y - frame.halfH,
@@ -988,9 +993,9 @@ internal fun InteractiveOverlayPreview(
                                     8.dp.toPx() / zoom,
                                     min(frame.halfW, frame.halfH) * 0.45f,
                                 )
-                                val haloW = 2.2.dp.toPx() / zoom
+                                val haloW = (2.2.dp + selectionHalo.extraWidth).toPx() / zoom
                                 val lineW = 1.dp.toPx() / zoom
-                                val tickHaloW = 3.dp.toPx() / zoom
+                                val tickHaloW = (3.dp + selectionHalo.extraWidth).toPx() / zoom
                                 val tickW = 2.dp.toPx() / zoom
                                 rotate(degrees = frame.degree, pivot = frame.centerCanvas) {
                                     drawRect(contrastHalo, topLeftLocal, frameSize, style = Stroke(width = haloW))
@@ -1012,7 +1017,7 @@ internal fun InteractiveOverlayPreview(
                                     cornerBracket(rectLeft, rectBottom, tick, -tick)
                                     if (transforming) {
                                         val cross = 5.dp.toPx() / zoom
-                                        val crossHaloW = 2.dp.toPx() / zoom
+                                        val crossHaloW = (2.dp + selectionHalo.extraWidth).toPx() / zoom
                                         val crossW = 1.dp.toPx() / zoom
                                         drawLine(
                                             bracketHalo,
@@ -1405,7 +1410,7 @@ internal fun InteractiveOverlayPreview(
                         icon = rememberVectorPainter(EwmIcons.Rotate.forSize(14.dp)),
                         description = stringResource(Res.string.preview_transform_handle),
                         container = if (transforming) selectionColor else chromeColor.copy(alpha = 0.92f),
-                        border = selectionColor,
+                        border = if (transforming) selectionHalo.filledBorder else selectionColor,
                         tint = if (transforming) onSelectionColor else selectionColor,
                         iconSize = 14.dp,
                         modifier = Modifier.align(AbsoluteAlignment.TopLeft),
@@ -1512,7 +1517,7 @@ internal fun InteractiveOverlayPreview(
                     val deg = hudDegree.roundToInt().let { d -> (d % 360).let { if (it > 180) it - 360 else it } }
                     val hudShape = RoundedCornerShape(EwmTheme.radius.radiusSm)
                     val hudBg = if (angleSnapped) selectionColor.copy(alpha = 0.94f) else chromeColor.copy(alpha = 0.94f)
-                    val hudBorder = if (angleSnapped) selectionColor else selectionColor.copy(alpha = 0.85f)
+                    val hudBorder = if (angleSnapped) selectionHalo.filledBorder else selectionColor.copy(alpha = 0.85f)
                     val hudTextColor = if (angleSnapped) onSelectionColor else selectionColor
                     Layout(
                         content = {
