@@ -10,12 +10,14 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,10 +30,10 @@ import me.rosuh.easywatermark.uitest.kit.KitTheme
 
 /**
  * The inspector's Adjust group in the real five-group inspector (UI refresh 5C; EditorDesktop
- * "检查器的五组", EditorDesktopInspector, Slider, ValueField): size, opacity and the angle ruler
- * write the dock panel's changes (same ranges, units, snapping and tags), every Pointer row ends in
- * its ValueField and takes keys, the tracks of Adjust and Tile share the inspector's label column,
- * and the Touch inspector (tablet) keeps touch rows with a static value.
+ * "检查器的五组", EditorDesktopInspector, Slider, ValueField): the angle ruler, size and opacity
+ * (the dock panel's order) write the dock panel's changes (same ranges, units, snapping and tags),
+ * every Pointer row ends in its ValueField and takes keys, the tracks of Adjust and Tile share the
+ * inspector's label column, and the Touch inspector (tablet) keeps touch rows with a static value.
  */
 class AdjustInspectorGroupUiTest {
     private val size = EditorTestTags.panelControl(EditorTool.Adjust, "size")
@@ -50,9 +52,10 @@ class AdjustInspectorGroupUiTest {
         listOf(size, opacity, angle).forEach {
             onNode(hasTestTag(it) and hasAnyAncestor(hasTestTag(EditorTestTags.panel(EditorTool.Adjust))), useUnmergedTree = true).assertExists()
         }
-        val tops = listOf(size, opacity, angle).map { tagged(it).getBoundsInRoot().top }
-        assertEquals(tops.sorted(), tops, "size · opacity · angle")
-        listOf("editorControl-TextSize", "editorControl-Alpha", "editorControl-Degree").forEach { tagged(it).assertExists() }
+        val tops = listOf(angle, size, opacity).map { tagged(it).getBoundsInRoot().top }
+        assertEquals(tops.sorted(), tops, "angle · size · opacity (the dock panel's order)")
+        val rowTops = listOf("editorControl-Degree", "editorControl-TextSize", "editorControl-Alpha").map { tagged(it).getBoundsInRoot().top }
+        assertEquals(rowTops.sorted(), rowTops, "the old tags' rows: angle · size · opacity")
         assertEquals("14", sliderControl(size).stateText())
         assertEquals("100%", sliderControl(opacity).stateText())
         assertEquals("315°", sliderControl(angle).stateText())
@@ -62,6 +65,30 @@ class AdjustInspectorGroupUiTest {
         listOf("editorControl-TextSize", "editorControl-Alpha", "editorControl-Degree").forEach {
             val row = tagged(it).getBoundsInRoot()
             assertTrue(row.bottom - row.top >= 32.dp, "$it is a Pointer row")
+        }
+    }
+
+    /**
+     * The short window's tabbed inspector draws the dock panel itself: angle, size, opacity, the
+     * ruler raised into the panel's top padding but still under the tool tabs, and each row in the
+     * dock's 48 rhythm below it.
+     */
+    @Test
+    fun tabbed_shortWindowShowsTheDockPanelsOrder_underTheTabs() {
+        listOf(KitTheme.DarkPointer, KitTheme.DarkTouch).forEach { theme ->
+            runAdjustTileInspector(theme, size = DpSize(900.dp, 500.dp)) { _ ->
+                tagged(EditorTestTags.tool(EditorTool.Adjust)).performClick()
+                waitForIdle()
+                val tops = listOf(angle, size, opacity).map { tagged(it).getBoundsInRoot().top }
+                assertEquals(tops.sorted(), tops, "$theme: angle · size · opacity")
+                val tab = tagged(EditorTestTags.tool(EditorTool.Adjust)).getBoundsInRoot()
+                // Unclipped (the scroll viewport clips getBoundsInRoot): the raised ruler still starts under the tabs.
+                val ruler = sliderControl(angle).fetchSemanticsNode()
+                val rulerTop = (ruler.positionInRoot.y / ruler.layoutInfo.density.density).dp
+                assertTrue(rulerTop >= tab.bottom - 0.5.dp, "$theme: the ruler stays under the tabs: $rulerTop vs ${tab.bottom}")
+                val rows = listOf("editorControl-Degree", "editorControl-TextSize", "editorControl-Alpha").map { tagged(it).getBoundsInRoot() }
+                rows.zipWithNext().forEach { (a, b) -> assertEquals(a.bottom.value, b.top.value, 0.5f, "$theme: rows 0 apart") }
+            }
         }
     }
 

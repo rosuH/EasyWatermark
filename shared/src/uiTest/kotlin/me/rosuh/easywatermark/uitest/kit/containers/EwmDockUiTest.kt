@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.uitest.kit.containers
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -72,17 +73,49 @@ class EwmDockUiTest {
                 EwmDock(tools, "adjust", {}, panel = {
                     Box(Modifier.testTag("panel")) {
                         androidx.compose.foundation.layout.Column {
-                            EwmDockRow { EwmText("a") }
-                            EwmDockRow { EwmText("b") }
-                            EwmDockRow(span = EwmDockRowSpan.LastWithScale) { EwmText("ruler") }
+                            EwmDockRow(span = EwmDockRowSpan.FirstWithScale) {
+                                Box(Modifier.testTag("ruler").height(56.dp)) { EwmText("ruler") }
+                            }
+                            EwmDockRow(Modifier.testTag("b")) { EwmText("b") }
+                            EwmDockRow { EwmText("c") }
                         }
                     }
                 })
             }
         },
     ) {
-        // Three rows report 48 each; the ruler's extra space-8 is drawn in the panel's bottom padding.
+        // Three rows report 48 each; the ruler's extra space-8 is drawn in the panel's top padding.
         onNodeWithTag("panel").assertHeightIsEqualTo(144.dp)
+        val panel = onNodeWithTag("panel").getBoundsInRoot()
+        val ruler = onNodeWithTag("ruler").getBoundsInRoot()
+        assertEquals((panel.top - 8.dp).value, ruler.top.value, 0.5f, "the ruler row rises into the top padding")
+        assertEquals(56f, (ruler.bottom - ruler.top).value, 0.5f, "row + space-8")
+        assertEquals(ruler.bottom.value, onNodeWithTag("b").getBoundsInRoot().top.value, 0.5f, "the next row starts where the scale ends")
+    }
+
+    @Test
+    fun firstWithScale_aRulerThatFitsTheRow_staysAnOrdinaryRow() = runKitTest(
+        motion = MotionPolicy.Off,
+        content = {
+            Box(Modifier.width(390.dp)) {
+                EwmDock(tools, "adjust", {}, panel = {
+                    Box(Modifier.testTag("panel")) {
+                        androidx.compose.foundation.layout.Column {
+                            // Pointer's ruler: 32 + space-12 = 44, inside the 48 row.
+                            EwmDockRow(span = EwmDockRowSpan.FirstWithScale) {
+                                Box(Modifier.testTag("ruler").height(44.dp)) { EwmText("ruler") }
+                            }
+                            EwmDockRow { EwmText("b") }
+                            EwmDockRow { EwmText("c") }
+                        }
+                    }
+                })
+            }
+        },
+    ) {
+        onNodeWithTag("panel").assertHeightIsEqualTo(144.dp)
+        val panel = onNodeWithTag("panel").getBoundsInRoot()
+        assertEquals((panel.top + 2.dp).value, onNodeWithTag("ruler").getBoundsInRoot().top.value, 0.5f, "centred in its own row, nothing raised")
     }
 
     @Test

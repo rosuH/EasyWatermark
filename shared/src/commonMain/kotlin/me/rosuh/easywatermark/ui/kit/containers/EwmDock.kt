@@ -224,15 +224,17 @@ fun EwmDockRow(
     val base = when (span) {
         EwmDockRowSpan.Double -> Modifier.heightIn(min = row * 2)
         EwmDockRowSpan.Single -> Modifier.heightIn(min = row)
-        // The angle ruler is a row plus its scale (space-8); as the panel's last row the scale takes
-        // the panel's bottom padding, so the panel stays dock-panel high.
-        EwmDockRowSpan.LastWithScale -> Modifier
+        // The angle ruler is a row plus its scale (Touch 48 + space-8); as the panel's first row what
+        // it needs beyond the row (at most space-8) rises into the panel's top padding, so its scale
+        // ends where the next row begins and the panel stays dock-panel high. A ruler that fits the
+        // row (Pointer: 32 + space-12) stays an ordinary row.
+        EwmDockRowSpan.FirstWithScale -> Modifier
             .layout { measurable, constraints ->
                 val p = measurable.measure(constraints)
-                val reported = (p.height - scale.roundToPx()).coerceAtLeast(0)
-                layout(p.width, reported) { p.place(0, 0) }
+                val lift = (p.height - row.roundToPx()).coerceIn(0, scale.roundToPx())
+                layout(p.width, p.height - lift) { p.place(0, -lift) }
             }
-            .heightIn(min = row + scale)
+            .heightIn(min = row)
     }
     Row(
         modifier.fillMaxWidth().then(base),
@@ -250,8 +252,12 @@ enum class EwmDockRowSpan {
     /** Two rows (the one-line sticker strip, the colour picker). */
     Double,
 
-    /** The panel's last row whose control carries a scale below it (the angle ruler): row + `space-8`, the extra drawn in the panel's bottom padding. */
-    LastWithScale,
+    /**
+     * The panel's first row whose control carries a scale below it (the angle ruler, Touch 48 +
+     * `space-8`): what the control needs beyond the row, at most `space-8`, rises into the panel's
+     * top padding, so the panel stays `dock-panel` high and the rows under it keep their places.
+     */
+    FirstWithScale,
 }
 
 /** A row's own label, for a control that has none (most controls bring their label): `label`, `ink-2`. */

@@ -264,9 +264,9 @@ private fun ToolTabsSamples() {
 
 @Composable
 private fun AdjustPanel() {
+    EwmDockRow(span = EwmDockRowSpan.FirstWithScale) { SliderRow("Angle", 315f, EwmSliderVariant.Ruler, 0f..360f, "°") }
     EwmDockRow { SliderRow("Size", 40f) }
     EwmDockRow { SliderRow("Opacity", 80f, unit = "%") }
-    EwmDockRow(span = EwmDockRowSpan.LastWithScale) { SliderRow("Angle", 315f, EwmSliderVariant.Ruler, 0f..360f, "°") }
 }
 
 @Composable

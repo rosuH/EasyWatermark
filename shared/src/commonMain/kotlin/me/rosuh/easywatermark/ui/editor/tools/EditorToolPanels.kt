@@ -228,7 +228,7 @@ interface EditorDockActions {
 /**
  * A tool's rest panel: its rows inside the dock's fixed panel (`dock-panel` 160 = three 48 rows plus
  * `space-8` above and below; the side gutter is already applied). Build each row with the kit's
- * `EwmDockRow(span = Single | Double | LastWithScale)`; at most three rows, two for the Content
+ * `EwmDockRow(span = Single | Double | FirstWithScale)`; at most three rows, two for the Content
  * bodies (the shell draws Content's first row, the Text / Sticker segmented control, above them).
  * Never put transient notices here, never grow the panel: what does not fit goes into a list
  * ([EditorDockActions.expand]). Tag the controls `EditorTestTags.panelControl(tool, name)`.

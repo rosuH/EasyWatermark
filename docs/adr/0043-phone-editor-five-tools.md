@@ -38,7 +38,9 @@ On the owner's iPhone the Font panel read as crowded: three 40 dp bars 8 dp apar
 - **0043-A2 — Segments sit `space-2` apart** inside the track, on Touch and Pointer, as stacked segments already do. Reason: `pressed` and `selected` share one colour, so two neighbours in a filled state merged into one block.
 - **0043-A3 — One rhythm.** The short-window tabbed inspector lays a tool's panel out as the dock does; the font row's trigger gets the 48 dp target; the sticker row sits the same distance under the mode switch as the text row; tool-tab labels keep `space-2` on each side.
 
-Not decided here: the Adjust panel's angle scale sitting close to the tool tabs, the sticker row's long action names in some languages, and the Color panel's density. The published design system still shows the 40 dp track; it needs the same change.
+- **0043-A4 — Adjust is Angle, Size, Opacity (owner 2026-12-04: “按这个改”).** D3 fixed the grouping, not the order. As the last row the angle scale's numbers ended about 8 dp above the tool-tab icons, against about 21 dp on the other panels. As the first row the scale rises 8 dp into the panel's top padding on Touch; its numbers end 18 dp above the Size row and Opacity ends 21 dp above the tabs, like Tile's last row. The Angle track sits 8 dp above the row grid; the panel stays 160 dp. The inspector's Adjust group follows the same order.
+
+Not decided here: the sticker row's long action names in some languages, and the Color panel's density. The published design system still shows the 40 dp track; it needs the same change.
 
 ## What does not change
 

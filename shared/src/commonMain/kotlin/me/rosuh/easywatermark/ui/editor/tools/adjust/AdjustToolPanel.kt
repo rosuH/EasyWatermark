@@ -10,20 +10,21 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRowSpan
 
 /**
- * Adjust (ADR-0043-D3, EditorPhoneStyle, Slider page): size, opacity, and the angle ruler as the
- * last row (`LastWithScale`: its scale takes the panel's bottom padding, the panel stays 160). Text
- * and sticker mode alike. The sliders and what they write are [AdjustSliderControl]'s, shared with
- * the inspector's [AdjustInspectorGroup].
+ * Adjust (ADR-0043-D3, EditorPhoneStyle, Slider page): the angle ruler as the first row
+ * (`FirstWithScale`: the row rises into the panel's top padding so its scale fits above Size, the
+ * panel stays 160), then size and opacity as ordinary rows. Text and sticker mode alike. The
+ * sliders and what they write are [AdjustSliderControl]'s, shared with the inspector's
+ * [AdjustInspectorGroup].
  *
- * Controls: `editorPanel-adjust-size`, `-opacity`, `-angle`; their rows keep the old editor's
- * `editorControl-TextSize`, `editorControl-Alpha`, `editorControl-Degree`.
+ * Controls: `editorPanel-adjust-angle`, `-size`, `-opacity`; their rows keep the old editor's
+ * `editorControl-Degree`, `editorControl-TextSize`, `editorControl-Alpha`.
  */
 object AdjustToolPanel : EditorToolPanel {
     @Composable
     override fun ColumnScope.Rows(context: EditorToolPanelContext) {
         val column = rememberPanelSliderColumn(AdjustSlider.entries.map { it.label() })
         AdjustSlider.entries.forEach { slider ->
-            val span = if (slider == AdjustSlider.Angle) EwmDockRowSpan.LastWithScale else EwmDockRowSpan.Single
+            val span = if (slider == AdjustSlider.Angle) EwmDockRowSpan.FirstWithScale else EwmDockRowSpan.Single
             EwmDockRow(Modifier.testTag(slider.rowTag), span = span) {
                 AdjustSliderControl(slider, context, column)
             }
