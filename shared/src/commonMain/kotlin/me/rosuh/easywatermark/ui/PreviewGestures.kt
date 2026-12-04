@@ -634,8 +634,19 @@ internal fun InteractiveOverlayPreview(
         )
         val density = LocalDensity.current
         val fitted = computeFittedImageRect(box.width.toFloat(), box.height.toFloat(), photo.width.toFloat(), photo.height.toFloat())
-        val selectionColor = EwmTheme.colors.accentText
         val chromeColor = EwmTheme.colors.surface
+        // Chrome in `accent-text`, or `ink` when the text watermark shown is drawn in a colour
+        // close to the accent (gold text under a gold accent); image/icon watermarks keep the accent.
+        val accentText = EwmTheme.colors.accentText
+        val neutralText = EwmTheme.colors.ink
+        val shownConfig = shownOverlay.renderedConfig ?: current.config
+        val shownTextArgb = if (shownConfig.markMode == WatermarkMode.Text) shownConfig.textColor or 0xFF000000.toInt() else null
+        val selectionColor = remember(accentText, neutralText, shownTextArgb) {
+            resolveSelectionChromeColor(accentText, neutralText, shownTextArgb)
+        }
+        // Content on a filled chrome surface (transforming handle, snapped HUD): `on-accent` as
+        // before, or `surface` (the inverse of `ink`) once the chrome is neutral.
+        val onSelectionColor = if (selectionColor == accentText) MaterialTheme.colorScheme.onPrimary else chromeColor
         val isRepeatOverlay = shownOverlay.tileMode == WatermarkTileMode.REPEAT
         val isSingleOverlay = !isRepeatOverlay && shownOverlay.alpha > 0.01f && !isTextBlank
         val renderedSize = activeRaster?.let { raster?.first?.textSize }
@@ -927,12 +938,21 @@ internal fun InteractiveOverlayPreview(
                         val hit = selected
                         if (hit != null && fit != null && shownOverlay.alpha > 0.01f && !isTextBlank) {
                             if (shownOverlay.tileMode == WatermarkTileMode.REPEAT) {
-                                // Whole-layer: hairline + corner ticks; no handles on canvas.
+                                // Whole-layer: hairline + corner ticks; no handles on canvas. Same
+                                // dark under-stroke as the single frame so it reads on light and gold content.
+                                val contrastHalo = Color.Black.copy(alpha = 0.34f)
+                                val tickHalo = Color.Black.copy(alpha = 0.42f)
                                 val stroke = Stroke(width = 1.dp.toPx() / zoom)
                                 val left = fit.left
                                 val top = fit.top
                                 val right = fit.left + fit.width
                                 val bottom = fit.top + fit.height
+                                drawRect(
+                                    contrastHalo,
+                                    Offset(left, top),
+                                    Size(fit.width, fit.height),
+                                    style = Stroke(width = 2.2.dp.toPx() / zoom),
+                                )
                                 drawRect(
                                     selectionColor.copy(alpha = 0.6f),
                                     Offset(left, top),
@@ -941,7 +961,10 @@ internal fun InteractiveOverlayPreview(
                                 )
                                 val tick = 12.dp.toPx() / zoom
                                 val tickW = 1.5.dp.toPx() / zoom
+                                val tickHaloW = 2.5.dp.toPx() / zoom
                                 fun corner(x0: Float, y0: Float, dx: Float, dy: Float) {
+                                    drawLine(tickHalo, Offset(x0, y0), Offset(x0 + dx, y0), strokeWidth = tickHaloW, cap = StrokeCap.Square)
+                                    drawLine(tickHalo, Offset(x0, y0), Offset(x0, y0 + dy), strokeWidth = tickHaloW, cap = StrokeCap.Square)
                                     drawLine(selectionColor, Offset(x0, y0), Offset(x0 + dx, y0), strokeWidth = tickW)
                                     drawLine(selectionColor, Offset(x0, y0), Offset(x0, y0 + dy), strokeWidth = tickW)
                                 }
@@ -1383,7 +1406,7 @@ internal fun InteractiveOverlayPreview(
                         description = stringResource(Res.string.preview_transform_handle),
                         container = if (transforming) selectionColor else chromeColor.copy(alpha = 0.92f),
                         border = selectionColor,
-                        tint = if (transforming) MaterialTheme.colorScheme.onPrimary else selectionColor,
+                        tint = if (transforming) onSelectionColor else selectionColor,
                         iconSize = 14.dp,
                         modifier = Modifier.align(AbsoluteAlignment.TopLeft),
                         gestureLocked = dragging,
@@ -1490,7 +1513,7 @@ internal fun InteractiveOverlayPreview(
                     val hudShape = RoundedCornerShape(EwmTheme.radius.radiusSm)
                     val hudBg = if (angleSnapped) selectionColor.copy(alpha = 0.94f) else chromeColor.copy(alpha = 0.94f)
                     val hudBorder = if (angleSnapped) selectionColor else selectionColor.copy(alpha = 0.85f)
-                    val hudTextColor = if (angleSnapped) MaterialTheme.colorScheme.onPrimary else selectionColor
+                    val hudTextColor = if (angleSnapped) onSelectionColor else selectionColor
                     Layout(
                         content = {
                             Text(
