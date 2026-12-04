@@ -82,7 +82,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
-import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSelectionMark
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -288,7 +288,7 @@ private fun StickerCell(
         busy || special -> colors.field
         else -> Color.Transparent
     }
-    val ground by animateEwmColorAsState(if (filled) colors.selected else rest, EwmTheme.motion.durQuick)
+    val ground by animateEwmColorAsState(rest, EwmTheme.motion.durQuick)
     val contentTarget = when {
         showApplied && radio -> colors.accentText
         enabled && (hovered || pressed) && !filled -> colors.ink
@@ -296,7 +296,14 @@ private fun StickerCell(
     }
     val contentColor by animateEwmColorAsState(contentTarget, EwmTheme.motion.durQuick)
     val alpha by animateFloatAsState(if (inert) EwmTheme.opacity.opacityInert else 1f, ewmTween(EwmTheme.motion.durQuick), label = "ewm-sticker-inert")
-    val layer = if (filled || !enabled) EwmStateLayer.None else EwmStateLayer.Neutral
+    // The tile's ground (pressed, then applied or checked) is one continuous colour through a tap. A
+    // plain button tile (not radio, not checkable) never selects itself, so its press lets go at once.
+    val indication = rememberEwmSelectableIndication(
+        cellShape,
+        filled,
+        if (enabled) EwmStateLayer.Neutral else EwmStateLayer.None,
+        holdOnRelease = radio || checkable,
+    )
     val importing = stringResource(Res.string.ewm_content_sticker_importing)
     val removeLabel = stringResource(Res.string.ewm_content_sticker_remove)
     // Delete without the badge: the screen-reader action (both densities) and the Delete key on a
@@ -372,7 +379,7 @@ private fun StickerCell(
                 .alpha(alpha)
                 .ewmFocusRing(source, cellShape, inset = true)
                 .background(ground, cellShape)
-                .indication(source, rememberEwmIndication(cellShape, layer)),
+                .indication(source, indication),
             contentAlignment = Alignment.Center,
         ) {
             val pad: Dp = when {

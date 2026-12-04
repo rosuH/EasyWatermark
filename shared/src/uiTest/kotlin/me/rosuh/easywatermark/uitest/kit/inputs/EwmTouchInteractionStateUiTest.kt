@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import me.rosuh.easywatermark.ui.kit.foundation.SelectionHoldMs
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentGlyph
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
@@ -107,6 +108,9 @@ class EwmTouchInteractionStateUiTest {
     }
 
     private fun ComposeUiTest.assertStrokeAtRest(paint: Paint, after: String) {
+        // A tap on an unselected segment keeps its ground while the selection it made is on its way
+        // (SelectionHoldMs); here the host never takes it, so wait that out first.
+        mainClock.advanceTimeBy(SelectionHoldMs + 100)
         assertEquals(colors.field, block(1), "$after: Stroke shows a block (the track should show through)")
         assertTrue(paint.states[1].hovers.isEmpty(), "$after: Stroke's source still reports hover")
         assertTrue(paint.states[1].presses.isEmpty(), "$after: Stroke's source still reports a press")
@@ -152,6 +156,8 @@ class EwmTouchInteractionStateUiTest {
         stroke.performMouseInput { press() }
         assertEquals(colors.pressed, block(1), "pressed")
         stroke.performMouseInput { release() }
+        // The click's pressed ground waits for the selection (SelectionHoldMs); the host never takes it.
+        mainClock.advanceTimeBy(SelectionHoldMs + 100)
         assertEquals(colors.hover, block(1), "released, still hovered")
         assertTrue(paint.states[1].presses.isEmpty())
         assertEquals(1, paint.states[1].hovers.size)

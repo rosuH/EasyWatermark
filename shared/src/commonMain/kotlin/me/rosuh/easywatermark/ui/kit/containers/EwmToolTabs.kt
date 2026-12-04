@@ -1,10 +1,7 @@
 package me.rosuh.easywatermark.ui.kit.containers
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,17 +38,16 @@ import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_containers_tools
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcon
-import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
-import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
-import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectableColor
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -153,17 +148,8 @@ fun EwmToolTabItem(
     val iconSize = density.icon
     val pillWidth = iconSize + (if (pointer) space.space12 else space.space16) * 2
     val pillHeight = iconSize + space.space2 * 2
-    val hovered by source.collectIsHoveredAsState()
-    val pressed by source.collectIsPressedAsState()
-    val ink by animateEwmColorAsState(
-        when {
-            selected -> colors.accentText
-            hovered || pressed -> colors.ink
-            else -> colors.ink2
-        },
-        EwmTheme.motion.durQuick,
-    )
-    val ground by animateEwmColorAsState(if (selected) colors.selected else Color.Transparent, EwmTheme.motion.durQuick)
+    // The indicator block (pressed, then selected) and the ink are each one continuous colour through a tap.
+    val ink = ewmSelectableColor(source, selected, rest = colors.ink2, active = colors.ink, selectedColor = colors.accentText)
     Column(
         modifier
             .selectable(selected, source, indication = null, role = Role.Tab, onClick = onClick)
@@ -177,8 +163,7 @@ fun EwmToolTabItem(
         Box(
             Modifier
                 .size(pillWidth, pillHeight)
-                .background(ground, shape)
-                .indication(source, rememberEwmIndication(shape, if (selected) EwmStateLayer.None else EwmStateLayer.Neutral)),
+                .indication(source, rememberEwmSelectableIndication(shape, selected)),
             contentAlignment = Alignment.Center,
         ) {
             EwmIcon(icon, iconSize, contentDescription = null, tint = ink)

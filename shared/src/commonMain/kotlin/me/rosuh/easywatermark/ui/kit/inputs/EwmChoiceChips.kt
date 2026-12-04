@@ -50,15 +50,16 @@ import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
-import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectableColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSingleLine
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -209,16 +210,19 @@ private fun Chip(
     onClick: () -> Unit,
 ) {
     val colors = EwmTheme.colors
-    val quick = EwmTheme.motion.durQuick
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
     val shape = RoundedCornerShape(EwmTheme.radius.radiusSm)
-    val ground = animateEwmColorAsState(if (selected && enabled) colors.selected else colors.field, quick).value
-    val ink = when {
-        !enabled -> animateEwmColorAsState(colors.ink3, quick).value
-        selected -> animateEwmColorAsState(colors.accentText, quick).value
-        else -> ewmInteractionColor(source, rest = colors.ink2, hovered = colors.ink, pressed = colors.ink)
-    }
-    val layer = if (selected || !enabled) EwmStateLayer.None else EwmStateLayer.Neutral
+    // The ground (pressed, then selected) and the label are each one continuous colour through a tap.
+    val ink = ewmSelectableColor(
+        source,
+        selected,
+        rest = colors.ink2,
+        active = colors.ink,
+        selectedColor = colors.accentText,
+        enabled = enabled,
+        disabledColor = colors.ink3,
+    )
+    val indication = rememberEwmSelectableIndication(shape, selected && enabled, if (enabled) EwmStateLayer.Neutral else EwmStateLayer.None)
     Row(
         modifier
             .semantics { contentDescription = text }
@@ -228,8 +232,8 @@ private fun Chip(
             .height(height)
             .widthIn(max = ChipMaxWidth)
             .ewmFocusRing(source, shape, inset = insetRing)
-            .background(ground, shape)
-            .indication(source, rememberEwmIndication(shape, layer))
+            .background(colors.field, shape)
+            .indication(source, indication)
             .padding(horizontal = if (pointer) EwmTheme.space.space8 else EwmTheme.space.space12),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -22,11 +22,11 @@ import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
-import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectableColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTargetOverhang
-import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltipPopup
 import me.rosuh.easywatermark.ui.kit.overlays.ewmTooltipTrigger
 import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmTooltipState
@@ -77,24 +77,26 @@ fun EwmIconButton(
     val shape = RoundedCornerShape(metrics.radius)
     val on = checked == true || expanded
 
-    val ground = when {
-        on -> colors.selected
-        variant == EwmIconButtonVariant.Filled -> colors.field
-        else -> Color.Transparent
-    }
-    val restInk = when {
-        on -> colors.accentText
-        variant == EwmIconButtonVariant.Strong -> colors.ink
-        else -> colors.ink2
-    }
-    val ink = if (!enabled) {
-        animateEwmColorAsState(colors.ink3).value
-    } else if (on) {
-        animateEwmColorAsState(restInk).value
-    } else {
-        ewmInteractionColor(source, rest = restInk, hovered = colors.ink, pressed = colors.ink)
-    }
-    val layer = if (on || !enabled) EwmStateLayer.None else EwmStateLayer.Neutral
+    // Off: its own ground (field when Filled); on (checked or its menu open): the `selected` ground,
+    // painted by the indication so the press hands over to it without a dip. Only a toggle expects
+    // its click to turn it on and holds the released press for that.
+    val ground = if (variant == EwmIconButtonVariant.Filled) colors.field else Color.Transparent
+    val ink = ewmSelectableColor(
+        source,
+        on,
+        rest = if (variant == EwmIconButtonVariant.Strong) colors.ink else colors.ink2,
+        active = colors.ink,
+        selectedColor = colors.accentText,
+        enabled = enabled,
+        disabledColor = colors.ink3,
+        holdOnRelease = checked != null,
+    )
+    val indication = rememberEwmSelectableIndication(
+        shape,
+        on,
+        if (enabled) EwmStateLayer.Neutral else EwmStateLayer.None,
+        holdOnRelease = checked != null,
+    )
 
     val gesture = if (checked != null) {
         Modifier.toggleable(checked, source, indication = null, enabled = enabled, role = Role.Switch) { onClick() }
@@ -114,7 +116,7 @@ fun EwmIconButton(
             .size(metrics.box)
             .ewmFocusRing(source, shape)
             .background(animateEwmColorAsState(ground).value, shape)
-            .indication(source, rememberEwmIndication(shape, layer)),
+            .indication(source, indication),
         contentAlignment = Alignment.Center,
     ) {
         EwmIcon(icon, metrics.icon, contentDescription = null, tint = ink)

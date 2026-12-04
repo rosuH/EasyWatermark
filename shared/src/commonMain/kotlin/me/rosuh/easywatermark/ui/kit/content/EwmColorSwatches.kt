@@ -1,6 +1,5 @@
 package me.rosuh.easywatermark.ui.kit.content
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,14 +48,13 @@ import me.rosuh.easywatermark.shared.generated.resources.ewm_content_swatches_la
 import me.rosuh.easywatermark.ui.kit.foundation.EwmGridPos
 import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
-import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
-import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.theme.EwmColors
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -217,8 +215,8 @@ fun EwmColorSwatch(
     val metrics = swatchMetrics(LocalEwmDensity.current)
     val colors = EwmTheme.colors
     val shape = RoundedCornerShape(metrics.cellRadius)
-    val ground by animateEwmColorAsState(if (selected) colors.selected else colors.selected.copy(alpha = 0f), EwmTheme.motion.durQuick)
-    val layer = if (selected || !enabled) EwmStateLayer.None else EwmStateLayer.Neutral
+    // The cell's ground (pressed, then selected) is one continuous colour through a tap.
+    val indication = rememberEwmSelectableIndication(shape, selected, if (enabled) EwmStateLayer.Neutral else EwmStateLayer.None)
     Box(
         modifier
             .selectable(selected, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
@@ -227,8 +225,7 @@ fun EwmColorSwatch(
             .ewmMinimumTarget()
             .size(metrics.cellWidth, metrics.cellHeight)
             .ewmFocusRing(source, shape)
-            .background(ground, shape)
-            .indication(source, rememberEwmIndication(shape, layer)),
+            .indication(source, indication),
     ) {
         SwatchChip(
             fill,

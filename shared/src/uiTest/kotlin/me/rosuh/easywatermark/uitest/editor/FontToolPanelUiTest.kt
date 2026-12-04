@@ -2,6 +2,7 @@
 
 package me.rosuh.easywatermark.uitest.editor
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -151,6 +153,33 @@ class FontToolPanelUiTest {
         tagged(weightTag("normal")).performClick()
         waitForIdle()
         assertEquals(count, shell.changes.size)
+    }
+
+    /**
+     * The owner's iPhone ("the italic and the other weights cannot be tapped"): a finger anywhere in
+     * an enabled weight's 48 target, on the 28 block or above / below it, chooses that weight. With
+     * every weight enabled (System default) none is lost to the track, a neighbour or a tooltip.
+     */
+    @Test
+    fun enabledWeights_takeAFingerTapAnywhereInTheirTarget() = runFontColorShell { shell ->
+        openFont()
+        val order = listOf("bold" to TextTypeface.Bold, "italic" to TextTypeface.Italic, "boldItalic" to TextTypeface.BoldItalic, "normal" to TextTypeface.Normal)
+        for (spot in listOf("centre", "top", "bottom")) {
+            order.forEach { (key, typeface) ->
+                tagged(weightTag(key)).performTouchInput {
+                    val at = when (spot) {
+                        "top" -> Offset(centerX, 2f)
+                        "bottom" -> Offset(centerX, height - 2f)
+                        else -> center
+                    }
+                    down(at)
+                    up()
+                }
+                waitForIdle()
+                assertEquals(WatermarkConfigChange.Typeface(typeface), shell.changes.last(), "a tap at the $spot of $key")
+                tagged(weightTag(key)).assertIsSelected()
+            }
+        }
     }
 
     @Test

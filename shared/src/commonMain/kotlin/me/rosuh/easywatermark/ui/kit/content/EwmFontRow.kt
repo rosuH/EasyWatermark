@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,7 +43,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSingleLine
-import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -85,8 +84,8 @@ fun EwmFontRow(
     val pointer = density == EwmDensity.Pointer
     val colors = EwmTheme.colors
     val shape = RoundedCornerShape(density.radius)
-    val ground by animateEwmColorAsState(if (selected && available) colors.selected else Color.Transparent)
-    val layer = if (selected || !available) EwmStateLayer.None else EwmStateLayer.Neutral
+    // The row's ground (pressed, then selected) is one continuous colour through a tap.
+    val indication = rememberEwmSelectableIndication(shape, selected && available, if (available) EwmStateLayer.Neutral else EwmStateLayer.None)
     val nameColor = when {
         !available -> colors.ink3
         selected -> colors.accentText
@@ -115,8 +114,7 @@ fun EwmFontRow(
             .semantics { if (state != null) stateDescription = state }
             .heightIn(min = density.row)
             .ewmFocusRing(source, shape, inset = true)
-            .background(ground, shape)
-            .indication(source, rememberEwmIndication(shape, layer))
+            .indication(source, indication)
             .padding(
                 horizontal = if (pointer) EwmTheme.space.space8 else EwmTheme.space.space12,
                 vertical = if (pointer) EwmTheme.space.space4 else EwmTheme.space.space8,
@@ -174,7 +172,8 @@ fun EwmFontRowTrigger(
     val pointer = density == EwmDensity.Pointer
     val colors = EwmTheme.colors
     val shape = RoundedCornerShape(density.radius)
-    val ground by animateEwmColorAsState(if (expanded) colors.selected else colors.field)
+    // The `selected` ground while the list is open, handed over from the press without a dip.
+    val indication = rememberEwmSelectableIndication(shape, expanded, holdOnRelease = false)
     val caret by animateEwmColorAsState(if (expanded) colors.accentText else colors.ink2)
     val style = (if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body)
         .let { if (family != null) it.merge(TextStyle(fontFamily = family)) else it }
@@ -188,8 +187,8 @@ fun EwmFontRowTrigger(
             .semantics { this.contentDescription = contentDescription }
             .heightIn(min = if (pointer) EwmTheme.size.controlPointer else EwmTheme.size.controlMdTouch)
             .ewmFocusRing(source, shape)
-            .background(ground, shape)
-            .indication(source, rememberEwmIndication(shape, if (expanded) EwmStateLayer.None else EwmStateLayer.Neutral))
+            .background(colors.field, shape)
+            .indication(source, indication)
             .padding(
                 horizontal = if (pointer) EwmTheme.space.space8 else EwmTheme.space.space12,
                 vertical = if (pointer) EwmTheme.space.space4 else EwmTheme.space.space8,

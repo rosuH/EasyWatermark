@@ -1,6 +1,5 @@
 package me.rosuh.easywatermark.ui.kit.inputs
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +26,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -47,15 +45,14 @@ import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
-import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
-import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
-import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectableColor
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltipPopup
 import me.rosuh.easywatermark.ui.kit.overlays.ewmTooltipTrigger
 import me.rosuh.easywatermark.ui.kit.overlays.rememberEwmTooltipState
@@ -260,15 +257,18 @@ private fun Segment(
     onClick: () -> Unit,
 ) {
     val colors = EwmTheme.colors
-    val quick = EwmTheme.motion.durQuick
     // Disabled: labels ink-3; the chosen segment keeps its block so the setting stays readable.
-    val ground = animateEwmColorAsState(if (selected) colors.selected else Color.Transparent, quick).value
-    val ink = when {
-        !enabled -> animateEwmColorAsState(colors.ink3, quick).value
-        selected -> animateEwmColorAsState(colors.accentText, quick).value
-        else -> ewmInteractionColor(source, rest = colors.ink2, hovered = colors.ink, pressed = colors.ink)
-    }
-    val layer = if (selected || !enabled) EwmStateLayer.None else EwmStateLayer.Neutral
+    // The block (pressed, then selected) and the label are each one continuous colour through a tap.
+    val ink = ewmSelectableColor(
+        source,
+        selected,
+        rest = colors.ink2,
+        active = colors.ink,
+        selectedColor = colors.accentText,
+        enabled = enabled,
+        disabledColor = colors.ink3,
+    )
+    val indication = rememberEwmSelectableIndication(shape, selected, if (enabled) EwmStateLayer.Neutral else EwmStateLayer.None)
     // A glyph-only segment shows its name on Pointer (Tooltip page: icon-only controls are named there).
     val tip = if (tooltip) rememberEwmTooltipState(enabled) else null
     Box(
@@ -280,8 +280,7 @@ private fun Segment(
             .ewmInteractionGuard(source)
             .padding(vertical = blockInset)
             .ewmFocusRing(source, shape)
-            .background(ground, shape)
-            .indication(source, rememberEwmIndication(shape, layer))
+            .indication(source, indication)
             .padding(horizontal = padH),
         contentAlignment = if (stackedRow) Alignment.CenterStart else Alignment.Center,
     ) {

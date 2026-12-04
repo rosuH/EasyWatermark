@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.semantics.Role
@@ -74,8 +73,8 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmDelayedBusy
-import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -133,8 +132,8 @@ fun EwmFilmstripCell(
     val pending = status == EwmFilmstripStatus.Pending
     val failed = status == EwmFilmstripStatus.Failed
     val showSelected = selected && status == EwmFilmstripStatus.Ready
-    val ground by animateEwmColorAsState(if (showSelected) colors.selected else Color.Transparent, EwmTheme.motion.durQuick)
-    val layer = if (showSelected || pending) EwmStateLayer.None else EwmStateLayer.Neutral
+    // The cell's ground (pressed, then selected) is one continuous colour through a tap.
+    val indication = rememberEwmSelectableIndication(shape, showSelected, if (pending) EwmStateLayer.None else EwmStateLayer.Neutral, holdOnRelease = !failed)
     val state = when {
         pending -> stringResource(Res.string.ewm_content_film_pending)
         failed -> stringResource(Res.string.ewm_content_film_failed)
@@ -167,8 +166,7 @@ fun EwmFilmstripCell(
                 }
                 .size(if (vertical) metrics.cellLong else metrics.cellShort, if (vertical) metrics.cellShort else metrics.cellLong)
                 .ewmFocusRing(source, shape, inset = true)
-                .background(ground, shape)
-                .indication(source, rememberEwmIndication(shape, layer)),
+                .indication(source, indication),
         ) {
             val pad = metrics.pad
             Box(
