@@ -1,6 +1,8 @@
 package me.rosuh.easywatermark.ui.kit.inputs
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,6 +34,8 @@ import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
+import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
 
 /**
  * Turns one setting on or off at once (Switch page). Off: `field` track with a `line-strong` edge
@@ -42,8 +46,8 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
  * holds the `toggleable` (the whole row toggles). Otherwise it toggles itself (`Role.Switch`,
  * target 48 / 28). It has no text: name it through the row or a `contentDescription` on [modifier].
  *
- * The knob moves and grows over `dur-quick`, colours change over `dur-fast`. Under Reduced the knob
- * still moves (its place is the state), only shorter.
+ * The knob moves and grows over `dur-quick`, colours change over `dur-fast`. Under Reduced and Off
+ * nothing travels: the knob stands at its new place and size at once, and the colours still fade.
  */
 @Composable
 fun EwmSwitch(
@@ -62,11 +66,16 @@ fun EwmSwitch(
     val knobOn = if (pointer) PointerKnobOn else TouchKnobOn
     val shape = RoundedCornerShape(EwmTheme.radius.radiusFull)
 
-    // Knob centre: half a track height in from the start (off) or the end (on). Not travel-gated:
-    // ewmTween only shortens it under Reduced and makes it instant under Off.
-    val quick = ewmTween<Dp>(EwmTheme.motion.durQuick)
-    val knobCenter by animateDpAsState(if (checked) width - height / 2 else height / 2, quick, label = "ewm-switch-knob")
-    val knobSize by animateDpAsState(if (checked) knobOn else knobOff, quick, label = "ewm-switch-knob-size")
+    // Knob centre: half a track height in from the start (off) or the end (on). Its move and growth
+    // are travel and scale (guide 05, ADR-0044-D2): under Full they take `dur-quick`; under Reduced
+    // and Off the knob is drawn at its target place and size from the frame the state changes (the
+    // animated values lag a frame even with `snap()`), and only the colours still fade.
+    val travel = motionAllowsTravel(LocalMotionPolicy.current)
+    val centerTarget = if (checked) width - height / 2 else height / 2
+    val sizeTarget = if (checked) knobOn else knobOff
+    val quick: FiniteAnimationSpec<Dp> = if (travel) ewmTween(EwmTheme.motion.durQuick) else snap()
+    val knobCenterAnimated by animateDpAsState(centerTarget, quick, label = "ewm-switch-knob")
+    val knobSizeAnimated by animateDpAsState(sizeTarget, quick, label = "ewm-switch-knob-size")
 
     val ground = animateEwmColorAsState(
         when {
@@ -123,9 +132,10 @@ fun EwmSwitch(
                         style = Stroke(e),
                     )
                 }
-                val centre = knobCenter.toPx()
+                val centre = (if (travel) knobCenterAnimated else centerTarget).toPx()
                 val x = if (layoutDirection == LayoutDirection.Rtl) size.width - centre else centre
-                drawCircle(knob, knobSize.toPx() / 2f, Offset(x, size.height / 2f))
+                val diameter = if (travel) knobSizeAnimated else sizeTarget
+                drawCircle(knob, diameter.toPx() / 2f, Offset(x, size.height / 2f))
             },
     )
 }

@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
@@ -672,9 +673,13 @@ internal fun InteractiveOverlayPreview(
         } else {
             0f
         }
+        // Over the remove target the dragged watermark shrinks and fades. The shrink is scale
+        // (ADR-0044-D2): under Reduced and Off it stays at full size and only the fade marks the
+        // arm, with the target's own `danger` state and the remove-zone haptic.
+        val trashTravel = motionAllowsTravel(motionPolicy)
         val trashVisualScale by animateFloatAsState(
-            targetValue = if (overTrash && !isRepeatOverlay) 0.72f else 1f,
-            animationSpec = tween(fadeMs),
+            targetValue = if (trashTravel && overTrash && !isRepeatOverlay) 0.72f else 1f,
+            animationSpec = if (trashTravel) tween(fadeMs) else snap(),
         )
         val trashVisualAlpha by animateFloatAsState(
             targetValue = if (overTrash && !isRepeatOverlay) 0.45f else 1f,
