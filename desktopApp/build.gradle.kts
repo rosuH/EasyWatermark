@@ -39,6 +39,10 @@ dependencies {
     // S4d-237/S4d-360: Material3 for DesktopWindow. Explicit JetBrains Material3 1.12.0-alpha03
     // (matches :shared; avoids deprecated compose.material3 → 1.9.0 foundation skew).
     implementation("org.jetbrains.compose.material3:material3:1.12.0-alpha03")
+    // fix-9f prototype: FlatLaf's macOS native library moves the traffic lights onto the toolbar's
+    // centre line (DesktopMacWindowButtons). FlatLaf is not the Look and Feel; off macOS no class loads.
+    implementation(libs.flatlaf)
+    testImplementation(kotlin("test"))
 }
 
 // S4d-163 / J3 (issue 13 §J3): packaging honesty.
@@ -68,7 +72,6 @@ compose.desktop {
             prop("EwmForceMarkMode", "ewmForceMarkMode")?.let { "-Dewm.desktop.forceMarkMode=$it" },
             prop("EwmForceText", "ewmForceText")?.let { "-Dewm.desktop.forceText=$it" },
             prop("EwmOpenSheet", "ewmOpenSheet")?.let { "-Dewm.desktop.openSheet=$it" },
-            prop("EwmOpenStickerSheet", "ewmOpenStickerSheet")?.let { "-Dewm.desktop.openStickerSheet=$it" },
             prop("EwmPreviewProbe", "ewmPreviewProbe")?.let { "-Dewm.preview.probe=$it" },
             prop("EwmPreviewProbeLog", "ewmPreviewProbeLog")?.let { "-Dewm.preview.probeLog=$it" },
         ).forEach { jvmArgs += it }

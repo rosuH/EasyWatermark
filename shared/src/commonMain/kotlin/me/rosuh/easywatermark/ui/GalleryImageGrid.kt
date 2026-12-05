@@ -1,34 +1,28 @@
 package me.rosuh.easywatermark.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image as FoundationImage
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,16 +32,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isUnspecified
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,19 +46,26 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.shared.generated.resources.cd_checkbox
 import me.rosuh.easywatermark.shared.generated.resources.cd_selected
 import me.rosuh.easywatermark.shared.generated.resources.cd_unselected
-import me.rosuh.easywatermark.ui.theme.DesignChipSelected
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.EwmHaptics
+import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
+import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
+import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
+import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
+import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSelectionMark
 import me.rosuh.easywatermark.ui.theme.EwmTheme
-import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
-import me.rosuh.easywatermark.ui.theme.motionDurationMs
+import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.TimeSource
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
@@ -118,31 +116,30 @@ private class GalleryDragSession {
 }
 
 /**
- * Shared CMP gallery grid/card shell.
+ * The in-app gallery's grid (design system v21, Gallery): square cells at least
+ * `gallery-cell-min` ([minCellSize]) wide, `space-4` apart, edge to edge; the column count follows
+ * the width (about 4 at 390, 9 at 834).
  *
- * Selection is driven by [isSelected] / [onSetSelected] (local Snapshot state).
- * **Long-press + drag** (iOS Photos / legacy [MultiSelectRv]): after a long-press, sliding
- * Without lifting the finger paints a contiguous selection range from the anchor cell; reverse * drag shrinks the range. Holding the finger in the top/bottom band keeps the grid scrolling
- * and keeps painting the rows that come into view ([GalleryDragAutoScroll]).
+ * Selection is driven by [isSelected] / [onSetSelected] (local Snapshot state). A tap toggles one
+ * cell. **Long-press + drag** (iOS Photos / legacy MultiSelectRv): after a long press, sliding
+ * without lifting the finger selects the run from the anchor cell to the cell under the finger in
+ * reading order; dragging back shrinks the run. Holding the finger in the top/bottom band keeps the
+ * grid scrolling and keeps selecting the rows that come into view ([GalleryDragAutoScroll]).
+ * Moving before the long press scrolls.
  */
 @Composable
 fun GalleryImageGrid(
     images: List<Image>,
-    checkIcon: Painter,
     isSelected: (Image) -> Boolean,
     onSetSelected: (Image, Int, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    /**
-     * I1: min cell size for [GridCells.Adaptive]. Default [GALLERY_ADAPTIVE_MIN_CELL_DP]
-     * yields ~4 columns at 360dp and more on expanded widths (not Fixed(4) only).
-     */
-    minCellDp: Float = GALLERY_ADAPTIVE_MIN_CELL_DP,
+    minCellSize: Dp = EwmTheme.size.galleryCellMin,
+    contentPadding: PaddingValues = PaddingValues(),
     thumbnail: @Composable (image: Image, contentDescription: String, modifier: Modifier) -> Unit,
 ) {
-    val selectedShape = remember { RoundedCornerShape(10.dp) }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
+    val haptic = currentEwmHaptics()
 
     var dragActive by remember { mutableStateOf(false) }
     // P3: freeze the list identity for the drag session so a host rebuild of [images]
@@ -156,24 +153,17 @@ fun GalleryImageGrid(
     val onSetSelectedState = rememberUpdatedState(onSetSelected)
     val drag = remember { GalleryDragSession() }
 
-    // Card chrome hoisted out of the item scope: these were resolved per visible cell on
+    // Cell chrome hoisted out of the item scope: these were resolved per visible cell on
     // every recomposition, which is thousands of lookups across a library-sized grid.
     val selectedPhrase = stringResource(Res.string.cd_selected)
     val unselectedPhrase = stringResource(Res.string.cd_unselected)
-    val motionPolicy = currentMotionPolicy()
-    val selectMs = motionDurationMs(motionPolicy, EwmTheme.motion.gallerySelectMs)
-    val selectedScale = EwmTheme.motion.gallerySelectScale
-    val selectSpec: FiniteAnimationSpec<Float> = remember(selectMs, motionPolicy) {
-        when {
-            selectMs <= 0 -> snap()
-            // M1 + M10: 1→0.8 select scale (prod ObjectAnimator 200ms); spring under Full.
-            motionPolicy == MotionPolicy.Full -> spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            )
-
-            else -> tween(durationMillis = selectMs)
-        }
+    val colors = EwmTheme.colors
+    val space = EwmTheme.space
+    // Gallery page: the inset and the fill change over dur-quick; Reduced and Off switch at once.
+    val insetSpec: FiniteAnimationSpec<Dp> = if (motionAllowsTravel(currentMotionPolicy())) {
+        ewmTween(EwmTheme.motion.durQuick)
+    } else {
+        snap()
     }
 
     fun hitIndex(pos: Offset): Int? {
@@ -201,7 +191,7 @@ fun GalleryImageGrid(
             onSetSelectedState.value(list[index], index, selected)
         }
         if (drag.shouldTick()) {
-            haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            haptic.perform(EwmHapticEvent.DragSelectStep)
         }
     }
 
@@ -236,8 +226,7 @@ fun GalleryImageGrid(
     }
 
     LazyVerticalGrid(
-        // I1: adaptive min-cell — phone keeps ~4 cols; tablet/Desktop gain more.
-        columns = GridCells.Adaptive(minSize = minCellDp.dp),
+        columns = GridCells.Adaptive(minSize = minCellSize),
         modifier = modifier
             // Keyed on Unit: the list is read through [imagesState], and re-keying on
             // size would cancel an in-flight drag whenever the host prunes a row.
@@ -257,8 +246,7 @@ fun GalleryImageGrid(
                         drag.maxSpeedPxPerSec =
                             GalleryDragAutoScroll.MAX_SPEED_DP_PER_SEC.dp.toPx()
                         onSetSelectedState.value(list[idx], idx, true)
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        PlatformHaptics.selectionTick()
+                        haptic.perform(EwmHapticEvent.LongPress)
                         startAutoScroll()
                     },
                     onDrag = { change, _ ->
@@ -272,9 +260,10 @@ fun GalleryImageGrid(
                 )
             },
         state = gridState,
+        contentPadding = contentPadding,
         userScrollEnabled = !dragActive,
-        horizontalArrangement = Arrangement.spacedBy(1.5.dp),
-        verticalArrangement = Arrangement.spacedBy(1.5.dp),
+        horizontalArrangement = Arrangement.spacedBy(space.space4),
+        verticalArrangement = Arrangement.spacedBy(space.space4),
     ) {
         itemsIndexed(
             items = displayImages,
@@ -282,13 +271,13 @@ fun GalleryImageGrid(
             contentType = { _, _ -> "gallery_cell" },
         ) { index, image ->
             val selected = isSelected(image)
-            GalleryImageCard(
+            GalleryImageCell(
                 image = image,
                 selected = selected,
-                checkIcon = checkIcon,
-                selectedShape = selectedShape,
-                selectedScale = selectedScale,
-                selectSpec = selectSpec,
+                insetSpec = insetSpec,
+                field = colors.field,
+                selectedFill = colors.selected,
+                markInset = space.space8,
                 selectedPhrase = selectedPhrase,
                 unselectedPhrase = unselectedPhrase,
                 haptic = haptic,
@@ -301,17 +290,23 @@ fun GalleryImageGrid(
     }
 }
 
+/**
+ * One photo cell: the square thumbnail on `field` (shown until it loads), never rounded, never
+ * outlined. Selected (ADR-0044-D8): the photo insets `space-8` on the `selected` fill and the round
+ * mark appears in the top end corner, `space-8` in; no outline. The cell is the checkbox; the mark
+ * only draws its state.
+ */
 @Composable
-private fun GalleryImageCard(
+private fun GalleryImageCell(
     image: Image,
     selected: Boolean,
-    checkIcon: Painter,
-    selectedShape: RoundedCornerShape,
-    selectedScale: Float,
-    selectSpec: FiniteAnimationSpec<Float>,
+    insetSpec: FiniteAnimationSpec<Dp>,
+    field: Color,
+    selectedFill: Color,
+    markInset: Dp,
     selectedPhrase: String,
     unselectedPhrase: String,
-    haptic: HapticFeedback,
+    haptic: EwmHaptics,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     thumbnail: @Composable (image: Image, contentDescription: String, modifier: Modifier) -> Unit,
@@ -324,20 +319,13 @@ private fun GalleryImageCard(
             unselectedPhrase = unselectedPhrase,
         )
     }
-    val selectScale by animateFloatAsState(
-        targetValue = if (selected) selectedScale else 1f,
-        animationSpec = selectSpec,
-        label = "gallerySelectScale",
-    )
-    val toggle = {
-        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-        onToggle()
-    }
+    val inset: State<Dp> = animateDpAsState(if (selected) markInset else 0.dp, insetSpec, label = "galleryInset")
+    val ground: State<Color> = animateEwmColorAsState(if (selected) selectedFill else field, EwmTheme.motion.durQuick)
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .background(DesignChipSelected)
             // I2: name + selected + checkbox role (not color-only selection).
             .semantics {
                 contentDescription = cardCd
@@ -346,83 +334,44 @@ private fun GalleryImageCard(
                 role = Role.Checkbox
             }
             .testTag("galleryImageCard")
-            .clickable(onClick = toggle),
-    ) {
-        // Fixed layout bounds for the thumb; selection scale is Draw-phase only (deferring-state-reads).
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = selectScale
-                    scaleY = selectScale
-                }
-                .then(
-                    if (selected) {
-                        Modifier.clip(selectedShape)
-                    } else {
-                        Modifier
-                    },
-                ),
-        ) {
-            thumbnail(
-                image,
-                image.name,
-                Modifier.fillMaxSize(),
-            )
-        }
-
-        CircleCheckBox(
-            selected = selected,
-            checkIcon = checkIcon,
-            onClick = toggle,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(6.dp)
-                .size(19.dp),
-        )
-    }
-}
-
-@Composable
-private fun CircleCheckBox(
-    selected: Boolean,
-    checkIcon: Painter,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit = {},
-) {
-    val color = MaterialTheme.colorScheme
-    val unselectedBorder = remember(color.onSurface) {
-        BorderStroke(2.dp, color.onSurface.copy(alpha = 0.6f))
-    }
-    val interactionSource = remember { MutableInteractionSource() }
-    val checkboxLabel = stringResource(Res.string.cd_checkbox)
-    // Parent GalleryImageCard owns full selection CD; icon is decorative when selected.
-    val iconCd = if (selected) {
-        AccessibilitySemantics.checkboxContentDescription(checkboxLabel, selected = true)
-    } else {
-        null
-    }
-    val boxModifier = if (selected) {
-        modifier.background(color.secondary, shape = CircleShape)
-    } else {
-        modifier.border(unselectedBorder, shape = CircleShape)
-    }
-    Box(
-        modifier = boxModifier
-            .clickable(
-                onClick = onClick,
+            .toggleable(
+                value = selected,
+                interactionSource = source,
                 indication = null,
-                interactionSource = interactionSource,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            FoundationImage(
-                painter = checkIcon,
-                contentDescription = iconCd,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
+                role = Role.Checkbox,
+                onValueChange = {
+                    haptic.perform(EwmHapticEvent.TapSelect)
+                    onToggle()
+                },
             )
+            .ewmFocusRing(source, CellShape, inset = true)
+            // Read in draw / layout only, so the inset animation never recomposes the cell.
+            .drawBehind { drawRect(ground.value) },
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val pad = inset.value.roundToPx()
+                    val placeable = measurable.measure(constraints.offset(-2 * pad, -2 * pad))
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(pad, pad) }
+                }
+                .clipToBounds(),
+        ) {
+            thumbnail(image, image.name, Modifier.fillMaxSize())
+        }
+        // The whole page selects many: an empty ring on every photo would only cover them, so the
+        // mark is composed for selected cells only and fades in.
+        AnimatedVisibility(
+            visible = selected,
+            modifier = Modifier.align(Alignment.TopEnd).padding(markInset),
+            enter = ewmFadeIn(),
+            exit = ExitTransition.None,
+        ) {
+            EwmSelectionMark(checked = true)
         }
     }
 }
+
+/** Cells are square-cornered; the keyboard ring follows that. */
+private val CellShape = RoundedCornerShape(0.dp)

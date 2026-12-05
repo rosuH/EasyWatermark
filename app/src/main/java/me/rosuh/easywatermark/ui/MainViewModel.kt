@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -130,6 +129,22 @@ class MainViewModel (
     }
     private var iconImportJob: Job? = null
     private var pickerImportJob: Job? = null
+
+    private val _pickerImporting = MutableStateFlow(false)
+
+    /**
+     * True while picked photos are being added to the batch (probe and publish after the picker or
+     * the in-app gallery returned). An export started meanwhile would run on the batch before them,
+     * so the export waits (as iOS waits for its progressive import).
+     */
+    val pickerImporting: StateFlow<Boolean> = _pickerImporting.asStateFlow()
+
+    /** Records [job] as the running picker import; a replaced job ending does not clear the flag. */
+    private fun trackPickerImport(job: Job) {
+        pickerImportJob = job
+        _pickerImporting.value = true
+        job.invokeOnCompletion { if (pickerImportJob === job) _pickerImporting.value = false }
+    }
 
     init {
         // Phase 2: shared export loop uses Android port (wrap of legacy generateImage).
@@ -398,13 +413,6 @@ class MainViewModel (
         }
     }
 
-    /** ADR-0027: Content editor theme follows selected photo. */
-    fun setFollowPhoto(enabled: Boolean) {
-        viewModelScope.launch {
-            userRepo.updateFollowPhoto(enabled)
-        }
-    }
-
     /**
      * E3: Session owns selection list. Remove one item and re-publish via EnterEditor
      * (or NavigateBack when empty). Does not call [WaterMarkRepository] list/select APIs.
@@ -437,49 +445,6 @@ class MainViewModel (
         }
     }
 
-    fun extraCrashInfo(activity: Activity, crashInfo: String?) {
-        // user do not saving crash info into external storage
-        // So that wo just share the internal file
-        val mainContent = """
-Dear developer, here are my crash info:
-```
-$crashInfo
-```
----
-
-APP:
-
-${BuildConfig.VERSION_CODE}, ${BuildConfig.VERSION_NAME}, ${BuildConfig.BUILD_TYPE}
-
-Devices:
-
-${Build.VERSION.RELEASE}, ${Build.VERSION.SDK_INT}, ${Build.DEVICE}, ${Build.MODEL}, ${Build.PRODUCT}, ${Build.MANUFACTURER}
-
-${System.currentTimeMillis().formatDate("yyy-MM-dd")}
-""".trimIndent()
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "message/rfc822"
-            putExtra(Intent.EXTRA_EMAIL, arrayOf("hi@rosuh.me"))
-            putExtra(Intent.EXTRA_SUBJECT, sharedString(Res.string.email_subject))
-            putExtra(Intent.EXTRA_TEXT, mainContent)
-        }
-        try {
-            activity.startActivity(
-                Intent.createChooser(
-                    intent,
-                    sharedString(Res.string.crash_mail),
-                )
-            )
-        } catch (e: ActivityNotFoundException) {
-            e.printStackTrace()
-            Toast.makeText(
-                activity,
-                sharedString(Res.string.tip_not_mail_found),
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
-
     override fun onCleared() {
         iconImportJob?.cancel()
         super.onCleared()
@@ -499,12 +464,14 @@ ${System.currentTimeMillis().formatDate("yyy-MM-dd")}
         if (selectedList.isEmpty()) return
         val before = launchScreenUiStateFlow.value
         pickerImportJob?.cancel()
-        pickerImportJob = launch {
-            val imageInfoList = withContext(Dispatchers.Default) {
-                selectedList.distinctBy { it.uri }.map { imageInfoWithProbedSize(it.uri) }
-            }
-            commitPickedImages(imageInfoList, selectedList, append, before)
-        }
+        trackPickerImport(
+            launch {
+                val imageInfoList = withContext(Dispatchers.Default) {
+                    selectedList.distinctBy { it.uri }.map { imageInfoWithProbedSize(it.uri) }
+                }
+                commitPickedImages(imageInfoList, selectedList, append, before)
+            },
+        )
     }
 
     fun process(action: Action) {
@@ -534,9 +501,11 @@ ${System.currentTimeMillis().formatDate("yyy-MM-dd")}
             is Action.SystemPickerImageSelected -> {
                 val before = launchScreenUiStateFlow.value
                 pickerImportJob?.cancel()
-                pickerImportJob = launch(Dispatchers.Default) {
-                    enterEditorFromSystemUris(action.uriList, action.append, before)
-                }
+                trackPickerImport(
+                    launch(Dispatchers.Default) {
+                        enterEditorFromSystemUris(action.uriList, action.append, before)
+                    },
+                )
             }
         }
     }
@@ -573,7 +542,9 @@ ${System.currentTimeMillis().formatDate("yyy-MM-dd")}
         while (true) {
             ensureActive()
             val previous = launchScreenUiStateFlow.value
-            if (previous.uiState != before.uiState ||
+            // About opened while the pick loads is not leaving the page the pick started on:
+            // the batch still lands, under About (ProductShellNav.sessionBase).
+            if (ProductShellNav.sessionBase(previous) != ProductShellNav.sessionBase(before) ||
                 previous.selectedImageList.map { it.uri } != before.selectedImageList.map { it.uri }
             ) return@withContext
             val waterMark: WaterMark

@@ -1,5 +1,5 @@
 executionPrerequisite: >-
-  Launch screen is showing after a fresh start (Choose Images visible).
+  Launch screen is showing after a fresh start (Choose images visible).
 steps:
   - echo: Import samples and open the tiled editor
   - tap:

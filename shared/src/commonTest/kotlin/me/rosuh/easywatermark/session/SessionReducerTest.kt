@@ -159,6 +159,86 @@ class SessionReducerTest {
         assertEquals(null, back.launch.curImageInfo)
     }
 
+    /**
+     * Owner bug (iOS Release): About opened from the editor while the picked photos still load
+     * closed by itself when the load landed. The batch lands under About; About stays until the
+     * user leaves it, then returns to the editor with the batch.
+     */
+    @Test
+    fun enterEditor_whileAboutOverEditorShell_keepsAbout_andBackReachesTheBatch() {
+        // iOS: the editor shell shows before Session has the batch; About is opened from it.
+        val opened = reduceSessionUi(
+            SessionUiSnapshot(),
+            AppIntent.OpenAbout(returnTo = LaunchScreenUiState.Editor),
+        )
+        val picked = listOf(
+            me.rosuh.easywatermark.data.model.ImageInfo(MediaRef("file:///picked/1.jpg")),
+            me.rosuh.easywatermark.data.model.ImageInfo(MediaRef("file:///picked/2.jpg")),
+        )
+        val landed = reduceSessionUi(opened, AppIntent.EnterEditor(selected = picked))
+        assertEquals(LaunchScreenUiState.About, landed.launch.uiState)
+        assertEquals(LaunchScreenUiState.Editor, landed.launch.aboutReturnUiState)
+        assertEquals(picked.map { it.uri }, landed.launch.selectedImageList.map { it.uri })
+        assertEquals(picked.first().uri, landed.launch.curImageInfo?.uri)
+
+        val back = reduceSessionUi(landed, AppIntent.NavigateBack)
+        assertEquals(LaunchScreenUiState.Editor, back.launch.uiState)
+        assertEquals(picked.map { it.uri }, back.launch.selectedImageList.map { it.uri })
+    }
+
+    /** Add more / progressive append while About is over a live editor: same batch continues. */
+    @Test
+    fun enterEditor_appendWhileAboutOverEditor_keepsAbout_andKeepsOffsets() {
+        val dragged = me.rosuh.easywatermark.data.model.ImageInfo(
+            MediaRef("file:///a.jpg"),
+            offsetX = 0.1f,
+            offsetY = 0.9f,
+            hasCustomOffset = true,
+        )
+        val editor = SessionUiSnapshot(
+            launch = me.rosuh.easywatermark.ui.LaunchScreenState(
+                uiState = LaunchScreenUiState.Editor,
+                selectedImageList = listOf(dragged),
+                curImageInfo = dragged,
+            ),
+        )
+        val about = reduceSessionUi(editor, AppIntent.OpenAbout(returnTo = LaunchScreenUiState.Editor))
+        val fresh = me.rosuh.easywatermark.data.model.ImageInfo(MediaRef("file:///a.jpg"))
+        val added = me.rosuh.easywatermark.data.model.ImageInfo(MediaRef("file:///b.jpg"))
+        val landed = reduceSessionUi(about, AppIntent.EnterEditor(selected = listOf(fresh, added)))
+        assertEquals(LaunchScreenUiState.About, landed.launch.uiState)
+        assertEquals(LaunchScreenUiState.Editor, landed.launch.aboutReturnUiState)
+        // Continuing session: the dragged photo keeps its offset as it does without About.
+        assertEquals(0.1f, landed.launch.selectedImageList.first().offsetX)
+        assertEquals(0.9f, landed.launch.selectedImageList.first().offsetY)
+        assertEquals(2, landed.launch.selectedImageList.size)
+    }
+
+    /** About opened from Launch while a pick is ingested: About stays; its back reaches the editor. */
+    @Test
+    fun enterEditor_whileAboutOverLaunch_keepsAbout_andRetargetsBackToEditor() {
+        val about = reduceSessionUi(
+            SessionUiSnapshot(),
+            AppIntent.OpenAbout(returnTo = LaunchScreenUiState.Launch),
+        )
+        val picked = listOf(me.rosuh.easywatermark.data.model.ImageInfo(MediaRef("file:///p.jpg")))
+        val landed = reduceSessionUi(about, AppIntent.EnterEditor(selected = picked))
+        assertEquals(LaunchScreenUiState.About, landed.launch.uiState)
+        assertEquals(LaunchScreenUiState.Editor, landed.launch.aboutReturnUiState)
+        assertEquals(
+            LaunchScreenUiState.Editor,
+            reduceSessionUi(landed, AppIntent.NavigateBack).launch.uiState,
+        )
+    }
+
+    @Test
+    fun enterEditor_withoutAbout_stillEntersEditor() {
+        val picked = listOf(me.rosuh.easywatermark.data.model.ImageInfo(MediaRef("file:///p.jpg")))
+        val landed = reduceSessionUi(SessionUiSnapshot(), AppIntent.EnterEditor(selected = picked))
+        assertEquals(LaunchScreenUiState.Editor, landed.launch.uiState)
+        assertEquals(LaunchScreenUiState.Launch, landed.launch.aboutReturnUiState)
+    }
+
     @Test
     fun templateDialogs_updateUiState() {
         assertEquals(

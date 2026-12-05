@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.ui.save
 
 import me.rosuh.easywatermark.session.ExportErrorCodes
 import me.rosuh.easywatermark.session.ExportFailure
+import me.rosuh.easywatermark.session.ExportJobState
 
 /**
  * Pure recovery-state model for the save/export sheet (testable without Compose hosts).
@@ -66,6 +67,23 @@ object ExportRecoveryUi {
     )
 
     /**
+     * The hosts' reading of the Session's [ExportJobState] for a batch of [batchSize] photos, as each
+     * host built it for the old sheet: success at least the historical `completedCount`, processed at
+     * least success + failure, total at least the batch (and 1).
+     */
+    fun fromJobState(state: ExportJobState, batchSize: Int): ExportRecoveryUiState {
+        val success = state.successCount.coerceAtLeast(state.completedCount)
+        return fromJob(
+            isSaving = state.isSaving,
+            isFinished = state.isFinished,
+            successCount = success,
+            failureCount = state.failureCount,
+            processedCount = state.processedCount.coerceAtLeast(success + state.failureCount),
+            totalCount = (state.totalCount.takeIf { it > 0 } ?: batchSize).coerceAtLeast(batchSize.coerceAtLeast(1)),
+        )
+    }
+
+    /**
      * Primary list subtitle algorithm. Finished states always keep succeeded/failed distinct
      * (I0); processed is available via [distinctCountsLine] / [contentDescription].
      */
@@ -128,7 +146,7 @@ object ExportRecoveryUi {
         ExportFailureUserKind.SourceDecode ->
             "Could not read the image. Try another photo."
         ExportFailureUserKind.Render ->
-            "Could not apply the watermark."
+            "Could not apply the watermark. Try again."
         ExportFailureUserKind.Encode ->
             "Could not encode the image."
         ExportFailureUserKind.Permission ->
@@ -158,6 +176,24 @@ object ExportRecoveryUi {
             }
         is ExportFailure.Persistence -> ExportFailureUserKind.Persistence
         is ExportFailure.Cancelled -> ExportFailureUserKind.Cancelled
+    }
+
+    /**
+     * The kind of a per-photo failure from the legacy [me.rosuh.easywatermark.data.model.Result.code]
+     * the Session bridges onto `ImageInfo` (its [ExportFailure] is not kept there). An unknown code is
+     * [ExportFailureUserKind.Generic]; [ExportErrorCodes.FILE_NOT_FOUND] is also what the loop writes
+     * for an unexpected exception, read as "could not read the image" as before.
+     */
+    fun kindOfCode(code: String?): ExportFailureUserKind = when (code) {
+        ExportErrorCodes.SOURCE_DECODE, ExportErrorCodes.FILE_NOT_FOUND -> ExportFailureUserKind.SourceDecode
+        ExportErrorCodes.RENDER -> ExportFailureUserKind.Render
+        ExportErrorCodes.ENCODE -> ExportFailureUserKind.Encode
+        ExportErrorCodes.PERMISSION -> ExportFailureUserKind.Permission
+        ExportErrorCodes.SAVE_OOM -> ExportFailureUserKind.OutOfMemory
+        ExportErrorCodes.IO -> ExportFailureUserKind.Io
+        ExportErrorCodes.PERSISTENCE -> ExportFailureUserKind.Persistence
+        ExportErrorCodes.CANCELLED -> ExportFailureUserKind.Cancelled
+        else -> ExportFailureUserKind.Generic
     }
 
     /**

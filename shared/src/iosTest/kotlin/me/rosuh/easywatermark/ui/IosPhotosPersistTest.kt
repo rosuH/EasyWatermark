@@ -181,4 +181,27 @@ class IosPhotosPersistTest {
         assertTrue(result.photosFailureMessages.isEmpty())
     }
 
+    /** The permission reason only for the photo the edge refused for want of access; any other failure is the storage one. */
+    @Test
+    fun accessDenied_isThePermissionReason_otherFailuresAreStorage() = runBlocking {
+        val denied = "/tmp/reason-denied.png"
+        val failed = "/tmp/reason-failed.png"
+        val missing = "/tmp/reason-missing.png"
+        val result = persistRenderSuccessesToPhotos(
+            images = listOf(successItem(denied), successItem(failed), successItem(missing)),
+            loadBytes = { path -> if (path == missing) null else path.encodeToByteArray() },
+            photosSave = IosPhotosSaveEdge { bytes, complete ->
+                if (bytes.decodeToString() == denied) {
+                    complete(false, IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE)
+                } else {
+                    complete(false, "The operation couldn't be completed.")
+                }
+            },
+        )
+        assertEquals(setOf(denied), result.accessDeniedPaths)
+        assertEquals(me.rosuh.easywatermark.session.ExportErrorCodes.PERMISSION, photosPersistFailureCode(denied, result))
+        assertEquals(me.rosuh.easywatermark.session.ExportErrorCodes.PERSISTENCE, photosPersistFailureCode(failed, result))
+        assertEquals(me.rosuh.easywatermark.session.ExportErrorCodes.PERSISTENCE, photosPersistFailureCode(missing, result))
+    }
+
 }

@@ -1,16 +1,19 @@
 context platform=android
 open me.rosuh.easywatermark.debug
-press label="Save"
-wait "label=\"Export to the album\""
-press value="Export to the album"
-wait "label=\"Cancel export\"" 20000
-press "role=\"textview\" label=\"Cancel export\""
-wait "label=\"Export cancelled.\" || label=\"导出已取消。\"" 15000
-wait absent "label=\"Share\"" 5000
-wait absent "label=\"View in gallery\"" 5000
-wait "label=\"Retry failed\"" 5000
-press "role=\"textview\" label=\"Retry failed\""
-wait "label=\"Processed 1 · Succeeded 1 · Failed 0\"" 30000
-wait "label=\"Share\"" 5000
-wait "label=\"View in gallery\"" 5000
+press id="sharedComposeSaveButton"
+wait id="sharedComposeExportPrimary"
+press id="sharedComposeExportPrimary"
+wait id="sharedComposeExportCancel" 20000
+press id="sharedComposeExportCancel"
+# UI refresh: the export list heading names the outcome; the 0 dp outcome probe is not in the Android tree.
+wait "label=\"Export cancelled (0 of 1 saved)\"" 15000
+# The result slot keeps Share and View in gallery, disabled while nothing was saved.
+wait "id=\"sharedComposeExportPrimary\" enabled=false" 5000
+wait "id=\"sharedComposeExportOpenGallery\" enabled=false" 5000
+wait id="sharedComposeExportRetryFailed" 5000
+press id="sharedComposeExportRetryFailed"
+wait "id=\"sharedComposeExportCounts\" label=\"Processed 1 · Succeeded 1 · Failed 0\"" 30000
+# Share (the Primary of the result slot; Open gallery is tagged only beside Share) and View in gallery are live.
+wait "id=\"sharedComposeExportPrimary\" enabled=true" 5000
+wait "id=\"sharedComposeExportOpenGallery\" enabled=true" 5000
 close

@@ -106,13 +106,31 @@ object DesktopSessionImport {
             append = append,
         )
         if (selected.isEmpty()) return selected
-        session.dispatchAndAwait(
-            AppIntent.EnterEditor(
-                selected = selected,
-                gallerySnapshot = galleryRows(selected),
-                waterMark = waterMark,
-            ),
-        )
+        publishBatch(session, selected, waterMark)
         return selected
+    }
+
+    /**
+     * Publishes a changed batch (Open, Add more, Drop, a photo removed) the way the Android and iOS
+     * hosts do, through [WatermarkSessionViewModel.publishEditorSelectionIf]: unless an export runs,
+     * the batch starts with no export status. A photo kept from a finished export would otherwise
+     * still be [me.rosuh.easywatermark.data.model.JobState.Success], and the next export of the
+     * changed batch would skip it without writing a file.
+     *
+     * @param focus the photo to make current; null keeps EnterEditor's first photo.
+     */
+    suspend fun publishBatch(
+        session: WatermarkSessionViewModel,
+        selected: List<ImageInfo>,
+        waterMark: WaterMark,
+        focus: MediaRef? = null,
+    ) {
+        session.publishEditorSelectionIf(
+            stillValid = { true },
+            selected = selected,
+            waterMark = waterMark,
+            focusUriIfNotFirst = focus,
+            gallerySnapshot = galleryRows(selected),
+        )
     }
 }

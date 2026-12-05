@@ -1,7 +1,11 @@
 package me.rosuh.easywatermark.font
 
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle as ComposeFontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
+import androidx.compose.ui.text.platform.SystemFont
 import androidx.compose.ui.text.platform.Typeface
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException
@@ -9,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -120,18 +125,61 @@ class IosWatermarkFontAccess(
         }
     }
 
+    // SystemFont is @ExperimentalTextApi in Compose 1.12: the one way to name a system face by family,
+    // weight and slant (a skia Typeface family holds one face; system faces have no bytes to load).
+    @OptIn(ExperimentalTextApi::class)
     private fun resolveSystem(ref: WatermarkFontRef.System): FontResolution {
         if (ref.platform != PLATFORM) {
             return FontResolution.Failure("Font belongs to another platform", ref)
         }
-        val typeface = FontMgr.default.matchFamilyStyle(ref.key, FontStyle.NORMAL)
+        val mgr = FontMgr.default
+        val typeface = mgr.matchFamilyStyle(ref.key, FontStyle.NORMAL)
             ?: return FontResolution.Failure("System font is unavailable", ref)
+        // A system family is one list entry, but it may have several real faces (Galvji: Regular and
+        // Bold; Georgia: all four). Offer every face it has and let the text pipeline reach each one
+        // by weight and slant through the system font manager. Only real faces: Compose Native does
+        // not synthesize bold or italic, so a style without its face is not offered (ADR-0035).
+        val faces = systemFaces(mgr, ref.key)
+        if (faces.size > 1) {
+            typeface.close()
+            return FontResolution.Success(
+                family = FontFamily(faces.map { SystemFont(ref.key, it.composeWeight(), it.composeStyle()) }),
+                supportedStyles = FontStyleCapability(faces),
+                displayName = ref.key,
+            )
+        }
         return FontResolution.Success(
             family = FontFamily(Typeface(typeface, ref.key)),
             supportedStyles = capabilityOf(typeface),
             displayName = ref.key,
         )
     }
+
+    /**
+     * The [TextTypeface] styles [family] has a face of its own for: the system font manager's best
+     * match for the style really is that weight and slant (a family without a bold face answers a
+     * bold request with its regular one, which does not count).
+     */
+    private fun systemFaces(mgr: FontMgr, family: String): Set<TextTypeface> =
+        listOf(TextTypeface.Normal, TextTypeface.Bold, TextTypeface.Italic, TextTypeface.BoldItalic).filter { style ->
+            val face = mgr.matchFamilyStyle(family, style.skiaStyle()) ?: return@filter false
+            val real = capabilityOf(face).supports(style)
+            face.close()
+            real
+        }.toSet()
+
+    private fun TextTypeface.skiaStyle(): FontStyle = when (this) {
+        TextTypeface.Normal -> FontStyle.NORMAL
+        TextTypeface.Bold -> FontStyle.BOLD
+        TextTypeface.Italic -> FontStyle.ITALIC
+        TextTypeface.BoldItalic -> FontStyle.BOLD_ITALIC
+    }
+
+    private fun TextTypeface.composeWeight(): FontWeight =
+        if (this == TextTypeface.Bold || this == TextTypeface.BoldItalic) FontWeight.Bold else FontWeight.Normal
+
+    private fun TextTypeface.composeStyle(): ComposeFontStyle =
+        if (this == TextTypeface.Italic || this == TextTypeface.BoldItalic) ComposeFontStyle.Italic else ComposeFontStyle.Normal
 
     private fun resolveImported(ref: WatermarkFontRef.Imported): FontResolution {
         val bytes = store.readFontBytes(ref.sha256)

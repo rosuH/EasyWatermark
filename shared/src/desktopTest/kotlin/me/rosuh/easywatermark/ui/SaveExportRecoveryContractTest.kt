@@ -29,25 +29,20 @@ class SaveExportRecoveryContractTest {
         val android = read("app/src/main/java/me/rosuh/easywatermark/ui/MainActivity.kt")
         val desktop = read("desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindow.kt")
         val ios = read("shared/src/iosMain/kotlin/me/rosuh/easywatermark/ui/IosProductRootHost.kt")
-        val shell = read(
-            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/save/SaveExportSheetShell.kt",
-        )
+        val panel = read("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/export/EditorExportViews.kt")
 
+        assertTrue(panel.contains("sharedComposeExportCancel"), "the export panel must expose Cancel testTag")
         assertTrue(
-            shell.contains("sharedComposeExportCancel") && shell.contains("showCancelButton"),
-            "shell must expose Cancel testTag",
+            android.contains("onCancel = { viewModel.cancelExport() }"),
+            "Android must wire onCancel → cancelExport",
         )
         assertTrue(
-            android.contains("cancelExport()") && android.contains("onCancelClick"),
-            "Android must wire onCancelClick → cancelExport",
+            desktop.contains("onCancel = { session.cancelExport() }"),
+            "Desktop must wire onCancel → cancelExport",
         )
         assertTrue(
-            desktop.contains("cancelExport()") && desktop.contains("onCancelClick"),
-            "Desktop must wire onCancelClick → cancelExport",
-        )
-        assertTrue(
-            ios.contains("cancelExport()") && ios.contains("onCancelClick"),
-            "iOS must wire onCancelClick → cancelExport",
+            Regex("""onCancel = \{[^}]*services\.session\.cancelExport\(\)""").containsMatchIn(ios),
+            "iOS must wire onCancel → cancelExport",
         )
     }
 
@@ -81,44 +76,31 @@ class SaveExportRecoveryContractTest {
         val android = read("app/src/main/java/me/rosuh/easywatermark/ui/MainActivity.kt")
         val desktop = read("desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindow.kt")
         val ios = read("shared/src/iosMain/kotlin/me/rosuh/easywatermark/ui/IosProductRootHost.kt")
-        val shell = read(
-            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/save/SaveExportSheetShell.kt",
-        )
-        assertTrue(shell.contains("sharedComposeExportRetryFailed"))
-        assertTrue(android.contains("onRetryFailedClick") && android.contains("showRetryFailed"))
-        assertTrue(desktop.contains("onRetryFailedClick") && desktop.contains("showRetryFailed"))
-        assertTrue(ios.contains("onRetryFailedClick") && ios.contains("showRetryFailed"))
+        val panel = read("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/export/EditorExportViews.kt")
+        assertTrue(panel.contains("sharedComposeExportRetryFailed"))
+        assertTrue(android.contains("onRetryFailed = startExport"))
+        assertTrue(desktop.contains("onRetryFailed = runBatchExport"))
+        assertTrue(ios.contains("onRetryFailed = { runIosExportBatch(true) }"))
     }
 
-    /** I0 — shell exposes destination / policy / counts / outcome detail slots. */
+    /** I0 — the export panel exposes destination / counts / outcome detail. */
     @Test
-    fun i0_shellExposesDestinationPolicyCountsOutcome() {
-        val shell = read(
-            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/save/SaveExportSheetShell.kt",
-        )
-        assertTrue(shell.contains("destinationLine"))
-        assertTrue(shell.contains("filenamePolicyLine"))
-        assertTrue(shell.contains("countsLine"))
-        assertTrue(shell.contains("outcomeDetailLine"))
-        assertTrue(shell.contains("sharedComposeExportDestination"))
-        assertTrue(shell.contains("sharedComposeExportFilenamePolicy"))
-        assertTrue(shell.contains("sharedComposeExportCounts"))
-        assertTrue(shell.contains("sharedComposeExportOutcomeDetail"))
+    fun i0_panelExposesDestinationCountsOutcome() {
+        val panel = read("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/export/EditorExportViews.kt")
+        assertTrue(panel.contains("sharedComposeExportDestination"))
+        assertTrue(panel.contains("sharedComposeExportCounts"))
+        assertTrue(panel.contains("sharedComposeExportOutcomeDetail"))
     }
 
-    /** I0 — three hosts pass destination + filename policy into the shell. */
+    /** I0 — three hosts pass their destination into the export panel. */
     @Test
-    fun i0_hostsWireDestinationAndFilenamePolicy() {
+    fun i0_hostsWireDestination() {
         val android = read("app/src/main/java/me/rosuh/easywatermark/ui/MainActivity.kt")
         val desktop = read("desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindow.kt")
         val ios = read("shared/src/iosMain/kotlin/me/rosuh/easywatermark/ui/IosProductRootHost.kt")
-        assertTrue(android.contains("dialog_save_destination_album"))
-        assertTrue(android.contains("dialog_save_filename_policy_android"))
-        assertTrue(android.contains("destinationLine") && android.contains("filenamePolicyLine"))
-        assertTrue(desktop.contains("dialog_save_destination_folder") || desktop.contains("destinationLine"))
-        assertTrue(desktop.contains("dialog_save_filename_policy_desktop"))
-        assertTrue(ios.contains("dialog_save_destination_photos"))
-        assertTrue(ios.contains("dialog_save_filename_policy_ios"))
+        assertTrue(android.contains("destination = EditorExportDestination.Album"))
+        assertTrue(desktop.contains("EditorExportDestination.Folder("))
+        assertTrue(ios.contains("EditorExportDestination.Photos"))
     }
 
     /** I0 — export batch catch must not interpolate t.message into product status. */

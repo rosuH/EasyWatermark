@@ -1,0 +1,3 @@
+The EasyWatermark icon set, copied unchanged from design system v21 (`assets/Icons`): 60 glyphs, each with a 24, 20 and 16 master (`<name>.svg`, `<name>-20.svg`, `<name>-16.svg`). Rules live in the design system's guide "Icons" (06).
+The Kotlin `ImageVector`s under `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/icons/` (`EwmIcons.kt`, `glyphs/`) are generated from these files: whenever a file here is added, changed or removed, regenerate them; `EwmIconsSourceSyncTest` fails while they are out of step.
+Regenerate with `python3 -I tools/ewm-icons/generate.py` from the repository root; `python3 -I tools/ewm-icons/generate.py --check` exits non-zero when the generated code is stale.

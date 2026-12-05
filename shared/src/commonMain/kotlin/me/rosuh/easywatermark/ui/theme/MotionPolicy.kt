@@ -65,19 +65,27 @@ fun motionAllowsDecorativeLoop(policy: MotionPolicy): Boolean = policy == Motion
 fun motionAllowsTimedAnimation(policy: MotionPolicy): Boolean = policy != MotionPolicy.Off
 
 /**
+ * Whether a transition may move or scale (slides, the 0.97 pop, reset-view travel, filmstrip
+ * scroll animation). ADR-0044-D2 / guide 05: Reduced keeps only fades (so `slideIn*` /
+ * `scaleIn` become `EnterTransition.None` + `fadeIn`, `animateTo` becomes `snapTo`); Off is
+ * instant anyway. The Switch thumb is the exception: its position is its state.
+ */
+fun motionAllowsTravel(policy: MotionPolicy): Boolean = policy == MotionPolicy.Full
+
+/**
  * Multi-image preview **switch** duration under [policy].
  *
  * Product 2026-08-12: hard-cut (always 0). Filmstrip focus must feel instant; alpha/scale
  * settle on switch felt laggy even when the watermarked frame was already ready.
- * Tokens [EwmMotionTokens.previewCrossfadeMinMs]/[MaxMs] retained for possible later
- * re-enable; [aspectDelta] kept so call sites need not change.
+ * [aspectDelta], [minFullMs] and [maxFullMs] (the historical 180–320 ms crossfade range) kept so
+ * call sites need not change.
  */
 @Suppress("UNUSED_PARAMETER")
 fun previewCrossfadeDurationMs(
     policy: MotionPolicy,
     aspectDelta: Float,
-    minFullMs: Int = EwmMotionTokens.previewCrossfadeMinMs,
-    maxFullMs: Int = EwmMotionTokens.previewCrossfadeMaxMs,
+    minFullMs: Int = 180,
+    maxFullMs: Int = 320,
 ): Int = 0
 
 /**

@@ -44,7 +44,9 @@
     <color name="md_theme_dark_onError">#680003</color>
     <color name="md_theme_dark_onErrorContainer">#FFDAD4</color>
     <color name="md_theme_dark_background">#1D1B16</color>
-    <color name="splash_screen_background">#262611</color>
+    <!-- Launch fill = the `stage` token (docs/design/tokens.json): light here, dark in values-night.
+         Launch follows the system (ADR-0042-D3, ADR-0032-A1); pinned by NativeLaunchFillTest. -->
+    <color name="splash_screen_background">#EBEBEB</color>
     <color name="md_theme_dark_onBackground">#E8E2D9</color>
     <color name="md_theme_dark_surface">#1D1B16</color>
     <color name="md_theme_dark_onSurface">#E8E2D9</color>

@@ -4,6 +4,7 @@ import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.ui.Image
 import me.rosuh.easywatermark.ui.LaunchScreenState
 import me.rosuh.easywatermark.ui.LaunchScreenUiState
+import me.rosuh.easywatermark.ui.ProductShellNav
 import me.rosuh.easywatermark.ui.UiState
 
 /**
@@ -26,10 +27,11 @@ internal fun mergeLaunchPreservingLiveImages(
     before: LaunchScreenState,
 ): LaunchScreenState {
     if (live == before) return reduced
-    if (reduced.uiState != LaunchScreenUiState.Editor) return reduced
+    // About over the editor is still the editor's batch (ProductShellNav.sessionBase).
+    if (ProductShellNav.sessionBase(reduced) != LaunchScreenUiState.Editor) return reduced
     val liveByUri = live.selectedImageList.associateBy { it.uri }
     if (liveByUri.isEmpty()) return reduced
-    val liveContinues = live.uiState == LaunchScreenUiState.Editor &&
+    val liveContinues = ProductShellNav.sessionBase(live) == LaunchScreenUiState.Editor &&
         reduced.selectedImageList.any { it.uri in liveByUri }
     val mergedDefaultX = if (liveContinues) {
         live.defaultClampOffsetX ?: reduced.defaultClampOffsetX
@@ -136,7 +138,11 @@ fun reduceSessionUi(snapshot: SessionUiSnapshot, intent: AppIntent): SessionUiSn
             // Historical product rule: empty selection is a no-op (never clears an existing list).
             if (intent.selected.isEmpty()) return snapshot
             val existingByUri = snapshot.launch.selectedImageList.associateBy { it.uri }
-            val continuingSession = snapshot.launch.uiState == LaunchScreenUiState.Editor &&
+            // A batch landing while the user is on About (opened over the editor, or over Launch
+            // during a pick) goes under About: About stays until the user leaves it, then returns
+            // to the editor. Closing About here popped it when a load finished (owner, iOS).
+            val overAbout = snapshot.launch.uiState == LaunchScreenUiState.About
+            val continuingSession = ProductShellNav.sessionBase(snapshot.launch) == LaunchScreenUiState.Editor &&
                 intent.selected.any { it.uri in existingByUri }
             val defaultX = if (continuingSession) snapshot.launch.defaultClampOffsetX else null
             val defaultY = if (continuingSession) snapshot.launch.defaultClampOffsetY else null
@@ -181,7 +187,12 @@ fun reduceSessionUi(snapshot: SessionUiSnapshot, intent: AppIntent): SessionUiSn
             }
             snapshot.copy(
                 launch = snapshot.launch.copy(
-                    uiState = LaunchScreenUiState.Editor,
+                    uiState = if (overAbout) LaunchScreenUiState.About else LaunchScreenUiState.Editor,
+                    aboutReturnUiState = if (overAbout) {
+                        LaunchScreenUiState.Editor
+                    } else {
+                        snapshot.launch.aboutReturnUiState
+                    },
                     imageList = intent.gallerySnapshot,
                     selectedImageList = mergedSelected,
                     waterMark = intent.waterMark,

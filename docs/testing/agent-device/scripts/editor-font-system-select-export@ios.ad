@@ -2,17 +2,18 @@ context platform=ios
 env WATERMARK="MWmW FONT"
 open me.rosuh.easywatermark.ios
 press id="store-seed-editor"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible" 90000
+wait "id=\"sharedComposeSaveButton\" visible" 90000
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
+press id="editorTool-content"
+wait id="watermarkTextContent"
 press id="watermarkTextContent"
 wait id="watermarkTextEditField"
 fill id="watermarkTextEditField" "${WATERMARK}"
-press id="watermarkTextConfirm"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible"
-press id="editorTab-1"
-wait id="editorOption-TextTypeFace"
-press id="editorOption-TextTypeFace"
+press id="editorTypingDone"
+wait "id=\"sharedComposeSaveButton\" visible"
+# Phone editor (UI refresh 4-Z): the Font tool's font row grows the dock into the font list.
+press id="editorTool-font"
 wait id="editorFontEntryRow"
 wait 500
 press id="editorFontEntryRow"
@@ -23,14 +24,17 @@ type "Times New Roman" --delay-ms 100
 wait "id=\"editorFontSearch\" value=\"Times New Roman\" visible" 15000
 wait "id=\"editorFontEntry-system:ios:Times New Roman\"" 15000
 press "id=\"editorFontEntry-system:ios:Times New Roman\""
-wait label="Selected" 15000
-press id="editorFontDone"
+# UI refresh: the chosen row reads "Selected" as its accessibility value (EwmFontRow stateDescription), not a separate checkmark label.
+wait "id=\"editorFontEntry-system:ios:Times New Roman\" value=\"Selected\"" 15000
+# The font list has no Done: a pick applies at once; close returns to the panel.
+press id="editorDockLibraryClose"
+wait id="editorFontEntryRow"
 wait text "Times New Roman" 15000
 wait 500
 press id="sharedComposeSaveButton"
 wait "id=\"sharedComposeExportSheet\" visible" 20000
-press "label=\"PNG, PNG\""
+press id="sharedComposeExportFormat-PNG"
 press id="sharedComposeExportPrimary"
 wait "id=\"sharedComposeExportCounts\" label=\"Processed 3 · Succeeded 3 · Failed 0\" visible" 90000
-wait "id=\"sharedComposeExportPrimary\" label=\"Share, Share\" visible" 15000
+wait "id=\"sharedComposeExportPrimary\" label=\"Share\" visible" 15000
 close

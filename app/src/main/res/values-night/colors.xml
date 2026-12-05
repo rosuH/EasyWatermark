@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark `stage` token (docs/design/tokens.json): the starting window under a dark system
+         setting, the colour Launch paints first (ADR-0032-A1); pinned by NativeLaunchFillTest. -->
+    <color name="splash_screen_background">#151515</color>
+</resources>

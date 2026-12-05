@@ -1,13 +1,11 @@
 context platform=android
 open me.rosuh.easywatermark.debug
-press label="Style"
-wait label="TileMode"
-wait id="editorOption-TextTypeFace"
-press id="editorOption-TextTypeFace"
-wait id="editorControl-TextTypeFace"
-# Android puts choice-1 on the parent; Bold also labels a separate View.
-wait "role=\"textview\" label=\"Bold\""
-press "role=\"textview\" label=\"Bold\""
-wait "role=\"textview\" label=\"Bold\""
-# SDK 0.21.2 drops Android checked: verify Bold checked / Normal unchecked in raw layout.
+# Phone editor (UI refresh 4-Z): the weights are the Font tool's glyph segments (ADR-0046-D7).
+press id="editorTool-font"
+wait id="editorPaintStyle"
+wait id="editorPanel-font-weight"
+press id="editorPanel-font-weight-bold"
+wait stable 300 3000
+# SDK 0.21.2 drops Android checked: verify Bold selected / Normal unselected in raw layout.
+wait id="editorPanel-font-weight-bold"
 close

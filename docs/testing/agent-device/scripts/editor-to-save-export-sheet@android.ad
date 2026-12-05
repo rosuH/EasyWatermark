@@ -1,10 +1,12 @@
 context platform=android
 open me.rosuh.easywatermark.debug
-press label="Save"
-wait "label=\"Output format\""
-wait text "JPEG"
-press value="JPEG"
+press id="sharedComposeSaveButton"
+# UI refresh: the export sheet is titled Export; its body and format segments carry test ids.
+wait id="sharedComposeExportSheet"
+wait label="Format"
+wait id="sharedComposeExportFormat-JPEG"
+press id="sharedComposeExportFormat-JPEG"
 wait label="Quality"
-press value="PNG"
+press id="sharedComposeExportFormat-PNG"
 wait text "PNG"
 close

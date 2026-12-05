@@ -1,17 +1,20 @@
 context platform=ios
 open me.rosuh.easywatermark.ios
 press id="store-seed-editor"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible" 90000
+wait "id=\"sharedComposeSaveButton\" visible" 90000
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
 press id="sharedComposeSaveButton"
-wait text "Output format"
-press "label=\"JPEG, JPEG\""
+# UI refresh: the export sheet names the format control "Format"; its segments carry test ids.
+wait "id=\"sharedComposeExportSheet\" visible" 20000
+wait label="Format"
+press id="sharedComposeExportFormat-JPEG"
 wait text "Quality"
-press "label=\"PNG, PNG\""
+press id="sharedComposeExportFormat-PNG"
 wait id="sharedComposeExportPrimary"
-press label="Close sheet"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible" 90000
+press id="sharedComposeExportClose"
+wait absent id="sharedComposeExportSheet" 5000
+wait "id=\"sharedComposeSaveButton\" visible" 90000
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
 close

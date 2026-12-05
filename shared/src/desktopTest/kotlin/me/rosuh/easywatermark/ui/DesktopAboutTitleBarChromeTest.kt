@@ -6,9 +6,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Desktop macOS title bar is transparent + fullWindowContent. Launch / About olive
- * (and About's radial halo) must paint under the traffic lights; only content that
- * would sit under the lights is inset. Client properties must be set in SwingWindow
+ * Desktop macOS title bar is transparent + fullWindowContent. Launch / About fills
+ * must paint under the traffic lights; About's toolbar shares the title band and gives
+ * way to the lights at its start. Client properties must be set in SwingWindow
  * init — after the window is displayable they are ignored (opaque black title bar).
  */
 class DesktopAboutTitleBarChromeTest {
@@ -70,39 +70,49 @@ class DesktopAboutTitleBarChromeTest {
     }
 
     @Test
-    fun about_paints_under_title_bar_content_only_inset() {
+    fun about_toolbar_shares_the_title_band_after_the_traffic_lights() {
+        // AboutDesktop: on macOS the page toolbar and the title bar are one row; the toolbar's start
+        // gives way to the traffic lights (startInset from the window), nothing is inset from the top.
         val window = readFirst(
             "desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindow.kt",
         )
         val about = readFirst(
             "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/AboutScreenShell.kt",
         )
-        val chrome = readFirst(
-            "desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindowChrome.kt",
+        val page = readFirst(
+            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/AboutPage.kt",
+        )
+        val buttons = readFirst(
+            "desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopMacWindowButtons.kt",
+        )
+        val aboutBlock = window.substringAfter("ProductShellNav.Route.About -> {").substringBefore(
+            "ProductShellNav.Route.Editor -> {",
         )
         assertTrue(
-            chrome.contains("fun macTitleBarContentPadding"),
-            "title-bar inset for full-bleed screens must be content padding, not root padding",
+            aboutBlock.contains("topBarStartInset = macBand.toolbarStart"),
+            "Desktop About must give the toolbar the traffic-light room",
         )
         assertTrue(
-            window.contains("contentPadding = macTitleBarContentPadding()"),
-            "Desktop About must inset content only so the halo reaches the title band",
-        )
-        assertTrue(
-            about.contains(".padding(contentPadding)"),
-            "AboutScreen content layer must honor contentPadding",
-        )
-        val aboutBlock = window.substringAfter("ProductShellNav.Route.About").substringBefore(
-            "ProductShellNav.Route.Editor",
+            buttons.contains("mac: Boolean = isMacOs()") &&
+                buttons.contains("if (mac) MacTitleBand.Default else MacTitleBand.None"),
+            "the traffic-light room is macOS only (Windows / Linux keep a system title bar)",
         )
         assertFalse(
-            aboutBlock.contains("macFullWindowContentInsets()"),
-            "About root must not use macFullWindowContentInsets — that clips the halo",
+            aboutBlock.contains("macFullWindowContentInsets()") || aboutBlock.contains("macTitleBarContentPadding()"),
+            "About must not inset from the top: the toolbar is the title band",
         )
         assertTrue(
-            window.contains("productRoute == ProductShellNav.Route.About"),
-            "covered Editor must not keep photo chrome on the About title band",
+            about.contains("topBarStartInset = topBarStartInset") &&
+                page.contains("startInset = topBarStartInset"),
+            "AboutScreen must hand the start inset to its TopBar",
         )
+        val licencesCall = window.substringAfter("OpenSourceOverlayHost(").substringBefore(")\n")
+        assertTrue(
+            licencesCall.contains("topBarStartInset = macBand.toolbarStart"),
+            "the licences page over About keeps the same toolbar position",
+        )
+        // The window chrome no longer changes per route (no photo theme, ADR-0027-A1); the
+        // constant `stage` fill is pinned by NativeLaunchFillTest.
     }
 
     private fun readFirst(vararg paths: String): String {

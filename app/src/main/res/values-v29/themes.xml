@@ -2,5 +2,8 @@
 
     <style name="Theme.MyApp" parent="Theme.BaseTheme">
         <item name="android:forceDarkAllowed">false</item>
+        <!-- Same starting-window status bar as values-v23 (this style replaces it on API 29–30). -->
+        <item name="android:statusBarColor">@color/splash_screen_background</item>
+        <item name="android:windowLightStatusBar">@bool/launch_light_status_bar</item>
     </style>
 </resources>

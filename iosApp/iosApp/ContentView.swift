@@ -341,13 +341,6 @@ private struct SharedComposeAboutShellWitness: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
-
-private struct SharedComposeEditorShellWitness: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> UIViewController {
-        IosSharedComposeHost.shared.editorScreenShellWitness()
-    }
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
-}
 #endif
 
 fileprivate final class FontFolderPickerDelegate: NSObject, UIDocumentPickerDelegate {
@@ -420,12 +413,6 @@ struct ContentView: View {
                         .frame(height: 360)
                         .accessibilityIdentifier("sharedComposeAboutShellWitness")
                 }
-                if shouldShowSharedComposeWitness("editor") {
-                    SharedComposeEditorShellWitness()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 280)
-                        .accessibilityIdentifier("sharedComposeEditorShellWitness")
-                }
             }
             .frame(maxWidth: .infinity)
             .padding()
@@ -435,9 +422,16 @@ struct ContentView: View {
 #endif
 
     /// Production path: one CMP product root + system PhotosPicker edges only (no SwiftUI templates).
-    /// Olive full-bleed matches DesignEditorBg so status-bar area is not system white.
+    /// Full-bleed `stage` token (docs/design/tokens.json), the colour Launch paints first: light or
+    /// dark with the window's appearance, which the Compose root sets from the screen on top
+    /// (Launch follows the system, the editor is dark). Pinned by NativeLaunchFillTest
+    /// (ADR-0042-D2, ADR-0032-A2).
     private var productBackground: Color {
-        Color(red: 0x26 / 255.0, green: 0x26 / 255.0, blue: 0x11 / 255.0)
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0x15 / 255.0, green: 0x15 / 255.0, blue: 0x15 / 255.0, alpha: 1)
+                : UIColor(red: 0xEB / 255.0, green: 0xEB / 255.0, blue: 0xEB / 255.0, alpha: 1)
+        })
     }
 
     @ViewBuilder

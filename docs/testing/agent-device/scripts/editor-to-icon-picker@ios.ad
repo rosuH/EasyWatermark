@@ -1,12 +1,13 @@
 context platform=ios
 open me.rosuh.easywatermark.ios
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible"
+wait "id=\"sharedComposeSaveButton\" visible"
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
-press id="editorTab-0"
-wait id="editorOption-Icon"
-press id="editorOption-Icon"
-wait "label=\"Choose picture\""
-press "label=\"Choose picture\""
+# Phone editor (UI refresh 4-Z): sticker mode is Content's second segment; Import opens the photo picker.
+press id="editorTool-content"
+wait id="editorPanel-content-mode-sticker"
+press id="editorPanel-content-mode-sticker"
+wait id="sharedComposeIconWatermarkOption"
+press id="stickerAdd"
 wait "label=\"Choose picture\""
 close

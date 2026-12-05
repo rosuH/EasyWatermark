@@ -2,9 +2,11 @@ package me.rosuh.easywatermark.ui.image
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,6 +28,12 @@ import me.rosuh.easywatermark.data.model.MediaRef
 /**
  * Product UI thumb via Coil singleton + [ProductThumb] (ADR-0028).
  * Never pass bare content Uri — always [ProductThumb] / [MediaRef].
+ *
+ * A load that ends in Error (its retries spent) stays blank for as long as the ref is the same:
+ * nothing else asks Coil again, and Coil caches no errors. [reloadKey] is the caller's word that
+ * the source may read differently now (the export row: an export that just read the photo); when
+ * it changes after such an Error, the thumb loads again with a fresh retry budget. A thumb that
+ * loaded is left as it is.
  */
 @Composable
 fun ProductAsyncImage(
@@ -37,6 +45,7 @@ fun ProductAsyncImage(
     alpha: Float = DefaultAlpha,
     colorFilter: ColorFilter? = null,
     filterQuality: FilterQuality = DefaultFilterQuality,
+    reloadKey: Any? = null,
 ) {
     if (thumb.ref.isEmpty()) {
         Box(modifier = modifier)
@@ -44,6 +53,15 @@ fun ProductAsyncImage(
     }
     val context = LocalPlatformContext.current
     var retryTick by remember(thumb.ref.value, thumb.maxEdgePx) { mutableIntStateOf(0) }
+    var reloads by remember(thumb.ref.value, thumb.maxEdgePx) { mutableIntStateOf(0) }
+    var failed by remember(thumb.ref.value, thumb.maxEdgePx) { mutableStateOf(false) }
+    LaunchedEffect(reloadKey) {
+        if (failed) {
+            failed = false
+            retryTick = 0
+            reloads += 1
+        }
+    }
     val request = remember(thumb.ref.value, thumb.maxEdgePx, thumb.purpose) {
         val cacheKey = productThumbCacheKey(thumb.ref.value, thumb.maxEdgePx)
         ImageRequest.Builder(context)
@@ -66,8 +84,8 @@ fun ProductAsyncImage(
     // AsyncImageModelEqualityDelegate.Default compares a subset of ImageRequest properties, and
     // the retry counter is not one of them — bumping it alone rebuilt an *equal* request, so the
     // painter never re-executed and the retry budget was never actually spent. Key the painter
-    // itself so a retry is a genuinely new request.
-    key(retryTick) {
+    // itself so a retry is a genuinely new request. [reloads] does the same for [reloadKey].
+    key(reloads, retryTick) {
         // Use onState overload (no placeholder/error Painter params — separate overloads in Coil 3).
         AsyncImage(
             model = request,
@@ -76,10 +94,8 @@ fun ProductAsyncImage(
             contentScale = contentScale,
             onState = { state ->
                 onState?.invoke(state)
-                if (state is AsyncImagePainter.State.Error &&
-                    ProductThumbLoadPolicy.shouldRetry(retryTick)
-                ) {
-                    retryTick += 1
+                if (state is AsyncImagePainter.State.Error) {
+                    if (ProductThumbLoadPolicy.shouldRetry(retryTick)) retryTick += 1 else failed = true
                 }
             },
             alpha = alpha,
