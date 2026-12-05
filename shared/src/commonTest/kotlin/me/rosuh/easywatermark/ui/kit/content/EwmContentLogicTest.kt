@@ -83,6 +83,15 @@ class EwmContentLogicTest {
     }
 
     @Test
+    fun stickerRow_tilesAreAtLeastAsWideAsTheRowIsHigh() {
+        assertEquals(64.dp, ContentGeometry.StickerRowTileMin)
+        // 390 and 320 wide phones, less the panel's 16 gutters: 5 tiles (two stickers) and 4 (one).
+        assertEquals(5, stickerRowCapacity(358.dp, ContentGeometry.StickerRowTileMin, 8.dp))
+        assertEquals(4, stickerRowCapacity(288.dp, ContentGeometry.StickerRowTileMin, 8.dp))
+        assertEquals(3, stickerRowCapacity(40.dp, ContentGeometry.StickerRowTileMin, 8.dp))
+    }
+
+    @Test
     fun templateText_keepsTwoLinesAndMarksTheCut() {
         assertEquals("a\nb", templateDisplayText("a\nb", 2))
         assertEquals("a\nb\u2026", templateDisplayText("a\nb\nc", 2))

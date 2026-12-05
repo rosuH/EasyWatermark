@@ -85,7 +85,7 @@ enum class EwmStickerGridLayout {
     /** The library: four columns everywhere (the expanded dock, the inspector), labels across the row. */
     Library,
 
-    /** The phone's content panel: one row, as many ≥ `target-touch` tiles as fit, the last one 全部. */
+    /** The phone's content panel: one row, as many tiles as fit (each at least as wide as the row is high), the last one 全部. */
     Row,
 }
 
@@ -541,7 +541,7 @@ private fun StickerRow(
     val byKey = (mine + builtIns).associateBy { it.key }
     val mineKeys = mine.map { it.key }.toSet()
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val capacity = stickerRowCapacity(maxWidth, EwmTheme.size.targetTouch, gap)
+        val capacity = stickerRowCapacity(maxWidth, ContentGeometry.StickerRowTileMin, gap)
         // 无 and 导入 lead, 全部 ends; the stickers share what is left.
         val stickers = order.take((capacity - MinRowTiles).coerceAtLeast(0)).mapNotNull { byKey[it.key] }
         Row(

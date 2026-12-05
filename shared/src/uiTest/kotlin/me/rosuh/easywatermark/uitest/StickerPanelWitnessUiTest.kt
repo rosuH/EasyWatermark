@@ -143,7 +143,7 @@ class StickerPanelWitnessUiTest {
     fun stickerPanelEmptyLibrary() = witnessFrame {
         showEditorWitness(StickerHarness())
         openPanel()
-        inLibrary("Import image").assertExists()
+        inLibrary("Import").assertExists()
         captureFrame("stickerPanelEmptyLibrary")
     }
 

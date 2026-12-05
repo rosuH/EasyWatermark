@@ -27,16 +27,20 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onChildAt
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,6 +61,7 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.editor.tools.sticker.StickerFamily
+import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionGlyphTag
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTestHost
 import me.rosuh.easywatermark.uitest.kit.KitTheme
@@ -171,12 +176,12 @@ class EditorStickerToolUiTest {
     fun contentRowIsNoneImportStickersAll_withTheOldTagsOnTheNewNodes() = runSticker(Host(listOf(sticker("a"), sticker("b")))) { host ->
         node(EditorTestTags.panel(EditorTool.Content)).assertExists()
         listOf("stickerInlineRail", "stickerClear", "stickerAdd", "sharedComposeIconWatermarkOption", "stickerExpand").forEach { node(it).assertExists() }
-        // 390 wide: six tiles of at least 48 (无, 导入, three stickers, 全部); the user's own come before the built-ins.
+        // 390 wide: five tiles at least as wide as the row is high (无, 导入, two stickers, 全部); the
+        // user's own come before the built-ins.
         node("stickerUser_a").assertExists()
         node("stickerUser_b").assertExists()
-        node("stickerBuiltIn_tape_do_not_copy").assertExists()
-        node("stickerBuiltIn_receipt_sample").assertDoesNotExist()
-        val xs = listOf("stickerClear", "stickerAdd", "stickerUser_a", "stickerUser_b", "stickerBuiltIn_tape_do_not_copy", "stickerExpand")
+        node("stickerBuiltIn_tape_do_not_copy").assertDoesNotExist()
+        val xs = listOf("stickerClear", "stickerAdd", "stickerUser_a", "stickerUser_b", "stickerExpand")
             .map { node(it).getBoundsInRoot().left.value }
         assertEquals(xs.sorted(), xs, "无 · 导入 · stickers · 全部, in order")
         // No sticker yet: 无 is the applied choice.
@@ -184,18 +189,46 @@ class EditorStickerToolUiTest {
         assertTrue("reload" in host.calls, "the panel re-reads the catalog when it appears")
     }
 
+    /**
+     * A 390 phone holds five tiles (无, 导入, two stickers, 全部), each special tile's name stays inside
+     * its tile and above the selection bar, and the three glyphs share one top whatever their names do.
+     * The short English names (None · Import · All) each take one line of the same height.
+     */
+    @Test
+    fun contentRowAt390_holdsFiveTiles_namesInsideTheirTiles_glyphsLevel() = runSticker(Host()) { _ ->
+        node("stickerInlineRail").onChildren().assertCountEquals(5)
+        node("stickerBuiltIn_tape_do_not_copy").assertExists()
+        node("stickerBuiltIn_receipt_sample").assertExists()
+        node("stickerBuiltIn_label_private").assertDoesNotExist()
+        val special = mapOf("stickerClear" to "None", "stickerAdd" to "Import", "stickerExpand" to "All")
+        val textHeights = mutableListOf<Dp>()
+        val glyphTops = special.map { (tag, name) ->
+            val tile = node(tag).getBoundsInRoot()
+            val text = onNode(hasText(name) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).getBoundsInRoot()
+            val glyph = onNode(hasTestTag(EwmStickerActionGlyphTag) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).getBoundsInRoot()
+            assertTrue(text.left >= tile.left && text.right <= tile.right, "$name is wider than its tile: $text in $tile")
+            assertTrue(text.top >= glyph.bottom, "$name runs into its glyph: $text under $glyph")
+            assertTrue(text.bottom <= tile.bottom - 4.dp - 2.dp, "$name runs into the selection bar: $text in $tile")
+            textHeights += text.height
+            glyph.top
+        }
+        assertEquals(1, glyphTops.distinct().size, "the glyphs share one top: $glyphTops")
+        assertEquals(1, textHeights.distinct().size, "None, Import and All take one line each, one size: $textHeights")
+    }
+
     @Test
     fun theAppliedStickerLeadsTheRow_andATapNeverReordersIt() = runSticker(Host(icon = MediaRef("/tmp/icons/icon-builtin-v2-poster_no_repost.png"))) { host ->
         val applied = node("stickerBuiltIn_poster_no_repost")
         cell("stickerBuiltIn_poster_no_repost").assertIsSelected()
         assertTrue(applied.getBoundsInRoot().left < node("stickerBuiltIn_tape_do_not_copy").getBoundsInRoot().left)
-        val before = node("stickerBuiltIn_receipt_sample").getBoundsInRoot()
+        val before = listOf("stickerBuiltIn_poster_no_repost", "stickerBuiltIn_tape_do_not_copy").map { node(it).getBoundsInRoot() }
         node("stickerBuiltIn_tape_do_not_copy").performClick()
         waitForIdle()
         assertEquals("builtIn:tape_do_not_copy", host.calls.last())
         cell("stickerBuiltIn_tape_do_not_copy").assertIsSelected()
         cell("stickerBuiltIn_poster_no_repost").assertIsNotSelected()
-        assertEquals(before, node("stickerBuiltIn_receipt_sample").getBoundsInRoot(), "no tile moves under the finger")
+        val after = listOf("stickerBuiltIn_poster_no_repost", "stickerBuiltIn_tape_do_not_copy").map { node(it).getBoundsInRoot() }
+        assertEquals(before, after, "no tile moves under the finger")
     }
 
     @Test
@@ -266,7 +299,7 @@ class EditorStickerToolUiTest {
         assertTrue(top("Mine") > top("Do not copy"))
         assertEquals(left("Do not copy"), left("Mine"))
         // 无 · 导入 sit alone above the built-ins.
-        assertTrue(top("Do not copy") > inLibrary("No sticker").getBoundsInRoot().top)
+        assertTrue(top("Do not copy") > inLibrary("None").getBoundsInRoot().top)
     }
 
     @Test
@@ -285,7 +318,7 @@ class EditorStickerToolUiTest {
     fun noneAppliedOpensAtTheTop() = runSticker(Host()) { _ ->
         openLibrary()
         val view = node(library).getBoundsInRoot()
-        assertTrue(fullyIn(view, inLibrary("No sticker").getUnclippedBoundsInRoot()))
+        assertTrue(fullyIn(view, inLibrary("None").getUnclippedBoundsInRoot()))
         assertTrue(inLibrary("Do not repost").getUnclippedBoundsInRoot().top >= view.bottom, "the last family is below the fold")
     }
 
@@ -293,7 +326,7 @@ class EditorStickerToolUiTest {
     fun firstImportShowsTheMineRow() = runSticker(Host(icon = MediaRef("/tmp/icons/icon-builtin-v2-poster_no_repost.png"))) { host ->
         openLibrary()
         val view = node(library).getBoundsInRoot()
-        assertFalse(fullyIn(view, inLibrary("No sticker").getUnclippedBoundsInRoot()), "opened scrolled to the last family")
+        assertFalse(fullyIn(view, inLibrary("None").getUnclippedBoundsInRoot()), "opened scrolled to the last family")
         runOnIdle {
             val imported = sticker("new")
             host.stickers = listOf(imported)
@@ -322,7 +355,7 @@ class EditorStickerToolUiTest {
         node(EditorTestTags.panelControl(EditorTool.Content, "stickers-delete")).assertIsNotEnabled()
         // Built-ins and 无 / 导入 are inert in manage mode.
         inLibrary("Signature").performClick()
-        inLibrary("No sticker").performClick()
+        inLibrary("None").performClick()
         waitForIdle()
         assertTrue(host.calls.none { it.startsWith("builtIn") || it == "clear" })
 
@@ -396,21 +429,22 @@ class EditorStickerToolUiTest {
     fun longPressOnAUserStickerEntersManageModeWithItTicked() = runSticker(
         Host(listOf(sticker("a"), sticker("b")), icon = MediaRef("/tmp/icons/icon-builtin-v2-poster_no_repost.png")),
     ) { _ ->
-        node("stickerUser_b").performTouchInput { longClick() }
+        // The row holds the applied built-in and then "a" (390 wide: two sticker tiles).
+        node("stickerUser_a").performTouchInput { longClick() }
         waitForIdle()
         node(library).assertExists()
         onNodeWithText("1 selected").assertExists()
         // Manage mode does not scroll: the library stays on 我的, not on the applied built-in's row.
-        assertTrue(fullyIn(node(library).getBoundsInRoot(), inLibrary("My sticker 2").getUnclippedBoundsInRoot()))
-        inLibrary("My sticker 2").assertIsOn()
-        inLibrary("My sticker 1").assertIsOff()
+        assertTrue(fullyIn(node(library).getBoundsInRoot(), inLibrary("My sticker 1").getUnclippedBoundsInRoot()))
+        inLibrary("My sticker 1").assertIsOn()
+        inLibrary("My sticker 2").assertIsOff()
         // A long press inside the library does the same.
         node(EditorTestTags.panelControl(EditorTool.Content, "stickers-manageDone")).performClick()
         waitForIdle()
-        inLibrary("My sticker 1").performTouchInput { longClick() }
+        inLibrary("My sticker 2").performTouchInput { longClick() }
         waitForIdle()
         onNodeWithText("1 selected").assertExists()
-        inLibrary("My sticker 1").assertIsOn()
+        inLibrary("My sticker 2").assertIsOn()
     }
 
     // endregion

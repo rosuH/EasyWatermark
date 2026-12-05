@@ -29,6 +29,7 @@ import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRowSpan
+import me.rosuh.easywatermark.ui.kit.content.ContentGeometry
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionKind
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionTile
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerTile
@@ -41,7 +42,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * Content panel, sticker mode, rows 2–3 under the shell's Text / Sticker row (EditorPhoneSticker):
  * one 64-high row of StickerGrid `--row` in a double dock row: 无 · 导入 · the applied sticker · the
- * user's own · the built-ins, as many as fit (each at least `target-touch`), ending in 全部, which
+ * user's own · the built-ins, as many as fit (each at least as wide as the row is high), ending in 全部, which
  * grows the dock into the library ([StickerLibraryPanel]).
  *
  * Built from the kit's tiles rather than `EwmStickerGrid(layout = Row)` only because every tile
@@ -86,7 +87,7 @@ private fun StickerRow(context: EditorToolPanelContext, modifier: Modifier) {
     val byId = mine.associateBy { it.id }
 
     BoxWithConstraints(modifier.fillMaxWidth().testTag(StickerTags.Row)) {
-        val capacity = stickerRowCapacity(maxWidth, EwmTheme.size.targetTouch, gap)
+        val capacity = stickerRowCapacity(maxWidth, ContentGeometry.StickerRowTileMin, gap)
         val shown = order.take((capacity - FixedRowTiles).coerceAtLeast(0))
         Row(
             Modifier

@@ -9,12 +9,11 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +49,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -58,12 +59,18 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.roundToIntRect
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
 import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
 import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.shared.generated.resources.Res
@@ -183,7 +190,7 @@ enum class EwmStickerActionKind(internal val glyph: EwmGlyph) {
 
 /**
  * The special tiles 无 · 导入 · 全部: `field` ground, the glyph (24 / 20) over a `label-sm` [label] that
- * may wrap to two lines. [selected] applies to [EwmStickerActionKind.None] only (no sticker: the glyph
+ * may wrap to two lines; the glyph keeps its height either way (`ActionTileStack`). [selected] applies to [EwmStickerActionKind.None] only (no sticker: the glyph
  * and label turn `accent-text`, plus the bar). [contentDescription] overrides the label for screen
  * readers ("全部贴纸"). [inert] in manage mode.
  */
@@ -214,42 +221,116 @@ fun EwmStickerActionTile(
     ) { contentColor ->
         // The row tile is 64 high: its stack keeps the pointer's tight gap so two names fit (see ActionTileLabel).
         val tight = pointer || shape == EwmStickerTileShape.Row
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (tight) EwmTheme.space.space2 else EwmTheme.space.space4, Alignment.CenterVertically),
-        ) {
-            EwmIcon(kind.glyph, LocalEwmDensity.current.icon, contentDescription = null, tint = contentColor)
-            ActionTileLabel(label, contentColor, Modifier.weight(1f, fill = false))
+        ActionTileStack(
+            gap = if (tight) EwmTheme.space.space2 else EwmTheme.space.space4,
+            glyph = {
+                EwmIcon(
+                    kind.glyph, LocalEwmDensity.current.icon, contentDescription = null,
+                    modifier = Modifier.testTag(EwmStickerActionGlyphTag), tint = contentColor,
+                )
+            },
+            label = { ActionTileLabel(label, contentColor) },
+        )
+    }
+}
+
+/** Test tag on a special tile's glyph (its height in the cell must not follow the name's lines). */
+internal const val EwmStickerActionGlyphTag = "ewm-sticker-action-glyph"
+
+/**
+ * A special tile's glyph over its name. The glyph sits at the same height in every special tile of a
+ * cell size, however many lines the name takes: where a one-line `label-sm` name would centre the
+ * pair, raised only as far as two lines at the [LabelMinFontSize] floor need to fit under it (the
+ * 64-high row tile; a roomy library cell keeps the centred place). The name gets the height left
+ * under the glyph and the cell's inner width, centred across it.
+ */
+@Composable
+private fun ActionTileStack(gap: Dp, glyph: @Composable () -> Unit, label: @Composable () -> Unit) {
+    val base = EwmTheme.type.labelSm
+    val lineRatio = base.lineHeight.value / base.fontSize.value
+    Layout(content = { glyph(); label() }, modifier = Modifier.fillMaxSize()) { measurables, constraints ->
+        val icon = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val gapPx = gap.roundToPx()
+        // Font-scale aware: both heights come from sp.
+        val oneLine = base.lineHeight.toPx()
+        val twoAtFloor = ceil(2 * (LabelMinFontSize.value * lineRatio).sp.toPx()).toInt()
+        val bounded = constraints.hasBoundedHeight
+        val iconTop = if (bounded) {
+            val centred = ((constraints.maxHeight - icon.height - gapPx - oneLine) / 2f).toInt()
+            minOf(centred, constraints.maxHeight - icon.height - gapPx - twoAtFloor).coerceAtLeast(0)
+        } else {
+            0
+        }
+        val labelTop = iconTop + icon.height + gapPx
+        val labelMaxHeight = if (bounded) (constraints.maxHeight - labelTop).coerceAtLeast(0) else Constraints.Infinity
+        val text = measurables[1].measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = labelMaxHeight))
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(icon.width, text.width)
+        val height = if (bounded) constraints.maxHeight else labelTop + text.height
+        layout(width, height) {
+            icon.place((width - icon.width) / 2, iconTop)
+            text.place((width - text.width) / 2, labelTop)
         }
     }
 }
 
 /**
- * A special tile's name (StickerTile: `label-sm`, at most two lines, words may break). The cell is
- * fixed (64 in the phone row, the column width in the library) and the glyph takes its share first,
- * so the name gets only the height left: when two lines of `label-sm` do not fit there (English "No
- * sticker" in a 48–60 wide row tile; German or Russian names at 320 wide), the name steps down to the
- * ToolTabs floor, line height scaling with it, instead of running into the cell's edge and the
- * selection bar. Clipped, not "…": an ellipsis would make every size "fit" on one cut line, so the
- * step-down would never run (the page breaks words anyway). The full name stays the tile's
- * accessible text.
+ * A special tile's name (StickerTile: `label-sm`, at most two lines, centred, never wider than the
+ * cell's inner width). One line comes first: the name steps down to the ToolTabs floor while that
+ * makes it fit on one line, and only then takes a second line, from `label-sm` down to the floor
+ * again, within the height left under the glyph ([ActionTileStack]). Still too long at the floor
+ * (another locale's long name in a narrow cell), it ends in "…". Line height scales with the step,
+ * so shrunk lines need less height too. The full name stays the tile's accessible text.
  */
 @Composable
-private fun ActionTileLabel(label: String, color: Color, modifier: Modifier) {
+private fun ActionTileLabel(label: String, color: Color) {
     val base = EwmTheme.type.labelSm
     // An em line height follows the stepped font size, so two shrunk lines need less height too.
     val style = base.copy(lineHeight = (base.lineHeight.value / base.fontSize.value).em)
     EwmText(
         label,
-        modifier,
         style = style,
         color = color,
         textAlign = TextAlign.Center,
         maxLines = 2,
-        overflow = TextOverflow.Clip,
-        autoSize = TextAutoSize.StepBased(minFontSize = LabelMinFontSize, maxFontSize = base.fontSize, stepSize = LabelFontStep),
+        overflow = TextOverflow.Ellipsis,
+        autoSize = OneLineFirstAutoSize(minFontSize = LabelMinFontSize, maxFontSize = base.fontSize, stepSize = LabelFontStep),
     )
 }
+
+/**
+ * [ActionTileLabel]'s step-down: the largest step from [maxFontSize] down to [minFontSize] at which the
+ * name fits on one line, else the largest at which it fits on the text's lines (two), else the floor,
+ * where the overflow's "…" marks the cut. "Fits" means nothing cut: no visual overflow and no
+ * ellipsized line.
+ */
+private class OneLineFirstAutoSize(
+    private val minFontSize: TextUnit,
+    private val maxFontSize: TextUnit,
+    private val stepSize: TextUnit,
+) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        val steps = buildList {
+            var size = maxFontSize.value
+            while (size >= minFontSize.value - StepEpsilon) {
+                add(size.sp)
+                size -= stepSize.value
+            }
+        }
+        return steps.firstOrNull { performLayout(constraints, text, it).fitsWithin(lines = 1) }
+            ?: steps.firstOrNull { performLayout(constraints, text, it).fitsWithin(lines = Int.MAX_VALUE) }
+            ?: minFontSize
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is OneLineFirstAutoSize && other.minFontSize == minFontSize && other.maxFontSize == maxFontSize && other.stepSize == stepSize
+
+    override fun hashCode(): Int = (minFontSize.hashCode() * 31 + maxFontSize.hashCode()) * 31 + stepSize.hashCode()
+}
+
+private const val StepEpsilon = 0.01f
+
+private fun TextLayoutResult.fitsWithin(lines: Int): Boolean =
+    lineCount <= lines && !hasVisualOverflow && (0 until lineCount).none { isLineEllipsized(it) }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

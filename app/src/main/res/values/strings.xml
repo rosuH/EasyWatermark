@@ -193,11 +193,11 @@
     <string name="tips_database_init_error">Database init failed.</string>
     <string name="tile_mode_title_repeat">Repeat</string>
     <string name="tile_mode_title_decal">Single</string>
-    <string name="sticker_none">No sticker</string>
-    <string name="sticker_import">Import image</string>
+    <string name="sticker_none">None</string>
+    <string name="sticker_import">Import</string>
     <string name="sticker_section_mine">Mine</string>
     <string name="sticker_section_builtin">Built-in</string>
-    <string name="sticker_all_open">All stickers</string>
+    <string name="sticker_all_open">All</string>
     <string name="cd_sticker_close">Close sticker panel</string>
     <string name="sticker_manage">Manage</string>
     <string name="sticker_select_all">Select all</string>

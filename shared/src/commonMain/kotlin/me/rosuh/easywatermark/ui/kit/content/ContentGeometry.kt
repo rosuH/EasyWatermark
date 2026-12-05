@@ -28,6 +28,14 @@ internal object ContentGeometry {
     /** StickerGrid single row: tile height (`--ewm-sticker-grid-row-h: 64px`). */
     val StickerRowHeight = 64.dp
 
+    /**
+     * StickerGrid single row: the narrowest a tile may be when the row works out how many fit (no
+     * token). `target-touch` (48) let a 390 phone take six ~56-wide tiles, too narrow for the special
+     * tiles' names in longer locales (they ran edge to edge or broke onto a second line). At least as
+     * wide as the row is high, a 390 phone takes five ~65-wide tiles, which leaves those names room.
+     */
+    val StickerRowTileMin = StickerRowHeight
+
     /** StickerGrid library: always four columns (`--ewm-sticker-grid-cols`). */
     const val StickerColumns = 4
 

@@ -141,9 +141,9 @@ class KitContentStickerUiTest {
         runKitTest(content = {
             EwmStickerGrid(mine, builtIns, "b5", labels, {}, {}, {}, Modifier.width(358.dp), layout = EwmStickerGridLayout.Row, onOpenAll = { opened++ })
         }) {
-            // 358 wide: six tiles: 无, 导入, the applied one first, two more, 全部.
+            // 358 wide: five tiles at least as wide as the row is high: 无, 导入, the applied one first, one more, 全部.
             onNodeWithContentDescription("Built-in 5").assertIsSelected()
-            onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Role)).assertCountEquals(6)
+            onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Role)).assertCountEquals(5)
             onNodeWithContentDescription("All stickers").assertClickFires { opened }
         }
     }
