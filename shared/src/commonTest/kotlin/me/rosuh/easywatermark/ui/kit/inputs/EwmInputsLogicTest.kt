@@ -74,4 +74,35 @@ class EwmInputsLogicTest {
         assertEquals(14f, ewmSnapValue(14.4f, 1f..100f, null))
         assertEquals(100f, ewmCorrectValueInput("100", 60f, r, 30f))
     }
+
+    @Test
+    fun snapPointNear_catchesTheNearestPointWithinTheRadius_only() {
+        val r = 0f..360f
+        val quarters = listOf(0f, 90f, 180f, 270f, 360f)
+        assertEquals(90f, ewmSnapPointNear(93.9f, r, quarters, 4f))
+        assertEquals(90f, ewmSnapPointNear(86f, r, quarters, 4f))
+        assertNull(ewmSnapPointNear(94.1f, r, quarters, 4f))
+        assertNull(ewmSnapPointNear(45f, r, quarters, 4f))
+        // Two points in reach: the nearer wins.
+        assertEquals(92f, ewmSnapPointNear(93f, r, listOf(90f, 92f), 4f))
+        // Points outside the range, and a radius of zero, catch nothing.
+        assertNull(ewmSnapPointNear(498f, 0f..500f, listOf(510f), 20f))
+        assertNull(ewmSnapPointNear(90f, r, quarters, 0f))
+        assertNull(ewmSnapPointNear(90f, r, emptyList(), 4f))
+    }
+
+    @Test
+    fun dragValue_landsExactlyOnACaughtPoint_elseOnTheStepGrid() {
+        val r = 0f..360f
+        val points = listOf(90f, 315f)
+        assertEquals(90f, ewmDragValue(87.2f, r, 1f, points, 4f))
+        assertEquals(315f, ewmDragValue(318.6f, r, 1f, points, 4f))
+        // Outside every radius: the plain step rule.
+        assertEquals(85f, ewmDragValue(84.6f, r, 1f, points, 4f))
+        // A caught point that is off the grid still yields a legal value (opacity 128/255 = 50.2 %).
+        assertEquals(50f, ewmDragValue(51.5f, 0f..100f, 1f, listOf(50.196f), 2f))
+        // Quality 20..100 by 20: 80 caught from 74, which the grid alone would take to 80 too.
+        assertEquals(80f, ewmDragValue(74f, 20f..100f, 20f, listOf(80f), 8f))
+        assertEquals(60f, ewmDragValue(66f, 20f..100f, 20f, listOf(80f), 8f))
+    }
 }

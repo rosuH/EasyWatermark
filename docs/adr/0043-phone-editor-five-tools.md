@@ -50,6 +50,14 @@ The owner asked why a selected tool tab filled only a 56 × 28 block behind its 
 
 Not decided here: the sticker row's long action names in some languages, and the Color panel's density. The published design system still shows the 40 dp track; it needs the same change.
 
+### Amendment 2026-12-05 — the sticker row is a rail and wells (owner: “方向 2”)
+
+On the iPhone the owner read the blank under the 64 dp sticker row as misalignment, rejected taller tiles (“A 和 B 都不对… icon + label + 选中态的要重新设计，参考成熟的设计吧”) and, shown three redrawn directions, chose the second. This amendment records that choice only; the rest of this ADR keeps its status.
+
+- **0043-A8 — The row is a rail of two controls, square wells, and a last well that opens the library.** The rail is 48 dp wide with None over Import (glyphs only, 48 × 48 targets on Touch); `space-12` after it, square wells on a `field` ground at least `space-8` apart share what is left (56 to 72 dp) and the last one ends on the gutter. It shows the number of stickers not in the row as “+N” (a caret when there are none) and opens the library. A 390 dp phone shows three stickers, 320 two, 430 four. The block is centred in the panel's double row; the panel stays 160 dp (D2 unchanged).
+- **0043-A9 — The applied sticker is a `selected` well with the filmstrip's bar under it; None applied is a `selected` rail button in `accent-text`.** No tile in the row draws a name; the names stay as what a screen reader says.
+  _Open points:_ (a) the row depends on the glyphs being recognised, and “+N” can be read as “add N”; (b) the library's tiles keep their old look (no ground, names shown), so row and library differ; (c) the design system's StickerGrid page still shows the old row.
+
 ## What does not change
 
 - The watermark config model, the render pipeline and the live two-layer preview (ADR-0033). Slider ticks still must not re-decode the focus source.

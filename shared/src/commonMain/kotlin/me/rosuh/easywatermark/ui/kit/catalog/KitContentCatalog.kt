@@ -37,6 +37,7 @@ import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_label_privat
 import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_seal_rights
 import me.rosuh.easywatermark.shared.generated.resources.ic_sticker_receipt_sample
 import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.content.ContentGeometry
 import me.rosuh.easywatermark.ui.kit.content.EwmColorPicker
 import me.rosuh.easywatermark.ui.kit.content.EwmColorPickerLayout
 import me.rosuh.easywatermark.ui.kit.content.EwmColorSwatch
@@ -75,6 +76,8 @@ import me.rosuh.easywatermark.ui.kit.content.EwmSwatchPresets
 import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRow
 import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRowDefaults
 import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRowEditor
+import me.rosuh.easywatermark.ui.kit.content.StickerRowLayout
+import me.rosuh.easywatermark.ui.kit.content.StickerRowWells
 import me.rosuh.easywatermark.ui.kit.content.ewmCropMarks
 import me.rosuh.easywatermark.ui.kit.content.ewmHexOf
 import me.rosuh.easywatermark.ui.kit.foundation.EwmPreviewState
@@ -232,16 +235,27 @@ private fun StickerTileSample() {
             EwmStickerTile(art[7], "Built-in", true, {}, cell, manage = EwmStickerManage.Inert)
             EwmStickerActionTile(EwmStickerActionKind.Import, "Import", {}, cell, inert = true)
         }
-        Caption("special: none (selected) · none · import (hover) · all · row shape")
+        Caption("special: none (selected) · none · import (hover) · all")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space12), verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space12)) {
             EwmStickerActionTile(EwmStickerActionKind.None, "None", {}, cell, selected = true)
             EwmStickerActionTile(EwmStickerActionKind.None, "None", {}, cell)
             EwmStickerActionTile(EwmStickerActionKind.Import, "Import", {}, cell, interactionSource = rememberEwmPreviewInteractionSource(EwmPreviewState.Hovered))
             EwmStickerActionTile(EwmStickerActionKind.All, "All", {}, cell, contentDescription = "All stickers")
-            Row(Modifier.width(EwmTheme.size.stickerCell * 2), horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
-                EwmStickerActionTile(EwmStickerActionKind.All, "All", {}, Modifier.weight(1f), shape = EwmStickerTileShape.Row)
-                EwmStickerTile(art[8], "No AI", true, {}, Modifier.weight(1f), shape = EwmStickerTileShape.Row)
-            }
+        }
+        Caption("row shape: rail 无 (selected) over 导入 · applied well (bar under it) · well (pressed) · \"+N\" · \"+N\" with nothing hidden")
+        val g = ContentGeometry
+        StickerRowLayout(
+            StickerRowWells(stickers = 2, edge = g.StickerWellMax),
+            Modifier.width(g.StickerRailWidth + g.StickerRailGap + g.StickerWellMax * 4 + g.StickerWellGap * 3),
+            rail = { upper, lower ->
+                EwmStickerActionTile(EwmStickerActionKind.None, "None", {}, upper.modifier, selected = true, shape = EwmStickerTileShape.Row, targetPadding = upper.targetPadding)
+                EwmStickerActionTile(EwmStickerActionKind.Import, "Import", {}, lower.modifier, shape = EwmStickerTileShape.Row, targetPadding = lower.targetPadding)
+            },
+        ) { well ->
+            EwmStickerTile(art[8], "No AI", true, {}, well, shape = EwmStickerTileShape.Row)
+            EwmStickerTile(art[0], "Do not copy", false, {}, well, shape = EwmStickerTileShape.Row, interactionSource = rememberEwmPreviewInteractionSource(EwmPreviewState.Pressed))
+            EwmStickerActionTile(EwmStickerActionKind.All, "All", {}, well, shape = EwmStickerTileShape.Row, contentDescription = "All stickers", count = 15)
+            EwmStickerActionTile(EwmStickerActionKind.All, "All", {}, well, shape = EwmStickerTileShape.Row, contentDescription = "All stickers")
         }
     }
 }
@@ -309,7 +323,7 @@ private fun StickerGridSample() {
                 )
             }
         }
-        Caption("Row (phone content panel), 390 and 320 wide: ends in 全部")
+        Caption("Row (phone content panel), 390 and 320 wide: rail 无 / 导入, wells, \"+N\" (全部)")
         EwmStickerGrid(mine, builtIns, applied, labels, { applied = it }, { applied = null }, {}, Modifier.width(EwmTheme.size.inspectorL - EwmTheme.space.space48 + EwmTheme.space.space4 + EwmTheme.space.space2), layout = EwmStickerGridLayout.Row)
         EwmStickerGrid(mine, builtIns, applied, labels, { applied = it }, { applied = null }, {}, Modifier.width(EwmTheme.size.inspectorS - EwmTheme.space.space32), layout = EwmStickerGridLayout.Row)
     }

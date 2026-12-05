@@ -1,7 +1,7 @@
 package me.rosuh.easywatermark.ui.kit.overlays
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +36,7 @@ import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmContentColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmAnimateTo
 import me.rosuh.easywatermark.ui.kit.foundation.ewmDialogEnter
 import me.rosuh.easywatermark.ui.kit.foundation.ewmDialogExit
 import me.rosuh.easywatermark.ui.kit.foundation.ewmScrimEnter
@@ -72,12 +73,13 @@ fun EwmDialog(
     text: String? = null,
     icon: EwmGlyph? = null,
 ) {
-    val state = remember { MutableTransitionState(false) }
-    state.targetState = visible
-    if (!state.currentState && !state.targetState && state.isIdle) return
+    // Driven by ewmAnimateTo below: timed by the motion policy, never cut by the platform's scale.
+    val state = remember { SeekableTransitionState(false) }
+    if (!visible && !state.currentState && !state.targetState) return
 
     EwmModalWindow(onBack = if (visible) onDismissRequest else null) {
         val transition = rememberTransition(state)
+        LaunchedEffect(visible) { state.ewmAnimateTo(visible) }
         val focus = remember { FocusRequester() }
         val dur = EwmTheme.motion.durQuick
         Box(Modifier.fillMaxSize().ewmTestTagsAsResourceId(), contentAlignment = Alignment.Center) {

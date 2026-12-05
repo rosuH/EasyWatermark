@@ -75,20 +75,40 @@ class EwmContentLogicTest {
     }
 
     @Test
-    fun stickerRow_capacityMatchesThePage() {
-        // 390 and 320 wide phones, less the panel's 16 gutters: 6 and 5 tiles.
-        assertEquals(6, stickerRowCapacity(358.dp, 48.dp, 8.dp))
-        assertEquals(5, stickerRowCapacity(288.dp, 48.dp, 8.dp))
-        assertEquals(3, stickerRowCapacity(40.dp, 48.dp, 8.dp))
+    fun stickerRow_wellsPerPhoneWidth() {
+        // Phone width less the panel's two 16 gutters: 3 stickers at 390 and 360, 2 at 320, 4 at 430 (+ the "+N" well).
+        assertEquals(3, stickerRowWells(390.dp - 32.dp).stickers)
+        assertEquals(3, stickerRowWells(360.dp - 32.dp).stickers)
+        assertEquals(2, stickerRowWells(320.dp - 32.dp).stickers)
+        assertEquals(4, stickerRowWells(430.dp - 32.dp).stickers)
+        // The tabbed inspector (S 320, Pointer gutters 12): 2 stickers.
+        assertEquals(2, stickerRowWells(320.dp - 24.dp).stickers)
     }
 
     @Test
-    fun stickerRow_tilesAreAtLeastAsWideAsTheRowIsHigh() {
-        assertEquals(64.dp, ContentGeometry.StickerRowTileMin)
-        // 390 and 320 wide phones, less the panel's 16 gutters: 5 tiles (two stickers) and 4 (one).
-        assertEquals(5, stickerRowCapacity(358.dp, ContentGeometry.StickerRowTileMin, 8.dp))
-        assertEquals(4, stickerRowCapacity(288.dp, ContentGeometry.StickerRowTileMin, 8.dp))
-        assertEquals(3, stickerRowCapacity(40.dp, ContentGeometry.StickerRowTileMin, 8.dp))
+    fun stickerRow_wellsShareTheStripEdgeToEdge_cappedAt72() {
+        fun close(expected: Float, actual: Float) = assertTrue(abs(expected - actual) < 0.01f, "$expected vs $actual")
+        // 390: strip 358 - 48 - 12 = 298 = 4 wells + 3 gaps of 8.
+        close(68.5f, stickerRowWells(358.dp).edge.value)
+        close(61f, stickerRowWells(328.dp).edge.value)
+        close(70.666f, stickerRowWells(288.dp).edge.value)
+        close(61.2f, stickerRowWells(398.dp).edge.value)
+        // Too few wells for the strip: never wider than 72 (the row then spreads them).
+        close(72f, stickerRowWells(296.dp).edge.value)
+        listOf(300.dp, 328.dp, 358.dp, 398.dp, 600.dp).forEach { width ->
+            val wells = stickerRowWells(width)
+            val strip = width - ContentGeometry.StickerRailWidth - ContentGeometry.StickerRailGap
+            val used = wells.edge * (wells.stickers + 1) + ContentGeometry.StickerWellGap * wells.stickers
+            assertTrue(used.value <= strip.value + 0.01f, "$width: $wells overflows $strip")
+            assertTrue(wells.edge >= ContentGeometry.StickerWellMin && wells.edge <= ContentGeometry.StickerWellMax, "$width: $wells")
+        }
+    }
+
+    @Test
+    fun stickerRow_keepsOneStickerAndTheAllWell_however_narrow() {
+        assertEquals(1, stickerRowWells(40.dp).stickers)
+        assertEquals(1, stickerRowWells(0.dp).stickers)
+        assertTrue(stickerRowWells(0.dp).edge >= 0.dp)
     }
 
     @Test

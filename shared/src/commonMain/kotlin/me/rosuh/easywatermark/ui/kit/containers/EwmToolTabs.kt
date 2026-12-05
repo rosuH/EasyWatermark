@@ -49,6 +49,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectClick
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectableColor
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
@@ -178,7 +179,7 @@ fun EwmToolTabItem(
     val ink = ewmSelectableColor(source, selected, rest = colors.ink2, active = colors.ink, selectedColor = colors.accentText)
     Box(
         modifier
-            .selectable(selected, source, indication = null, role = Role.Tab, onClick = onClick)
+            .selectable(selected, source, indication = null, role = Role.Tab, onClick = ewmSelectClick(selected, onClick = onClick))
             .ewmInteractionGuard(source)
             .ewmMinimumTarget()
             .heightIn(min = bar)

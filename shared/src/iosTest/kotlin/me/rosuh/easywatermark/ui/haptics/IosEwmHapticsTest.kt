@@ -9,6 +9,8 @@ class IosEwmHapticsTest {
     fun eachEventPlaysTheTablesGenerator() {
         assertEquals(IosHapticFeedback.Selection, iosHapticFeedback(EwmHapticEvent.PhotoChange))
         assertEquals(IosHapticFeedback.Selection, iosHapticFeedback(EwmHapticEvent.Snap))
+        // Owner 2026-12-05: a tap that changes a single choice is the same selection tick.
+        assertEquals(IosHapticFeedback.Selection, iosHapticFeedback(EwmHapticEvent.Select))
         assertEquals(IosHapticFeedback.ImpactMedium, iosHapticFeedback(EwmHapticEvent.RemoveZoneEnter))
         assertEquals(IosHapticFeedback.ImpactMedium, iosHapticFeedback(EwmHapticEvent.LongPress))
         // The in-app gallery is Android only.

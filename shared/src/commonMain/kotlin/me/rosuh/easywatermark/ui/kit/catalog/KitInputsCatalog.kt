@@ -372,6 +372,15 @@ private fun SliderSamples() = SectionColumn {
             EwmSlider("质量", quality, { quality = it }, valueRange = 20f..100f, step = 20f)
         }
     }
+    var snapAngle by remember { mutableFloatStateOf(315f) }
+    Group("Snap: drag near 0/90/180/270/360° or back to the start (ring)") {
+        Column(panel) {
+            EwmSlider(
+                "角度", snapAngle, { snapAngle = it }, valueRange = 0f..360f,
+                snapPoints = listOf(0f, 90f, 180f, 270f, 360f), unit = "°", variant = EwmSliderVariant.Ruler,
+            )
+        }
+    }
     Group("Hover (pointer halo), focus, disabled") {
         Column(panel) {
             EwmSlider("水平", 120f, {}, valueRange = 0f..500f, interactionSource = demoSource(Demo.Hover))

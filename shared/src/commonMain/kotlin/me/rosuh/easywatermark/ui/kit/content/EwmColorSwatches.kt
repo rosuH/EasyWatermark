@@ -53,6 +53,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectClick
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.theme.EwmColors
@@ -152,7 +153,8 @@ fun EwmColorSwatches(
         EwmColorSwatch(
             fill = if (index < EwmSwatchPresets.Count) EwmSwatchFill.Solid(EwmSwatchPresets.color(colors, index)) else EwmSwatchFill.Custom(customColor),
             selected = index == selectedIndex,
-            onClick = { onSelect(swatch) },
+            // An empty custom well has no colour to pick: no tick.
+            onClick = ewmSelectClick(index == selectedIndex, haptic = swatch != EwmSwatch.Custom || customColor != null) { onSelect(swatch) },
             contentDescription = names[index],
             enabled = enabled,
             modifier = Modifier.then(if (itemTestTag != null) Modifier.testTag(itemTestTag(swatch)) else Modifier).ewmRovingItem(

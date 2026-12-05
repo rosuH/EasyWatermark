@@ -51,6 +51,10 @@ internal fun AdjustSlider.label(): String = stringResource(
  * - size `TextSize`, 1–100 by 1 (`WatermarkConfigRules.MIN/MAX_TEXT_SIZE`), no unit;
  * - opacity `AlphaPercent`, shown and sent 0–100 by 1: the stored byte is converted for display with
  *   `alphaByteToPercent`, the host converts the percent back with `alphaPercentToByte`.
+ *
+ * Drags snap to the value they started from and to each slider's key positions (owner,
+ * 2026-12-05): the angle's quarters (the ruler's long ticks), the default text size, and 50 %
+ * opacity (the default, 255 → 100 %, is the range end, which clamps anyway).
  */
 @Composable
 internal fun RowScope.AdjustSliderControl(slider: AdjustSlider, context: EditorToolPanelContext, labelWidth: Dp?) {
@@ -65,6 +69,7 @@ internal fun RowScope.AdjustSliderControl(slider: AdjustSlider, context: EditorT
             modifier = modifier,
             valueRange = 0f..WatermarkConfigRules.MAX_DEGREE,
             step = 1f,
+            snapPoints = AngleSnapPoints,
             unit = "°",
             variant = EwmSliderVariant.Ruler,
             labelWidth = labelWidth,
@@ -76,6 +81,7 @@ internal fun RowScope.AdjustSliderControl(slider: AdjustSlider, context: EditorT
             modifier = modifier,
             valueRange = WatermarkConfigRules.MIN_TEXT_SIZE..WatermarkConfigRules.MAX_TEXT_SIZE,
             step = 1f,
+            snapPoints = SizeSnapPoints,
             labelWidth = labelWidth,
         )
         AdjustSlider.Opacity -> EwmSlider(
@@ -85,8 +91,18 @@ internal fun RowScope.AdjustSliderControl(slider: AdjustSlider, context: EditorT
             modifier = modifier,
             valueRange = 0f..100f,
             step = 1f,
+            snapPoints = OpacitySnapPoints,
             unit = "%",
             labelWidth = labelWidth,
         )
     }
 }
+
+/** 0, 90, 180, 270, 360°: the ruler's quarters. */
+private val AngleSnapPoints = List(5) { WatermarkConfigRules.MAX_DEGREE * it / 4f }
+
+/** The default text size (`WatermarkConfigRules.DEFAULT_TEXT_SIZE`, 14). */
+private val SizeSnapPoints = listOf(WatermarkConfigRules.DEFAULT_TEXT_SIZE)
+
+/** Half opacity, in the slider's 0–100 unit. */
+private val OpacitySnapPoints = listOf(50f)

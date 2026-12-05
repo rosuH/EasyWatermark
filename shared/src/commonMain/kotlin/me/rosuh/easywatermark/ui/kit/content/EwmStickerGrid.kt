@@ -6,12 +6,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -34,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_grid_label
@@ -85,7 +91,10 @@ enum class EwmStickerGridLayout {
     /** The library: four columns everywhere (the expanded dock, the inspector), labels across the row. */
     Library,
 
-    /** The phone's content panel: one row, as many tiles as fit (each at least as wide as the row is high), the last one 全部. */
+    /**
+     * The phone's content panel: one row (`stickerRowWells`): the rail of 无 over 导入, then as many
+     * square sticker wells as fit, the last well "+N" (全部).
+     */
     Row,
 }
 
@@ -512,11 +521,77 @@ internal fun stickerRowOrder(
     return listOfNotNull(first) + all.filter { it !== first }
 }
 
-/** How many tiles of at least [min] wide, [gap] apart, fit in [width] (never fewer than 无 · 导入 · 全部). */
-internal fun stickerRowCapacity(width: Dp, min: Dp, gap: Dp): Int =
-    max(MinRowTiles, ((width + gap) / (min + gap)).toInt())
+/**
+ * The single row's wells for a row [width] wide (the panel's content width, gutters excluded): after
+ * the rail ([ContentGeometry.StickerRailWidth] + [ContentGeometry.StickerRailGap]) as many square
+ * wells as fit at least [ContentGeometry.StickerWellMin] wide, [ContentGeometry.StickerWellGap]
+ * apart, the last of them "+N" (全部); [stickers] is how many hold a sticker (at least one), [edge]
+ * the wells' side: the strip shared out, at most [ContentGeometry.StickerWellMax] (the row then
+ * spreads the wells edge to edge). A 390 phone (358) and a 360 one (328) show 3 stickers, a 320
+ * one (288) 2, a 430 one (398) 4.
+ */
+internal fun stickerRowWells(width: Dp): StickerRowWells {
+    val g = ContentGeometry
+    val strip = (width - g.StickerRailWidth - g.StickerRailGap).coerceAtLeast(0.dp)
+    val wells = max(MinRowWells, ((strip + g.StickerWellGap) / (g.StickerWellMin + g.StickerWellGap)).toInt())
+    val edge = ((strip - g.StickerWellGap * (wells - 1)) / wells).coerceIn(0.dp, g.StickerWellMax)
+    return StickerRowWells(stickers = wells - 1, edge = edge)
+}
 
-private const val MinRowTiles = 3
+/** What [stickerRowWells] works out: how many stickers the row shows, and the wells' side. */
+@Immutable
+internal data class StickerRowWells(val stickers: Int, val edge: Dp)
+
+/** One sticker well and the "+N" well, however narrow the row. */
+private const val MinRowWells = 2
+
+/**
+ * One of the rail's two buttons, as [StickerRowLayout] hands it out: [modifier] is its target (the
+ * rail's width, at least the density's `target` high), [targetPadding] the part of that target
+ * outside the drawn button (give it to `EwmStickerActionTile(targetPadding = …)`).
+ */
+@Immutable
+internal data class StickerRailButton(val modifier: Modifier, val targetPadding: PaddingValues)
+
+/**
+ * The single row's frame (StickerGrid `--row`): the rail ([rail], 无 over 导入), then the strip
+ * ([strip], one well per call of the given modifier: [StickerRowWells.edge] square, spread edge to
+ * edge). The drawn block is as high as a well and centres in the row that holds it; the bar of an
+ * applied well hangs [ContentGeometry.StickerWellBarGap] under it, outside the block.
+ *
+ * Each rail button is drawn half the well's edge less half [ContentGeometry.StickerRailButtonGap],
+ * the two together as high as a well; each takes presses in a whole target (48 × 48 touch, the
+ * upper one reaching up into the row's margin, the lower one down, meeting in the gap), so the
+ * touch rail is two targets high (the 96 double row) while the wells stay centred in it.
+ */
+@Composable
+internal fun StickerRowLayout(
+    wells: StickerRowWells,
+    modifier: Modifier = Modifier,
+    rail: @Composable ColumnScope.(upper: StickerRailButton, lower: StickerRailButton) -> Unit,
+    strip: @Composable RowScope.(well: Modifier) -> Unit,
+) {
+    val g = ContentGeometry
+    val halfGap = g.StickerRailButtonGap / 2
+    val button = ((wells.edge - g.StickerRailButtonGap) / 2).coerceAtLeast(0.dp)
+    val slot = maxOf(button + halfGap, LocalEwmDensity.current.target)
+    val reach = slot - button - halfGap
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(g.StickerRailWidth)) {
+            val target = Modifier.fillMaxWidth().height(slot)
+            rail(
+                StickerRailButton(target, PaddingValues(top = reach, bottom = halfGap)),
+                StickerRailButton(target, PaddingValues(top = halfGap, bottom = reach)),
+            )
+        }
+        Spacer(Modifier.width(g.StickerRailGap))
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { strip(Modifier.size(wells.edge)) }
+    }
+}
 
 @Composable
 private fun StickerRow(
@@ -535,48 +610,50 @@ private fun StickerRow(
     enabled: Boolean,
     tag: (EwmStickerGridTile) -> Modifier,
 ) {
-    val gap = EwmTheme.space.space8
     val keys = (mine + builtIns).map { it.key }
     val order = remember(keys) { stickerRowOrder(mine, builtIns, applied) }
     val byKey = (mine + builtIns).associateBy { it.key }
     val mineKeys = mine.map { it.key }.toSet()
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val capacity = stickerRowCapacity(maxWidth, ContentGeometry.StickerRowTileMin, gap)
-        // 无 and 导入 lead, 全部 ends; the stickers share what is left.
-        val stickers = order.take((capacity - MinRowTiles).coerceAtLeast(0)).mapNotNull { byKey[it.key] }
-        Row(
-            Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = groupLabel },
-            horizontalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            val shape = EwmStickerTileShape.Row
-            EwmStickerActionTile(
-                EwmStickerActionKind.None, labels.none, onClear, Modifier.weight(1f).then(tag(EwmStickerGridTile.None)),
-                selected = applied == null, inert = !enabled, shape = shape,
-            )
-            EwmStickerActionTile(
-                EwmStickerActionKind.Import, labels.import, onImport, Modifier.weight(1f).then(tag(EwmStickerGridTile.Import)),
-                inert = !enabled, shape = shape,
-            )
-            stickers.forEach { item ->
-                val own = item.key in mineKeys
-                EwmStickerTile(
-                    art = item.art,
-                    name = item.name,
-                    applied = item.key == applied,
-                    onClick = { onApply(item.key) },
-                    modifier = Modifier.weight(1f).then(tag(EwmStickerGridTile.Sticker(item.key))),
-                    manage = if (enabled) EwmStickerManage.Off else EwmStickerManage.Inert,
-                    busy = item.busy,
-                    shape = shape,
-                    onLongClick = if (own && onEnterManage != null) ({ onEnterManage(item.key) }) else null,
-                    onContextMenu = if (own && onContextMenu != null) ({ at -> onContextMenu(item.key, at) }) else null,
+        val wells = stickerRowWells(maxWidth)
+        // The applied sticker leads (taken when the row appears); 全部 counts the rest.
+        val stickers = order.take(wells.stickers).mapNotNull { byKey[it.key] }
+        val shape = EwmStickerTileShape.Row
+        StickerRowLayout(
+            wells,
+            Modifier.selectableGroup().semantics { contentDescription = groupLabel },
+            rail = { upper, lower ->
+                EwmStickerActionTile(
+                    EwmStickerActionKind.None, labels.none, onClear, upper.modifier.then(tag(EwmStickerGridTile.None)),
+                    selected = applied == null, inert = !enabled, shape = shape, targetPadding = upper.targetPadding,
                 )
-            }
-            EwmStickerActionTile(
-                EwmStickerActionKind.All, labels.all, onOpenAll, Modifier.weight(1f).then(tag(EwmStickerGridTile.All)), shape = shape,
-                inert = !enabled, contentDescription = labels.allDescription,
-            )
-        }
+                EwmStickerActionTile(
+                    EwmStickerActionKind.Import, labels.import, onImport, lower.modifier.then(tag(EwmStickerGridTile.Import)),
+                    inert = !enabled, shape = shape, targetPadding = lower.targetPadding,
+                )
+            },
+            strip = { well ->
+                stickers.forEach { item ->
+                    val own = item.key in mineKeys
+                    EwmStickerTile(
+                        art = item.art,
+                        name = item.name,
+                        applied = item.key == applied,
+                        onClick = { onApply(item.key) },
+                        modifier = well.then(tag(EwmStickerGridTile.Sticker(item.key))),
+                        manage = if (enabled) EwmStickerManage.Off else EwmStickerManage.Inert,
+                        busy = item.busy,
+                        shape = shape,
+                        onLongClick = if (own && onEnterManage != null) ({ onEnterManage(item.key) }) else null,
+                        onContextMenu = if (own && onContextMenu != null) ({ at -> onContextMenu(item.key, at) }) else null,
+                    )
+                }
+                EwmStickerActionTile(
+                    EwmStickerActionKind.All, labels.all, onOpenAll, well.then(tag(EwmStickerGridTile.All)), shape = shape,
+                    inert = !enabled, contentDescription = labels.allDescription, count = order.size - stickers.size,
+                )
+            },
+        )
     }
 }
 

@@ -3,9 +3,7 @@
 package me.rosuh.easywatermark.uitest.kit
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -43,14 +41,11 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmDockState
 import me.rosuh.easywatermark.ui.kit.containers.EwmToolTab
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionGlyphTag
-import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionKind
-import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionTile
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGrid
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridItem
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLabels
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLayout
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridTile
-import me.rosuh.easywatermark.ui.kit.content.EwmStickerTileShape
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChip
 import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChips
@@ -64,76 +59,8 @@ class KitPhase4ZFixesUiTest {
     private val labels = EwmStickerGridLabels("No sticker", "Import image", "All stickers", "All stickers", "Mine", "Built-in")
     private val builtIns = List(16) { EwmStickerGridItem("b$it", "Built-in $it", null, familyStart = it % 4 == 0) }
 
-    /**
-     * Item 3: the special tiles' names fit the 64-high row tile (StickerTile): English two-word names
-     * and a long German one at a 48 wide tile stay inside the cell and above the selection bar.
-     */
-    @Test
-    fun actionTileNames_fitTheRowTile_aboveTheSelectionBar() {
-        val names = listOf("No sticker", "Import image", "All stickers", "Bild importieren")
-        listOf(48.dp, 60.dp).forEach { width ->
-            runKitTest(content = {
-                Row {
-                    names.forEachIndexed { i, name ->
-                        EwmStickerActionTile(
-                            EwmStickerActionKind.entries[i % 3], name, {}, Modifier.width(width).testTag("tile$i"),
-                            selected = i == 0, shape = EwmStickerTileShape.Row,
-                        )
-                    }
-                }
-            }) {
-                names.forEachIndexed { i, name ->
-                    val tile = onNodeWithTag("tile$i").getBoundsInRoot()
-                    val text = onNode(hasText(name) and hasAnyAncestor(hasTestTag("tile$i")), useUnmergedTree = true).getBoundsInRoot()
-                    assertEquals(64.dp, tile.height, "the row tile keeps its height")
-                    assertTrue(text.top >= tile.top, "$name at $width: $text in $tile")
-                    // The bar is space-4 above the bottom edge: the name ends above it.
-                    assertTrue(text.bottom <= tile.bottom - 4.dp - 2.dp, "$name at $width runs into the bar: $text in $tile")
-                }
-            }
-        }
-    }
-
-    /**
-     * The special tiles' glyphs share one top however many lines their names take, and a name stays
-     * inside its tile (never wider than it), under its glyph: a 390 phone's five-tile row with one name
-     * forced onto two lines, and the row tile at its narrowest.
-     */
-    @Test
-    fun actionTileGlyphs_keepOneTop_whenANameTakesTwoLines() {
-        val long = "Bild aus Dateien importieren"
-        val names = listOf("None", long, "All stickers")
-        listOf(358.dp, 48.dp * 3 + 16.dp).forEach { rowWidth ->
-            runKitTest(size = DpSize(390.dp, 200.dp), content = {
-                Row(Modifier.width(rowWidth), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    names.forEachIndexed { i, name ->
-                        EwmStickerActionTile(
-                            EwmStickerActionKind.entries[i], name, {}, Modifier.weight(1f).testTag("tile$i"),
-                            selected = i == 0, shape = EwmStickerTileShape.Row,
-                        )
-                    }
-                    // The two sticker cells of the five-tile row (empty: only the width matters).
-                    if (rowWidth > 300.dp) repeat(2) { Box(Modifier.weight(1f)) }
-                }
-            }) {
-                val texts = names.mapIndexed { i, name ->
-                    onNode(hasText(name) and hasAnyAncestor(hasTestTag("tile$i")), useUnmergedTree = true).getBoundsInRoot()
-                }
-                assertTrue(texts[1].height > texts[0].height, "the long name should take two lines: ${texts[1]} vs ${texts[0]}")
-                val glyphTops = names.indices.map { i ->
-                    val tile = onNodeWithTag("tile$i").getBoundsInRoot()
-                    val glyph = onNode(hasTestTag(EwmStickerActionGlyphTag) and hasAnyAncestor(hasTestTag("tile$i")), useUnmergedTree = true)
-                        .getBoundsInRoot()
-                    val text = texts[i]
-                    assertTrue(text.left >= tile.left && text.right <= tile.right, "${names[i]} at $rowWidth is wider than its tile: $text in $tile")
-                    assertTrue(text.top >= glyph.bottom, "${names[i]} at $rowWidth runs into its glyph: $text under $glyph")
-                    assertTrue(text.bottom <= tile.bottom - 4.dp - 2.dp, "${names[i]} at $rowWidth runs into the bar: $text in $tile")
-                    glyph.top
-                }
-                assertEquals(1, glyphTops.distinct().size, "the glyphs share one top at $rowWidth: $glyphTops")
-            }
-        }
-    }
+    // Item 3 (names inside the 64-high row tile) and the row's level glyphs went with the row's
+    // redesign (rail + wells + "+N" draws no names): KitContentStickerUiTest covers the new row.
 
     /**
      * The library's square cells (the inspector: Pointer, 288 wide) keep 无's and 导入's glyphs level

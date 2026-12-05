@@ -42,6 +42,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectClick
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSingleLine
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
@@ -109,7 +110,8 @@ fun EwmFontRow(
     Row(
         modifier
             .fillMaxWidth()
-            .selectable(selected, source, indication = null, enabled = available, role = Role.RadioButton, onClick = onClick)
+            // A loading row is the pick on its way: tapping it again does not tick.
+            .selectable(selected, source, indication = null, enabled = available, role = Role.RadioButton, onClick = ewmSelectClick(selected || loading, onClick = onClick))
             .ewmInteractionGuard(source)
             .semantics { if (state != null) stateDescription = state }
             .heightIn(min = density.row)

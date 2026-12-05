@@ -27,9 +27,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onChildAt
-import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +39,8 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -61,7 +61,6 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.editor.tools.sticker.StickerFamily
-import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionGlyphTag
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTestHost
 import me.rosuh.easywatermark.uitest.kit.KitTheme
@@ -176,45 +175,65 @@ class EditorStickerToolUiTest {
     fun contentRowIsNoneImportStickersAll_withTheOldTagsOnTheNewNodes() = runSticker(Host(listOf(sticker("a"), sticker("b")))) { host ->
         node(EditorTestTags.panel(EditorTool.Content)).assertExists()
         listOf("stickerInlineRail", "stickerClear", "stickerAdd", "sharedComposeIconWatermarkOption", "stickerExpand").forEach { node(it).assertExists() }
-        // 390 wide: five tiles at least as wide as the row is high (无, 导入, two stickers, 全部); the
-        // user's own come before the built-ins.
+        // 390 wide: the rail (无 over 导入), three sticker wells and "+N" (全部); the user's own come
+        // before the built-ins.
         node("stickerUser_a").assertExists()
         node("stickerUser_b").assertExists()
-        node("stickerBuiltIn_tape_do_not_copy").assertDoesNotExist()
-        val xs = listOf("stickerClear", "stickerAdd", "stickerUser_a", "stickerUser_b", "stickerExpand")
+        node("stickerBuiltIn_tape_do_not_copy").assertExists()
+        node("stickerBuiltIn_receipt_sample").assertDoesNotExist()
+        val clear = node("stickerClear").getBoundsInRoot()
+        val add = node("stickerAdd").getBoundsInRoot()
+        assertTrue(clear.bottom <= add.top && clear.left == add.left, "无 over 导入: $clear, $add")
+        val xs = listOf("stickerClear", "stickerUser_a", "stickerUser_b", "stickerBuiltIn_tape_do_not_copy", "stickerExpand")
             .map { node(it).getBoundsInRoot().left.value }
-        assertEquals(xs.sorted(), xs, "无 · 导入 · stickers · 全部, in order")
-        // No sticker yet: 无 is the applied choice.
+        assertEquals(xs.sorted(), xs, "rail · stickers · 全部, in order")
+        // No sticker yet: 无 is the applied choice; 导入 and 全部 are plain buttons.
         cell("stickerClear").assertIsSelected()
+        node("stickerExpand").onChildAt(0).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
         assertTrue("reload" in host.calls, "the panel re-reads the catalog when it appears")
     }
 
     /**
-     * A 390 phone holds five tiles (无, 导入, two stickers, 全部), each special tile's name stays inside
-     * its tile and above the selection bar, and the three glyphs share one top whatever their names do.
-     * The short English names (None · Import · All) each take one line of the same height.
+     * Direction 2 at 390 (sticker-row redesign): a 48 rail of 无 over 导入, each a whole 48 × 48 target,
+     * 12, then four equal square wells 8 apart (three stickers and "+N") filling the rest, the block's
+     * edges on the 16 gutters and centred in the 96 double row; "+N" counts the stickers not shown.
      */
     @Test
-    fun contentRowAt390_holdsFiveTiles_namesInsideTheirTiles_glyphsLevel() = runSticker(Host()) { _ ->
-        node("stickerInlineRail").onChildren().assertCountEquals(5)
-        node("stickerBuiltIn_tape_do_not_copy").assertExists()
-        node("stickerBuiltIn_receipt_sample").assertExists()
-        node("stickerBuiltIn_label_private").assertDoesNotExist()
-        val special = mapOf("stickerClear" to "None", "stickerAdd" to "Import", "stickerExpand" to "All")
-        val textHeights = mutableListOf<Dp>()
-        val glyphTops = special.map { (tag, name) ->
-            val tile = node(tag).getBoundsInRoot()
-            val text = onNode(hasText(name) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).getBoundsInRoot()
-            val glyph = onNode(hasTestTag(EwmStickerActionGlyphTag) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).getBoundsInRoot()
-            assertTrue(text.left >= tile.left && text.right <= tile.right, "$name is wider than its tile: $text in $tile")
-            assertTrue(text.top >= glyph.bottom, "$name runs into its glyph: $text under $glyph")
-            assertTrue(text.bottom <= tile.bottom - 4.dp - 2.dp, "$name runs into the selection bar: $text in $tile")
-            textHeights += text.height
-            glyph.top
+    fun contentRowAt390_railThenSquareWells_onTheGutters_centredInTheDoubleRow() = runSticker(Host()) { _ ->
+        val row = node(EditorTestTags.panelControl(EditorTool.Content, "stickerRow")).getBoundsInRoot()
+        val clear = node("stickerClear").getBoundsInRoot()
+        val add = node("stickerAdd").getBoundsInRoot()
+        val wells = listOf("stickerBuiltIn_tape_do_not_copy", "stickerBuiltIn_receipt_sample", "stickerBuiltIn_label_private", "stickerExpand")
+            .map { node(it).getBoundsInRoot() }
+        node("stickerBuiltIn_film_original").assertDoesNotExist()
+        assertNear(96.dp, row.height, "the double row")
+        // The rail: 48 wide on the start gutter; its two targets fill the double row.
+        listOf(clear, add).forEach {
+            assertNear(16.dp, it.left, "rail on the start gutter")
+            assertNear(48.dp, it.width, "rail width")
+            assertNear(48.dp, it.height, "rail target")
         }
-        assertEquals(1, glyphTops.distinct().size, "the glyphs share one top: $glyphTops")
-        assertEquals(1, textHeights.distinct().size, "None, Import and All take one line each, one size: $textHeights")
+        assertNear(row.top, clear.top, "无's target from the row's top")
+        assertNear(row.bottom, add.bottom, "导入's target to the row's bottom")
+        // The wells: equal squares, 12 after the rail, 8 apart, the last on the end gutter.
+        val edge = (358.dp - 48.dp - 12.dp - 8.dp * 3) / 4
+        wells.forEach {
+            assertNear(edge, it.width, "well width")
+            assertNear(edge, it.height, "wells are square")
+        }
+        assertNear(clear.right + 12.dp, wells.first().left, "12 after the rail")
+        wells.zipWithNext { a, b -> assertNear(a.right + 8.dp, b.left, "8 between wells") }
+        assertNear(390.dp - 16.dp, wells.last().right, "全部 on the end gutter")
+        assertNear(wells.first().top - row.top, row.bottom - wells.first().bottom, "centred in the double row")
+        // "+N": the 16 built-ins less the three shown; it opens the library.
+        onNode(hasText("+13") and hasAnyAncestor(hasTestTag("stickerExpand")), useUnmergedTree = true).assertExists()
+        node("stickerClear").onChildAt(0).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("None")))
+        openLibrary()
     }
+
+    /** Within a pixel: the test window's density is 1, so a 68.5 well lays out 68 or 69 wide. */
+    private fun assertNear(expected: Dp, actual: Dp, what: String) =
+        assertTrue(abs((expected - actual).value) <= 1f, "$what: expected $expected, was $actual")
 
     @Test
     fun theAppliedStickerLeadsTheRow_andATapNeverReordersIt() = runSticker(Host(icon = MediaRef("/tmp/icons/icon-builtin-v2-poster_no_repost.png"))) { host ->

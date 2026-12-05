@@ -102,6 +102,18 @@ class ProductShellNavTest {
     }
 
     @Test
+    fun sessionBase_aboutCountsAsThePageUnderIt() {
+        fun base(ui: LaunchScreenUiState, ret: LaunchScreenUiState = LaunchScreenUiState.Launch) =
+            ProductShellNav.sessionBase(LaunchScreenState(uiState = ui, aboutReturnUiState = ret))
+        assertEquals(LaunchScreenUiState.Editor, base(LaunchScreenUiState.About, LaunchScreenUiState.Editor))
+        assertEquals(LaunchScreenUiState.Launch, base(LaunchScreenUiState.About, LaunchScreenUiState.Launch))
+        assertEquals(LaunchScreenUiState.Launch, base(LaunchScreenUiState.About, LaunchScreenUiState.About))
+        assertEquals(LaunchScreenUiState.Editor, base(LaunchScreenUiState.Editor))
+        assertEquals(LaunchScreenUiState.Launch, base(LaunchScreenUiState.Launch, LaunchScreenUiState.Editor))
+        assertEquals(LaunchScreenUiState.GalleryDialog, base(LaunchScreenUiState.GalleryDialog))
+    }
+
+    @Test
     fun overlayBase_notAbout_isIdentity() {
         assertEquals(
             ProductShellNav.Route.Editor,

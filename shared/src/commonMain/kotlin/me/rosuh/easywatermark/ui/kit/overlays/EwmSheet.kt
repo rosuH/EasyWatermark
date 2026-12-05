@@ -1,7 +1,7 @@
 package me.rosuh.easywatermark.ui.kit.overlays
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.foundation.background
@@ -64,6 +64,7 @@ import me.rosuh.easywatermark.ui.ewmTestTagsAsResourceId
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.LocalEwmContentColor
+import me.rosuh.easywatermark.ui.kit.foundation.ewmAnimateTo
 import me.rosuh.easywatermark.ui.kit.foundation.ewmScrimEnter
 import me.rosuh.easywatermark.ui.kit.foundation.ewmScrimExit
 import me.rosuh.easywatermark.ui.kit.foundation.ewmShadow
@@ -127,9 +128,9 @@ fun EwmSheet(
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val state = remember { MutableTransitionState(false) }
-    state.targetState = visible
-    val gone = !state.currentState && !state.targetState && state.isIdle
+    // Driven by ewmAnimateTo below: timed by the motion policy, never cut by the platform's scale.
+    val state = remember { SeekableTransitionState(false) }
+    val gone = !visible && !state.currentState && !state.targetState
     // Sheet page "关闭": focus goes back to the control that opened it ("导出") once the sheet has
     // gone, on Pointer or when the keyboard is driving; a touch user's focus is the platform's.
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
@@ -156,6 +157,7 @@ fun EwmSheet(
     val canDismiss by rememberUpdatedState(visible && !locked)
     EwmModalWindow(onBack = if (visible && !locked) onDismissRequest else null) {
         val transition = rememberTransition(state)
+        LaunchedEffect(visible) { state.ewmAnimateTo(visible) }
         val focus = remember { FocusRequester() }
         val dur = EwmTheme.motion.durSheet
         var dragY by remember { mutableFloatStateOf(0f) }

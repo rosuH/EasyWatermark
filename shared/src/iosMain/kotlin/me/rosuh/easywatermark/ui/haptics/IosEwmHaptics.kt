@@ -33,7 +33,7 @@ internal enum class IosHapticFeedback { Selection, ImpactMedium, None }
 
 /** Guide 05's iOS column. */
 internal fun iosHapticFeedback(event: EwmHapticEvent): IosHapticFeedback = when (event) {
-    EwmHapticEvent.PhotoChange, EwmHapticEvent.Snap -> IosHapticFeedback.Selection
+    EwmHapticEvent.PhotoChange, EwmHapticEvent.Snap, EwmHapticEvent.Select -> IosHapticFeedback.Selection
     EwmHapticEvent.RemoveZoneEnter, EwmHapticEvent.LongPress -> IosHapticFeedback.ImpactMedium
     EwmHapticEvent.DragSelectStep, EwmHapticEvent.TapSelect -> IosHapticFeedback.None
 }

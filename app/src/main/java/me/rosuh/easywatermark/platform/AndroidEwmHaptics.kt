@@ -32,8 +32,9 @@ class AndroidEwmHaptics(
  * this keeps as a `CLOCK_TICK` so the snap is felt on every supported version.
  */
 fun androidHapticConstant(event: EwmHapticEvent, sdkInt: Int): Int = when (event) {
-    // SEGMENT_TICK is API 34; androidx falls back to CONTEXT_CLICK (API 23).
-    EwmHapticEvent.PhotoChange, EwmHapticEvent.TapSelect ->
+    // SEGMENT_TICK is API 34; androidx falls back to CONTEXT_CLICK (API 23). Select (a single-choice
+    // tap) is the same tick as a photo change, never stronger.
+    EwmHapticEvent.PhotoChange, EwmHapticEvent.TapSelect, EwmHapticEvent.Select ->
         if (sdkInt >= 34) SEGMENT_TICK else HapticFeedbackConstants.CONTEXT_CLICK
     // SEGMENT_FREQUENT_TICK is API 34; androidx falls back to CLOCK_TICK (API 21).
     EwmHapticEvent.DragSelectStep ->

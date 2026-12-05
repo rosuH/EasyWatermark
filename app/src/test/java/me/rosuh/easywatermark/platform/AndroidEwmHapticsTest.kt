@@ -23,6 +23,7 @@ class AndroidEwmHapticsTest {
         for (sdk in listOf(34, 35, 36, 37)) {
             assertEquals(HapticFeedbackConstants.SEGMENT_TICK, androidHapticConstant(EwmHapticEvent.PhotoChange, sdk))
             assertEquals(HapticFeedbackConstants.SEGMENT_TICK, androidHapticConstant(EwmHapticEvent.TapSelect, sdk))
+            assertEquals(HapticFeedbackConstants.SEGMENT_TICK, androidHapticConstant(EwmHapticEvent.Select, sdk))
             assertEquals(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, androidHapticConstant(EwmHapticEvent.DragSelectStep, sdk))
         }
         for (sdk in 27..37) {
@@ -40,6 +41,7 @@ class AndroidEwmHapticsTest {
         for (sdk in 23..33) {
             assertEquals(HapticFeedbackConstants.CONTEXT_CLICK, androidHapticConstant(EwmHapticEvent.PhotoChange, sdk))
             assertEquals(HapticFeedbackConstants.CONTEXT_CLICK, androidHapticConstant(EwmHapticEvent.TapSelect, sdk))
+            assertEquals(HapticFeedbackConstants.CONTEXT_CLICK, androidHapticConstant(EwmHapticEvent.Select, sdk))
             assertEquals(HapticFeedbackConstants.CLOCK_TICK, androidHapticConstant(EwmHapticEvent.DragSelectStep, sdk))
         }
         // Below 27 androidx plays nothing for TEXT_HANDLE_MOVE; the snap keeps a tick.
@@ -66,6 +68,20 @@ class AndroidEwmHapticsTest {
                 assertTrue("$event on API $sdk uses constant $constant from API $since", since <= sdk)
             }
         }
+    }
+
+    @Test
+    fun selectIsNeverStrongerThanAPhotoChange() {
+        // Owner 2026-12-05: a single-choice tap is a light tick, the photo change's own, never a long press.
+        for (sdk in 23..37) {
+            assertEquals(androidHapticConstant(EwmHapticEvent.PhotoChange, sdk), androidHapticConstant(EwmHapticEvent.Select, sdk))
+            assertTrue(androidHapticConstant(EwmHapticEvent.Select, sdk) != HapticFeedbackConstants.LONG_PRESS)
+        }
+        val view = View(RuntimeEnvironment.getApplication())
+        AndroidEwmHaptics(view, sdkInt = 34).perform(EwmHapticEvent.Select)
+        assertEquals(HapticFeedbackConstants.SEGMENT_TICK, shadowOf(view).lastHapticFeedbackPerformed())
+        AndroidEwmHaptics(view, sdkInt = 26).perform(EwmHapticEvent.Select)
+        assertEquals(HapticFeedbackConstants.CONTEXT_CLICK, shadowOf(view).lastHapticFeedbackPerformed())
     }
 
     @Test

@@ -542,7 +542,9 @@ class MainViewModel (
         while (true) {
             ensureActive()
             val previous = launchScreenUiStateFlow.value
-            if (previous.uiState != before.uiState ||
+            // About opened while the pick loads is not leaving the page the pick started on:
+            // the batch still lands, under About (ProductShellNav.sessionBase).
+            if (ProductShellNav.sessionBase(previous) != ProductShellNav.sessionBase(before) ||
                 previous.selectedImageList.map { it.uri } != before.selectedImageList.map { it.uri }
             ) return@withContext
             val waterMark: WaterMark

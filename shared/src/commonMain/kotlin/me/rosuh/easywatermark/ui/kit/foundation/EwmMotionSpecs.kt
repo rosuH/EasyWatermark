@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -23,12 +24,15 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import me.rosuh.easywatermark.ui.theme.EwmMotion
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
@@ -59,6 +63,24 @@ fun <T> ewmTween(
 @ReadOnlyComposable
 fun <T> ewmTween(durationMs: Int, easing: Easing = EwmTheme.motion.easeStandard): TweenSpec<T> =
     ewmTween(LocalMotionPolicy.current, durationMs, easing)
+
+/** A duration scale that leaves the specs as they are: the policy already scaled them. */
+private object EwmPolicyTimed : MotionDurationScale {
+    override val scaleFactor: Float = 1f
+}
+
+/**
+ * Runs this transition to [target] with the specs its animations carry, timed by [MotionPolicy]
+ * alone when the platform would make it instant. The specs already went through the policy
+ * (Reduced: fade only, × 0.4; Off: 0 ms), but Compose Multiplatform 1.12 on iOS also sets the
+ * composition's `MotionDurationScale` to 0 while Reduce Motion is on, which ended every transition
+ * on its first frame: the Reduced fade of the Sheet and Dialog never showed (ADR-0044-D2). A
+ * positive platform scale (Android's animator scale) still applies.
+ */
+suspend fun <S> SeekableTransitionState<S>.ewmAnimateTo(target: S) {
+    val platform = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+    if (platform > 0f) animateTo(target) else withContext(EwmPolicyTimed) { animateTo(target) }
+}
 
 /**
  * Moves this animatable along a path that counts as travel (reset view, filmstrip scroll):

@@ -12,9 +12,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 
 /**
  * The haptic events of the design system (guide 05 "触感", MotionHaptics; ADR-0044-D9/D10): the
- * whole list. Nothing else vibrates: buttons, switches, checkboxes, segments, chips, swatches, tool
- * tabs (the colour already says it); slider steps, ruler ticks, zoom (they would buzz); export
- * results and toasts (the hand is elsewhere); dialogs, sheets, page transitions, cold launch.
+ * whole list. Nothing else vibrates: buttons, switches, checkboxes (the colour already says it);
+ * slider steps, ruler ticks, zoom (they would buzz); export results and toasts (the hand is
+ * elsewhere); dialogs, sheets, page transitions, cold launch.
  *
  * Each fires only for what a finger is doing (not for keys, programmatic changes or every frame of a
  * drag), and every one has a visible change beside it (guide 10), so a device with haptics off loses
@@ -24,7 +24,10 @@ enum class EwmHapticEvent {
     /** 换照片: a filmstrip tap, the strip settling on a new photo after a swipe, ‹ › in the counter. */
     PhotoChange,
 
-    /** 吸附: a Single watermark meets a centre line, or its rotation meets 0/90/180/270°; once per entry. */
+    /**
+     * 吸附: a Single watermark meets a centre line, or its rotation meets 0/90/180/270°; a slider drag
+     * meets one of its key positions or the value it started from (owner, 2026-12-05); once per entry.
+     */
     Snap,
 
     /** 进入移除区: the dragged watermark enters "drag here to remove"; once per entry. */
@@ -38,6 +41,12 @@ enum class EwmHapticEvent {
 
     /** 点选一张: a tap selects or deselects one photo in the in-app gallery. Android only. */
     TapSelect,
+
+    /**
+     * 选中: a finger tap that changes a single-choice selection (a tool tab, a segment, a chip, a
+     * swatch, a sticker, a font); not a tap on the chosen item. Owner 2026-12-05.
+     */
+    Select,
 }
 
 /**
@@ -94,4 +103,5 @@ val EwmHapticEvent.composeType: HapticFeedbackType
         EwmHapticEvent.LongPress -> HapticFeedbackType.LongPress
         EwmHapticEvent.DragSelectStep -> HapticFeedbackType.SegmentFrequentTick
         EwmHapticEvent.TapSelect -> HapticFeedbackType.SegmentTick
+        EwmHapticEvent.Select -> HapticFeedbackType.SegmentTick
     }

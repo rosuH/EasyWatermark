@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
@@ -51,6 +53,13 @@ import me.rosuh.easywatermark.ui.usesLargeScreenDialog
  *
  * The root takes every pointer that reaches it: a page opened over another (Licences over About)
  * must not let a tap through its gaps.
+ *
+ * [alwaysBounce] keeps the column draggable when its content fits: the column is never shorter
+ * than the viewport plus one pixel, so the scroll always has range. Compose hands a drag to the
+ * overscroll effect only while the state can scroll, so without that range a short page (About on
+ * most phones, the licences page everywhere) neither moves nor bounces. On by platform
+ * ([aboutPageAlwaysBounces]): iOS, where pages rubber-band like a `UIScrollView` that always
+ * bounces; Android and Desktop keep their own rule (stretch only when the content scrolls).
  */
 @Composable
 internal fun AboutPageFrame(
@@ -62,6 +71,7 @@ internal fun AboutPageFrame(
     backArmed: Boolean = true,
     topBarStartInset: Dp = 0.dp,
     topBarTopInset: Dp = 0.dp,
+    alwaysBounce: Boolean = aboutPageAlwaysBounces,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = EwmTheme.colors
@@ -94,10 +104,12 @@ internal fun AboutPageFrame(
         )
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val large = usesLargeScreenDialog(editorLayoutClass(maxWidth.value, maxHeight.value))
+            val bounceMinHeight = maxHeight + with(LocalDensity.current) { 1.toDp() }
             Column(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .then(if (alwaysBounce) Modifier.heightIn(min = bounceMinHeight) else Modifier)
                     .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(horizontal = space.space8)
                     .padding(
@@ -118,3 +130,6 @@ internal fun AboutPageFrame(
         }
     }
 }
+
+/** Whether [AboutPageFrame] drags and bounces when its content fits: iOS only. */
+internal expect val aboutPageAlwaysBounces: Boolean

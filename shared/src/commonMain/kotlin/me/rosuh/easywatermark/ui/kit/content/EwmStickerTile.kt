@@ -14,14 +14,13 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,12 +61,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
@@ -88,6 +89,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectClick
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSelectionMark
@@ -111,7 +113,14 @@ enum class EwmStickerManage {
     Inert,
 }
 
-/** How a tile is shaped: a square library cell, or a cell of the phone's single row (64 high, width shared). */
+/**
+ * How a tile is shaped: a square library cell, or a piece of the phone's single row (StickerGrid
+ * `--row`, sticker-row redesign; sized by the row, it fills the size it is given). In the row a
+ * sticker is a square well: `field` ground at rest, the art [ContentGeometry.StickerWellArtInset]
+ * in, applied = `selected` ground plus the bar [ContentGeometry.StickerWellBarGap] under the well
+ * (outside it). The special tiles there are the rail's glyph buttons and the "+N" well
+ * ([EwmStickerActionTile]).
+ */
 enum class EwmStickerTileShape { Square, Row }
 
 /**
@@ -181,18 +190,34 @@ fun EwmStickerTile(
     }
 }
 
-/** The three special tiles. [None] is a choice in the sticker group; [Import] and [All] are plain buttons. */
-enum class EwmStickerActionKind(internal val glyph: EwmGlyph) {
-    None(EwmIcons.None),
-    Import(EwmIcons.Import),
-    All(EwmIcons.AllStickers),
+/**
+ * The three special tiles. [None] is a choice in the sticker group; [Import] and [All] are plain buttons.
+ * [rowGlyph] is the glyph of the phone row's rail ([EwmStickerTileShape.Row]): 无 keeps `none`, 导入 is
+ * the plain `plus` "add" glyph there ([All] draws its count instead, see [EwmStickerActionTile]).
+ */
+enum class EwmStickerActionKind(internal val glyph: EwmGlyph, internal val rowGlyph: EwmGlyph) {
+    None(EwmIcons.None, EwmIcons.None),
+    Import(EwmIcons.Import, EwmIcons.Plus),
+    All(EwmIcons.AllStickers, EwmIcons.CaretRight),
 }
 
 /**
- * The special tiles 无 · 导入 · 全部: `field` ground, the glyph (24 / 20) over a `label-sm` [label] that
- * may wrap to two lines; the glyph keeps its height either way (`ActionTileStack`). [selected] applies to [EwmStickerActionKind.None] only (no sticker: the glyph
- * and label turn `accent-text`, plus the bar). [contentDescription] overrides the label for screen
- * readers ("全部贴纸"). [inert] in manage mode.
+ * The special tiles 无 · 导入 · 全部.
+ *
+ * Square (the library): `field` ground, the glyph (24 / 20) over a `label-sm` [label] that may wrap
+ * to two lines; the glyph keeps its height either way (`ActionTileStack`). [selected] applies to
+ * [EwmStickerActionKind.None] only (no sticker: the glyph and label turn `accent-text`, plus the bar).
+ *
+ * Row (the phone row, sticker-row redesign): no visible name. 无 and 导入 are the rail's glyph
+ * buttons (`field` ground; [EwmStickerActionKind.rowGlyph]; selected 无 = `selected` ground and an
+ * `accent-text` glyph, no bar); 全部 is the strip's last well, reading "+[count]" (`action`), the
+ * stickers the row does not show, or the `caret-right` glyph when it shows them all ([count] 0): it
+ * opens the library either way. The name stays the tile's accessible text.
+ *
+ * [contentDescription] overrides the label for screen readers ("全部贴纸"). [inert] in manage mode.
+ * [targetPadding] is room round the drawn tile that still takes its presses (the row's rail: a
+ * button half a well high in a full touch target); the ground, indication and focus ring keep to the
+ * drawn tile.
  */
 @Composable
 fun EwmStickerActionTile(
@@ -205,32 +230,50 @@ fun EwmStickerActionTile(
     shape: EwmStickerTileShape = EwmStickerTileShape.Square,
     contentDescription: String? = null,
     interactionSource: MutableInteractionSource? = null,
+    count: Int = 0,
+    targetPadding: PaddingValues = PaddingValues(),
 ) {
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
+    val row = shape == EwmStickerTileShape.Row
     StickerCell(
         special = true,
         radio = kind == EwmStickerActionKind.None,
         applied = selected && kind == EwmStickerActionKind.None,
         onClick = onClick,
-        contentDescription = contentDescription,
+        // The row draws no name: the label is the tile's accessible text there.
+        contentDescription = contentDescription ?: if (row) label else null,
         modifier = modifier,
         manage = if (inert) EwmStickerManage.Inert else EwmStickerManage.Off,
         busy = false,
         shape = shape,
         interactionSource = interactionSource,
+        targetPadding = targetPadding,
     ) { contentColor ->
-        // The row tile is 64 high: its stack keeps the pointer's tight gap so two names fit (see ActionTileLabel).
-        val tight = pointer || shape == EwmStickerTileShape.Row
-        ActionTileStack(
-            gap = if (tight) EwmTheme.space.space2 else EwmTheme.space.space4,
-            glyph = {
+        if (row) {
+            if (kind == EwmStickerActionKind.All && count > 0) {
+                // A count, read left to right in every locale: an RTL row would otherwise show "16+".
+                EwmText(
+                    "+$count", style = EwmTheme.type.action.copy(textDirection = TextDirection.Ltr),
+                    color = contentColor, maxLines = 1,
+                )
+            } else {
                 EwmIcon(
-                    kind.glyph, LocalEwmDensity.current.icon, contentDescription = null,
+                    kind.rowGlyph, LocalEwmDensity.current.icon, contentDescription = null,
                     modifier = Modifier.testTag(EwmStickerActionGlyphTag), tint = contentColor,
                 )
-            },
-            label = { ActionTileLabel(label, contentColor) },
-        )
+            }
+        } else {
+            ActionTileStack(
+                gap = if (pointer) EwmTheme.space.space2 else EwmTheme.space.space4,
+                glyph = {
+                    EwmIcon(
+                        kind.glyph, LocalEwmDensity.current.icon, contentDescription = null,
+                        modifier = Modifier.testTag(EwmStickerActionGlyphTag), tint = contentColor,
+                    )
+                },
+                label = { ActionTileLabel(label, contentColor) },
+            )
+        }
     }
 }
 
@@ -349,6 +392,7 @@ private fun StickerCell(
     onContextMenu: ((Offset) -> Unit)? = null,
     mark: (@Composable (Boolean) -> Unit)? = null,
     interactionSource: MutableInteractionSource?,
+    targetPadding: PaddingValues = PaddingValues(),
     content: @Composable (contentColor: Color) -> Unit,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
@@ -365,8 +409,10 @@ private fun StickerCell(
     val filled = showApplied || checked
     val hovered by source.collectIsHoveredAsState()
     val pressed by source.collectIsPressedAsState()
+    val row = shape == EwmStickerTileShape.Row
+    // The row's wells and rail buttons sit on `field` like the special tiles; library stickers have no ground.
     val rest = when {
-        busy || special -> colors.field
+        busy || special || row -> colors.field
         else -> Color.Transparent
     }
     val ground by animateEwmColorAsState(rest, EwmTheme.motion.durQuick)
@@ -396,6 +442,8 @@ private fun StickerCell(
     // the tile as the press starts (iOS) must not take the badge away before its click lands.
     var badgePressed by remember { mutableStateOf(false) }
     val haptics = currentEwmHaptics()
+    // Picking a sticker (or None) ticks Select; the Import / All actions and manage mode do not.
+    val pick = ewmSelectClick(showApplied, haptic = radio, onClick = onClick)
 
     val gesture = when {
         checkable -> Modifier.toggleable(checked, source, indication = null, role = Role.Checkbox) { onClick() }
@@ -412,17 +460,18 @@ private fun StickerCell(
                     onLongClick()
                 },
                 hapticFeedbackEnabled = false,
-                onClick = onClick,
+                onClick = pick,
             )
             .ewmInteractionGuard(source)
-        radio -> Modifier.selectable(showApplied, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+        radio -> Modifier.selectable(showApplied, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = pick)
             .ewmInteractionGuard(source)
         else -> Modifier.combinedClickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .ewmInteractionGuard(source)
     }
     val cellSize = when (shape) {
         EwmStickerTileShape.Square -> Modifier.fillMaxWidth().aspectRatio(1f).heightIn(min = density.target)
-        EwmStickerTileShape.Row -> Modifier.fillMaxWidth().widthIn(min = density.target).height(ContentGeometry.StickerRowHeight)
+        // The row sizes its pieces (StickerRowLayout): a well, a rail button, the "+N" well.
+        EwmStickerTileShape.Row -> Modifier.fillMaxSize()
     }
 
     Box(modifier.hoverable(wrapperSource)) {
@@ -456,6 +505,8 @@ private fun StickerCell(
                     if (inert) disabled()
                     if (removable) customActions = listOf(CustomAccessibilityAction(removeLabel) { onRemove?.invoke(cellBounds); true })
                 }
+                // The gesture and semantics take the whole target; what follows draws the tile inside it.
+                .padding(targetPadding)
                 .then(cellSize)
                 .alpha(alpha)
                 .ewmFocusRing(source, cellShape, inset = true)
@@ -463,33 +514,31 @@ private fun StickerCell(
                 .indication(source, indication),
             contentAlignment = Alignment.Center,
         ) {
+            // Row: a special tile centres its glyph or count; a well insets its art on every side.
             val pad: Dp = when {
-                special && shape == EwmStickerTileShape.Row -> EwmTheme.space.space2
+                row && special -> 0.dp
+                row -> ContentGeometry.StickerWellArtInset
                 special -> EwmTheme.space.space4
-                shape == EwmStickerTileShape.Row -> EwmTheme.space.space4
                 else -> maxWidth * ContentGeometry.StickerArtInset
             }
-            val padV: Dp = when {
-                special -> EwmTheme.space.space4
-                shape == EwmStickerTileShape.Row -> EwmTheme.space.space8
-                else -> maxWidth * ContentGeometry.StickerArtInset
-            }
-            // A special tile of the 64-high row keeps its name clear of the selection bar (space-4 above
-            // the edge): the content ends space-8 above the edge and starts space-2 below the top.
-            val rowSpecial = special && shape == EwmStickerTileShape.Row
-            val padTop = if (rowSpecial) EwmTheme.space.space2 else padV
-            val padBottom = if (rowSpecial) EwmTheme.space.space8 else padV
-            Box(Modifier.fillMaxSize().padding(start = pad, end = pad, top = padTop, bottom = padBottom), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
                 if (busy) {
                     EwmBusyGlyph(density.icon, tint = colors.ink2)
                 } else {
                     content(contentColor)
                 }
             }
+            // The bar: space-4 inside the library cell's bottom edge; under the row's well, outside it
+            // (StickerWellBarGap below the edge, in the double row's margin). The rail's 无 has none: its
+            // selection is the `selected` ground and the `accent-text` glyph.
             ContentSelectionBar(
-                visible = showApplied,
+                visible = showApplied && !(row && special),
                 length = EwmTheme.space.space16,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = EwmTheme.space.space4),
+                modifier = if (row) {
+                    Modifier.align(Alignment.BottomCenter).offset(y = ContentGeometry.StickerWellBarGap + ContentGeometry.BarThickness)
+                } else {
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = EwmTheme.space.space4)
+                },
             )
             if (checkable && mark != null) {
                 Box(Modifier.align(Alignment.TopEnd).padding(top = EwmTheme.space.space4, end = EwmTheme.space.space4)) { mark(checked) }

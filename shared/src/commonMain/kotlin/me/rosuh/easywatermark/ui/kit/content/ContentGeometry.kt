@@ -25,16 +25,35 @@ internal object ContentGeometry {
     /** StickerTile: the art's inset as a share of the cell width (`--ewm-sticker-tile-inset: 14%`). */
     const val StickerArtInset = 0.14f
 
-    /** StickerGrid single row: tile height (`--ewm-sticker-grid-row-h: 64px`). */
-    val StickerRowHeight = 64.dp
-
-    /**
-     * StickerGrid single row: the narrowest a tile may be when the row works out how many fit (no
-     * token). `target-touch` (48) let a 390 phone take six ~56-wide tiles, too narrow for the special
-     * tiles' names in longer locales (they ran edge to edge or broke onto a second line). At least as
-     * wide as the row is high, a 390 phone takes five ~65-wide tiles, which leaves those names room.
+    /*
+     * StickerGrid single row (the phone's content panel; sticker-row redesign, direction 2 "rail +
+     * wells + +N", owner's pick 2026-12-05): a rail of 无 over 导入, then square wells of stickers
+     * filling the rest, the last one "+N" (全部). No labels drawn, so no locale can break the row.
      */
-    val StickerRowTileMin = StickerRowHeight
+
+    /** The rail's width: one touch target (`target-touch`), holding 无 over 导入. */
+    val StickerRailWidth = 48.dp
+
+    /** Between the rail and the first well (`space-12`). */
+    val StickerRailGap = 12.dp
+
+    /** Between the rail's two buttons (`space-4`); each is half the well's edge less half of this. */
+    val StickerRailButtonGap = 4.dp
+
+    /** Between two wells (`space-8`): the least gap the row counts with. */
+    val StickerWellGap = 8.dp
+
+    /** The narrowest a well may be when the row works out how many fit (no token). */
+    val StickerWellMin = 56.dp
+
+    /** The widest a well may grow: the 96 double row keeps 12 above and below it (no token). */
+    val StickerWellMax = 72.dp
+
+    /** A well's art inset on every side (no token). */
+    val StickerWellArtInset = 6.dp
+
+    /** From a well's bottom edge to the applied bar under it (no token). */
+    val StickerWellBarGap = 6.dp
 
     /** StickerGrid library: always four columns (`--ewm-sticker-grid-cols`). */
     const val StickerColumns = 4

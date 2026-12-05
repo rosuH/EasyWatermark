@@ -36,6 +36,14 @@ Each item is signed or rejected on its own; an unsigned or rejected item changes
   _Open points:_ (a) the app must opt in (`android:enableOnBackInvokedCallback`) for Android 14–15; that also turns on the system back-to-home animation from Launch. (b) the seekable handler is Android-only API; whether it lives in `androidMain` or a common back-handler API is an implementation choice, iOS and Desktop get no preview.
 - **0044-D12 — Press feedback is a colour, not a ripple (R42).** Pressed controls change background colour only (`EwmIndication`, `dur-fast`); the Material ripple is removed app-wide, as are today’s alpha presses. The keyboard focus ring appears and disappears without animation and only for keyboard focus.
 
+### Amendment 2026-12-05 — a choice ticks, a slider shows where it started and catches key values (owner)
+
+The owner tried the build on an iPhone and asked for more touch feedback. These two points record the owner's words only; the rest of this ADR keeps its status.
+
+- **0044-A1 — Choosing one of several ticks (owner: “加上轻触感”).** Amends 0044-D10's "nothing else vibrates". A finger tap that changes a single choice fires `Select`: tool tabs, segments, picking a sticker or None, colour swatches, font rows, and chips that choose on tap. It is `UISelectionFeedbackGenerator` on iOS and the photo-change constant on Android (`SEGMENT_TICK` from Android 14, `CONTEXT_CLICK` before). A tap on the item already chosen, keys, and changes the app makes stay silent. Still silent: buttons, switches, checkboxes, the sticker row's Import and All, manage mode, and anything that asks before it applies (template rows, the text panel's template chips).
+- **0044-A2 — A dragged slider shows its old value and catches key values (owner: “bar 拖动时展示旧的数值位置，增加关键位置的吸附效果”).** While a finger or pointer drags a slider and the value has moved, a small ring (8 dp Touch, 6 dp Pointer) stays on the track at the value the drag started from and leaves on release. Within 6 dp of track travel of a key value the slider lands on it, and entering one fires `Snap` once. Key values: the drag's own starting value; Angle 0 / 90 / 180 / 270 / 360; Size 14 (the default); Opacity 50 %; Export quality 80 (the default). Tile gaps have none of their own, since their default is the range's start. Keys, label drags, the wheel and accessibility actions stay exact. D10's "slider steps do not vibrate" stands: only key values tick.
+  _Open points:_ (a) a tap within 6 dp of a key value lands on it too, without a tick; (b) the ring's size and ink were not yet judged on a device; (c) the design system's Slider and haptics pages do not show either point yet.
+
 ## What does not change
 
 - `MotionPolicy`’s three levels, their platform sources (including Desktop’s macOS detection and env override, which guide 05 does not mention) and `motionDurationMs`’ × 0.4 / 0 mapping.

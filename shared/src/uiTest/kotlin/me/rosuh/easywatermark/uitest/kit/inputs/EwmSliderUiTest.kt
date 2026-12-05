@@ -27,12 +27,26 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.InjectionScope
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.kit.inputs.EwmHexChip
 import me.rosuh.easywatermark.ui.kit.inputs.EwmHexField
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.EwmHaptics
+import me.rosuh.easywatermark.ui.haptics.ProvideEwmHaptics
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSlider
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSliderOriginTag
+import me.rosuh.easywatermark.ui.kit.inputs.EwmSliderSnapRadius
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSliderVariant
 import me.rosuh.easywatermark.ui.kit.inputs.EwmValueField
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -167,8 +181,172 @@ class EwmSliderUiTest {
         }
     }
 
+    // region Drag origin ring and key-position snapping (owner, 2026-12-05)
+
+    private val origin = hasTestTag(EwmSliderOriginTag)
+
+    /** x in the control (left to right) where [value] of 0..100 sits. */
+    private fun InjectionScope.xOf(value: Float): Float = width * value / 100f
+
+    private fun ComposeUiTest.assertOriginRingAt(value: Float) {
+        val control = onAllNodes(control).onFirst().getBoundsInRoot()
+        val ring = onNode(origin, useUnmergedTree = true).getBoundsInRoot()
+        val centre = (ring.left + ring.right) / 2
+        val expected = control.left + (control.right - control.left) * (value / 100f)
+        assertTrue(abs((centre - expected).value) <= 1f, "the ring sits at $value: centre $centre, expected $expected")
+        assertTrue(ring.right - ring.left < 16.dp, "the ring is smaller than the thumb, got ${ring.right - ring.left}")
+    }
+
+    @Test
+    fun originRing_showsDuringATravellingDrag_atThePreDragValue_andLeavesOnRelease() = runKitTest(content = {
+        var v by remember { mutableFloatStateOf(20f) }
+        EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f)
+    }) {
+        val node = onAllNodes(control).onFirst()
+        onNode(origin, useUnmergedTree = true).assertDoesNotExist()
+        // A touch that has not moved changes nothing yet and shows no ring.
+        node.performTouchInput { down(Offset(xOf(20f), centerY)) }
+        onNode(origin, useUnmergedTree = true).assertDoesNotExist()
+        node.performTouchInput { moveTo(Offset(xOf(60f), centerY)) }
+        assertTrue(stateValue() in 55f..65f, "the drag moved the value, got ${stateValue()}")
+        assertOriginRingAt(20f)
+        node.performTouchInput { moveTo(Offset(xOf(75f), centerY)) }
+        assertOriginRingAt(20f)
+        node.performTouchInput { up() }
+        onNode(origin, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun originRing_notForATapKeysOrProgrammaticChanges() = runKitTest(content = {
+        var v by remember { mutableFloatStateOf(20f) }
+        EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f)
+        programmatic = { v = it }
+    }) {
+        val node = onAllNodes(control).onFirst()
+        node.performTouchInput { click(Offset(xOf(70f), centerY)) }
+        assertTrue(stateValue() in 65f..75f, "the tap jumped, got ${stateValue()}")
+        onNode(origin, useUnmergedTree = true).assertDoesNotExist()
+        node.requestFocus()
+        node.performKeyInput { pressKey(Key.PageDown) }
+        onNode(origin, useUnmergedTree = true).assertDoesNotExist()
+        runOnIdle { programmatic(5f) }
+        onNode(origin, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun originRing_pointerPressJumpsWithoutRing_thenDragShowsItAtTheValueBeforeTheJump() =
+        runKitTest(theme = KitTheme.DarkPointer, content = {
+            var v by remember { mutableFloatStateOf(20f) }
+            EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f)
+            }) {
+            val node = onAllNodes(control).onFirst()
+            node.performMouseInput { moveTo(Offset(xOf(70f), centerY)); press() }
+            assertTrue(stateValue() in 65f..75f, "the press jumped, got ${stateValue()}")
+            onNode(origin, useUnmergedTree = true).assertDoesNotExist()
+            node.performMouseInput { moveTo(Offset(xOf(80f), centerY)) }
+            assertOriginRingAt(20f)
+            node.performMouseInput { release() }
+            onNode(origin, useUnmergedTree = true).assertDoesNotExist()
+        }
+
+    @Test
+    fun snap_landsExactlyOnAKeyPositionWithinTheRadius_notOutside() = runKitTest(content = {
+        var v by remember { mutableFloatStateOf(10f) }
+        EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f, snapPoints = listOf(50f))
+    }) {
+        val node = onAllNodes(control).onFirst()
+        node.performTouchInput { down(Offset(xOf(10f), centerY)); moveTo(Offset(xOf(30f), centerY)) }
+        node.performTouchInput { moveTo(Offset(xOf(50f) + (EwmSliderSnapRadius - 1.dp).toPx(), centerY)) }
+        assertEquals(50f, stateValue(), "within the radius the value lands on the point")
+        node.performTouchInput { moveTo(Offset(xOf(50f) - (EwmSliderSnapRadius - 1.dp).toPx(), centerY)) }
+        assertEquals(50f, stateValue())
+        node.performTouchInput { moveTo(Offset(xOf(50f) + EwmSliderSnapRadius.toPx() * 1.6f, centerY)) }
+        assertTrue(stateValue() > 50f, "beyond the radius the drag is free again, got ${stateValue()}")
+        assertEquals(stateValue().roundToInt().toFloat(), stateValue(), "still on the step grid")
+        node.performTouchInput { up() }
+    }
+
+    @Test
+    fun snap_theValueTheDragStartedFromIsAKeyPosition() = runKitTest(content = {
+        var v by remember { mutableFloatStateOf(30f) }
+        EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f)
+    }) {
+        val node = onAllNodes(control).onFirst()
+        node.performTouchInput { down(Offset(xOf(30f), centerY)); moveTo(Offset(xOf(70f), centerY)) }
+        assertTrue(stateValue() in 65f..75f)
+        node.performTouchInput { moveTo(Offset(xOf(30f) + (EwmSliderSnapRadius - 1.dp).toPx(), centerY)) }
+        assertEquals(30f, stateValue(), "back near the start the value lands on it exactly")
+        node.performTouchInput { up() }
+        assertEquals(30f, stateValue())
+    }
+
+    @Test
+    fun snap_keysStayExact_andSilent() {
+        val haptics = RecordingSliderHaptics()
+        runKitTest(theme = KitTheme.DarkPointer, content = {
+            ProvideEwmHaptics(haptics) {
+                var v by remember { mutableFloatStateOf(47f) }
+                EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f, snapPoints = listOf(50f))
+                    }
+        }) {
+            val node = onAllNodes(control).onFirst()
+            node.requestFocus()
+            node.performKeyInput { pressKey(Key.DirectionRight) }
+            assertEquals(48f, stateValue())
+            node.performKeyInput { pressKey(Key.DirectionRight) }
+            assertEquals(49f, stateValue())
+            node.performKeyInput { pressKey(Key.DirectionRight) }
+            assertEquals(50f, stateValue())
+            node.performKeyInput { pressKey(Key.DirectionRight) }
+            assertEquals(51f, stateValue())
+            assertEquals(emptyList(), haptics.events)
+        }
+    }
+
+    @Test
+    fun snap_hapticFiresOncePerEntry_notPerFrame_notOnTheFirstFrame() {
+        val haptics = RecordingSliderHaptics()
+        runKitTest(content = {
+            ProvideEwmHaptics(haptics) {
+                var v by remember { mutableFloatStateOf(10f) }
+                EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f, snapPoints = listOf(50f))
+                    }
+        }) {
+            val node = onAllNodes(control).onFirst()
+            // The claiming frame lands on the drag's own start: resting there is not an entry.
+            node.performTouchInput { down(Offset(xOf(30f), centerY)); moveTo(Offset(xOf(10f), centerY)) }
+            assertEquals(10f, stateValue())
+            assertEquals(0, haptics.events.size)
+            node.performTouchInput { moveTo(Offset(xOf(30f), centerY)) }
+            assertEquals(0, haptics.events.size)
+            val inside = (EwmSliderSnapRadius - 1.dp)
+            node.performTouchInput { moveTo(Offset(xOf(50f) + inside.toPx(), centerY)) }
+            node.performTouchInput { moveTo(Offset(xOf(50f), centerY)) }
+            node.performTouchInput { moveTo(Offset(xOf(50f) - inside.toPx(), centerY)) }
+            assertEquals(listOf(EwmHapticEvent.Snap), haptics.events, "one entry, one snap")
+            node.performTouchInput { moveTo(Offset(xOf(80f), centerY)) }
+            node.performTouchInput { moveTo(Offset(xOf(50f), centerY)) }
+            assertEquals(2, haptics.events.size, "leaving and coming back is a new entry")
+            // Back to the start (also a key position): a third entry.
+            node.performTouchInput { moveTo(Offset(xOf(10f), centerY)) }
+            assertEquals(3, haptics.events.size)
+            node.performTouchInput { up() }
+            assertEquals(3, haptics.events.size)
+        }
+    }
+
+    // endregion
+
+    private class RecordingSliderHaptics : EwmHaptics {
+        val events = mutableListOf<EwmHapticEvent>()
+        override fun perform(event: EwmHapticEvent) {
+            events += event
+        }
+    }
+
     private companion object {
         var lastValue = 0f
+        var programmatic: (Float) -> Unit = {}
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.stateValue(): Float {

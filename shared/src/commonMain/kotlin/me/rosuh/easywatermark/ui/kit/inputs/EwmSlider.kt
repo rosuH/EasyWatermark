@@ -1,6 +1,7 @@
 package me.rosuh.easywatermark.ui.kit.inputs
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
@@ -36,6 +37,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -49,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +72,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
@@ -93,6 +99,13 @@ enum class EwmSliderVariant { Plain, Ruler }
  * arrows one step (⇧ ten), PageUp / PageDown ten, Home / End the ends; ← → swap in right-to-left,
  * where the minimum is on the right and the value text stays left to right.
  *
+ * While a finger or pointer drags the thumb, a small ring stays on the track where the value was
+ * when the drag began (not for a plain tap, keys or programmatic changes), and the drag is pulled
+ * onto that value and onto each of [snapPoints] within [EwmSliderSnapRadius] of track: the value
+ * lands exactly there and [EwmHapticEvent.Snap] plays once per entry (owner, 2026-12-05: "bar
+ * 拖动时展示旧的数值位置，增加关键位置的吸附效果"). A tap within reach lands there too, silently. Keys,
+ * label drags, wheel notches and accessibility stay exact. Pass a setting's key positions (its default, the angle's quarters), not its ends.
+ *
  * [unit] follows the number ("°", "%"; null for none), never the label. Opacity is shown 0–100: convert the
  * stored byte before passing it. [labelWidth]: a panel whose widest label is longer than the
  * column gives every row the same width so the tracks still line up.
@@ -106,6 +119,7 @@ fun EwmSlider(
     onValueChangeFinished: (() -> Unit)? = null,
     valueRange: ClosedFloatingPointRange<Float> = 0f..100f,
     step: Float? = 1f,
+    snapPoints: List<Float> = emptyList(),
     unit: String? = null,
     variant: EwmSliderVariant = EwmSliderVariant.Plain,
     enabled: Boolean = true,
@@ -167,6 +181,7 @@ fun EwmSlider(
             valueText = valueText,
             range = valueRange,
             step = step,
+            snapPoints = snapPoints,
             ruler = ruler,
             g = g,
             height = controlHeight,
@@ -253,12 +268,27 @@ private class SliderGeometry(
     val tickMajor: Dp,
     /** Pointer: one label-drag step per this distance ("每 4 px 一步"). */
     val labelDragStep: Dp,
+    /**
+     * The drag-origin ring (owner, 2026-12-05; not on the Slider page): half the resting thumb,
+     * so it reads as a quiet mark that the dragged thumb covers when it comes back.
+     */
+    val origin: Dp,
+    val originStroke: Dp,
 ) {
     companion object {
-        val Touch = SliderGeometry(2.dp, 16.dp, 24.dp, 3.dp, 8.dp, 64.dp, 48.dp, 4.dp, 8.dp, 4.dp)
-        val Pointer = SliderGeometry(2.dp, 12.dp, 16.dp, 2.dp, 6.dp, 56.dp, 48.dp, 3.dp, 6.dp, 4.dp)
+        val Touch = SliderGeometry(2.dp, 16.dp, 24.dp, 3.dp, 8.dp, 64.dp, 48.dp, 4.dp, 8.dp, 4.dp, 8.dp, 1.5.dp)
+        val Pointer = SliderGeometry(2.dp, 12.dp, 16.dp, 2.dp, 6.dp, 56.dp, 48.dp, 3.dp, 6.dp, 4.dp, 6.dp, 1.5.dp)
     }
 }
+
+/**
+ * How far along the track (each side) a drag is pulled onto a key position (see [EwmSlider]): a
+ * track distance, not a value delta, so 0–360 and 1–100 feel the same.
+ */
+internal val EwmSliderSnapRadius = 6.dp
+
+/** Test tag of the drag-origin ring [EwmSlider] shows while a drag has moved the value. */
+internal const val EwmSliderOriginTag = "ewm-slider-origin"
 
 @Composable
 private fun SliderLabel(
@@ -318,6 +348,7 @@ private fun SliderControl(
     valueText: String,
     range: ClosedFloatingPointRange<Float>,
     step: Float?,
+    snapPoints: List<Float>,
     ruler: Boolean,
     g: SliderGeometry,
     height: Dp,
@@ -348,13 +379,26 @@ private fun SliderControl(
     val finish by rememberUpdatedState(onFinished)
     val setDragging by rememberUpdatedState(onDragging)
     val stepByUnits by rememberUpdatedState(onStep)
-    // The value under x (from the left edge); right-to-left puts the minimum on the right.
-    fun valueAtX(x: Float): Float {
+    val currentSnapPoints by rememberUpdatedState(snapPoints)
+    val currentHaptics by rememberUpdatedState(currentEwmHaptics())
+    // The drag-origin ring: shown while a drag that has travelled lasts, at the value it began from
+    // (kept after the drag so the ring fades out where it was).
+    var originActive by remember { mutableStateOf(false) }
+    var originValue by remember { mutableFloatStateOf(value) }
+    // The raw value under x (from the left edge), before any snapping; right-to-left puts the
+    // minimum on the right.
+    fun rawAtX(x: Float): Float {
         val r = currentRange
         val rangeSpan = (r.endInclusive - r.start).takeIf { it > 0f } ?: 1f
         val fromMin = if (currentRtl) widthPx - x else x
         val f = if (widthPx > 0f) (fromMin / widthPx).coerceIn(0f, 1f) else 0f
-        return ewmSnapValue(r.start + f * rangeSpan, r, currentStep)
+        return r.start + f * rangeSpan
+    }
+    // [EwmSliderSnapRadius] of track as a value distance on the current range.
+    fun snapRadius(radiusPx: Float): Float {
+        val r = currentRange
+        val rangeSpan = abs(r.endInclusive - r.start)
+        return if (widthPx > 0f) radiusPx / widthPx * rangeSpan else 0f
     }
     val hovered by source.collectIsHoveredAsState()
 
@@ -465,6 +509,20 @@ private fun SliderControl(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val startValue = currentValue
+                    // This press's key positions: the caller's, and where the value was, so a drag
+                    // can always go back to it. Taps and drags land on them; only a drag entering
+                    // one plays the snap haptic (its first frame, already resting there, does not).
+                    val points = currentSnapPoints + startValue
+                    val radiusPx = EwmSliderSnapRadius.toPx()
+                    var caught: Float? = null
+                    fun moveTo(x: Float, entering: Boolean) {
+                        val raw = rawAtX(x)
+                        val radius = snapRadius(radiusPx)
+                        val point = ewmSnapPointNear(raw, currentRange, points, radius)
+                        if (entering && point != null && point != caught) currentHaptics.perform(EwmHapticEvent.Snap)
+                        caught = point
+                        dragValue(ewmDragValue(raw, currentRange, currentStep, points, radius))
+                    }
                     val first: PointerInputChange
                     if (pointer) {
                         // Pointer: the press itself jumps the thumb there and starts the drag.
@@ -482,7 +540,7 @@ private fun SliderControl(
                             if (change.isConsumed) return@awaitEachGesture
                             if (change.changedToUp()) {
                                 change.consume()
-                                dragValue(valueAtX(change.position.x))
+                                moveTo(change.position.x, entering = false)
                                 finish()
                                 return@awaitEachGesture
                             }
@@ -498,9 +556,14 @@ private fun SliderControl(
                     // From here the drag is ours. Finishing commits; a cancelled gesture (the system
                     // took the pointer, the handler was reset) puts the value back and commits nothing.
                     var completed = false
+                    // Touch claimed the drag by moving past the slop; a pointer press has not
+                    // moved yet (a click that only jumps the thumb shows no origin ring).
+                    var travelled = !pointer
                     setDragging(true)
                     try {
-                        dragValue(valueAtX(first.position.x))
+                        originValue = startValue
+                        originActive = travelled
+                        moveTo(first.position.x, entering = false)
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) {
@@ -512,9 +575,14 @@ private fun SliderControl(
                             }
                             if (change.isConsumed) break
                             change.consume()
-                            dragValue(valueAtX(change.position.x))
+                            if (!travelled && change.position != down.position) {
+                                travelled = true
+                                originActive = true
+                            }
+                            moveTo(change.position.x, entering = true)
                         }
                     } finally {
+                        originActive = false
                         setDragging(false)
                         if (completed) finish() else dragValue(startValue)
                     }
@@ -553,6 +621,33 @@ private fun SliderControl(
             },
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
+        // The drag-origin ring, under the thumb: the track's own neutral ink around a surface hole.
+        val originShown = originActive && enabled && originValue != value
+        val originAlpha by animateFloatAsState(
+            if (originShown) 1f else 0f,
+            if (motionAllowsTravel(policy)) ewmTween(EwmTheme.motion.durFast) else snap(),
+            label = "ewm-slider-origin",
+        )
+        if (originShown || originAlpha > 0f) {
+            val originFraction = ((originValue - range.start) / span).coerceIn(0f, 1f)
+            Box(
+                Modifier
+                    .absoluteOffset {
+                        val s = g.origin.roundToPx()
+                        val pos = if (rtl) widthPx * (1f - originFraction) else widthPx * originFraction
+                        IntOffset((pos - s / 2f).roundToInt(), (row.toPx() / 2f - s / 2f).roundToInt())
+                    }
+                    .size(g.origin)
+                    .testTag(EwmSliderOriginTag)
+                    .graphicsLayer { alpha = originAlpha }
+                    .drawBehind {
+                        val stroke = g.originStroke.toPx()
+                        val r = size.minDimension / 2f
+                        drawCircle(ringColor, r)
+                        drawCircle(trackColor, r - stroke / 2f, style = Stroke(stroke))
+                    },
+            )
+        }
         // The thumb: its own box so the keyboard focus ring can circle it.
         val shape = RoundedCornerShape(EwmTheme.radius.radiusFull)
         Box(

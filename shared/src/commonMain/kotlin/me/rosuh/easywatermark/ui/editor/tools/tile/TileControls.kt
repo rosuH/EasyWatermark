@@ -78,6 +78,9 @@ internal fun TileGapSlider.label(): String = stringResource(
  * dragging. It takes input per [EditorToolPanelContext.gapSlidersEnabled]: the lead ruled that
  * ADR-0043-D4 (disable them in Single) is not implemented until signed, so they stay enabled in
  * Single today and keep their value either way.
+ *
+ * Key positions: none beyond the drag's own start. The default gap (`WaterMark.default`, 0) is the
+ * range's start, which clamps anyway.
  */
 @Composable
 internal fun RowScope.TileGapSliderControl(slider: TileGapSlider, context: EditorToolPanelContext, labelWidth: Dp?) {

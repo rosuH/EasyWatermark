@@ -58,6 +58,47 @@ fun ewmStepValue(current: Float, range: ClosedFloatingPointRange<Float>, step: F
     return grid.valueAt((index + units).coerceIn(0, grid.lastIndex))
 }
 
+/**
+ * Slider "吸附" (owner, 2026-12-05): the key position a drag at [raw] is caught by, or null. The
+ * nearest of [snapPoints] inside [range] wins when it is no further than [radius] from [raw]; the
+ * slider turns its fixed track distance into this value distance, so the pull feels the same on
+ * every range. A zero or negative [radius] catches nothing.
+ */
+internal fun ewmSnapPointNear(
+    raw: Float,
+    range: ClosedFloatingPointRange<Float>,
+    snapPoints: List<Float>,
+    radius: Float,
+): Float? {
+    if (!(radius > 0f) || snapPoints.isEmpty()) return null
+    val start = minOf(range.start, range.endInclusive)
+    val end = maxOf(range.start, range.endInclusive)
+    val x = raw.coerceIn(start, end)
+    var best: Float? = null
+    var bestDistance = Float.POSITIVE_INFINITY
+    for (point in snapPoints) {
+        if (!point.isFinite() || point < start || point > end) continue
+        val distance = abs(point - x)
+        if (distance <= radius && distance < bestDistance) {
+            best = point
+            bestDistance = distance
+        }
+    }
+    return best
+}
+
+/**
+ * A slider drag's value at [raw]: the point [ewmSnapPointNear] catches, else [raw], then
+ * [ewmSnapValue] so the result is still a legal value of [range] and [step].
+ */
+internal fun ewmDragValue(
+    raw: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float?,
+    snapPoints: List<Float>,
+    radius: Float,
+): Float = ewmSnapValue(ewmSnapPointNear(raw, range, snapPoints, radius) ?: raw, range, step)
+
 /** Legal values `start + k × unit` for k in 0..[gridSteps], plus the end when it is off the grid. */
 private class ValueGrid(range: ClosedFloatingPointRange<Float>, step: Float?) {
     val start = minOf(range.start, range.endInclusive)

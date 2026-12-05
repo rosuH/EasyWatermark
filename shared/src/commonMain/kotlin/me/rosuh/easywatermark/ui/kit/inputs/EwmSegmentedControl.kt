@@ -50,6 +50,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectClick
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectableColor
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmRovingFocus
 import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmSelectableIndication
@@ -276,7 +277,7 @@ private fun Segment(
             // A drawn label names the segment itself; a glyph-only segment is named by its label.
             .then(if (option.showLabel) Modifier else Modifier.semantics { contentDescription = option.label })
             .then(if (tip != null) Modifier.ewmTooltipTrigger(tip, enabled, touchLongPress = false) else Modifier)
-            .selectable(selected, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected, source, indication = null, enabled = enabled, role = Role.RadioButton, onClick = ewmSelectClick(selected, onClick = onClick))
             .ewmInteractionGuard(source)
             .padding(vertical = blockInset)
             .ewmFocusRing(source, shape)

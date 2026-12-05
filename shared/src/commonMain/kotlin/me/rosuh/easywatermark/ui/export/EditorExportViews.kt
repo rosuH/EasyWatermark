@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.data.model.ImageFormat
+import me.rosuh.easywatermark.data.repo.UserConfigRepository
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.dialog_open_in_gallery
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_cancel_export
@@ -295,7 +296,8 @@ private fun EditorExportOptions(panel: EditorExportPanel, page: Boolean) {
  * Quality 20–100 in steps of 20, disabled for PNG (the value stays). The slider reports every frame;
  * like the old slider, each step it lands on is written once. Steps are compared with the last one
  * this control asked for, not the stored value: a drag 80 → 60 → 80 that ends before the store has
- * answered must still write the final 80.
+ * answered must still write the final 80. Drags snap to the default quality
+ * (`UserConfigRepository.DEFAULT_COMPRESS_LEVEL`, 80) and to where they started.
  */
 @Composable
 private fun QualitySlider(panel: EditorExportPanel, label: String, labelWidth: androidx.compose.ui.unit.Dp?, modifier: Modifier) {
@@ -322,6 +324,7 @@ private fun QualitySlider(panel: EditorExportPanel, label: String, labelWidth: a
         modifier = modifier.testTag(EditorExportTags.Quality),
         valueRange = QualityRange,
         step = QualityStep,
+        snapPoints = QualitySnapPoints,
         enabled = !panel.running && panel.format == ImageFormat.JPEG,
         labelWidth = labelWidth,
     )
@@ -329,6 +332,7 @@ private fun QualitySlider(panel: EditorExportPanel, label: String, labelWidth: a
 
 private val QualityRange = 20f..100f
 private const val QualityStep = 20f
+private val QualitySnapPoints = listOf(UserConfigRepository.DEFAULT_COMPRESS_LEVEL.toFloat())
 
 /**
  * The destination: a sentence with the album glyph on Android and iOS ("目标：相册" / "目标：照片");

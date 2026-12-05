@@ -73,8 +73,6 @@ import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerTile
 import me.rosuh.easywatermark.ui.kit.foundation.ewmContextMenuTrigger
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
-import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
-import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSlider
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSwitch
 import me.rosuh.easywatermark.ui.overlayCellFrom
@@ -106,6 +104,7 @@ private class RecordingComposeHaptics : HapticFeedback {
  * Each event of guide 05's haptic table fires once at its moment, through the window's [EwmHaptics]
  * (never Compose's own feedback); keys, programmatic changes and further frames of a drag stay
  * silent; the motion level does not mute them; and the controls the table leaves out never vibrate.
+ * The single-choice Select tick has its own file (EwmSelectHapticsUiTest).
  */
 class EwmHapticsUiTest {
     private val haptics = RecordingHaptics()
@@ -442,12 +441,14 @@ class EwmHapticsUiTest {
         onNodeWithTag("tile").performTouchInput { click() }
         runOnIdle {
             assertEquals(1, applied)
-            assertEquals(emptyList(), haptics.events, "applying is not a haptic event")
+            // Owner 2026-12-05: picking a sticker is a selection tick, not a long press.
+            assertEquals(listOf(EwmHapticEvent.Select), haptics.events)
         }
         touchLongPress(onNodeWithTag("tile"))
         runOnIdle {
             assertEquals(1, manage)
-            assertEquals(listOf(EwmHapticEvent.LongPress), haptics.events)
+            assertEquals(1, applied, "the long press opens manage mode, not the pick")
+            assertEquals(listOf(EwmHapticEvent.Select, EwmHapticEvent.LongPress), haptics.events)
         }
         // combinedClickable's built-in long-press feedback is off: no second buzz.
         assertNoComposeHaptics()
@@ -524,29 +525,19 @@ class EwmHapticsUiTest {
 
     @Test
     fun controlsOutsideTheTable_neverVibrate() = runComposeUiTest {
-        var segment by mutableStateOf("a")
         var on by mutableStateOf(false)
         var value by mutableStateOf(50f)
         setContent {
             Recorded {
                 Column {
-                    EwmSegmentedControl(
-                        items = listOf(EwmSegment("a", "Text"), EwmSegment("b", "Sticker")),
-                        selected = segment,
-                        onSelect = { segment = it },
-                        contentDescription = "Mode",
-                        itemTestTag = { "seg-$it" },
-                    )
                     EwmSwitch(on, { on = it }, Modifier.testTag("switch"))
                     EwmSlider("Size", value, { value = it }, Modifier.testTag("slider"), step = 10f)
                 }
             }
         }
-        onNodeWithTag("seg-b").performClick()
         onNodeWithTag("switch").performClick()
         onNodeWithTag("slider").performTouchInput { swipeLeft(startX = right - 2f, endX = left + 2f) }
         runOnIdle {
-            assertEquals("b", segment)
             assertTrue(on)
             assertEquals(emptyList(), haptics.events)
         }
@@ -571,6 +562,7 @@ class EwmHapticsUiTest {
                     HapticFeedbackType.LongPress,
                     HapticFeedbackType.LongPress,
                     HapticFeedbackType.SegmentFrequentTick,
+                    HapticFeedbackType.SegmentTick,
                     HapticFeedbackType.SegmentTick,
                 ),
                 compose.types,

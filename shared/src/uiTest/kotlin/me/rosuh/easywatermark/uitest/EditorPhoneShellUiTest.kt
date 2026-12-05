@@ -287,9 +287,9 @@ class EditorPhoneShellUiTest {
     }
 
     /**
-     * Content panel: the sticker row sits under the 32 mode track at the distance text mode's 40
-     * field keeps (12), top-aligned in its double row rather than centred (20+); the panel keeps its
-     * three rows (48 + 96).
+     * Content panel: text mode's 40 field sits 12 under the 32 mode track; the sticker row (sticker-row
+     * redesign, direction 2) fills the double row right under the mode row, its wells centred in it;
+     * the panel keeps its three rows (48 + 96).
      */
     @Test
     fun contentBodiesSitTheSameDistanceUnderTheModeTrack() = runShell { shell ->
@@ -300,8 +300,11 @@ class EditorPhoneShellUiTest {
         assertEquals(12f, textGap.value, 0.5f, "text field under the track")
         runOnIdle { shell.waterMark = shell.waterMark.copy(markMode = WatermarkMode.Image) }
         waitForIdle()
-        val stickerGap = node(EditorTestTags.panelControl(EditorTool.Content, "stickerRow")).getBoundsInRoot().top - trackBottom()
-        assertEquals(textGap.value, stickerGap.value, 0.5f, "sticker row under the track")
+        val row = node(EditorTestTags.panelControl(EditorTool.Content, "stickerRow")).getBoundsInRoot()
+        assertEquals(node(EditorTestTags.ContentModeRow).getBoundsInRoot().bottom.value, row.top.value, 0.5f, "sticker row right under the mode row")
+        assertEquals((size.rowTouch * 2).value, (row.bottom - row.top).value, 0.5f, "the sticker row is the double row")
+        val well = node("stickerExpand").getBoundsInRoot()
+        assertEquals((well.top - row.top).value, (row.bottom - well.bottom).value, 1f, "the wells centred in the double row")
         val panel = node(EditorTestTags.panel(EditorTool.Content)).getBoundsInRoot()
         assertEquals((size.rowTouch * 3).value, (panel.bottom - panel.top).value, 0.5f, "the mode row and a double row")
     }

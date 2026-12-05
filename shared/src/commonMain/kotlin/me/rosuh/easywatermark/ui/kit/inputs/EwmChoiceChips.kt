@@ -54,6 +54,7 @@ import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingAnchor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRovingItem
+import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectClick
 import me.rosuh.easywatermark.ui.kit.foundation.ewmRowPositions
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSelectableColor
 import me.rosuh.easywatermark.ui.kit.foundation.ewmSingleLine
@@ -142,7 +143,8 @@ fun <K> EwmChoiceChips(
                             { event -> if (enabled && chooseKey(event)) { onSelect(item.key); true } else false }
                         },
                     ),
-                onClick = { onSelect(item.key) },
+                // selectOnFocus false: the host asks before it takes the chip, so the tap does not tick.
+                onClick = ewmSelectClick(index == selectedIndex, haptic = selectOnFocus) { onSelect(item.key) },
             )
         }
         if (onAdd != null) AddChip(addLabel, enabled, chipHeight, insetRing = scrolls, onClick = onAdd)
