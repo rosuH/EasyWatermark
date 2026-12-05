@@ -40,6 +40,14 @@ On the owner's iPhone the Font panel read as crowded: three 40 dp bars 8 dp apar
 
 - **0043-A4 — Adjust is Angle, Size, Opacity (owner 2026-12-04: “按这个改”).** D3 fixed the grouping, not the order. As the last row the angle scale's numbers ended about 8 dp above the tool-tab icons, against about 21 dp on the other panels. As the first row the scale rises 8 dp into the panel's top padding on Touch; its numbers end 18 dp above the Size row and Opacity ends 21 dp above the tabs, like Tile's last row. The Angle track sits 8 dp above the row grid; the panel stays 160 dp. The inspector's Adjust group follows the same order.
 
+### Amendment 2026-12-05 — a selected tool tab fills the whole tab (owner: “肯定是 B”)
+
+The owner asked why a selected tool tab filled only a 56 × 28 block behind its icon. Shown both on the ToolTabs card (A: the block; B: the whole tab), the owner chose B and asked for the edges, margins, label and icon paddings and visual alignment to be handled.
+
+- **0043-A5 — The selected tool tab is one filled block.** On Touch the block is 52 dp high in the 60 dp bar (`space-4` above and below), `radius-lg`; on Pointer 40 dp in the 48 dp bar, `radius-md`. Blocks are `space-4` apart, and the first and last block end on the gutter of the panel above (16 dp in the dock, 12 dp in the short-window inspector), so the bar lines up with the panel's controls. Hover and pressed fill the same block. The bar and the dock keep their height. The hit area still covers the bar edge to edge.
+- **0043-A6 — A tool name never leaves its block.** One line, 12 → 10 sp in steps of 1, then “…”. This replaces “never cut, overflow evenly”. Measured with the system fonts of the design render: at 390 dp only ru «Содержимое» and uk «Налаштування» are cut; at 320 dp nine names in es, it, nl, ru, ta and uk are. Shorter translations go through Weblate.
+- **0043-A7 — The focus ring of a tool tab is drawn inside the block's edge**, so it never fills the gap to a neighbour.
+
 Not decided here: the sticker row's long action names in some languages, and the Color panel's density. The published design system still shows the 40 dp track; it needs the same change.
 
 ## What does not change

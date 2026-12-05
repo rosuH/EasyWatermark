@@ -248,15 +248,20 @@ private fun ToolTabsSamples() {
         Caption("Sticker mode · three tools, same width, centred")
         Box(Modifier.width(EwmTheme.size.inspectorL)) { EwmToolTabs(stickerTools, Tool.Content, {}) }
         Caption("States · rest · hover · pressed · selected · focus")
-        val fifth = EwmTheme.size.inspectorL / 5
-        Row {
-            EwmToolTabItem("Rest", EwmIcons.Font, selected = false, onClick = {}, modifier = Modifier.width(fifth))
-            EwmToolTabItem("Hover", EwmIcons.Font, false, {}, Modifier.width(fifth), rememberEwmPreviewInteractionSource(EwmPreviewState.Hovered))
-            EwmToolTabItem("Pressed", EwmIcons.Font, false, {}, Modifier.width(fifth), rememberEwmPreviewInteractionSource(EwmPreviewState.Pressed))
-            EwmToolTabItem("Selected", EwmIcons.Font, true, {}, Modifier.width(fifth))
-            EwmToolTabItem("Focus", EwmIcons.Font, false, {}, Modifier.width(fifth), rememberEwmPreviewInteractionSource(EwmPreviewState.Focused))
+        // Each slot as in the bar: a fill ((width - 2 × gutter - 4 × space-4) / 5) and half a gap each side.
+        val space = EwmTheme.space
+        val fill = (EwmTheme.size.inspectorL - LocalEwmDensity.current.gutter * 2 - space.space4 * 4) / 5
+        val slot = Modifier.width(fill + space.space4)
+        Box(Modifier.width(EwmTheme.size.inspectorL), contentAlignment = Alignment.Center) {
+            Row {
+                EwmToolTabItem("Rest", EwmIcons.Font, selected = false, onClick = {}, modifier = slot)
+                EwmToolTabItem("Hover", EwmIcons.Font, false, {}, slot, rememberEwmPreviewInteractionSource(EwmPreviewState.Hovered))
+                EwmToolTabItem("Pressed", EwmIcons.Font, false, {}, slot, rememberEwmPreviewInteractionSource(EwmPreviewState.Pressed))
+                EwmToolTabItem("Selected", EwmIcons.Font, true, {}, slot)
+                EwmToolTabItem("Focus", EwmIcons.Font, false, {}, slot, rememberEwmPreviewInteractionSource(EwmPreviewState.Focused))
+            }
         }
-        Caption("Long labels at 320 · step down to 10, overhang evenly; none selected (float, closed)")
+        Caption("Long labels at 320 · step down to 10, then end in …; none selected (float, closed)")
         Box(Modifier.width(EwmTheme.size.inspectorS)) { EwmToolTabs(longTools, Tool.Adjust, {}) }
         Box(Modifier.width(EwmTheme.size.inspectorS)) { EwmToolTabs(textTools, null, {}) }
     }
