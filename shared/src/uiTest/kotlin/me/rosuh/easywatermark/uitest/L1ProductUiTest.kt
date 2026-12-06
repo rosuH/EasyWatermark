@@ -14,7 +14,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -23,12 +27,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -47,27 +51,34 @@ import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.shared.generated.resources.about_follow_photo
 import me.rosuh.easywatermark.shared.generated.resources.about_follow_wallpaper
 import me.rosuh.easywatermark.shared.generated.resources.about_prefer_in_app_gallery
 import me.rosuh.easywatermark.shared.generated.resources.about_show_bounds
 import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.about_title_open_source
 import me.rosuh.easywatermark.shared.generated.resources.cd_back
-import me.rosuh.easywatermark.shared.generated.resources.tips_choose_color_dialog
-import me.rosuh.easywatermark.shared.generated.resources.tips_confirm_dialog
+import me.rosuh.easywatermark.shared.generated.resources.editor_template_use
+import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.ui.ProductShellNav
 import me.rosuh.easywatermark.ui.ProductShellHost
 import me.rosuh.easywatermark.ui.LocalShellObscured
+import me.rosuh.easywatermark.ui.editor.EditorDockList
+import me.rosuh.easywatermark.ui.editor.EditorTestTags
+import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
-import me.rosuh.easywatermark.ui.compose.formatArgbHexColor
 import me.rosuh.easywatermark.ui.compose.parseArgbHexColor
 import org.jetbrains.compose.resources.getString
 
 /**
  * ADR-0032 P1 L1 cases. Drive the real shared tree via [L1ProductTree].
+ *
+ * Editor cases drive the phone editor shell (UI refresh phase 4-Z: tool tabs `editorTool-*`,
+ * panels `editorPanel-*`, the typing state with Done in the top bar, expanded docks for the lists).
+ * Method names stay the testmap's `cases[].ref` ids; where the behaviour changed by design the KDoc
+ * says so. [editorDualPaneMorph]'s Expanded half is the new inspector shell (UI refresh 5-0), which
+ * keeps the old dual-pane layout tags on its equivalent nodes.
  *
  * API: CMP 1.12 `androidx.compose.ui.test.v2.runComposeUiTest` (still opt-in
  * [ExperimentalTestApi] per current CMP docs).
@@ -89,6 +100,7 @@ class L1ProductUiTest {
         captureL1Witness("seamFeedShowsEditor")
     }
 
+    /** Tile mode moved from the old Style tab's carousel to the Tile tool (ADR-0043-D3). */
     @Test
     fun editorTabAndTileModeUpdatesConfig() = runComposeUiTest {
         L1Live.activeTest = "editorTabAndTileModeUpdatesConfig"
@@ -101,18 +113,19 @@ class L1ProductUiTest {
             session.repoWaterMarkBound && session.waterMark.tileMode == WatermarkTileMode.REPEAT
         }
         assertEquals(WatermarkTileMode.REPEAT, session.waterMark.tileMode)
-        onNodeWithTag("editorTab-1", useUnmergedTree = true).performClick()
-        awaitIdle()
+        openTool(EditorTool.Tile)
         waitForTag("editorControl-TileMode")
-        onNodeWithTag("choice-1", useUnmergedTree = true).performClick()
+        onNodeWithTag(TileSingle, useUnmergedTree = true).performClick()
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) {
             session.waterMark.tileMode == WatermarkTileMode.CLAMP
         }
         assertEquals(WatermarkTileMode.CLAMP, session.waterMark.tileMode)
+        onNodeWithTag(TileSingle, useUnmergedTree = true).assertIsSelected()
         captureL1Witness("editorTabAndTileModeUpdatesConfig")
     }
 
+    /** The weights are the Font tool's glyph segments (ADR-0046-D7), no longer Style's TextTypeFace chips. */
     @Test
     fun editorTypefaceBoldUpdatesConfig() = runComposeUiTest {
         L1Live.activeTest = "editorTypefaceBoldUpdatesConfig"
@@ -121,19 +134,9 @@ class L1ProductUiTest {
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeEditorScreen")
         waitUntil(timeoutMillis = 5_000) { session.repoWaterMarkBound }
-        onNodeWithTag("editorTab-1", useUnmergedTree = true).performClick()
-        awaitIdle()
-        onNodeWithTag("editorOption-TextTypeFace", useUnmergedTree = true)
-            .performScrollTo()
-            .performClick()
-        awaitIdle()
-        waitForTag("editorControl-TextTypeFace")
-        onNode(
-            hasTestTag("choice-1") and
-                hasAnyAncestor(hasTestTag("editorControl-TextTypeFace")) and
-                !hasAnyAncestor(hasTestTag("editorPaintStyle")),
-            useUnmergedTree = true,
-        ).performClick()
+        openTool(EditorTool.Font)
+        waitForTag(FontWeight)
+        onNodeWithTag("$FontWeight-bold", useUnmergedTree = true).performClick()
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) {
             session.waterMark.textTypeface == TextTypeface.Bold
@@ -166,25 +169,6 @@ class L1ProductUiTest {
     }
 
     @Test
-    fun aboutFollowPhotoToggle() = runComposeUiTest {
-        L1Live.activeTest = "aboutFollowPhotoToggle"
-        val session = L1Session()
-        setContent { L1ProductTree(session) }
-        waitForTag("sharedComposeLaunchScreen")
-        onNodeWithTag("launchAboutButton", useUnmergedTree = true).performClick()
-        waitForTag("aboutBack")
-        assertTrue(session.followPhotoOn)
-        val followPhoto = l1String(Res.string.about_follow_photo)
-        onNodeWithText(followPhoto, useUnmergedTree = true)
-            .performScrollTo()
-            .performClick()
-        awaitIdle()
-        waitUntil(timeoutMillis = 5_000) { !session.followPhotoOn }
-        assertTrue(!session.followPhotoOn)
-        captureL1Witness("aboutFollowPhotoToggle", "aboutBack")
-    }
-
-    @Test
     fun aboutInAppGalleryToggle() = runComposeUiTest {
         L1Live.activeTest = "aboutInAppGalleryToggle"
         val session = L1Session()
@@ -203,6 +187,12 @@ class L1ProductUiTest {
         captureL1Witness("aboutInAppGalleryToggle", "aboutBack")
     }
 
+    /**
+     * The template list is the Content panel's expanded dock (ADR-0043-D10), opened from the
+     * template-list button at rest, not from inside a text sheet. + types the new template in the
+     * typing state and Done saves it; a row asks before replacing the text (lead's ruling on
+     * 0046-D8) and the list stays open afterwards; delete confirms.
+     */
     @Test
     fun templateSaveApplyDelete() = runComposeUiTest {
         L1Live.activeTest = "templateSaveApplyDelete"
@@ -210,35 +200,40 @@ class L1ProductUiTest {
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeEditorScreen")
-        onNodeWithTag("watermarkTextContent", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) { session.repoWaterMarkBound }
+        openTool(EditorTool.Content)
         waitForTag("watermarkTextTemplateIcon")
         onNodeWithTag("watermarkTextTemplateIcon", useUnmergedTree = true).performClick()
-        waitForTag("templateListSheet")
+        waitForTag(TemplateList)
+        waitForTag("templateAddButton")
         onNodeWithTag("templateAddButton", useUnmergedTree = true).performClick()
         waitForTag("templateEditField")
-        onNodeWithTag("templateEditField", useUnmergedTree = true)
-            .performTextReplacement("L1-tpl")
-        onNodeWithTag("templateEditConfirm", useUnmergedTree = true).performClick()
+        textField("templateEditField").performTextReplacement("L1-tpl")
+        onNodeWithTag(EditorTestTags.TypingDone, useUnmergedTree = true).performClick()
         waitForTag("templateRow-1")
         assertEquals(1, session.templates.size)
         assertEquals("L1-tpl", session.templates.single().content)
+        assertTrue(session.waterMark.text != "L1-tpl", "typing a template never writes the watermark text")
         onNodeWithTag("templateRow-1", useUnmergedTree = true).performClick()
-        waitForTag("templateUseConfirm")
-        onNodeWithTag("templateUseConfirm", useUnmergedTree = true).performClick()
+        val use = l1String(Res.string.editor_template_use)
+        waitForText(use)
+        onNodeWithText(use, useUnmergedTree = true).performClick()
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) { session.waterMark.text == "L1-tpl" }
         assertEquals("L1-tpl", session.waterMark.text)
-        onNodeWithTag("watermarkTextContent", useUnmergedTree = true).performClick()
-        waitForTag("watermarkTextTemplateIcon")
-        onNodeWithTag("watermarkTextTemplateIcon", useUnmergedTree = true).performClick()
-        waitForTag("templateListSheet")
+        // The list stays open after a use.
+        waitForTag(TemplateList)
         onNodeWithTag("templateDeleteButton-1", useUnmergedTree = true).performClick()
-        waitForTag("templateDeleteConfirm")
-        onNodeWithTag("templateDeleteConfirm", useUnmergedTree = true).performClick()
+        val delete = l1String(Res.string.template_delete)
+        waitForText(delete)
+        onNodeWithText(delete, useUnmergedTree = true).performClick()
+        awaitIdle()
+        waitUntil(timeoutMillis = 5_000) { session.templates.isEmpty() }
         assertTrue(session.templates.isEmpty())
         captureL1Witness("templateSaveApplyDelete")
     }
 
+    /** The text sheet became the typing state (ADR-0043-D7): Done in the top bar writes the text. */
     @Test
     fun textEditSheetUpdatesWatermark() = runComposeUiTest {
         L1Live.activeTest = "textEditSheetUpdatesWatermark"
@@ -246,14 +241,12 @@ class L1ProductUiTest {
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeEditorScreen")
-        onNodeWithTag("watermarkTextContent", useUnmergedTree = true).performClick()
-        waitForTag("watermarkTextEditField")
-        onNodeWithTag("watermarkTextEditField", useUnmergedTree = true)
-            .performTextReplacement("L1-text")
-        onNodeWithTag("watermarkTextConfirm", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) { session.repoWaterMarkBound }
+        typeWatermarkText("L1-text")
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) { session.waterMark.text == "L1-text" }
         assertEquals("L1-text", session.waterMark.text)
+        waitForTag(EditorTestTags.panel(EditorTool.Content))
         captureL1Witness("textEditSheetUpdatesWatermark")
     }
 
@@ -370,10 +363,8 @@ class L1ProductUiTest {
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeEditorScreen")
         waitUntil(timeoutMillis = 5_000) { session.repoWaterMarkBound }
-        onNodeWithTag("editorTab-1", useUnmergedTree = true).performClick()
-        awaitIdle()
-        waitForTag("editorControl-TileMode")
-        onNodeWithTag("choice-1", useUnmergedTree = true).performClick()
+        openTool(EditorTool.Tile)
+        onNodeWithTag(TileSingle, useUnmergedTree = true).performClick()
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) {
             session.waterMark.tileMode == WatermarkTileMode.CLAMP
@@ -410,16 +401,12 @@ class L1ProductUiTest {
         onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true).performClick()
         waitUntil(timeoutMillis = 5_000) { session.exportRecovery.showCancel }
         waitForTag("sharedComposeExportCancel")
-        val primaryNode = onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true)
+        // UI refresh phase 6 (ExportPhone): while the export runs the commit slot holds Cancel export
+        // alone, where Export was; the Sheet is locked (its close is disabled).
         val cancelNode = onNodeWithTag("sharedComposeExportCancel", useUnmergedTree = true)
-        primaryNode.assertIsDisplayed()
-        primaryNode.assertIsNotEnabled()
-        val primaryBounds = primaryNode.fetchSemanticsNode().boundsInRoot
-        val cancelBounds = cancelNode.fetchSemanticsNode().boundsInRoot
-        assertTrue(
-            primaryBounds.bottom <= cancelBounds.top,
-            "Cancel button ($cancelBounds) must sit strictly below disabled primary button ($primaryBounds)",
-        )
+        cancelNode.assertIsDisplayed()
+        onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag("sharedComposeExportClose", useUnmergedTree = true).assertIsNotEnabled()
         cancelNode.performClick()
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) {
@@ -440,55 +427,24 @@ class L1ProductUiTest {
         waitUntil(timeoutMillis = 5_000) { session.repoWaterMarkBound }
         val sizeBefore = session.waterMark.textSize
         val alphaBefore = session.waterMark.alpha
-        onNodeWithTag("watermarkTextContent", useUnmergedTree = true).performClick()
-        waitForTag("watermarkTextEditField")
-        onNodeWithTag("watermarkTextEditField", useUnmergedTree = true)
-            .performTextReplacement("L1-combo")
-        onNodeWithTag("watermarkTextConfirm", useUnmergedTree = true).performClick()
+        typeWatermarkText("L1-combo")
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) { session.waterMark.text == "L1-combo" }
-        onNodeWithTag("editorTab-1", useUnmergedTree = true).performClick()
-        awaitIdle()
-        onNodeWithTag("editorOption-TextSize", useUnmergedTree = true)
-            .performScrollTo()
-            .performClick()
-        awaitIdle()
-        waitForTag("editorControl-TextSize")
-        onNodeWithTag("sliderTrack", useUnmergedTree = true).performTouchInput {
-            val w = visibleSize.width.toFloat()
-            val h = visibleSize.height.toFloat()
-            down(Offset(w * 0.9f, h * 0.5f))
-            moveTo(Offset(w * 0.9f, h * 0.5f))
-            up()
-        }
+        // Size and opacity are the Adjust tool's sliders (ADR-0043-D3 split Style).
+        openTool(EditorTool.Adjust)
+        dragSlider(EditorTestTags.panelControl(EditorTool.Adjust, "size"), from = 0.5f, to = 0.95f)
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) { session.waterMark.textSize != sizeBefore }
-        revealTag("editorOption-Color", swipeFromTag = "editorOption-TileMode")
-        onNodeWithTag("editorOption-Color", useUnmergedTree = true)
-            .performScrollTo()
-            .performClick()
+        dragSlider(EditorTestTags.panelControl(EditorTool.Adjust, "opacity"), from = 0.5f, to = 0.1f)
         awaitIdle()
+        waitUntil(timeoutMillis = 5_000) { session.waterMark.alpha != alphaBefore }
+        openTool(EditorTool.Color)
         waitForTag("colorSwatch-FF000000")
         onNodeWithTag("colorSwatch-FF000000", useUnmergedTree = true).performClick()
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) {
             session.waterMark.textColor == 0xFF000000.toInt()
         }
-        revealTag("editorOption-Alpha", swipeFromTag = "editorOption-TileMode")
-        onNodeWithTag("editorOption-Alpha", useUnmergedTree = true)
-            .performScrollTo()
-            .performClick()
-        awaitIdle()
-        waitForTag("editorControl-Alpha")
-        onNodeWithTag("sliderTrack", useUnmergedTree = true).performTouchInput {
-            val w = visibleSize.width.toFloat()
-            val h = visibleSize.height.toFloat()
-            down(Offset(w * 0.2f, h * 0.5f))
-            moveTo(Offset(w * 0.2f, h * 0.5f))
-            up()
-        }
-        awaitIdle()
-        waitUntil(timeoutMillis = 5_000) { session.waterMark.alpha != alphaBefore }
         onNodeWithTag("sharedComposeSaveButton", useUnmergedTree = true).performClick()
         waitForTag("sharedComposeExportSheet")
         onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true).performClick()
@@ -570,12 +526,18 @@ class L1ProductUiTest {
             L1ProductTree(session, Modifier.size(L1CompactWidthDp.dp, L1CompactHeightDp.dp))
         }
         waitForTag("sharedComposeEditorScreen")
-        waitForTag("editorLayoutCompact")
+        // Below 800 the editor is the phone shell (UI refresh phase 4), not the old Compact layout.
+        waitForTag(EditorTestTags.Shell)
+        assertTrue(tagAbsent("editorLayoutExpanded"))
         assertTrue(tagAbsent("editorExpandedControlsPane"))
         assertTrue(tagAbsent("editorExpandedPaneRow"))
         captureL1Witness("editorDualPaneMorph")
     }
 
+    /**
+     * The custom-colour sheet is gone (ADR-0035-A3, ADR-0046-D6): the Color panel holds the picker
+     * and the hex value; a committed hex writes an opaque custom colour and the custom well holds it.
+     */
     @Test
     fun customColorSheetUpdatesWatermark() = runComposeUiTest {
         L1Live.activeTest = "customColorSheetUpdatesWatermark"
@@ -585,35 +547,18 @@ class L1ProductUiTest {
         waitForTag("sharedComposeEditorScreen")
         waitUntil(timeoutMillis = 5_000) { session.repoWaterMarkBound }
         val before = session.waterMark.textColor
-        val chooseColor = l1String(Res.string.tips_choose_color_dialog)
-        val confirm = l1String(Res.string.tips_confirm_dialog)
-        onNodeWithTag("editorTab-1", useUnmergedTree = true).performClick()
-        awaitIdle()
-        revealTag("editorOption-Color", swipeFromTag = "editorOption-TileMode")
-        onNodeWithTag("editorOption-Color", useUnmergedTree = true)
-            .performScrollTo()
-            .performClick()
-        awaitIdle()
+        openTool(EditorTool.Color)
         waitForTag("colorSwatch-custom")
-        onNodeWithTag("colorSwatch-custom", useUnmergedTree = true).performClick()
-        waitUntil(timeoutMillis = 5_000) {
-            onAllNodesWithText(chooseColor, useUnmergedTree = true)
-                .fetchSemanticsNodes()
-                .isNotEmpty()
-        }
         val customHex = "00AABB"
-        val currentHex = formatArgbHexColor(before).removePrefix("#").takeLast(6)
-        onNodeWithText(currentHex, useUnmergedTree = true).performTextReplacement(customHex)
-        onNodeWithText(confirm, useUnmergedTree = true).performClick()
+        val hex = textField(EditorTestTags.panelControl(EditorTool.Color, "hex"))
+        hex.performTextReplacement(customHex)
+        hex.performImeAction()
+        awaitIdle()
         val expected = parseArgbHexColor(customHex)
         waitUntil(timeoutMillis = 5_000) { session.waterMark.textColor == expected }
         assertEquals(expected, session.waterMark.textColor)
         assertNotEquals(before, session.waterMark.textColor)
-        waitUntil(timeoutMillis = 5_000) {
-            onAllNodesWithText(chooseColor, useUnmergedTree = true)
-                .fetchSemanticsNodes()
-                .isEmpty()
-        }
+        onNodeWithTag("colorSwatch-custom", useUnmergedTree = true).assertIsSelected()
         captureL1Witness("customColorSheetUpdatesWatermark")
     }
 
@@ -651,6 +596,10 @@ class L1ProductUiTest {
         captureL1Witness("shareInSelectionOpensEditor")
     }
 
+    /**
+     * Sticker mode is Content's second segment (ADR-0043-D5); the import tile keeps the old
+     * `sharedComposeIconWatermarkOption` tag, and an import joins the library and is applied.
+     */
     @Test
     fun iconOptionPickUpdatesWatermark() = runComposeUiTest {
         L1Live.activeTest = "iconOptionPickUpdatesWatermark"
@@ -659,10 +608,10 @@ class L1ProductUiTest {
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeEditorScreen")
         waitUntil(timeoutMillis = 5_000) { session.repoWaterMarkBound }
-        onNodeWithTag("editorOption-Icon", useUnmergedTree = true)
-            .performScrollTo()
-            .performClick()
+        openTool(EditorTool.Content)
+        onNodeWithTag("${EditorTestTags.ContentModeRow}-sticker", useUnmergedTree = true).performClick()
         awaitIdle()
+        waitUntil(timeoutMillis = 5_000) { session.waterMark.markMode == WatermarkMode.Image }
         waitForTag("sharedComposeIconWatermarkOption")
         onNodeWithTag("sharedComposeIconWatermarkOption", useUnmergedTree = true).performClick()
         awaitIdle()
@@ -672,6 +621,8 @@ class L1ProductUiTest {
         }
         assertEquals(MediaRef("mem://l1-icon"), session.waterMark.iconUri)
         assertEquals(WatermarkMode.Image, session.waterMark.markMode)
+        assertEquals(1, session.stickerImports)
+        assertEquals(1, session.stickers.size)
         captureL1Witness("iconOptionPickUpdatesWatermark")
     }
 
@@ -909,7 +860,7 @@ class L1ProductUiTest {
         mainClock.autoAdvance = false
         onNodeWithTag("launchAboutButton", useUnmergedTree = true).performClick()
         repeat(2) { mainClock.advanceTimeByFrame() }
-        mainClock.advanceTimeBy(EwmTheme.motion.shellMediumMs / 2L)
+        mainClock.advanceTimeBy(EwmTheme.motion.durView / 2L)
         assertEquals(ProductShellNav.Route.About, session.route)
         val back = onNodeWithTag("aboutBack", useUnmergedTree = true)
         back.assertIsEnabled()
@@ -934,17 +885,27 @@ class L1ProductUiTest {
         val session = L1Session()
         setContent { L1ProductTree(session, motionPolicy = MotionPolicy.Full) }
         waitForTag("sharedComposeLaunchScreen")
+        // Where the arrow rests once About is in place, measured on a first round trip.
+        onNodeWithTag("launchAboutButton", useUnmergedTree = true).performClick()
+        waitForTag("aboutBack")
+        waitForIdle()
+        val restingBackLeft = onNodeWithTag("aboutBack", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+        onNodeWithTag("aboutBack", useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertEquals(ProductShellNav.Route.Launch, session.route)
         mainClock.autoAdvance = false
         onNodeWithTag("launchAboutButton", useUnmergedTree = true).performClick()
         repeat(2) { mainClock.advanceTimeByFrame() }
-        mainClock.advanceTimeBy(EwmTheme.motion.shellMediumMs / 4L)
+        mainClock.advanceTimeBy(EwmTheme.motion.durView / 8L)
         assertEquals(ProductShellNav.Route.About, session.route)
         val back = onNodeWithTag("aboutBack", useUnmergedTree = true).fetchSemanticsNode()
-        // boundsInRoot includes the page's scale and translation; size is unscaled.
-        // Checking both prevents a draw-only scale from disguising the wrong hit box.
+        // boundsInRoot includes the page's layer translation (ADR-0044-D1: About comes in from
+        // space-48 on the end side). Checking it against the settled place below proves the hit
+        // box is where the arrow is painted mid-move, not where it will rest.
         val bounds = back.boundsInRoot
-        val scale = bounds.width / back.size.width
-        assertTrue(scale in 0.75f..0.99f, "back must still be visibly scaled: $scale")
+        val step = with(back.layoutInfo.density) { EwmTheme.space.space48.toPx() }
+        val shift = bounds.left - restingBackLeft
+        assertTrue(shift > 0.5f && shift < step, "back must still be on its way in: shift=$shift step=$step")
         val paintedCenter = bounds.center
         assertTrue(onRoot().fetchSemanticsNode().boundsInRoot.contains(paintedCenter))
         // Keep down/up on this frozen frame. click() advances the input clock
@@ -957,7 +918,7 @@ class L1ProductUiTest {
         assertEquals(
             ProductShellNav.Route.Launch,
             session.route,
-            "click on the visible arrow must pop About during enter (scale=$scale)",
+            "click on the visible arrow must pop About during enter (shift=$shift)",
         )
         mainClock.autoAdvance = true
         awaitIdle()
@@ -1059,19 +1020,54 @@ class L1ProductUiTest {
     private fun l1String(resource: org.jetbrains.compose.resources.StringResource): String =
         runBlocking { getString(resource) }
 
-    private fun ComposeUiTest.revealTag(
-        tag: String,
-        swipeFromTag: String,
-        attempts: Int = 6,
-    ) {
-        waitUntil(timeoutMillis = 5_000) {
-            if (!tagAbsent(tag)) return@waitUntil true
-            if (!tagAbsent(swipeFromTag)) {
-                onNodeWithTag(swipeFromTag, useUnmergedTree = true)
-                    .performTouchInput { swipeLeft() }
-            }
-            false
+    /** Selects [tool]'s tab (a no-op when it already is) and waits for its rest panel. */
+    private fun ComposeUiTest.openTool(tool: EditorTool) {
+        waitForTag(EditorTestTags.tool(tool))
+        onNodeWithTag(EditorTestTags.tool(tool), useUnmergedTree = true).performClick()
+        waitForIdle()
+        waitForTag(EditorTestTags.panel(tool))
+    }
+
+    /** The editable node at or inside the node tagged [tag] (the tag may sit on the field's wrapper). */
+    private fun ComposeUiTest.textField(tag: String) = onNode(
+        hasSetTextAction() and (hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag))),
+        useUnmergedTree = true,
+    )
+
+    /** Content's text row → typing state → [text] → Done (the old sheet's confirm). */
+    private fun ComposeUiTest.typeWatermarkText(text: String) {
+        openTool(EditorTool.Content)
+        waitForTag("watermarkTextContent")
+        onNodeWithTag("watermarkTextContent", useUnmergedTree = true).performClick()
+        waitForTag("watermarkTextEditField")
+        waitForTag(EditorTestTags.TypingDone)
+        textField("watermarkTextEditField").performTextReplacement(text)
+        onNodeWithTag(EditorTestTags.TypingDone, useUnmergedTree = true).performClick()
+        waitForIdle()
+    }
+
+    /** A real drag along the slider inside [tag], from and to fractions of its width. */
+    private fun ComposeUiTest.dragSlider(tag: String, from: Float, to: Float) {
+        waitForTag(tag)
+        onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and hasAnyAncestor(hasTestTag(tag)),
+            useUnmergedTree = true,
+        ).performTouchInput {
+            val y = visibleSize.height * 0.5f
+            down(Offset(visibleSize.width * from, y))
+            moveTo(Offset(visibleSize.width * (from + to) / 2f, y))
+            moveTo(Offset(visibleSize.width * to, y))
+            up()
         }
-        assertTrue(!tagAbsent(tag), "expected $tag after $attempts carousel swipes")
+    }
+
+    private fun ComposeUiTest.waitForText(text: String) = waitUntil(timeoutMillis = 5_000) {
+        onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private companion object {
+        val TileSingle = EditorTestTags.panelControl(EditorTool.Tile, "mode") + "-single"
+        val FontWeight = EditorTestTags.panelControl(EditorTool.Font, "weight")
+        val TemplateList = EditorTestTags.library(EditorDockList.Templates)
     }
 }

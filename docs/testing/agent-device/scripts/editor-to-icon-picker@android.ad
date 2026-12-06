@@ -1,9 +1,12 @@
 context platform=android
 open me.rosuh.easywatermark.debug
-press label="Content"
-wait label="Icon"
-press label="Icon"
-wait "label=\"Choose Images\""
-wait absent label="Save" 5000
+# Phone editor (UI refresh 4-Z): sticker mode is Content's second segment; Import opens the system picker.
+press id="editorTool-content"
+wait id="editorPanel-content-mode-sticker"
+press id="editorPanel-content-mode-sticker"
+wait id="sharedComposeIconWatermarkOption"
+press id="stickerAdd"
+wait "label=\"Choose images\""
+wait absent id="sharedComposeSaveButton" 5000
 wait absent label="Version" 5000
 close

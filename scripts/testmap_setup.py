@@ -376,11 +376,21 @@ def _ui_has(xml: str, text: str) -> bool:
     return f'text="{text}"' in xml or f'content-desc="{text}"' in xml
 
 
+def _ui_has_id(xml: str, tag: str) -> bool:
+    """Compose test tags reach uiautomator as resource-id (testTagsAsResourceId)."""
+    return f'resource-id="{tag}"' in xml
+
+
+ANDROID_EDITOR_PRIMARY_ID = "sharedComposeSaveButton"
+
+
 def android_wait_editor_ready(serial: str) -> None:
     """One editor gate for every Android editor case.
 
-    Save must be present, and the launch and About markers must be absent.
-    A Save node left under another page is not the editor.
+    The editor's primary action (test id sharedComposeSaveButton; its label
+    reads Export since the UI refresh) must be present, and the launch and
+    About markers must be absent. A primary node left under another page is
+    not the editor.
     """
     previous = None
     deadline = time.time() + 12
@@ -409,17 +419,18 @@ def android_wait_editor_ready(serial: str) -> None:
             continue
         last = xml
         if (
-            _ui_has(xml, "Save")
+            _ui_has_id(xml, ANDROID_EDITOR_PRIMARY_ID)
             and not _ui_has(xml, "Version")
-            and not _ui_has(xml, "Choose Images")
+            and not _ui_has(xml, "Choose images")
         ):
             return
         time.sleep(1)
     raise ValueError(
-        "Android editor gate failed: need Save, with Version and Choose Images absent. "
-        f"dump has Save={_ui_has(last, 'Save')} "
+        f"Android editor gate failed: need id {ANDROID_EDITOR_PRIMARY_ID}, "
+        "with Version and Choose images absent. "
+        f"dump has {ANDROID_EDITOR_PRIMARY_ID}={_ui_has_id(last, ANDROID_EDITOR_PRIMARY_ID)} "
         f"Version={_ui_has(last, 'Version')} "
-        f"Choose Images={_ui_has(last, 'Choose Images')}"
+        f"Choose images={_ui_has(last, 'Choose images')}"
     )
 
 
@@ -771,6 +782,61 @@ def ios_terminate(udid: str) -> None:
     except ValueError as exc:
         if "No such process" not in str(exc) and "found nothing to terminate" not in str(exc):
             raise
+
+
+IOS_SIMULATOR_DEVICES = Path.home() / "Library" / "Developer" / "CoreSimulator" / "Devices"
+# TCC auth_value for the two Photos services: 0 denied, 2 allowed, 3 limited.
+_IOS_PHOTOS_GRANTED = frozenset({2, 3})
+
+
+def ios_photos_authorization(udid: str) -> dict[str, int | None]:
+    """Read-only: the app's Photos (read/write) and Photos Add TCC decisions on a simulator.
+
+    None is "not determined": the app's first pick or save would raise the system prompt.
+    Never writes TCC; setup cannot restore an authorization state (see the "ios" setup).
+    """
+    if not udid or not re.fullmatch(r"[0-9A-Fa-f-]{25,}", udid):
+        raise ValueError("--udid is required and must be a simulator UDID")
+    device = IOS_SIMULATOR_DEVICES / udid
+    if not device.is_dir():
+        raise ValueError(f"iOS simulator {udid} has no CoreSimulator data directory")
+    found: dict[str, int | None] = {"kTCCServicePhotos": None, "kTCCServicePhotosAdd": None}
+    db = device / "data" / "Library" / "TCC" / "TCC.db"
+    if not db.is_file():
+        return found
+    import sqlite3
+
+    connection = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+    try:
+        rows = connection.execute(
+            "SELECT service, auth_value FROM access WHERE client = ? AND service IN (?, ?)",
+            (IOS_BUNDLE, *found),
+        ).fetchall()
+    finally:
+        connection.close()
+    for service, value in rows:
+        found[service] = int(value)
+    return found
+
+
+def ios_require_photos_decided(udid: str) -> None:
+    """An undecided Photos prompt is a system alert that outlives the app and covers later cases.
+
+    Replay never answers it (it would change authorization that setup cannot restore), so the
+    dedicated simulator must already hold a decision: Photos read/write decided, and Photos Add
+    allowed unless read/write is. "Keep Add Only" (read/write denied, add allowed) is the state
+    the Library Read upsell edges need (ADR-0029: system prompt first, then the pick-time dialog).
+    """
+    auth = ios_photos_authorization(udid)
+    photos, add = auth["kTCCServicePhotos"], auth["kTCCServicePhotosAdd"]
+    if photos is None or (photos not in _IOS_PHOTOS_GRANTED and add not in _IOS_PHOTOS_GRANTED):
+        raise ValueError(
+            "iOS Photos precondition is unmet: the app's Photos authorization "
+            f"(photos={photos}, photos-add={add}; None = never asked) would raise a system prompt "
+            "replay will not answer, or refuse the save. Prepare this dedicated simulator first, e.g. "
+            f"`xcrun simctl privacy {udid} revoke photos {IOS_BUNDLE}` and "
+            f"`xcrun simctl privacy {udid} grant photos-add {IOS_BUNDLE}`."
+        )
 
 
 class SetupRestoreError(RuntimeError):
@@ -1592,6 +1658,7 @@ def _apply_setup(
             if state.get("export_control", {}).get("mode") == "hold-next":
                 _arm_export_control(state)
         else:
+            ios_require_photos_decided(udid)
             root = Path(simctl(udid, "get_app_container", udid, IOS_BUNDLE, "data").strip())
             if not root.is_absolute() or not root.is_dir() or root.is_symlink():
                 raise ValueError("iOS data container is unavailable")

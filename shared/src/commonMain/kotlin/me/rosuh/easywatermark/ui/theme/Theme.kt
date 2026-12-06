@@ -1,123 +1,137 @@
 package me.rosuh.easywatermark.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.luminance
 
-// the platform-neutral static Material3 theme. Relocated verbatim from the former
-// `:app`-only `Theme.kt` (the static `LightColorScheme`/`DarkColorScheme` + the non-dynamic
-// `AppTheme` branch). The Android dynamic-color path (`dynamicDark/LightColorScheme`) stays
-// in the `:app`-only `AppTheme(darkTheme, dynamicColor, content)` wrapper, which delegates
-// its non-dynamic branch here. No Android imports, no `Build.VERSION`, no `LocalContext` —
-// pure common Material3, compiled for Android + JVM/desktop + iOS.
+// Material 3 fallback derived from the design-system tokens (design system v21, guide 12
+// "token 落到哪里"). Product UI reads [EwmTheme]; these exist only so stock Material components
+// (dialogs, sheets, switches, text fields) still draw in the token colours, type and radii.
+// Platform-neutral: no Android imports, compiled for Android, Desktop and iOS.
 
-/** 0dp corners — visual rectangle; Material3 [Shapes] requires [CornerBasedShape]. */
-private val ProductPanelCornerShape = RoundedCornerShape(0.dp)
+internal fun EwmColors.isLightSet(): Boolean = stage.luminance() > 0.5f
 
 /**
- * Product Material3 shape scale for olive editor chrome.
- *
- * **Large / extraLarge** are 0dp rounded corners (rectangle) so AlertDialog and ModalBottomSheet
- * inherit square panel chrome (no stock M3 rounded elevated card). **ExtraSmall / small /
- * medium** keep the 2dp chip radius used by product controls ([EwmTheme.shapes.chipRadiusDp]).
+ * [ColorScheme] for Material components only. The roles guide 12 names map 1:1; the rest are
+ * this module's choice, kept neutral so no baseline purple can reach a Material component:
+ * containers are `selected` / `field`, `secondary` is `ink-2`, `tertiary` is `success`, the
+ * inverse pair swaps `ink` and `surface`, and `surfaceTint` is `surface` so tonal elevation adds
+ * no tint. The fixed roles follow the same pattern.
+ */
+fun ewmColorScheme(colors: EwmColors): ColorScheme =
+    // Every role is set, so the dark/light builder defaults never apply; darkColorScheme is just
+    // the constructor that accepts all of them.
+    darkColorScheme(
+        primary = colors.accent,
+        onPrimary = colors.onAccent,
+        primaryContainer = colors.selected,
+        onPrimaryContainer = colors.accentText,
+        inversePrimary = colors.accentText,
+        secondary = colors.ink2,
+        onSecondary = colors.surface,
+        secondaryContainer = colors.selected,
+        onSecondaryContainer = colors.ink,
+        tertiary = colors.success,
+        onTertiary = colors.surface,
+        tertiaryContainer = colors.field,
+        onTertiaryContainer = colors.success,
+        background = colors.stage,
+        onBackground = colors.ink,
+        surface = colors.surface,
+        onSurface = colors.ink,
+        surfaceVariant = colors.field,
+        onSurfaceVariant = colors.ink2,
+        surfaceTint = colors.surface,
+        inverseSurface = colors.ink,
+        inverseOnSurface = colors.surface,
+        error = colors.danger,
+        onError = colors.surface,
+        errorContainer = colors.field,
+        onErrorContainer = colors.danger,
+        outline = colors.lineStrong,
+        outlineVariant = colors.line,
+        scrim = colors.scrim,
+        surfaceBright = colors.surface,
+        surfaceContainer = colors.field,
+        surfaceContainerHigh = colors.field,
+        surfaceContainerHighest = colors.field,
+        surfaceContainerLow = colors.field,
+        surfaceContainerLowest = colors.field,
+        surfaceDim = colors.stage,
+        primaryFixed = colors.accent,
+        primaryFixedDim = colors.accentPressed,
+        onPrimaryFixed = colors.onAccent,
+        onPrimaryFixedVariant = colors.onAccent,
+        secondaryFixed = colors.selected,
+        secondaryFixedDim = colors.field,
+        onSecondaryFixed = colors.ink,
+        onSecondaryFixedVariant = colors.ink2,
+        tertiaryFixed = colors.field,
+        tertiaryFixedDim = colors.field,
+        onTertiaryFixed = colors.success,
+        onTertiaryFixedVariant = colors.success,
+    )
+
+/** Material [Typography] fallback: the eight roles guide 12 maps; `value*` stay in [EwmType]. */
+fun ewmTypography(type: EwmType): Typography = Typography(
+    headlineMedium = type.display,
+    titleMedium = type.title,
+    bodyLarge = type.body,
+    bodyMedium = type.bodySm,
+    bodySmall = type.caption,
+    labelLarge = type.action,
+    labelMedium = type.label,
+    labelSmall = type.labelSm,
+)
+
+/**
+ * Material [Shapes] fallback: extraSmall … extraLarge = `radius-xs` … `radius-xl`. Replaces the
+ * pre-v21 2 dp chips and square panels.
  */
 val EwmMaterialShapes = Shapes(
-    extraSmall = RoundedCornerShape(EwmTheme.shapes.chipRadiusDp),
-    small = RoundedCornerShape(EwmTheme.shapes.chipRadiusDp),
-    medium = RoundedCornerShape(EwmTheme.shapes.chipRadiusDp),
-    large = ProductPanelCornerShape,
-    extraLarge = ProductPanelCornerShape,
-)
-
-internal val LightColorScheme = lightColorScheme(
-    primary = md_theme_light_primary,
-    onPrimary = md_theme_light_onPrimary,
-    primaryContainer = md_theme_light_primaryContainer,
-    onPrimaryContainer = md_theme_light_onPrimaryContainer,
-    secondary = md_theme_light_secondary,
-    onSecondary = md_theme_light_onSecondary,
-    secondaryContainer = md_theme_light_secondaryContainer,
-    onSecondaryContainer = md_theme_light_onSecondaryContainer,
-    tertiary = md_theme_light_tertiary,
-    onTertiary = md_theme_light_onTertiary,
-    tertiaryContainer = md_theme_light_tertiaryContainer,
-    onTertiaryContainer = md_theme_light_onTertiaryContainer,
-    error = md_theme_light_error,
-    errorContainer = md_theme_light_errorContainer,
-    onError = md_theme_light_onError,
-    onErrorContainer = md_theme_light_onErrorContainer,
-    background = md_theme_light_background,
-    onBackground = md_theme_light_onBackground,
-    outline = md_theme_light_outline,
-    inverseOnSurface = md_theme_light_inverseOnSurface,
-    inverseSurface = md_theme_light_inverseSurface,
-    inversePrimary = md_theme_light_inversePrimary,
-    surfaceTint = md_theme_light_surfaceTint,
-    outlineVariant = md_theme_light_outlineVariant,
-    scrim = md_theme_light_scrim,
-    surface = md_theme_light_surface,
-    onSurface = md_theme_light_onSurface,
-    surfaceVariant = md_theme_light_surfaceVariant,
-    onSurfaceVariant = md_theme_light_onSurfaceVariant,
-)
-
-internal val DarkColorScheme = darkColorScheme(
-    primary = md_theme_dark_primary,
-    onPrimary = md_theme_dark_onPrimary,
-    primaryContainer = md_theme_dark_primaryContainer,
-    onPrimaryContainer = md_theme_dark_onPrimaryContainer,
-    secondary = md_theme_dark_secondary,
-    onSecondary = md_theme_dark_onSecondary,
-    secondaryContainer = md_theme_dark_secondaryContainer,
-    onSecondaryContainer = md_theme_dark_onSecondaryContainer,
-    tertiary = md_theme_dark_tertiary,
-    onTertiary = md_theme_dark_onTertiary,
-    tertiaryContainer = md_theme_dark_tertiaryContainer,
-    onTertiaryContainer = md_theme_dark_onTertiaryContainer,
-    error = md_theme_dark_error,
-    errorContainer = md_theme_dark_errorContainer,
-    onError = md_theme_dark_onError,
-    onErrorContainer = md_theme_dark_onErrorContainer,
-    background = md_theme_dark_background,
-    onBackground = md_theme_dark_onBackground,
-    outline = md_theme_dark_outline,
-    inverseOnSurface = md_theme_dark_inverseOnSurface,
-    inverseSurface = md_theme_dark_inverseSurface,
-    inversePrimary = md_theme_dark_inversePrimary,
-    surfaceTint = md_theme_dark_surfaceTint,
-    outlineVariant = md_theme_dark_outlineVariant,
-    scrim = md_theme_dark_scrim,
-    surface = md_theme_dark_surface,
-    onSurface = md_theme_dark_onSurface,
-    surfaceVariant = md_theme_dark_surfaceVariant,
-    onSurfaceVariant = md_theme_dark_onSurfaceVariant,
+    extraSmall = RoundedCornerShape(EwmRadius.Default.radiusXs),
+    small = RoundedCornerShape(EwmRadius.Default.radiusSm),
+    medium = RoundedCornerShape(EwmRadius.Default.radiusMd),
+    large = RoundedCornerShape(EwmRadius.Default.radiusLg),
+    extraLarge = RoundedCornerShape(EwmRadius.Default.radiusXl),
 )
 
 /**
- * Platform-neutral static Material3 theme. Uses the relocated [LightColorScheme]/
- * [DarkColorScheme] only — no dynamic-color logic (that stays in the `:app`-only overload
- * below, which delegates its non-dynamic branch here).
+ * The root entry the hosts call (`:app` `Theme.kt`, `DesktopWindow`, `IosProductRootHost`). It
+ * does not choose the colour set for screens: each screen does that with [EwmScreenTheme]
+ * (ADR-0042-D3). It supplies what screens resolve against through locals: the system appearance
+ * ([systemIsDark]; tests override it), the Android wallpaper seed and the [SystemChromeController]
+ * that [chromeHost] (the platform's system chrome) follows. [density] is the platform's input
+ * density (Android and iOS Touch, Desktop Pointer; guide 04).
  *
- * Passes [EwmMaterialShapes] so product dialogs/sheets inherit rectangle panel chrome without
- * per-call shape overrides. Panel surface color stays [DesignEditorBg] via
- * [EwmTheme.colors.editorBackground] (dark `colorScheme.surface` already matches; sheets keep
- * the product token so dynamic-color Android does not paint Material You into export chrome).
- *
- * Parity (ADR-0011): production v2.10.0 is forced-dark, so [darkTheme] defaults to `true`.
+ * Anything composed outside a screen (host-level sheets and dialogs, tests) draws with the dark
+ * set, the wallpaper accent applied.
  */
 @Composable
 fun AppTheme(
-    darkTheme: Boolean = true,
+    density: EwmDensity = EwmDensity.Touch,
+    systemIsDark: Boolean = isSystemInDarkTheme(),
+    wallpaperSeed: EwmWallpaperSeed? = null,
+    chromeController: SystemChromeController = remember { SystemChromeController() },
+    chromeHost: SystemChromeHost? = null,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    MaterialTheme(
-        colorScheme = colorScheme,
-        shapes = EwmMaterialShapes,
-        content = content,
-    )
+    val rootColors = remember(wallpaperSeed) {
+        resolveEwmColors(EwmColorMode.Dark, systemIsDark = true, seed = wallpaperSeed)
+    }
+    CompositionLocalProvider(
+        LocalEwmSystemIsDark provides systemIsDark,
+        LocalEwmWallpaperSeed provides wallpaperSeed,
+        LocalSystemChromeController provides chromeController,
+    ) {
+        if (chromeHost != null) ApplySystemChrome(chromeController, chromeHost)
+        EwmTheme(colors = rootColors, density = density, content = content)
+    }
 }

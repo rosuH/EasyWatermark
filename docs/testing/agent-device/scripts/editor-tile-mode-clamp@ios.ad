@@ -1,11 +1,12 @@
 context platform=ios
 open me.rosuh.easywatermark.ios
 press id="store-seed-editor"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible" 90000
+wait "id=\"sharedComposeSaveButton\" visible" 90000
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
-press id="editorTab-1"
+# Phone editor (UI refresh 4-Z): tile mode is the Tile tool's first row.
+press id="editorTool-tile"
 wait id="editorControl-TileMode"
-press label="Single"
+press id="editorPanel-tile-mode-single"
 wait label="Single"
 close

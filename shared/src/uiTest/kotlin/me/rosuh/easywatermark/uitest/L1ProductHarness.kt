@@ -34,6 +34,7 @@ import me.rosuh.easywatermark.data.model.ExportedMedia
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.MediaRef
+import me.rosuh.easywatermark.data.model.Sticker
 import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
@@ -50,46 +51,56 @@ import me.rosuh.easywatermark.session.ExportPipelinePort
 import me.rosuh.easywatermark.session.MediaLibraryPort
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.action_pick
-import me.rosuh.easywatermark.shared.generated.resources.cd_add_more_images
-import me.rosuh.easywatermark.shared.generated.resources.cd_back
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_continue
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_denied
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_settings
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_title
-import me.rosuh.easywatermark.ui.AboutPageLogo
 import me.rosuh.easywatermark.ui.EditorLayoutClass
-import me.rosuh.easywatermark.ui.EditorOptionItem
 import me.rosuh.easywatermark.ui.EditorScreen
-import me.rosuh.easywatermark.ui.EditorUiIcons
 import me.rosuh.easywatermark.ui.GalleryDialogShell
+import me.rosuh.easywatermark.ui.Image as GalleryImage
 import me.rosuh.easywatermark.ui.LaunchScreen
 import me.rosuh.easywatermark.ui.ProductShellHost
 import me.rosuh.easywatermark.ui.ProductShellNav
 import me.rosuh.easywatermark.ui.RecoveryScreen
-import me.rosuh.easywatermark.ui.SharedProductDrawables
-import me.rosuh.easywatermark.ui.editorLayoutClass
-import me.rosuh.easywatermark.ui.about.AboutDevCard
 import me.rosuh.easywatermark.ui.about.AboutScreen
-import me.rosuh.easywatermark.ui.about.AboutScreenIcons
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
+import me.rosuh.easywatermark.ui.editor.tools.sticker.BuiltInSticker
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.clampPreviewOffsetDrag
-import me.rosuh.easywatermark.ui.compose.EwmConfirmDialog
-import me.rosuh.easywatermark.ui.compose.IconWatermarkOption
-import me.rosuh.easywatermark.ui.compose.TextColorOption
-import me.rosuh.easywatermark.ui.iconPainter
-import me.rosuh.easywatermark.ui.label
+import androidx.compose.ui.platform.testTag
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
+import me.rosuh.easywatermark.ui.rememberEwmLayerComposed
+import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUi
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUiState
-import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
+import me.rosuh.easywatermark.ui.export.EditorExportAction
+import me.rosuh.easywatermark.ui.export.EditorExportBinding
+import me.rosuh.easywatermark.ui.export.EditorExportDestination
+import me.rosuh.easywatermark.ui.export.EditorExportItem
+import me.rosuh.easywatermark.ui.export.EditorExportPanel
+import me.rosuh.easywatermark.ui.kit.content.EwmExportItemState
+import me.rosuh.easywatermark.ui.save.ExportFailureUserKind
 import me.rosuh.easywatermark.ui.theme.AppTheme
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
-import me.rosuh.easywatermark.ui.Image as GalleryImage
+import me.rosuh.easywatermark.ui.theme.SystemChromeController
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * In-memory L1 product tree: [ProductShellHost] + [LaunchScreen] / [EditorScreen] /
- * [AboutScreen], with [SaveExportSheetShell] overlaid like the Desktop host.
+ * [AboutScreen]; export is the new editors' own (phase 6: the Sheet, the inspector page), bound like the hosts.
+ *
+ * The editor is the product's: the phone shell (tool tabs, dock, typing state; UI refresh phase 4)
+ * on Compact / Medium, the five-group inspector shell (phase 5) on Expanded and wider. The
+ * sticker panels and groups read [L1Session.stickers] through an
+ * [EditorStickerBinding] as the hosts do.
  *
  * Watermark config is the real [WaterMarkRepository] + [WatermarkConfigEditor] over
  * [InMemoryPreferencesDataStore]. UI and test assertions read [repo.waterMark].
@@ -142,7 +153,6 @@ internal class L1Session {
     var showRecovery by mutableStateOf(false)
     var showLibraryReadUpsell by mutableStateOf(false)
     var preferInAppGallery by mutableStateOf(false)
-    var followPhotoOn by mutableStateOf(true)
     var followWallpaperOn by mutableStateOf(false)
     var showBounds by mutableStateOf(false)
     var showOpenSource by mutableStateOf(false)
@@ -152,6 +162,12 @@ internal class L1Session {
     var openGalleryClicks by mutableStateOf(0)
     var recoveryClosed by mutableStateOf(false)
     var lastOpenSourceLink by mutableStateOf<String?>(null)
+    var lastAboutLink by mutableStateOf<String?>(null)
+
+    /** The user's own stickers, newest first (the hosts' catalog order). */
+    var stickers by mutableStateOf(emptyList<Sticker>())
+    var stickerImports by mutableStateOf(0)
+    private var nextStickerId = 1
 
     /**
      * Host-style back: About returns to [aboutReturn]; Editor back leaves to Launch
@@ -191,6 +207,8 @@ internal class L1Session {
         width = 64,
         height = 48,
     )
+    /** The image the fake system picker hands back for a sticker import. */
+    val importedIcon = MediaRef("mem://l1-icon")
     val galleryImages = listOf(
         GalleryImage(id = 1, uri = MediaRef("mem://gal-1"), name = "a.jpg", size = 1, date = 0),
         GalleryImage(id = 2, uri = MediaRef("mem://gal-2"), name = "b.jpg", size = 1, date = 0),
@@ -282,6 +300,32 @@ internal class L1Session {
                 is WatermarkConfigChange.VerticalGap -> editor.updateVertical(change.gap)
             }
         }
+    }
+
+    /**
+     * The hosts' import: the system picker's image (here always [importedIcon]) joins the library
+     * first and is applied.
+     */
+    fun importSticker() {
+        stickerImports += 1
+        stickers = listOf(Sticker("l1-sticker-${nextStickerId++}", importedIcon)) + stickers
+        applyChange(WatermarkConfigChange.Icon(importedIcon))
+    }
+
+    fun applyBuiltInSticker(sticker: BuiltInSticker) {
+        applyChange(WatermarkConfigChange.Icon(MediaRef("mem://l1/icon-builtin-${sticker.storageKey}.png")))
+    }
+
+    fun deleteStickers(targets: List<Sticker>) {
+        val ids = targets.map { it.id }.toSet()
+        val appliedGone = targets.any { it.icon == waterMark.iconUri }
+        stickers = stickers.filterNot { it.id in ids }
+        if (appliedGone) clearIcon()
+    }
+
+    /** What the hosts' "no sticker" does: the icon goes, the mode stays. */
+    fun clearIcon() {
+        repoScope.launch { repo.updateIcon(MediaRef.Empty) }
     }
 
     fun addTemplate(content: String) {
@@ -411,10 +455,13 @@ internal fun L1ProductTree(
     session: L1Session,
     modifier: Modifier = Modifier.size(L1CompactWidthDp.dp, L1CompactHeightDp.dp),
     motionPolicy: MotionPolicy = MotionPolicy.Off,
+    /** System appearance the screens resolve against (ADR-0042-D3). */
+    systemIsDark: Boolean = true,
+    chromeController: SystemChromeController = remember { SystemChromeController() },
 ) {
     val previewBitmap = remember(session.waterMark) { composeL1Preview(session.waterMark) }
     ProvideMotionPolicy(motionPolicy) {
-        AppTheme(darkTheme = true) {
+        AppTheme(systemIsDark = systemIsDark, chromeController = chromeController) {
             BoxWithConstraints(modifier) {
                 val layoutClass = editorLayoutClass(maxWidth.value, maxHeight.value)
                 Box(Modifier.fillMaxSize()) {
@@ -425,7 +472,6 @@ internal fun L1ProductTree(
                     ) { page ->
                         when (page) {
                             ProductShellNav.Route.Launch -> LaunchScreen(
-                                aboutIcon = SharedProductDrawables.aboutPainter(),
                                 onPickImage = { session.onLaunchPick() },
                                 onGoAbout = {
                                     session.aboutReturn = ProductShellNav.Route.Launch
@@ -440,9 +486,6 @@ internal fun L1ProductTree(
                             )
                             ProductShellNav.Route.About -> L1About(session)
                         }
-                    }
-                    if (session.showSave) {
-                        L1SaveSheet(session, previewBitmap)
                     }
                     if (session.showGallery) {
                         L1Gallery(session, previewBitmap)
@@ -464,22 +507,42 @@ internal fun L1ProductTree(
                         visible = session.showOpenSource,
                         onBack = { session.showOpenSource = false },
                         onOpenLink = { session.lastOpenSourceLink = it },
-                        backIcon = SharedProductDrawables.backPainter(),
                     )
-                    if (session.showLibraryReadUpsell) {
-                        EwmConfirmDialog(
-                            onDismissRequest = {
-                                session.showLibraryReadUpsell = false
-                                session.seamFeedImage()
-                            },
+                    if (rememberEwmLayerComposed(session.showLibraryReadUpsell)) {
+                        // Mirrors IosProductRootHost: the explanation is dark like every screen.
+                        val continuePick = {
+                            session.showLibraryReadUpsell = false
+                            session.seamFeedImage()
+                        }
+                        EwmScreenTheme(EwmColorMode.Dark) {
+                        EwmDialog(
+                            visible = session.showLibraryReadUpsell,
+                            onDismissRequest = continuePick,
                             title = stringResource(Res.string.tips_ios_library_read_upsell_title),
                             text = stringResource(Res.string.tips_ios_library_read_upsell_denied),
-                            confirmLabel = stringResource(Res.string.tips_ios_library_read_upsell_settings),
-                            dismissLabel = stringResource(Res.string.tips_ios_library_read_upsell_continue),
-                            onConfirm = { session.showLibraryReadUpsell = false },
-                            confirmTestTag = "iosLibraryReadUpsellConfirm",
-                            dismissTestTag = "iosLibraryReadUpsellContinue",
+                            icon = EwmIcons.Lock,
+                            confirmButton = {
+                                EwmButton(
+                                    stringResource(Res.string.tips_ios_library_read_upsell_settings),
+                                    onClick = { session.showLibraryReadUpsell = false },
+                                    modifier = Modifier.testTag("iosLibraryReadUpsellConfirm"),
+                                    variant = EwmButtonVariant.Primary,
+                                    size = EwmButtonSize.Lg,
+                                    fill = true,
+                                )
+                            },
+                            dismissButton = {
+                                EwmButton(
+                                    stringResource(Res.string.tips_ios_library_read_upsell_continue),
+                                    onClick = continuePick,
+                                    modifier = Modifier.testTag("iosLibraryReadUpsellContinue"),
+                                    variant = EwmButtonVariant.Secondary,
+                                    size = EwmButtonSize.Lg,
+                                    fill = true,
+                                )
+                            },
                         )
+                        } // EwmScreenTheme
                     }
                 }
             }
@@ -498,15 +561,6 @@ private fun L1Editor(
         waterMark = session.waterMark,
         selectedImage = session.selected,
         templates = session.templates,
-        icons = EditorUiIcons(
-            back = SharedProductDrawables.backPainter(),
-            addMoreImages = SharedProductDrawables.pickerImagePainter(),
-            save = SharedProductDrawables.savePainter(),
-            about = SharedProductDrawables.aboutPainter(),
-            templateList = SharedProductDrawables.templateListPainter(),
-            templateEdit = SharedProductDrawables.templateEditPainter(),
-            templateDelete = SharedProductDrawables.templateDeletePainter(),
-        ),
         preview = { previewModifier ->
             val selected = session.selected
             Image(
@@ -535,34 +589,10 @@ private fun L1Editor(
                 modifier = thumbModifier.background(MaterialTheme.colorScheme.surfaceVariant),
             )
         },
-        optionItem = { spec, selected ->
-            val label = spec.type.label()
-            EditorOptionItem(
-                icon = spec.type.iconPainter(),
-                contentDescription = label,
-                label = label,
-                selected = selected,
-            )
-        },
-        colorOption = { optionModifier, mark, onColor ->
-            TextColorOption(
-                currentColor = mark.textColor,
-                customText = "",
-                modifier = optionModifier,
-                onColorSelected = onColor,
-            )
-        },
-        iconOption = { optionModifier, mark, onIcon ->
-            IconWatermarkOption(
-                hasIcon = !mark.iconUri.isEmpty(),
-                pickLabel = "Pick icon",
-                modifier = optionModifier,
-                onPick = { onIcon(MediaRef("mem://l1-icon")) },
-            )
-        },
         onBack = { session.route = ProductShellNav.Route.Launch },
         onAddMoreImages = { session.addMoreImage() },
         onShowSaveDialog = { session.showSave = true },
+        export = l1ExportBinding(session, previewBitmap),
         onGoAboutScreen = {
             session.aboutReturn = ProductShellNav.Route.Editor
             session.route = ProductShellNav.Route.About
@@ -574,54 +604,32 @@ private fun L1Editor(
         onUpdateTemplate = { session.updateTemplate(it) },
         onDeleteTemplate = { session.deleteTemplate(it) },
         layoutClass = layoutClass,
+        onClearWatermark = { session.clearIcon() },
+        stickers = EditorStickerBinding(
+            stickers = session.stickers,
+            onApplyBuiltIn = { sticker, _ -> session.applyBuiltInSticker(sticker) },
+            onApplyUser = { sticker -> session.applyChange(WatermarkConfigChange.Icon(sticker.icon)) },
+            onImport = { session.importSticker() },
+            onDelete = { session.deleteStickers(it) },
+            onReload = {},
+        ),
     )
 }
 
 @Composable
 private fun L1About(session: L1Session) {
     AboutScreen(
-        versionName = ProductVersion.NAME,
+        version = ProductVersion.NAME,
+        rateUrl = "l1://rate",
         showBounds = session.showBounds,
-        icons = AboutScreenIcons(
-            back = SharedProductDrawables.backPainter(),
-            version = SharedProductDrawables.versionPainter(),
-            rating = SharedProductDrawables.ratePainter(),
-            feedback = SharedProductDrawables.feedbackPainter(),
-            updateLog = SharedProductDrawables.updateLogPainter(),
-            openSource = SharedProductDrawables.openSourcePainter(),
-            privacyZh = SharedProductDrawables.privacyZhPainter(),
-            privacyEn = SharedProductDrawables.privacyEnPainter(),
-        ),
-        developerCard = AboutDevCard(
-            title = "Developed with ♥ by rosu",
-            description = "L1",
-            avatar = SharedProductDrawables.avatarDevPainter(),
-        ),
-        designerCard = AboutDevCard(
-            title = "Designed with ♥ by tovi",
-            description = "L1",
-            avatar = SharedProductDrawables.avatarToviPainter(),
-        ),
-        onBack = { session.navigateBackLikeHost() },
-        onVersion = {},
-        onRate = {},
-        onFeedback = {},
-        onUpdateLog = {},
-        onOpenSource = { session.showOpenSource = true },
-        onPrivacyZh = {},
-        onPrivacyEn = {},
-        onDeveloper = {},
-        onDesigner = {},
         onToggleBounds = { session.showBounds = it },
-        showFollowWallpaperSwitch = true,
-        followWallpaperOn = session.followWallpaperOn,
+        onOpenSource = { session.showOpenSource = true },
+        onOpenLink = { session.lastAboutLink = it },
+        onBack = { session.navigateBackLikeHost() },
+        followWallpaper = session.followWallpaperOn,
         onToggleFollowWallpaper = { session.followWallpaperOn = it },
-        followPhotoOn = session.followPhotoOn,
-        onToggleFollowPhoto = { session.followPhotoOn = it },
-        showPreferInAppGallerySwitch = true,
         preferInAppGallery = session.preferInAppGallery,
         onTogglePreferInAppGallery = { session.preferInAppGallery = it },
-        logo = { modifier -> AboutPageLogo(modifier = modifier, animate = false) },
     )
 }
 
@@ -630,13 +638,8 @@ private fun L1Gallery(session: L1Session, previewBitmap: ImageBitmap) {
     GalleryDialogShell(
         images = session.galleryImages,
         title = stringResource(Res.string.action_pick),
-        closeIcon = SharedProductDrawables.closePainter(),
-        searchIcon = SharedProductDrawables.searchPainter(),
-        checkIcon = SharedProductDrawables.galleryCheckPainter(),
-        selectedCountIcon = SharedProductDrawables.saveDonePainter(),
-        closeContentDescription = stringResource(Res.string.cd_back),
-        searchContentDescription = stringResource(Res.string.cd_add_more_images),
-        selectedCountContentDescription = stringResource(Res.string.cd_add_more_images),
+        // Mirrors MainActivity (ADR-0042-D3 as amended): dark from Launch and from the editor alike.
+        colorMode = EwmColorMode.Dark,
         onLoadImages = {},
         onDismiss = { picked ->
             session.showGallery = false
@@ -653,45 +656,54 @@ private fun L1Gallery(session: L1Session, previewBitmap: ImageBitmap) {
     )
 }
 
-@Composable
-private fun L1SaveSheet(session: L1Session, previewBitmap: ImageBitmap) {
+/**
+ * The export as the Desktop / Android hosts bind it (UI refresh phase 6: the phone shell's Sheet,
+ * the inspector's export page): an album destination with Share and View in gallery after it.
+ */
+private fun l1ExportBinding(session: L1Session, previewBitmap: ImageBitmap): EditorExportBinding = EditorExportBinding(
+    open = session.showSave,
+    running = session.exportRecovery.isExporting,
+    onDismiss = { if (!session.exportRecovery.isExporting) session.showSave = false },
+    onCancel = { session.cancelHeldExport() },
+) {
     val recovery: ExportRecoveryUiState = session.exportRecovery
-    SaveExportSheetShell(
-        items = session.images,
-        selectedFormat = session.outputPrefs.outputFormat,
+    val start = { if (session.holdExport) session.beginHeldExport() else session.exportSelected() }
+    EditorExportPanel(
+        recovery = recovery,
+        items = session.images.map { image ->
+            val state = when {
+                recovery.isExporting -> EwmExportItemState.Busy
+                recovery.isAllSuccess -> EwmExportItemState.Done
+                recovery.isFinished && recovery.failureCount > 0 -> EwmExportItemState.Failed
+                else -> EwmExportItemState.Idle
+            }
+            EditorExportItem(
+                key = image.uri.value,
+                ref = image.uri,
+                stem = image.uri.value.substringAfterLast('/').substringBeforeLast('.'),
+                extension = ".jpg",
+                widthPx = image.width,
+                heightPx = image.height,
+                state = state,
+                failure = if (state == EwmExportItemState.Failed) ExportFailureUserKind.Io else null,
+            )
+        },
+        format = session.outputPrefs.outputFormat,
         quality = session.outputPrefs.compressLevel,
-        primaryActionLabel = "Export",
-        exportListSubtitle = ExportRecoveryUi.summaryLine(recovery),
-        imageCount = session.images.size,
-        isExporting = recovery.isExporting,
-        showCancelButton = recovery.showCancel,
-        showRetryFailedButton = recovery.showRetryFailed,
-        statusContentDescription = ExportRecoveryUi.contentDescription(recovery),
-        countsLine = ExportRecoveryUi.distinctCountsLine(recovery),
-        exportTotalCount = recovery.totalCount,
-        exportSuccessCount = recovery.successCount,
-        exportFailureCount = recovery.failureCount,
-        useLargeDialog = false,
-        onDismiss = { session.showSave = false },
-        onFormatClick = { format ->
-            session.outputPrefs = session.outputPrefs.copy(outputFormat = format)
-        },
-        onQualityChange = { quality ->
-            session.outputPrefs = session.outputPrefs.copy(compressLevel = quality)
-        },
-        onExportClick = {
-            if (session.holdExport) session.beginHeldExport() else session.exportSelected()
-        },
-        onCancelClick = { session.cancelHeldExport() },
-        onRetryFailedClick = { session.exportSelected() },
-        onOpenGalleryClick = { session.openGalleryClicks += 1 },
-        itemKey = { it.uri.value },
-        thumbnail = { _, thumbModifier ->
+        destination = EditorExportDestination.Album,
+        onFormatChange = { format -> session.outputPrefs = session.outputPrefs.copy(outputFormat = format) },
+        onQualityChange = { quality -> session.outputPrefs = session.outputPrefs.copy(compressLevel = quality) },
+        onExport = start,
+        onCancel = { session.cancelHeldExport() },
+        onRetryFailed = { session.exportSelected() },
+        share = EditorExportAction(recovery.canShare) {},
+        view = EditorExportAction(recovery.isFinished && recovery.hasAnySuccess) { session.openGalleryClicks += 1 },
+        thumbnail = {
             Image(
                 bitmap = previewBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = thumbModifier,
+                modifier = Modifier.fillMaxSize(),
             )
         },
     )

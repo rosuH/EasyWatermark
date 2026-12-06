@@ -1,43 +1,53 @@
 # Live App Store preview. Capture starts recording first, then this
 # fragment drives real chrome (not store-seed jumps) so the clip shows
-# tab motion, a color change, spacing, and the export sheet.
+# tool motion, a color change, spacing, and the export sheet.
+# Coordinates measured on the 440x956 pt store simulator (iPhone 17 Pro Max,
+# 1320x2868 capture) with the phone editor's five tool tabs
+# (Content / Font / Color / Adjust / Tile) and the seeded "© rosu · 2026" mark.
+# The tour changes the saved color and spacing: capture-store.sh reseeds
+# Documents/ before the next locale's stills.
 executionPrerequisite: >-
   Editor is open on Content with the Skytree sample (store seed photo).
 steps:
   - echo: Hold Content so the tiled mark reads
-  - wait: 1800
-  - echo: Style tab (bottom center, editorTab-1)
+  - wait: 2500
+  - echo: Color tool (third of five tabs, editorTool-color)
   - tap:
-      x: 0.50
-      y: 0.939
+      x: 0.498
+      y: 0.933
   - wait: 1400
-  - echo: Color tool in the Style option row (4th of 6)
+  - echo: Cyan swatch (second row, second column of the swatches)
   - tap:
-      x: 0.583
-      y: 0.860
-  - wait: 1000
-  - echo: Cyan swatch so the mark recolors on the photo
+      x: 0.198
+      y: 0.816
+  - wait: 2000
+  - echo: Tile tool (fifth tab, editorTool-tile)
   - tap:
-      x: 0.688
-      y: 0.822
-  - wait: 1800
-  - echo: Layout tab (bottom right, editorTab-2)
-  - tap:
-      x: 0.833
-      y: 0.939
-  - wait: 900
-  - echo: Drag horizontal spacing (slider track under the filmstrip)
+      x: 0.872
+      y: 0.933
+  - wait: 1200
+  - echo: Drag horizontal spacing out from its thumb (Tile panel, Horizontal row)
   - tool: gesture-swipe
     args:
-      fromX: 0.10
-      fromY: 0.822
-      toX: 0.65
-      toY: 0.822
+      fromX: 0.249
+      fromY: 0.818
+      toX: 0.45
+      toY: 0.818
       durationMs: 1600
       settle: true
-  - wait: 2000
-  - echo: Save (download icon, second from right in the top bar)
+  - wait: 1200
+  - echo: Bring the spacing back so two columns stay on the photo
+  - tool: gesture-swipe
+    args:
+      fromX: 0.45
+      fromY: 0.818
+      toX: 0.33
+      toY: 0.818
+      durationMs: 1200
+      settle: true
+  - wait: 1800
+  - echo: Export (top bar, right)
   - tap:
-      x: 0.82
-      y: 0.085
+      x: 0.826
+      y: 0.092
   - wait: 4000

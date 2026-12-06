@@ -91,12 +91,7 @@ Android 10 及以上只需选图，不必再要其他运行时权限。Android 9
 
 - 界面由 [@tovi](https://www.figma.com/@tovi) 设计。UI 及相关设计资源的权利归他所有，未经许可请勿使用。
 
-**图标**
-
-- [Phosphor Icons](https://phosphoricons.com/) — 选用 Regular 字重，作为 Compose 矢量资源内置。完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-
 **第三方库**
 
 - [Coil](https://github.com/coil-kt/coil) — 图库、胶片条等界面缩略图
 - [Material Components for Android](https://github.com/material-components/material-components-android)
-- [ColorPickerView](https://github.com/skydoves/ColorPickerView) — Android 自定义取色对话框

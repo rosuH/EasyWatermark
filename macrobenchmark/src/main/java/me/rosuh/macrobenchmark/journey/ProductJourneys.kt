@@ -31,8 +31,8 @@ object ProductJourneys {
     fun MacrobenchmarkScope.startLaunchAndWait() {
         startActivityAndWait()
         device.waitForIdle()
-        // Launch primary CTA is localized English default "Choose Images".
-        device.wait(Until.hasObject(By.textContains("Choose Images")), DEFAULT_TIMEOUT_MS)
+        // Launch primary CTA is localized English default "Choose images".
+        device.wait(Until.hasObject(By.textContains("Choose images")), DEFAULT_TIMEOUT_MS)
     }
 
     /**
@@ -67,19 +67,26 @@ object ProductJourneys {
         }
         startActivityAndWait(intent)
         device.waitForIdle()
-        // Editor save action contentDescription typically includes "Save" / product save label.
-        val editor = device.wait(Until.hasObject(By.descContains("Save")), DEFAULT_TIMEOUT_MS)
-            ?: device.wait(Until.hasObject(By.descContains("save")), DEFAULT_TIMEOUT_MS)
-        return editor != null
+        return waitForEditorExport()
     }
+
+    /**
+     * The editor's export action: the phone editor's top-bar "Export" button (UI refresh phase 4;
+     * English default, like "Choose images" above), else its test tag where tags are resource ids,
+     * else the older "Save" control.
+     */
+    private fun MacrobenchmarkScope.findEditorExport(timeoutMs: Long = DEFAULT_TIMEOUT_MS) =
+        device.wait(Until.findObject(By.text("Export")), timeoutMs)
+            ?: device.findObject(By.res("sharedComposeSaveButton"))
+            ?: device.findObject(By.descContains("Save"))
+
+    private fun MacrobenchmarkScope.waitForEditorExport(): Boolean = findEditorExport() != null
 
     /**
      * Open export / save sheet from Editor if the save control is present.
      */
     fun MacrobenchmarkScope.tryOpenExportEntry(): Boolean {
-        val save = device.wait(Until.findObject(By.descContains("Save")), DEFAULT_TIMEOUT_MS)
-            ?: device.findObject(By.descContains("save"))
-            ?: return false
+        val save = findEditorExport() ?: return false
         save.click()
         device.waitForIdle()
         // Best-effort: sheet may animate; frame metrics still capture the interaction.
@@ -102,7 +109,7 @@ object ProductJourneys {
         }
         startActivityAndWait(intent)
         device.waitForIdle()
-        return device.wait(Until.hasObject(By.descContains("Save")), DEFAULT_TIMEOUT_MS) != null
+        return waitForEditorExport()
     }
 
     /**
@@ -110,7 +117,7 @@ object ProductJourneys {
      * Caller should already be on Launch.
      */
     fun MacrobenchmarkScope.focusPickControl() {
-        device.findObject(By.textContains("Choose Images"))?.click()
+        device.findObject(By.textContains("Choose images"))?.click()
         // Picker may open; press back to return if system UI appears.
         device.waitForIdle(1_000)
         device.pressBack()

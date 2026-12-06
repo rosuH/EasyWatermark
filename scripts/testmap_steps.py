@@ -176,11 +176,35 @@ def clamp_fixture_identity(image, rect: dict) -> str:
 
 def clamp_editor_binding(data: dict, pixels, fixture: Path) -> tuple[dict, str, dict]:
     package = "me.rosuh.easywatermark.debug"
-    thumbs = [n for n in data["nodes"] if n.get("label") == "image" and n.get("type") == "android.widget.ImageView"
-              and n.get("bundleId") == package and n.get("hittable") is True and n.get("visibleToUser") is True]
+    # UI refresh filmstrip (editorPhotoStrip): each photo is a clickable cell named "Photo N of 2"
+    # that holds a square, unclickable "image" node; the cell is the press target, the image the pixels.
+    by_index = {n.get("index"): n for n in data["nodes"]}
+    if len(by_index) != len(data["nodes"]):
+        raise ValueError("CLAMP snapshot indices are ambiguous")
+    images = [n for n in data["nodes"] if n.get("label") == "image"
+              and n.get("bundleId") == package and n.get("visibleToUser") is True]
     preview = [n for n in data["nodes"] if n.get("label") == "Watermark preview" and n.get("visibleToUser") is True]
-    if len(thumbs) != 2 or len(preview) != 1:
+    if len(images) != 2 or len(preview) != 1:
         raise ValueError("CLAMP requires exactly two selectable images and one preview")
+
+    def cell_of(image: dict) -> dict:
+        node, seen = by_index.get(image.get("parentIndex")), set()
+        while node is not None and node.get("index") not in seen:
+            seen.add(node.get("index"))
+            if node.get("hittable") is True:
+                break
+            node = by_index.get(node.get("parentIndex"))
+        if node is None or node.get("hittable") is not True or node.get("bundleId") != package:
+            raise ValueError("CLAMP image has no clickable filmstrip cell")
+        names = [n for n in data["nodes"] if n.get("parentIndex") == node.get("index")
+                 and re.fullmatch(r"Photo [12] of 2", str(n.get("label") or ""))]
+        if len(names) != 1:
+            raise ValueError("CLAMP filmstrip cell is not one of two named photos")
+        return node
+
+    thumbs = [cell_of(n) for n in images]
+    if len({n.get("index") for n in thumbs}) != 2:
+        raise ValueError("CLAMP images do not have distinct filmstrip cells")
     parents = {n.get("parentIndex") for n in thumbs}
     parent = [n for n in data["nodes"] if n.get("index") in parents and n.get("bundleId") == package and n.get("visibleToUser") is True]
     if len(parents) != 1 or len(parent) != 1:
@@ -192,13 +216,11 @@ def clamp_editor_binding(data: dict, pixels, fixture: Path) -> tuple[dict, str, 
             or abs(boxes[0]["y"] - boxes[1]["y"]) > 1 or boxes[0]["x"] + boxes[0]["width"] > boxes[1]["x"]):
         raise ValueError("CLAMP images are not a common row below preview")
     bound = {}
-    for thumb in thumbs:
-        tr = dict(thumb["rect"])
-        if abs(tr["width"] - tr["height"]) > 1:
-            raise ValueError("CLAMP thumbnail cell is not square")
-        # Existing EditorFilmstripMetrics: clickable cell 48dp, centered image 40dp.
-        inset = tr["width"] / 12
-        tr.update(x=tr["x"] + inset, y=tr["y"] + inset, width=tr["width"] - 2 * inset, height=tr["height"] - 2 * inset)
+    for image, thumb in zip(images, thumbs):
+        tr, cr = dict(image["rect"]), thumb["rect"]
+        if (abs(tr["width"] - tr["height"]) > 1 or tr["x"] < cr["x"] or tr["y"] < cr["y"]
+                or tr["x"] + tr["width"] > cr["x"] + cr["width"] or tr["y"] + tr["height"] > cr["y"] + cr["height"]):
+            raise ValueError("CLAMP thumbnail image is not a square inside its cell")
         key = clamp_fixture_identity(pixels, tr)
         if key in bound:
             raise ValueError("CLAMP editor image pixels are ambiguous")

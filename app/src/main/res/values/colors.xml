@@ -44,7 +44,10 @@
     <color name="md_theme_dark_onError">#680003</color>
     <color name="md_theme_dark_onErrorContainer">#FFDAD4</color>
     <color name="md_theme_dark_background">#1D1B16</color>
-    <color name="splash_screen_background">#262611</color>
+    <!-- Launch fill = the dark `stage` token (docs/design/tokens.json) under either system setting:
+         Launch is always dark (ADR-0042-D3 as amended, ADR-0032-A1); values-night repeats it.
+         Pinned by NativeLaunchFillTest. -->
+    <color name="splash_screen_background">#151515</color>
     <color name="md_theme_dark_onBackground">#E8E2D9</color>
     <color name="md_theme_dark_surface">#1D1B16</color>
     <color name="md_theme_dark_onSurface">#E8E2D9</color>

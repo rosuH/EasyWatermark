@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.data.model.*
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
+import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
+import me.rosuh.easywatermark.ui.editor.StageNudgeStep
+import me.rosuh.easywatermark.ui.editor.StageSelectionSink
 import me.rosuh.easywatermark.ui.theme.AppTheme
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -143,6 +146,55 @@ class PreviewGestureUiTest {
         // Starting in blank space and crossing the watermark keeps the view target.
         onNodeWithTag("previewGestureSurface").performTouchInput { swipe(Offset(width * .1f, height * .1f), Offset(width * .8f, height * .8f)) }
         runOnIdle { assertEquals(1, commits) }
+    }
+
+    /**
+     * 5-R item 7: two arrow steps inside one frame both read the overlay as it showed before either
+     * commit; the second builds on the first's commit, so they move two steps. Once the overlay shows
+     * the commits, the next step starts from it.
+     */
+    @Test
+    fun twoNudgesBeforeTheOverlayShowsTheFirst_moveTwoSteps() = runComposeUiTest {
+        val photo = bitmap(300, 300, Color.White)
+        val cell = bitmap(60, 30, Color.Red)
+        val config = WaterMark.default.copy(tileMode = WatermarkTileMode.CLAMP)
+        var overlay by mutableStateOf(overlayCellFrom(cell, config, .4f, .4f, 300))
+        val commits = mutableListOf<Offset>()
+        val sink = StageSelectionSink()
+        setContent {
+            AppTheme {
+                CompositionLocalProvider(
+                    LocalPreviewInteraction provides PreviewInteraction("photo", config, {}, {}),
+                    LocalStageSelectionSink provides sink,
+                ) {
+                    LiveOverlayPreview(OverlayPreviewChrome.LiveLayers, photo, overlay, null,
+                        modifier = Modifier.size(width = 300.dp, height = 348.dp),
+                        onOffsetCommit = { x, y -> commits += Offset(x, y); overlay = overlay.withOffset(x, y) },
+                        renderGestureCell = { cell })
+                }
+            }
+        }
+        onNodeWithTag("previewGestureSurface").performTouchInput { click(Offset(width * .5f, height * .45f)) }
+        waitForIdle()
+        runOnIdle {
+            assertTrue(sink.single, "the watermark is selected")
+            val nudge = assertNotNull(sink.nudge)
+            assertTrue(nudge(StageNudgeStep, 0f))
+            assertTrue(nudge(StageNudgeStep, 0f))
+        }
+        runOnIdle {
+            assertEquals(2, commits.size)
+            assertEquals(.4f + StageNudgeStep, commits[0].x, 1e-4f)
+            assertEquals(.4f + 2 * StageNudgeStep, commits[1].x, 1e-4f, "the second step builds on the first")
+            assertEquals(commits[0].y, commits[1].y, 1e-6f)
+        }
+        waitForIdle()
+        runOnIdle { assertNotNull(sink.nudge)(0f, StageNudgeStep) }
+        runOnIdle {
+            assertEquals(3, commits.size)
+            assertEquals(commits[1].x, commits[2].x, 1e-6f, "from what the overlay shows now")
+            assertEquals(commits[1].y + StageNudgeStep, commits[2].y, 1e-4f)
+        }
     }
 
     @Test

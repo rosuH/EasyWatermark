@@ -25,9 +25,9 @@ class RouteCheck(unittest.TestCase):
             script = Path(metadata["route_script"]).read_text()
             self.assertEqual(1, sum(line.startswith("open ") for line in script.splitlines()))
             self.assertNotIn("\nclose", script)
-            self.assertEqual(17, len(metadata["route_provenance"]))
+            self.assertEqual(16, len(metadata["route_provenance"]))
             self.assertEqual(tasks[1], metadata["route_provenance"][-1]["source_task_id"])
-            self.assertEqual(9, metadata["route_provenance"][-1]["source_step"])
+            self.assertEqual(7, metadata["route_provenance"][-1]["source_step"])
             spec = {**runner._agent_device_spec("editor-to-text-edit-sheet", "android", "emulator-fixture"),
                     **metadata, "edge_id": metadata["route_id"], "needs_device": None,
                     "agent_device_output": str(root / "output"), "step_evidence_root": str(root),
@@ -91,7 +91,7 @@ class RouteCheck(unittest.TestCase):
                         if published_rows:
                             self.assertEqual(tasks[1], published_rows[-1]["source_task_id"])
                             public = runner._step_public(published_rows[-1], task)
-                            self.assertEqual(9, public["source_step"])
+                            self.assertEqual(7, public["source_step"])
             original = Path(metadata["route_script"]).read_text()
             Path(metadata["route_script"]).write_text(original + "press label=wrong\n")
             with patch.object(runner, "_apply_agent_setup") as prepare:

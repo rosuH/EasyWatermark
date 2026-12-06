@@ -7,22 +7,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * Geometry constants + production-used interaction decisions for the unified filmstrip scaffold.
- * Complements the source-structure [EditorFilmstripParityContractTest].
- */
+/** The filmstrip's interaction decisions ([EditorFilmstripInteraction]), as `EditorPhoneFilmstrip` calls them. */
 class EditorFilmstripMetricsTest {
-
-    @Test
-    fun geometry_matchesLegacyOracle() {
-        assertEquals(56f, EditorFilmstripMetrics.RailHeight.value)
-        assertEquals(48f, EditorFilmstripMetrics.CellSize.value)
-        assertEquals(40f, EditorFilmstripMetrics.ContentSize.value)
-        assertEquals(8f, EditorFilmstripMetrics.ItemGap.value)
-        assertEquals(1.5f, EditorFilmstripMetrics.FrameBorder.value)
-        assertEquals(2f, EditorFilmstripMetrics.FrameRadius.value)
-        assertEquals(56f, EditorFilmstripMetrics.Pitch.value, "pitch = 48 cell + 8 gap")
-    }
 
     @Test
     fun canSelect_onlyReady() {

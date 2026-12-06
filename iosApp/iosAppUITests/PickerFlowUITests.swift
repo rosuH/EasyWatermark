@@ -8,6 +8,9 @@ import XCTest
 // `-uiTestFixtureImage` launch argument (ContentView, #if DEBUG), which feeds a deterministic in-memory
 // PNG through the REAL WatermarkWorkflow → IosWatermarkRenderBridge render path — then asserts the
 // watermarked preview + status and exercises Share / Save-to-Photos.
+// UI refresh phase 4-Z: these tests drive the phone editor shell (tool tabs `editorTool-*`, panels
+// `editorPanel-*`, the typing state with Done in the top bar, the template list and sticker library as
+// expanded docks). Updated for the new tags without a device run.
 final class PickerFlowUITests: XCTestCase {
 
     override func setUp() {
@@ -33,44 +36,167 @@ final class PickerFlowUITests: XCTestCase {
         return app
     }
 
-    /// Select the real shared editor tab/option and return the currently composed control panel.
-    /// The product intentionally composes only one option body at a time, so tests must navigate the
-    /// same Content / Style / Layout surface a user does instead of querying retired off-screen hosts.
-    private func activateEditorOption(
-        _ stableKey: String,
-        tabIndex: Int,
-        in app: XCUIApplication
-    ) -> XCUIElement {
-        let tab = app.descendants(matching: .any)["editorTab-\(tabIndex)"].firstMatch
-        XCTAssertTrue(tab.waitForExistence(timeout: 15), "Missing editor tab \(tabIndex).")
-        tapIfPossible(tab)
+    private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
 
-        let control = app.descendants(matching: .any)["editorControl-\(stableKey)"].firstMatch
-        if elementIsOnScreen(control, in: app) {
-            return control
+    /// Select a tool tab of the phone dock and return its rest panel (`editorPanel-<tool>`).
+    /// The dock composes one panel at a time, as a user sees it. Font and Color exist only in text
+    /// mode (sticker mode hides them, ADR-0043-D5), and the watermark mode persists across launches,
+    /// so opening either first puts Content back in text mode.
+    @discardableResult
+    private func openTool(_ tool: String, in app: XCUIApplication) -> XCUIElement {
+        if tool == "font" || tool == "color" {
+            ensureTextMode(in: app)
         }
-
-        let option = app.descendants(matching: .any)["editorOption-\(stableKey)"].firstMatch
-        XCTAssertTrue(option.waitForExistence(timeout: 10), "Missing editor option \(stableKey).")
-        tapIfPossible(option)
-        XCTAssertTrue(control.waitForExistence(timeout: 10), "Editor control \(stableKey) did not compose.")
-        return control
+        let tab = element("editorTool-\(tool)", in: app)
+        XCTAssertTrue(tab.waitForExistence(timeout: 15), "Missing editor tool tab \(tool).")
+        tapIfPossible(tab)
+        let panel = element("editorPanel-\(tool)", in: app)
+        XCTAssertTrue(panel.waitForExistence(timeout: 10), "Editor panel \(tool) did not compose.")
+        return panel
     }
 
-    private func choice(_ index: Int, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["choice-\(index)"].firstMatch
+    /// Content → the Text segment (`editorPanel-content-mode-text`), selected. A previous test (or
+    /// session) may have left the persisted watermark mode on Sticker.
+    private func ensureTextMode(in app: XCUIApplication) {
+        openTool("content", in: app)
+        let text = element("editorPanel-content-mode-text", in: app)
+        XCTAssertTrue(text.waitForExistence(timeout: 10), "Content's Text segment is missing.")
+        if !isSelectedWithin(text) {
+            tapIfPossible(text)
+        }
+        waitSelected(text, timeout: 10, "Content's Text segment did not become selected.")
     }
 
-    private func sliderValue(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["sliderValue"].firstMatch
+    /// Compose may put `selected` on the tagged node, on the tile / segment inside it, or — because
+    /// Compose on iOS flattens a tagged wrapper and its clickable child into sibling accessibility
+    /// elements — on a selected sibling that covers exactly the tagged node's frame.
+    private func isSelectedWithin(_ element: XCUIElement) -> Bool {
+        if element.isSelected { return true }
+        if element.descendants(matching: .any).matching(NSPredicate(format: "isSelected == YES")).count > 0 {
+            return true
+        }
+        guard element.exists else { return false }
+        let frame = element.frame
+        let app = XCUIApplication()
+        let selected = app.descendants(matching: .any).matching(NSPredicate(format: "isSelected == YES"))
+        for i in 0..<selected.count {
+            let other = selected.element(boundBy: i).frame
+            if abs(other.minX - frame.minX) <= 1, abs(other.minY - frame.minY) <= 1,
+               abs(other.width - frame.width) <= 1, abs(other.height - frame.height) <= 1 {
+                return true
+            }
+        }
+        return false
     }
 
-    private func sliderTrack(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["sliderTrack"].firstMatch
+    private func waitSelected(_ element: XCUIElement, timeout: TimeInterval, _ message: String) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists && isSelectedWithin(element) { return }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTAssertTrue(element.exists && isSelectedWithin(element), message)
     }
 
-    /// The real proof: fixture image → shared render → SaveExportSheetShell → Photos/Share edges.
-    /// C2: export **panel** is shared Android Compose shell; write/share remain platform (E09/E10).
+    /// The slider control of a tagged slider row. Compose on iOS exposes the tagged row and the
+    /// control's node as siblings (not parent and child), and on iOS 27 the control (EwmSlider's track
+    /// box: name, state description, progress range) arrives as an `Other` element with a label and a
+    /// value ("Size", "14") rather than a `Slider`. So: a slider inside the row if there is one, else
+    /// the labelled element with a value whose frame lies inside the row's frame.
+    private func sliderElement(_ row: XCUIElement) -> XCUIElement? {
+        let inner = row.descendants(matching: .slider).firstMatch
+        if inner.exists { return inner }
+        guard row.exists else { return nil }
+        let rowFrame = row.frame.insetBy(dx: -1, dy: -1)
+        let app = XCUIApplication()
+        let sliders = app.sliders
+        for i in 0..<sliders.count {
+            let slider = sliders.element(boundBy: i)
+            if rowFrame.contains(slider.frame) { return slider }
+        }
+        let valued = app.descendants(matching: .any).matching(NSPredicate(format: "label != '' AND value != nil"))
+        for i in 0..<valued.count {
+            let candidate = valued.element(boundBy: i)
+            guard let value = candidate.value as? String, !value.isEmpty else { continue }
+            let frame = candidate.frame
+            if rowFrame.contains(frame), frame.width < rowFrame.width - 8 { return candidate }
+        }
+        return nil
+    }
+
+    /// What a panel slider reads (its state description, e.g. "14", "60%", "315°"): the value of the
+    /// row's slider element, else the row's own value or label.
+    private func sliderReading(_ row: XCUIElement) -> String {
+        if let slider = sliderElement(row), let value = slider.value as? String, !value.isEmpty { return value }
+        if let value = row.value as? String, !value.isEmpty { return value }
+        return row.label
+    }
+
+    private func digits(_ text: String) -> Int? {
+        Int(text.filter { $0.isNumber || $0 == "-" })
+    }
+
+    /// Tap the slider's track near both ends and return the reading after the second change, proving
+    /// a real Compose pointer write each time. The taps go to the slider node itself (the row also
+    /// holds the label and value columns); a tap is a release within the touch slop, which the armed
+    /// snap (ADR-0043 A10) lands on the tapped value or a key position within 4 dp of it.
+    private func moveSlider(_ tag: String, in app: XCUIApplication) -> String {
+        let row = element(tag, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "Slider \(tag) did not appear.")
+        let slider = sliderElement(row)
+        XCTAssertNotNil(slider,"Slider \(tag) exposes no slider element inside its row.")
+        guard let track = slider else { return "" }
+        let initial = sliderReading(row)
+        XCTAssertNotNil(digits(initial), "Slider \(tag) did not expose a numeric reading: \(initial)")
+        let low = track.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let high = track.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        high.tap()
+        if waitForReadingChange(row, from: initial, timeout: 15) {
+            let first = sliderReading(row)
+            low.tap()
+            XCTAssertTrue(waitForReadingChange(row, from: first, timeout: 15), "Slider \(tag) did not commit the opposite position.")
+        } else {
+            low.tap()
+            XCTAssertTrue(waitForReadingChange(row, from: initial, timeout: 15), "Slider \(tag) did not commit either position.")
+            let first = sliderReading(row)
+            high.tap()
+            XCTAssertTrue(waitForReadingChange(row, from: first, timeout: 15), "Slider \(tag) did not commit the opposite position.")
+        }
+        let reading = sliderReading(row)
+        XCTAssertNotNil(digits(reading), "Slider \(tag) did not expose a numeric reading: \(reading)")
+        return reading
+    }
+
+    @discardableResult
+    private func waitForReadingChange(_ row: XCUIElement, from previous: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if sliderReading(row) != previous { return true }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        return sliderReading(row) != previous
+    }
+
+    /// Relaunch through the app entry and expect the slider in [tool] to read [reading] (persisted).
+    private func assertSliderPersists(_ tag: String, tool: String, reading: String, in app: XCUIApplication, shot: String) {
+        app.terminate()
+        app.launch()
+        openTool(tool, in: app)
+        let row = element(tag, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "Slider \(tag) missing after relaunch.")
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, sliderReading(row) != reading { Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertEqual(reading, sliderReading(row), "Slider \(tag) did not persist through a relaunch.")
+        let preview = element("sharedComposeWatermarkPreview", in: app)
+        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture render did not remain visible after \(tag).")
+        attach(app, shot)
+    }
+
+
+    /// The real proof: fixture image → shared render → the editor's export Sheet → Photos/Share edges.
+    /// C2: the export panel is shared; write/share remain platform (E09/E10).
     func testFixtureRenderPreviewAndExport() {
         let app = XCUIApplication()
         app.launchArguments += ["-uiTestFixtureImage", "1"]
@@ -83,7 +209,7 @@ final class PickerFlowUITests: XCTestCase {
                       "Shared CMP watermark preview never appeared — fixture render did not reach the host.")
         attach(app, "02-watermarked-preview")
 
-        // Open shared SaveExportSheetShell (same panel as Android Compose export sheet).
+        // Open the editor's export Sheet (the same shared panel on every platform).
         let saveButton = app.descendants(matching: .any)["sharedComposeSaveButton"].firstMatch
         XCTAssertTrue(saveButton.waitForExistence(timeout: 15),
                       "Editor Save top-bar button (sharedComposeSaveButton) never appeared.")
@@ -91,7 +217,7 @@ final class PickerFlowUITests: XCTestCase {
 
         let exportPrimary = app.descendants(matching: .any)["sharedComposeExportPrimary"].firstMatch
         XCTAssertTrue(exportPrimary.waitForExistence(timeout: 10),
-                      "SaveExportSheetShell primary CTA (sharedComposeExportPrimary) never appeared.")
+                      "Export primary CTA (sharedComposeExportPrimary) never appeared.")
         attach(app, "02b-export-sheet")
 
         // First primary = Export → platform Save-to-Photos edge (async).
@@ -156,10 +282,10 @@ final class PickerFlowUITests: XCTestCase {
         XCTAssertTrue(aboutBtn.waitForExistence(timeout: 10), "Launch About control missing.")
         aboutBtn.tap()
 
-        // Version row trailing should show product version 3.1.0 (not "iOS").
-        let versionLabel = app.staticTexts.matching(NSPredicate(format: "label == %@", "3.1.0")).firstMatch
+        // Version row trailing should show product version 3.2.0 (not "iOS").
+        let versionLabel = app.staticTexts.matching(NSPredicate(format: "label == %@", "3.2.0")).firstMatch
         XCTAssertTrue(versionLabel.waitForExistence(timeout: 15),
-                      "About version 3.1.0 not visible (got wrong/missing version).")
+                      "About version 3.2.0 not visible (got wrong/missing version).")
         attach(app, "about-from-launch")
 
         let back = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "Back", "back")).firstMatch
@@ -176,399 +302,160 @@ final class PickerFlowUITests: XCTestCase {
         attach(app, "about-back-to-launch")
     }
 
-    /// Regression: bottom Content/Style/Layout tabs must switch without SIGABRT (custom tab indicator
-    /// measure path previously crashed on iOS when switching back to the first tab).
+
+    /// Regression: switching the phone dock's tool tabs must not crash (the old tab indicator's measure
+    /// path once crashed on iOS when switching back to the first tab).
     func testEditorBottomTabsDoNotCrash() {
         let app = launchFixtureApp()
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
+        let preview = element("sharedComposeWatermarkPreview", in: app)
         XCTAssertTrue(preview.waitForExistence(timeout: 30), "Editor never appeared with fixture.")
-
-        func tapTab(_ labels: [String]) {
-            for label in labels {
-                let el = app.descendants(matching: .any)
-                    .matching(NSPredicate(format: "label == %@", label))
-                    .firstMatch
-                if el.waitForExistence(timeout: 3), el.frame.height > 8 {
-                    el.tap()
-                    return
-                }
-            }
-            XCTFail("Could not find tab among labels: \(labels)")
+        for tool in ["font", "color", "adjust", "tile", "content", "adjust", "content"] {
+            openTool(tool, in: app)
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
         }
-
-        // Cycle Style → Layout → Content (first tab) → Style again.
-        tapTab(["Style", "样式"])
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
-        tapTab(["Layout", "布局"])
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
-        tapTab(["Content", "内容"])
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
-        tapTab(["Style", "样式"])
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 2))
-        tapTab(["Content", "内容"])
-        XCTAssertEqual(app.state, .runningForeground, "App crashed after tab switches.")
-        XCTAssertTrue(preview.exists, "Preview host gone after tab switches — process likely crashed.")
+        XCTAssertEqual(app.state, .runningForeground, "App crashed after tool switches.")
+        XCTAssertTrue(preview.exists, "Preview host gone after tool switches — process likely crashed.")
         attach(app, "tab-switch-ok")
     }
 
-    /// S4d-329: the normal iOS tile-mode picker is now a shared CMP control that still writes through
-    /// WatermarkWorkflow and re-renders the fixture image.
+    /// Tile mode is the Tile tool's segmented row; the write goes through WatermarkWorkflow and
+    /// survives a relaunch.
     func testSharedComposeTileModeChanges() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
+        let app = launchFixtureApp()
+        openTool("tile", in: app)
+        XCTAssertTrue(element("editorControl-TileMode", in: app).waitForExistence(timeout: 10))
+        let repeatMode = element("editorPanel-tile-mode-repeat", in: app)
+        XCTAssertTrue(repeatMode.waitForExistence(timeout: 10), "Repeat tile-mode segment was not reachable.")
+        tapIfPossible(repeatMode)
+        waitSelected(repeatMode, timeout: 15, "Repeat did not become selected.")
 
-        _ = activateEditorOption("TileMode", tabIndex: 1, in: app)
-        let repeatChoice = choice(0, in: app)
-        XCTAssertTrue(repeatChoice.waitForExistence(timeout: 10), "Repeat tile-mode choice was not reachable.")
-        tapIfPossible(repeatChoice)
-        let repeatSelected = expectation(for: NSPredicate(format: "isSelected == YES"), evaluatedWith: repeatChoice, handler: nil)
-        wait(for: [repeatSelected], timeout: 15)
-
-        let single = choice(1, in: app)
-        XCTAssertTrue(single.waitForExistence(timeout: 10), "Single tile-mode choice was not reachable.")
+        let single = element("editorPanel-tile-mode-single", in: app)
         tapIfPossible(single)
-        let singleSelected = expectation(for: NSPredicate(format: "isSelected == YES"), evaluatedWith: single, handler: nil)
-        wait(for: [singleSelected], timeout: 15)
+        waitSelected(single, timeout: 15, "Single did not become selected.")
 
-        // Reload through the existing app entry to prove the Swift workflow write persisted and fed the
-        // current mode back into the production CMP host.
         app.terminate()
         app.launch()
-        _ = activateEditorOption("TileMode", tabIndex: 1, in: app)
-        let reloadedSingle = choice(1, in: app)
-        let persistedSingle = expectation(for: NSPredicate(format: "isSelected == YES"), evaluatedWith: reloadedSingle, handler: nil)
-        wait(for: [persistedSingle], timeout: 20)
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture render did not remain visible after tile change.")
+        openTool("tile", in: app)
+        waitSelected(element("editorPanel-tile-mode-single", in: app), timeout: 20, "Single did not persist through a relaunch.")
+        XCTAssertTrue(element("sharedComposeWatermarkPreview", in: app).waitForExistence(timeout: 15),
+                      "Fixture render did not remain visible after tile change.")
         attach(app, "05-shared-compose-tile-single")
     }
 
-    /// The production single-host editor exposes one Style option body at a time. Prove every current
-    /// Style catalog entry is reachable through the real tab + carousel; the retired iOS-only
-    /// TextPaintStyle host is intentionally not part of this product contract.
+    /// Every tool of the phone dock opens its panel with its controls (the old Style carousel split
+    /// into Font, Color, Adjust and Tile; ADR-0043-D3).
     func testSharedComposeStyleCatalogNavigation() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
-
-        for stableKey in ["TileMode", "TextSize", "TextTypeFace", "Color", "Alpha", "Degree"] {
-            let control = activateEditorOption(stableKey, tabIndex: 1, in: app)
-            XCTAssertTrue(elementIsOnScreen(control, in: app), "Style control \(stableKey) was not visible.")
+        let app = launchFixtureApp()
+        // Text mode: Content's text controls and the Font / Color tabs exist only there.
+        ensureTextMode(in: app)
+        let controls: [(String, [String])] = [
+            ("content", ["editorPanel-content-mode", "watermarkTextContent", "watermarkTextTemplateIcon"]),
+            ("font", ["editorFontEntryRow", "editorPaintStyle", "editorPanel-font-weight"]),
+            ("color", ["editorPanel-color-picker", "colorSwatch-custom", "editorPanel-color-hex"]),
+            ("adjust", ["editorPanel-adjust-size", "editorPanel-adjust-opacity", "editorPanel-adjust-angle"]),
+            ("tile", ["editorControl-TileMode", "editorPanel-tile-horizontal", "editorPanel-tile-vertical"]),
+        ]
+        for (tool, ids) in controls {
+            openTool(tool, in: app)
+            for id in ids {
+                XCTAssertTrue(element(id, in: app).waitForExistence(timeout: 10), "\(tool): \(id) was not composed.")
+            }
         }
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture preview disappeared during Style navigation.")
-        attach(app, "06-shared-compose-style-catalog")
+        XCTAssertTrue(element("sharedComposeWatermarkPreview", in: app).waitForExistence(timeout: 15),
+                      "Fixture preview disappeared during tool navigation.")
+        attach(app, "06-shared-compose-tool-catalog")
     }
 
-    /// S4d-331: the normal iOS typeface picker is now a shared CMP control that still writes through
-    /// WatermarkWorkflow and re-renders the fixture image.
+    /// The weights are the Font tool's glyph segments (ADR-0046-D7); Bold persists through a relaunch.
     func testSharedComposeTextTypefaceChanges() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
-
-        _ = activateEditorOption("TextTypeFace", tabIndex: 1, in: app)
-        let boldSeg = choice(1, in: app)
-        XCTAssertTrue(boldSeg.waitForExistence(timeout: 10), "Bold choice was not reachable.")
-        tapIfPossible(boldSeg)
-        let boldSelected = expectation(for: NSPredicate(format: "isSelected == YES"),
-                                       evaluatedWith: boldSeg, handler: nil)
-        wait(for: [boldSelected], timeout: 15)
-
-        let normalSeg = choice(0, in: app)
-        XCTAssertTrue(normalSeg.waitForExistence(timeout: 10), "Normal choice was not reachable.")
-        tapIfPossible(normalSeg)
-        let normalSelected = expectation(for: NSPredicate(format: "isSelected == YES"),
-                                         evaluatedWith: normalSeg, handler: nil)
-        wait(for: [normalSelected], timeout: 15)
-
-        XCTAssertTrue(boldSeg.waitForExistence(timeout: 10), "Bold choice not reachable for final select.")
-        tapIfPossible(boldSeg)
-        let boldAgain = expectation(for: NSPredicate(format: "isSelected == YES"),
-                                    evaluatedWith: boldSeg, handler: nil)
-        wait(for: [boldAgain], timeout: 15)
+        let app = launchFixtureApp()
+        openTool("font", in: app)
+        let bold = element("editorPanel-font-weight-bold", in: app)
+        let normal = element("editorPanel-font-weight-normal", in: app)
+        XCTAssertTrue(bold.waitForExistence(timeout: 10), "Bold segment was not reachable.")
+        tapIfPossible(bold)
+        waitSelected(bold, timeout: 15, "Bold did not become selected.")
+        tapIfPossible(normal)
+        waitSelected(normal, timeout: 15, "Normal did not become selected.")
+        tapIfPossible(bold)
+        waitSelected(bold, timeout: 15, "Bold did not become selected again.")
 
         app.terminate()
         app.launch()
-        _ = activateEditorOption("TextTypeFace", tabIndex: 1, in: app)
-        let reloadedBold = choice(1, in: app)
-        let persistedBold = expectation(for: NSPredicate(format: "isSelected == YES"),
-                                        evaluatedWith: reloadedBold, handler: nil)
-        wait(for: [persistedBold], timeout: 20)
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture render did not remain visible after typeface change.")
+        openTool("font", in: app)
+        waitSelected(element("editorPanel-font-weight-bold", in: app), timeout: 20, "Bold did not persist through a relaunch.")
+        XCTAssertTrue(element("sharedComposeWatermarkPreview", in: app).waitForExistence(timeout: 15),
+                      "Fixture render did not remain visible after the weight change.")
         attach(app, "07-shared-compose-typeface-bold")
     }
 
-    /// S4d-332: the normal iOS text-size slider is now a shared CMP control. Compose UIKit does not export
-    /// a Slider role on this dependency mix, so the test taps the real track coordinates and proves the
-    /// workflow persists the chosen value through a relaunch.
+    /// Size is the Adjust tool's first slider: real track taps, persisted through a relaunch.
     func testSharedComposeTextSizeChanges() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
-
-        _ = activateEditorOption("TextSize", tabIndex: 1, in: app)
-        let track = sliderTrack(in: app)
-        let value = sliderValue(in: app)
-        XCTAssertTrue(track.waitForExistence(timeout: 10), "Text-size slider track did not appear.")
-        XCTAssertTrue(value.waitForExistence(timeout: 10), "Text-size value did not appear.")
-
-        // The shared host is 72pt high: SliderOption's track occupies the upper portion, with its value
-        // text below. Tapping the track is actual Compose pointer input, not a test-only state setter.
-        let initialLabel = value.label
-        let leftTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5))
-        let rightTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5))
-        rightTrack.tap()
-
-        if waitForLabelChange(value, from: initialLabel, timeout: 15) {
-            let rightLabel = value.label
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: rightLabel, timeout: 15),
-                          "Shared slider did not commit the opposite track position.")
-        } else {
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: initialLabel, timeout: 15),
-                          "Shared slider did not commit either track position.")
-            let leftLabel = value.label
-            rightTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: leftLabel, timeout: 15),
-                          "Shared slider did not commit the opposite track position.")
-        }
-        let selectedLabel = value.label
-        XCTAssertNotNil(Int(selectedLabel), "Shared slider did not expose a numeric text-size value.")
-
-        // Reload through the existing app entry to prove the shared slider's finish callback wrote through
-        // WatermarkWorkflow and the persisted value fed back into the production host.
-        app.terminate()
-        app.launch()
-        _ = activateEditorOption("TextSize", tabIndex: 1, in: app)
-        let reloadedValue = sliderValue(in: app)
-        let persistedSize = expectation(for: NSPredicate(format: "label == %@", selectedLabel), evaluatedWith: reloadedValue, handler: nil)
-        wait(for: [persistedSize], timeout: 20)
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture render did not remain visible after text-size change.")
-        attach(app, "08-shared-compose-text-size")
-    }
-
-    /// S4d-333: the normal iOS rotation slider is now a shared CMP control. The test taps the real
-    /// Compose track and proves the workflow persists its observed value through a relaunch.
-    func testSharedComposeWatermarkDegreeChanges() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
-
-        _ = activateEditorOption("Degree", tabIndex: 1, in: app)
-        let track = sliderTrack(in: app)
-        let value = sliderValue(in: app)
-        XCTAssertTrue(track.waitForExistence(timeout: 10), "Rotation slider track did not appear.")
-        XCTAssertTrue(value.waitForExistence(timeout: 10), "Rotation value did not appear.")
-
-        let initialLabel = value.label
-        let leftTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5))
-        let rightTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5))
-        rightTrack.tap()
-
-        if waitForLabelChange(value, from: initialLabel, timeout: 15) {
-            let rightLabel = value.label
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: rightLabel, timeout: 15),
-                          "Shared rotation slider did not commit the opposite track position.")
-        } else {
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: initialLabel, timeout: 15),
-                          "Shared rotation slider did not commit either track position.")
-            let leftLabel = value.label
-            rightTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: leftLabel, timeout: 15),
-                          "Shared rotation slider did not commit the opposite track position.")
-        }
-        let selectedLabel = value.label
-        XCTAssertNotNil(Int(selectedLabel), "Shared rotation slider did not expose a numeric value.")
-
-        app.terminate()
-        app.launch()
-        _ = activateEditorOption("Degree", tabIndex: 1, in: app)
-        let reloadedValue = sliderValue(in: app)
-        let persistedDegree = expectation(for: NSPredicate(format: "label == %@", selectedLabel), evaluatedWith: reloadedValue, handler: nil)
-        wait(for: [persistedDegree], timeout: 20)
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture render did not remain visible after rotation change.")
-        attach(app, "09-shared-compose-rotation")
-    }
-
-    /// S4d-334: the normal iOS opacity slider is now a shared CMP control. Alpha persistence stores a
-    /// byte, so the relaunch assertion accounts for the established percent-to-byte quantization.
-    func testSharedComposeWatermarkAlphaChanges() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
-
-        _ = activateEditorOption("Alpha", tabIndex: 1, in: app)
-        let track = sliderTrack(in: app)
-        let value = sliderValue(in: app)
-        XCTAssertTrue(track.waitForExistence(timeout: 10), "Opacity slider track did not appear.")
-        XCTAssertTrue(value.waitForExistence(timeout: 10), "Opacity value did not appear.")
-
-        let initialLabel = value.label
-        let leftTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5))
-        let rightTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5))
-        rightTrack.tap()
-
-        if waitForLabelChange(value, from: initialLabel, timeout: 15) {
-            let rightLabel = value.label
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: rightLabel, timeout: 15),
-                          "Shared opacity slider did not commit the opposite track position.")
-        } else {
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: initialLabel, timeout: 15),
-                          "Shared opacity slider did not commit either track position.")
-            let leftLabel = value.label
-            rightTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: leftLabel, timeout: 15),
-                          "Shared opacity slider did not commit the opposite track position.")
-        }
-
-        let selectedLabel = value.label
-        let selectedPercent = Int(selectedLabel)
-        XCTAssertNotNil(selectedPercent, "Shared opacity slider label did not contain an integer percent.")
-        let byte = Int(Float(selectedPercent!) / 100.0 * 255.0)
-        let persistedLabel = String(Int((Float(byte) / 255.0 * 100.0).rounded()))
-
-        app.terminate()
-        app.launch()
-        _ = activateEditorOption("Alpha", tabIndex: 1, in: app)
-        let reloadedValue = sliderValue(in: app)
-        let persistedAlpha = expectation(for: NSPredicate(format: "label == %@", persistedLabel), evaluatedWith: reloadedValue, handler: nil)
-        wait(for: [persistedAlpha], timeout: 20)
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture render did not remain visible after opacity change.")
-        attach(app, "10-shared-compose-opacity")
-    }
-
-    /// S4d-335: the normal iOS horizontal-gap slider is now a shared CMP control. The test taps the
-    /// real Compose track and proves the integer gap persists through a relaunch.
-    func testSharedComposeWatermarkHorizontalGapChanges() {
-        // Deterministic isolation: prior suite runs showed rare XCTest "Lost connection to the
-        // application" (mach_error=10000003) without product crash logs. Fresh terminate+launch
-        // avoids inter-test process contamination; behavior under test is unchanged.
         let app = launchFixtureApp()
-
-        _ = activateEditorOption("Horizon", tabIndex: 2, in: app)
-        let track = sliderTrack(in: app)
-        let value = sliderValue(in: app)
-        XCTAssertTrue(track.waitForExistence(timeout: 10), "Horizontal-gap slider track did not appear.")
-        XCTAssertTrue(value.waitForExistence(timeout: 10), "Horizontal-gap value did not appear.")
-
-        let initialLabel = value.label
-        let leftTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
-        let rightTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
-        rightTrack.tap()
-
-        if waitForLabelChange(value, from: initialLabel, timeout: 15) {
-            let rightLabel = value.label
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: rightLabel, timeout: 15),
-                          "Shared horizontal-gap slider did not commit the opposite track position.")
-        } else {
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: initialLabel, timeout: 15),
-                          "Shared horizontal-gap slider did not commit either track position.")
-            let leftLabel = value.label
-            rightTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: leftLabel, timeout: 15),
-                          "Shared horizontal-gap slider did not commit the opposite track position.")
-        }
-        let selectedLabel = value.label
-        XCTAssertNotNil(Int(selectedLabel), "Shared horizontal-gap slider did not expose a numeric value.")
-
-        app.terminate()
-        app.launch()
-        _ = activateEditorOption("Horizon", tabIndex: 2, in: app)
-        let reloadedValue = sliderValue(in: app)
-        let persistedGap = expectation(for: NSPredicate(format: "label == %@", selectedLabel), evaluatedWith: reloadedValue, handler: nil)
-        wait(for: [persistedGap], timeout: 20)
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture render did not remain visible after horizontal-gap change.")
-        attach(app, "11-shared-compose-horizontal-gap")
+        ensureTextMode(in: app)
+        openTool("adjust", in: app)
+        let reading = moveSlider("editorPanel-adjust-size", in: app)
+        assertSliderPersists("editorPanel-adjust-size", tool: "adjust", reading: reading, in: app, shot: "08-shared-compose-text-size")
     }
 
-    /// S4d-336: the normal iOS vertical-gap slider is now a shared CMP control. The test taps the
-    /// real Compose track and proves the integer gap persists through a relaunch.
+    /// The angle is the Adjust tool's ruler slider.
+    func testSharedComposeWatermarkDegreeChanges() {
+        let app = launchFixtureApp()
+        openTool("adjust", in: app)
+        let reading = moveSlider("editorPanel-adjust-angle", in: app)
+        assertSliderPersists("editorPanel-adjust-angle", tool: "adjust", reading: reading, in: app, shot: "09-shared-compose-rotation")
+    }
+
+    /// Opacity is stored as a byte and shown as a percent, so the relaunch reading is the percent the
+    /// stored byte rounds back to.
+    func testSharedComposeWatermarkAlphaChanges() {
+        let app = launchFixtureApp()
+        openTool("adjust", in: app)
+        let reading = moveSlider("editorPanel-adjust-opacity", in: app)
+        let percent = digits(reading)
+        XCTAssertNotNil(percent, "Opacity reading did not contain an integer percent.")
+        let byte = Int(Float(percent!) / 100.0 * 255.0)
+        let persisted = String(Int((Float(byte) / 255.0 * 100.0).rounded()))
+        let expected = reading.replacingOccurrences(of: String(percent!), with: persisted)
+        assertSliderPersists("editorPanel-adjust-opacity", tool: "adjust", reading: expected, in: app, shot: "10-shared-compose-opacity")
+    }
+
+    /// The gaps are the Tile tool's sliders (enabled in Single too).
+    func testSharedComposeWatermarkHorizontalGapChanges() {
+        let app = launchFixtureApp()
+        openTool("tile", in: app)
+        let reading = moveSlider("editorPanel-tile-horizontal", in: app)
+        assertSliderPersists("editorPanel-tile-horizontal", tool: "tile", reading: reading, in: app, shot: "11-shared-compose-horizontal-gap")
+    }
+
     func testSharedComposeWatermarkVerticalGapChanges() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
-
-        _ = activateEditorOption("Vertical", tabIndex: 2, in: app)
-        let track = sliderTrack(in: app)
-        let value = sliderValue(in: app)
-        XCTAssertTrue(track.waitForExistence(timeout: 10), "Vertical-gap slider track did not appear.")
-        XCTAssertTrue(value.waitForExistence(timeout: 10), "Vertical-gap value did not appear.")
-
-        let initialLabel = value.label
-        let leftTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
-        let rightTrack = track.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
-        rightTrack.tap()
-
-        if waitForLabelChange(value, from: initialLabel, timeout: 15) {
-            let rightLabel = value.label
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: rightLabel, timeout: 15),
-                          "Shared vertical-gap slider did not commit the opposite track position.")
-        } else {
-            leftTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: initialLabel, timeout: 15),
-                          "Shared vertical-gap slider did not commit either track position.")
-            let leftLabel = value.label
-            rightTrack.tap()
-            XCTAssertTrue(waitForLabelChange(value, from: leftLabel, timeout: 15),
-                          "Shared vertical-gap slider did not commit the opposite track position.")
-        }
-        let selectedLabel = value.label
-        XCTAssertNotNil(Int(selectedLabel), "Shared vertical-gap slider did not expose a numeric value.")
-
-        app.terminate()
-        app.launch()
-        _ = activateEditorOption("Vertical", tabIndex: 2, in: app)
-        let reloadedValue = sliderValue(in: app)
-        let persistedGap = expectation(for: NSPredicate(format: "label == %@", selectedLabel), evaluatedWith: reloadedValue, handler: nil)
-        wait(for: [persistedGap], timeout: 20)
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture render did not remain visible after vertical-gap change.")
-        attach(app, "12-shared-compose-vertical-gap")
+        let app = launchFixtureApp()
+        openTool("tile", in: app)
+        let reading = moveSlider("editorPanel-tile-vertical", in: app)
+        assertSliderPersists("editorPanel-tile-vertical", tool: "tile", reading: reading, in: app, shot: "12-shared-compose-vertical-gap")
     }
 
-    /// S4d-337: the normal iOS four-preset text-color picker is now a shared CMP palette. The test taps
-    /// a real exposed swatch and proves the workflow persists the changed ARGB value through a relaunch.
+    /// The Color tool's preset swatches keep the old `colorSwatch-<ARGB>` tags; a preset persists.
     func testSharedComposeTextColorChanges() {
         let app = launchFixtureApp()
-
-        _ = activateEditorOption("Color", tabIndex: 1, in: app)
-        let redSwatch = app.descendants(matching: .any)["colorSwatch-FFFF3535"].firstMatch
-        let whiteSwatch = app.descendants(matching: .any)["colorSwatch-FFFFFFFF"].firstMatch
+        openTool("color", in: app)
+        let redSwatch = element("colorSwatch-FFFF3535", in: app)
+        let whiteSwatch = element("colorSwatch-FFFFFFFF", in: app)
         XCTAssertTrue(redSwatch.waitForExistence(timeout: 10), "Red palette swatch was not reachable.")
         XCTAssertTrue(whiteSwatch.waitForExistence(timeout: 10), "White palette swatch was not reachable.")
 
         // Always leave the current value: red unless already red, otherwise white.
-        let selectedTag = redSwatch.isSelected ? "colorSwatch-FFFFFFFF" : "colorSwatch-FFFF3535"
+        let selectedTag = isSelectedWithin(redSwatch) ? "colorSwatch-FFFFFFFF" : "colorSwatch-FFFF3535"
         let selectedSwatch = selectedTag.hasSuffix("FFFFFFFF") ? whiteSwatch : redSwatch
         tapIfPossible(selectedSwatch)
-        let selected = expectation(for: NSPredicate(format: "isSelected == YES"),
-                                   evaluatedWith: selectedSwatch, handler: nil)
-        wait(for: [selected], timeout: 15)
+        waitSelected(selectedSwatch, timeout: 15, "\(selectedTag) did not become selected.")
 
         app.terminate()
         app.launch()
-        _ = activateEditorOption("Color", tabIndex: 1, in: app)
-        let reloadedSwatch = app.descendants(matching: .any)[selectedTag].firstMatch
-        let persistedColor = expectation(for: NSPredicate(format: "isSelected == YES"),
-                                         evaluatedWith: reloadedSwatch, handler: nil)
-        wait(for: [persistedColor], timeout: 20)
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "Fixture render did not remain visible after text-color change.")
+        openTool("color", in: app)
+        waitSelected(element(selectedTag, in: app), timeout: 20, "\(selectedTag) did not persist through a relaunch.")
+        XCTAssertTrue(element("sharedComposeWatermarkPreview", in: app).waitForExistence(timeout: 15),
+                      "Fixture render did not remain visible after text-color change.")
         attach(app, "13-shared-compose-text-color")
     }
 
@@ -601,19 +488,29 @@ final class PickerFlowUITests: XCTestCase {
         XCTAssertTrue(addMore.waitForExistence(timeout: 10), "Add-more control missing.")
         tapIfPossible(addMore)
 
-        let continuePick = app.descendants(matching: .any)["iosLibraryReadUpsellContinue"].firstMatch
-        if continuePick.waitForExistence(timeout: 3) {
-            tapIfPossible(continuePick)
-        }
-
-        let pickerScroll = app.scrollViews.firstMatch
-        XCTAssertTrue(pickerScroll.waitForExistence(timeout: 12),
-                      "PHPicker did not open from editor add-more.")
-        attach(app, "41-add-more-picker")
-
+        // Before the picker (ADR-0029): the first pick of a process asks once for Library Read while
+        // the status is not determined (system alert; decline it, the privacy-preserving answer), and a
+        // Limited / Denied status shows the faster-preview dialog, whose Continue goes on to the picker.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let cancel = app.buttons.matching(
             NSPredicate(format: "label == %@ OR label == %@", "Cancel", "取消")
         ).firstMatch
+        let continuePick = app.descendants(matching: .any)["iosLibraryReadUpsellContinue"].firstMatch
+        let deadline = Date().addingTimeInterval(25)
+        while Date() < deadline, !cancel.exists {
+            let decline = [springboard, app]
+                .map { $0.buttons.matching(NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow", "不允许"])).firstMatch }
+                .first { $0.exists }
+            if let decline = decline {
+                attach(app, "41a-library-read-system-prompt")
+                decline.tap()
+            } else if continuePick.exists {
+                attach(app, "41b-library-read-upsell")
+                tapIfPossible(continuePick)
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        attach(app, "41-add-more-picker")
         XCTAssertTrue(cancel.waitForExistence(timeout: 8), "PHPicker Cancel control missing.")
         tapIfPossible(cancel)
 
@@ -624,20 +521,19 @@ final class PickerFlowUITests: XCTestCase {
         attach(app, "42-editor-after-add-more-cancel")
     }
 
-    /// S4d-339: the visible image-watermark option is shared CMP UI, while SwiftUI still presents
-    /// the out-of-process PhotosPicker. Grid-cell selection remains the S4d-57 beta-toolchain block.
+    /// Sticker mode is Content's second segment; its Import tile (the old
+    /// `sharedComposeIconWatermarkOption` tag) presents the out-of-process PhotosPicker. Grid-cell
+    /// selection remains the S4d-57 beta-toolchain block.
     func testSharedComposeIconPickerOpens() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
-        _ = activateEditorOption("Icon", tabIndex: 0, in: app)
-        let pickerButton = app.descendants(matching: .any)["sharedComposeIconWatermarkOption"].firstMatch
-        XCTAssertTrue(pickerButton.waitForExistence(timeout: 10),
-                      "Production shared icon-watermark option did not appear.")
-        pickerButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let app = launchFixtureApp()
+        _ = openStickerRow(in: app)
+        let importTile = element("stickerAdd", in: app)
+        XCTAssertTrue(element("sharedComposeIconWatermarkOption", in: app).waitForExistence(timeout: 10),
+                      "The sticker row's import tile did not appear.")
+        importTile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let pickerScroll = app.scrollViews.firstMatch
         XCTAssertTrue(pickerScroll.waitForExistence(timeout: 12),
-                      "PhotosPicker did not open from the shared icon option.")
+                      "PhotosPicker did not open from the sticker import tile.")
         attach(app, "14-shared-compose-icon-picker-opened")
     }
 
@@ -653,7 +549,6 @@ final class PickerFlowUITests: XCTestCase {
             "sharedComposeLaunchShellWitness",
             "sharedComposeGalleryShellWitness",
             "sharedComposeAboutShellWitness",
-            "sharedComposeEditorShellWitness",
         ] {
             XCTAssertFalse(app.descendants(matching: .any)[id].firstMatch.exists,
                            "\(id) should be hidden unless -sharedComposeWitnesses is present.")
@@ -697,53 +592,32 @@ final class PickerFlowUITests: XCTestCase {
         attach(app, "32-shared-compose-about-witness")
     }
 
-    /// S4d-325: proves the DEBUG-only iOS shared CMP editor-shell witness is embedded in the SwiftUI
-    /// surface. This is a host/link/runtime proof only; it does not replace the SwiftUI editor controls.
-    func testSharedComposeEditorWitnessVisible() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-sharedComposeWitnesses", "1", "-sharedComposeWitness", "editor"]
-        app.launch()
-        let witness = app.descendants(matching: .any)["sharedComposeEditorShellWitness"].firstMatch
-        XCTAssertTrue(scrollUntilHittable(witness, in: app, timeout: 12),
-                      "sharedComposeEditorShellWitness was not reachable in the iOS bring-up surface.")
-        attach(app, "33-shared-compose-editor-witness")
-    }
-
     /// S4d-378: production shared `TextContentOption` — open sheet, focus/type, confirm, observe
-    /// host label + watermarked preview still present after workflow re-render.
+
+    /// The text row opens the typing state; Done in the top bar writes the text through the workflow
+    /// and the row shows it (ADR-0043-D7).
     func testSharedComposeTextContentChanges() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
+        let app = launchFixtureApp()
         attach(app, "30-launched-text-content")
 
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
+        let preview = element("sharedComposeWatermarkPreview", in: app)
         XCTAssertTrue(preview.waitForExistence(timeout: 30),
                       "Shared CMP watermark preview never appeared — fixture render required for re-render proof.")
 
         // Exact single-line marker (no embedded newlines). Product multi-line remains allowed;
-        // the helper clears the field fully so we can assert an exact production label.
+        // the helper clears the field fully so we can assert the exact production text.
         let marker = "S4d378-" + String(UUID().uuidString.prefix(8))
         applyWatermarkTextViaSharedCompose(marker, in: app)
-        attach(app, "31-after-text-confirm")
-
-        let host = app.descendants(matching: .any)["watermarkTextContent"].firstMatch
-        let expectedLabel = marker
-        XCTAssertTrue(
-            wait(forLabel: host, toEqual: expectedLabel, timeout: 15),
-            "Text control must expose the exact production value \(expectedLabel); label=\(host.label)"
-        )
+        attach(app, "31-after-text-done")
         XCTAssertTrue(preview.exists,
-                      "Watermarked preview disappeared after shared text confirm (workflow re-render failed).")
+                      "Watermarked preview disappeared after the typing Done (workflow re-render failed).")
         attach(app, "32-text-content-confirmed")
     }
 
-    /// S4d-234 / S4d-378: Templates Save / Apply / Delete still work; text edits go through shared
-    /// `TextContentOption` instead of the retired SwiftUI TextField + Apply path.
+    /// Templates Save / Apply / Delete through the template list dock: + types the template and Done
+    /// saves it, a row asks before it replaces the text and the list stays open, delete confirms.
     func testTemplatesSaveApplyDelete() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-uiTestFixtureImage", "1"]
-        app.launch()
+        let app = launchFixtureApp()
         attach(app, "20-launched-templates")
 
         // Unique marker unlikely to collide with any seeded default template.
@@ -751,170 +625,161 @@ final class PickerFlowUITests: XCTestCase {
 
         // 1. Start from a different live watermark so Apply has an observable production effect.
         applyWatermarkTextViaSharedCompose("otherValue", in: app)
-        let host = app.descendants(matching: .any)["watermarkTextContent"].firstMatch
-        XCTAssertTrue(
-            wait(forLabel: host, toEqual: "otherValue", timeout: 10),
-            "Text control must equal exact 'otherValue' before applying a saved template; label=\(host.label)"
-        )
 
-        // 2. Save marker through the real Text → template-list → Add → editor confirmation flow.
+        // 2. Save marker through the real list → + → typing → Done flow.
         _ = openTemplateListViaSharedCompose(in: app)
-        let addButton = app.descendants(matching: .any)["templateAddButton"].firstMatch
+        let addButton = element("templateAddButton", in: app)
         XCTAssertTrue(addButton.waitForExistence(timeout: 10), "Template Add action did not appear.")
         tapIfPossible(addButton)
 
-        let templateEditSheet = app.descendants(matching: .any)["templateEditSheet"].firstMatch
-        let templateEditField = app.descendants(matching: .any)["templateEditField"].firstMatch
-        let templateEditConfirm = app.descendants(matching: .any)["templateEditConfirm"].firstMatch
-        XCTAssertTrue(templateEditSheet.waitForExistence(timeout: 10), "Template editor did not open from Add.")
-        XCTAssertTrue(templateEditField.waitForExistence(timeout: 10), "Template editor field did not appear.")
+        let templateEditField = element("templateEditField", in: app)
+        let done = element("editorTypingDone", in: app)
+        XCTAssertTrue(templateEditField.waitForExistence(timeout: 10), "Template typing field did not appear.")
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "Typing Done did not appear.")
         XCTAssertEqual(templateEditField.value as? String, "otherValue",
                        "New template must start with the current production watermark text.")
         clearAndTypeExact(in: templateEditField, app: app, text: marker)
-        XCTAssertTrue(templateEditConfirm.waitForExistence(timeout: 10), "Template editor confirmation did not appear.")
-        tapIfPossible(templateEditConfirm)
+        tapIfPossible(done)
         attach(app, "21-after-save-current")
 
-        // The row's production testTag includes its persisted Room id; the label comes from the saved text.
-        let rowByLabel = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "templateRow-", marker))
-            .firstMatch
-        XCTAssertTrue(scrollUntilHittable(rowByLabel, in: app, timeout: 15),
-                      "Saved template row containing marker \(marker) never appeared.")
-        let rowId = rowByLabel.identifier
-        XCTAssertTrue(
-            rowId.hasPrefix("templateRow-"),
-            "Saved row identifier expected templateRow-<id>, got '\(rowId)' label=\(rowByLabel.label)"
-        )
+        // The row's production testTag includes its persisted Room id; its apply area is named by the text.
+        let row = templateRow(named: marker, in: app, timeout: 15)
+        XCTAssertNotNil(row, "Saved template row containing marker \(marker) never appeared.")
+        guard let rowElement = row else { return }
+        let rowId = rowElement.identifier
         let templateId = String(rowId.dropFirst("templateRow-".count))
         XCTAssertFalse(templateId.isEmpty, "Empty template id parsed from row identifier \(rowId)")
         let deleteId = "templateDeleteButton-\(templateId)"
-        let rowById = app.descendants(matching: .any)[rowId].firstMatch
 
-        // 3. Apply the saved marker over the different live value, then confirm the actual dialog.
-        XCTAssertTrue(scrollUntilHittable(rowById, in: app, timeout: 10),
-                      "Saved template row id=\(rowId) was not reachable for Apply.")
-        tapIfPossible(rowById)
-        // The confirmation modal covers the list; wait for its actionable control instead of
-        // querying selection on the obscured row. The exact applied text is asserted below.
-        let useConfirm = app.descendants(matching: .any)["templateUseConfirm"].firstMatch
-        let confirmationReady = expectation(
-            for: NSPredicate { _, _ in useConfirm.exists && useConfirm.isHittable },
-            evaluatedWith: useConfirm,
-            handler: nil
-        )
-        wait(for: [confirmationReady], timeout: 10)
-        tapIfPossible(useConfirm)
-        XCTAssertTrue(
-            wait(forLabel: host, toEqual: marker, timeout: 15),
-            "Confirming the saved template must restore exact text \(marker); label=\(host.label)"
-        )
+        // 3. Apply the saved marker over the different live value, then confirm the dialog.
+        let applyArea = rowElement.descendants(matching: .any).matching(NSPredicate(format: "label == %@", marker)).firstMatch
+        tapIfPossible(applyArea.exists ? applyArea : (labelledElement(marker, within: rowElement, in: app) ?? rowElement))
+        let use = app.buttons.matching(NSPredicate(format: "label == %@", "Use")).firstMatch
+        XCTAssertTrue(use.waitForExistence(timeout: 10), "The use-template confirmation did not appear.")
+        tapIfPossible(use)
+        // The list stays open after a use (ADR-0043-D10); close it to read the Content panel's text row.
+        XCTAssertTrue(element("editorPanel-templates", in: app).waitForExistence(timeout: 5),
+                      "The template list must stay open after a use.")
+        XCTAssertTrue(waitForWatermarkText(marker, in: app, timeout: 15),
+                      "Confirming the saved template must restore exact text \(marker).")
         attach(app, "22-after-apply-template")
 
-        // 4. Reopen the production sheet, delete via its exact per-id action, then confirm.
+        // 4. Reopen the list, delete via the exact per-id action, then confirm.
         _ = openTemplateListViaSharedCompose(in: app)
-        let deleteBtn = app.descendants(matching: .any)[deleteId].firstMatch
-        XCTAssertTrue(
-            scrollUntilHittable(deleteBtn, in: app, timeout: 10),
-            "Delete button \(deleteId) not found for saved template (marker \(marker), rowId \(rowId))."
-        )
+        let deleteBtn = element(deleteId, in: app)
+        XCTAssertTrue(deleteBtn.waitForExistence(timeout: 10),
+                      "Delete button \(deleteId) not found for saved template (marker \(marker), rowId \(rowId)).")
         tapIfPossible(deleteBtn)
-        let deleteConfirm = app.descendants(matching: .any)["templateDeleteConfirm"].firstMatch
+        let deleteConfirm = app.buttons.matching(NSPredicate(format: "label == %@", "Delete")).firstMatch
         XCTAssertTrue(deleteConfirm.waitForExistence(timeout: 10), "Template Delete confirmation did not appear.")
         tapIfPossible(deleteConfirm)
         attach(app, "23-after-delete")
 
-        let goneRow = app.descendants(matching: .any)[rowId].firstMatch
+        let goneRow = element(rowId, in: app)
         let removed = expectation(for: NSPredicate(format: "exists == NO"), evaluatedWith: goneRow, handler: nil)
         wait(for: [removed], timeout: 10)
         XCTAssertFalse(goneRow.exists,
                       "Saved template row \(rowId) was not removed by Delete (still present after tap).")
     }
 
-    // MARK: - S4d-378 shared text helpers
+    // MARK: - Phone editor text helpers
 
-    /// Traverse the real Text edit sheet into the production template list. The icon is deliberately
-    /// inside the edit sheet; no retired inline template surface or test-only state setter is used.
+    /// Content panel → template-list button → the expanded template dock.
     private func openTemplateListViaSharedCompose(in app: XCUIApplication) -> XCUIElement {
-        _ = activateEditorOption("Text", tabIndex: 0, in: app)
-        let textControl = app.descendants(matching: .any)["watermarkTextContent"].firstMatch
-        XCTAssertTrue(textControl.waitForExistence(timeout: 10), "Text control did not appear before opening templates.")
-        tapIfPossible(textControl)
-
-        let templateIcon = app.descendants(matching: .any)["watermarkTextTemplateIcon"].firstMatch
-        XCTAssertTrue(templateIcon.waitForExistence(timeout: 10), "Template entry icon did not appear in the Text editor sheet.")
+        ensureTextMode(in: app)
+        let templateIcon = element("watermarkTextTemplateIcon", in: app)
+        XCTAssertTrue(templateIcon.waitForExistence(timeout: 10), "Template-list button did not appear in the Content panel.")
         tapIfPossible(templateIcon)
-
-        let templateSheet = app.descendants(matching: .any)["templateListSheet"].firstMatch
-        XCTAssertTrue(templateSheet.waitForExistence(timeout: 10), "Template list sheet did not open from the Text editor.")
-        return templateSheet
+        let list = element("editorPanel-templates", in: app)
+        XCTAssertTrue(list.waitForExistence(timeout: 10), "Template list dock did not open.")
+        return list
     }
 
-    /// Open production `TextContentOption` sheet, replace text exactly, confirm.
+    /// The template row (`templateRow-<id>`) whose name is [name]: the name sits on the row, on its
+    /// apply area inside it, or (Compose on iOS flattens the tagged row and its apply button into
+    /// sibling elements) on an element inside the row's frame.
+    private func templateRow(named name: String, in app: XCUIApplication, timeout: TimeInterval) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        let named = NSPredicate(format: "label == %@", name)
+        while Date() < deadline {
+            let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "templateRow-"))
+            for i in 0..<rows.count {
+                let row = rows.element(boundBy: i)
+                if row.label == name || row.descendants(matching: .any).matching(named).count > 0
+                    || labelledElement(name, within: row, in: app) != nil {
+                    return row
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        return nil
+    }
+
+    /// An element labelled exactly one of [names] whose frame lies inside [container]'s frame
+    /// (a flattened sibling of the tagged container rather than its descendant).
+    private func labelledElement(_ names: String..., within container: XCUIElement, in app: XCUIApplication) -> XCUIElement? {
+        guard container.exists else { return nil }
+        let bounds = container.frame.insetBy(dx: -1, dy: -1)
+        let matches = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", names))
+        for i in 0..<matches.count {
+            let candidate = matches.element(boundBy: i)
+            if bounds.contains(candidate.frame) { return candidate }
+        }
+        return nil
+    }
+
+    /// Whether the Content panel's text row shows exactly [text]: the row is one button named
+    /// "Watermark text, <text>" (`editorPanel-content-text`), drawn over the `watermarkTextContent` box.
+    private func textRowShows(_ text: String, in app: XCUIApplication) -> Bool {
+        let row = element("watermarkTextContent", in: app)
+        guard row.exists else { return false }
+        let names = ["Watermark text, \(text)", text]
+        if names.contains(row.label) { return true }
+        if row.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", names)).count > 0 {
+            return true
+        }
+        return labelledElement(names[0], names[1], within: row, in: app) != nil
+    }
+
+    @discardableResult
+    private func waitForWatermarkText(_ text: String, in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        // An open list dock hides the Content panel: close it first.
+        let close = element("editorDockLibraryClose", in: app)
+        if close.exists {
+            tapIfPossible(close)
+        }
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if textRowShows(text, in: app) { return true }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        return textRowShows(text, in: app)
+    }
+
+    /// Content text row → typing state → replace the text exactly → Done in the top bar.
     /// Does not trim product multi-line capability: the field may be multi-line, but this helper
     /// fully clears prior content and types `text` without inserting Return/newlines.
     private func applyWatermarkTextViaSharedCompose(_ text: String, in app: XCUIApplication) {
-        // Callers pass exact markers without embedded newlines so the production control label can
-        // be asserted with full equality.
         XCTAssertFalse(text.contains("\n"), "Test helper must not inject multi-line watermark text.")
-        _ = activateEditorOption("Text", tabIndex: 0, in: app)
-        let host = app.descendants(matching: .any)["watermarkTextContent"].firstMatch
-        XCTAssertTrue(host.waitForExistence(timeout: 10), "Production shared text-content control did not appear.")
-        host.tap()
+        ensureTextMode(in: app)
+        let host = element("watermarkTextContent", in: app)
+        XCTAssertTrue(host.waitForExistence(timeout: 10), "Content panel text row did not appear.")
+        tapIfPossible(host)
 
-        let taggedField = app.descendants(matching: .any)["watermarkTextEditField"].firstMatch
-        let anyField = app.textFields.firstMatch
-        let anyTextView = app.textViews.firstMatch
-        let field: XCUIElement
-        if taggedField.waitForExistence(timeout: 8) {
-            field = taggedField
-        } else if anyField.waitForExistence(timeout: 3) {
-            field = anyField
-        } else if anyTextView.waitForExistence(timeout: 3) {
-            field = anyTextView
-        } else {
-            XCTFail(
-                "Shared text edit field never appeared after tapping TextContentOption " +
-                "(S4d-338 ModalBottomSheet / IME path may still be broken on this CMP stack)."
-            )
-            return
-        }
-
+        let field = element("watermarkTextEditField", in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "Typing field never appeared after tapping the text row.")
         clearAndTypeExact(in: field, app: app, text: text)
 
-        // Prefer Confirm while IME remains. Do NOT tap Return (inserts newline into multi-line field).
-        // If Confirm is off-screen, swipe the sheet scroll region, not the keyboard Return key.
-        var confirm = resolveTextConfirmButton(in: app)
-        if !confirm.waitForExistence(timeout: 3) || !confirm.isHittable {
-            let sheetScroll = app.scrollViews.firstMatch
-            if sheetScroll.exists {
-                sheetScroll.swipeUp()
-            } else {
-                app.swipeUp()
-            }
-            confirm = resolveTextConfirmButton(in: app)
-        }
-        XCTAssertTrue(confirm.waitForExistence(timeout: 8),
-                      "watermarkTextConfirm testTag missing in TextContentOption sheet.")
-        if confirm.isHittable {
-            confirm.tap()
-        } else {
-            confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
+        // Done lives in the typing top bar, above the keyboard: never tap Return (inserts a newline).
+        let done = element("editorTypingDone", in: app)
+        XCTAssertTrue(done.waitForExistence(timeout: 8), "editorTypingDone missing in the typing top bar.")
+        tapIfPossible(done)
 
-        let expected = text
-        XCTAssertTrue(host.waitForExistence(timeout: 15), "Shared text control not reachable after confirm.")
-        XCTAssertTrue(
-            wait(forLabel: host, toEqual: expected, timeout: 15),
-            "Text control label must equal exact production string \(expected); label=\(host.label)"
-        )
+        XCTAssertTrue(host.waitForExistence(timeout: 15), "Content text row not reachable after Done.")
+        XCTAssertTrue(waitForWatermarkText(text, in: app, timeout: 15),
+                      "Text row must show exact production string \(text); label=\(host.label)")
     }
 
-    /// Locate shared TextContentOption Confirm via the stable `watermarkTextConfirm` testTag only.
-    /// Fail closed if the tag is missing — do not fall back to visible "Apply text" labels.
-    private func resolveTextConfirmButton(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["watermarkTextConfirm"].firstMatch
-    }
 
     /// Tap an a11y node; if XCUITest reports not-hittable at the edge of the options viewport,
     /// use the element's own mid-point coordinate (still the real swatch/segment node).
@@ -972,40 +837,6 @@ final class PickerFlowUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.3)
         }
         return element.label.contains(expected)
-    }
-
-    /// Tap a nested CMP action via label-derived host X and the currently-visible host Y.
-    private func tapSharedOutputAction(labeled labelElement: XCUIElement, in host: XCUIElement) {
-        let hostFrame = host.frame
-        let labelFrame = labelElement.frame
-        XCTAssertGreaterThan(hostFrame.width, 1, "Saved-output host has zero width.")
-        let normalizedX = (labelFrame.midX - hostFrame.minX) / hostFrame.width
-        let clampedX = min(max(normalizedX, 0.05), 0.95)
-        host.coordinate(withNormalizedOffset: CGVector(dx: clampedX, dy: 0.5)).tap()
-    }
-
-    /// Resolve Share / Save-to-Photos under the tagged host, app-wide, or via host X fallback.
-    private func tapSavedOutputAction(
-        named name: String,
-        host: XCUIElement,
-        in app: XCUIApplication,
-        normalizedX: CGFloat
-    ) {
-        let underHost = host.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == %@", name)).firstMatch
-        if underHost.waitForExistence(timeout: 2) {
-            tapSharedOutputAction(labeled: underHost, in: host)
-            return
-        }
-        let appWide = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == %@", name)).firstMatch
-        if appWide.waitForExistence(timeout: 3) {
-            tapSharedOutputAction(labeled: appWide, in: host)
-            return
-        }
-        // Last resort: primary (Share) is left, secondary (Save to Photos) is right in SavedOutputActions.
-        XCTAssertGreaterThan(host.frame.width, 1, "\(name): saved-output host has zero width.")
-        host.coordinate(withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.5)).tap()
     }
 
     /// Scroll until [element] is on-screen enough to coordinate-tap.
@@ -1157,84 +988,63 @@ final class PickerFlowUITests: XCTestCase {
         return element.label != previousLabel
     }
 
-    private func openStickerRailViaIcon(in app: XCUIApplication) -> XCUIElement {
-        let tab = app.descendants(matching: .any)["editorTab-0"].firstMatch
-        XCTAssertTrue(tab.waitForExistence(timeout: 15), "Missing Content tab.")
-        tapIfPossible(tab)
-
-        let rail = app.descendants(matching: .any)["stickerInlineRail"].firstMatch
-        if !rail.exists {
-            let option = app.descendants(matching: .any)["editorOption-Icon"].firstMatch
-            XCTAssertTrue(option.waitForExistence(timeout: 10), "Missing editor option Icon.")
-            tapIfPossible(option)
-        }
-        XCTAssertTrue(rail.waitForExistence(timeout: 8), "Inline sticker rail did not appear.")
-        return rail
+    /// Content → Sticker: the one-line sticker row (`stickerInlineRail` kept on it).
+    private func openStickerRow(in app: XCUIApplication) -> XCUIElement {
+        openTool("content", in: app)
+        let sticker = element("editorPanel-content-mode-sticker", in: app)
+        XCTAssertTrue(sticker.waitForExistence(timeout: 10), "Content's Sticker segment is missing.")
+        tapIfPossible(sticker)
+        let row = element("stickerInlineRail", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 8), "Sticker row did not appear.")
+        return row
     }
 
-    /// Icon control shows the inline sticker rail directly: None, Import, built-ins, All pinned last.
+    /// The sticker row: None, Import, stickers, All pinned last (EditorPhoneSticker).
     func testStickerSheetOpensFromIcon() {
         let app = launchFixtureApp()
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
+        let preview = element("sharedComposeWatermarkPreview", in: app)
         XCTAssertTrue(preview.waitForExistence(timeout: 30), "Fixture preview never appeared.")
-        let rail = openStickerRailViaIcon(in: app)
-        let none = app.descendants(matching: .any)["stickerClear"].firstMatch
+        let row = openStickerRow(in: app)
+        let none = element("stickerClear", in: app)
         XCTAssertTrue(none.waitForExistence(timeout: 5), "None sticker tile never appeared.")
-        XCTAssertTrue(
-            app.descendants(matching: .any)["stickerAdd"].firstMatch.waitForExistence(timeout: 5),
-            "Import sticker tile never appeared."
-        )
-        XCTAssertTrue(
-            app.descendants(matching: .any)["stickerBuiltIn_verified"].firstMatch.waitForExistence(timeout: 5),
-            "Built-in verified sticker tile never appeared."
-        )
-        let all = app.descendants(matching: .any)["stickerExpand"].firstMatch
+        XCTAssertTrue(element("stickerAdd", in: app).waitForExistence(timeout: 5), "Import sticker tile never appeared.")
+        XCTAssertTrue(element("stickerBuiltIn_tape_do_not_copy", in: app).waitForExistence(timeout: 5),
+                      "The first built-in sticker tile never appeared.")
+        let all = element("stickerExpand", in: app)
         XCTAssertTrue(all.waitForExistence(timeout: 5), "All sticker tile never appeared.")
-        // All is pinned at the END of the rail, right of None and Import.
-        XCTAssertGreaterThan(
-            all.frame.minX,
-            none.frame.minX,
-            "All tile must sit at the trailing end of the rail."
-        )
-        XCTAssertLessThanOrEqual(
-            all.frame.maxX,
-            rail.frame.maxX + 1,
-            "All tile must stay inside the rail's trailing edge."
-        )
+        XCTAssertGreaterThan(all.frame.minX, none.frame.minX, "All tile must sit at the trailing end of the row.")
+        XCTAssertLessThanOrEqual(all.frame.maxX, row.frame.maxX + 1, "All tile must stay inside the row's trailing edge.")
         attach(app, "sticker-rail")
     }
 
-    /// Built-ins apply live in the rail; the always-present None tile takes the selection back.
+    /// Built-ins apply live from the row; the always-present None tile takes the selection back.
     func testSeededStickerApplyThenDelete() {
         let app = launchFixtureApp()
-        let preview = app.descendants(matching: .any)["sharedComposeWatermarkPreview"].firstMatch
+        let preview = element("sharedComposeWatermarkPreview", in: app)
         XCTAssertTrue(preview.waitForExistence(timeout: 30), "Fixture preview never appeared.")
-        let rail = openStickerRailViaIcon(in: app)
+        let row = openStickerRow(in: app)
 
-        let noneTile = app.descendants(matching: .any)["stickerClear"].firstMatch
+        let noneTile = element("stickerClear", in: app)
         XCTAssertTrue(noneTile.waitForExistence(timeout: 8), "None tile must always be present.")
 
-        let verifiedTile = app.descendants(matching: .any)["stickerBuiltIn_verified"].firstMatch
-        XCTAssertTrue(verifiedTile.waitForExistence(timeout: 8), "Verified tile never appeared.")
-        tapIfPossible(verifiedTile)
-
-        XCTAssertTrue(rail.exists, "Inline sticker rail should remain visible during 1-tap switching.")
-        let verifiedSelected = expectation(for: NSPredicate(format: "isSelected == YES"), evaluatedWith: verifiedTile, handler: nil)
-        wait(for: [verifiedSelected], timeout: 15)
-        XCTAssertFalse(noneTile.isSelected, "None must not stay selected while a sticker is applied.")
+        let first = element("stickerBuiltIn_tape_do_not_copy", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 8), "First built-in tile never appeared.")
+        tapIfPossible(first)
+        XCTAssertTrue(row.exists, "The sticker row should stay during 1-tap switching.")
+        waitSelected(first, timeout: 15, "The tapped built-in did not become the applied sticker.")
+        XCTAssertFalse(isSelectedWithin(noneTile), "None must not stay selected while a sticker is applied.")
         attach(app, "sticker-applied")
 
-        let originalTile = app.descendants(matching: .any)["stickerBuiltIn_original"].firstMatch
-        XCTAssertTrue(originalTile.waitForExistence(timeout: 5), "Original tile never appeared.")
-        tapIfPossible(originalTile)
-        let originalSelected = expectation(for: NSPredicate(format: "isSelected == YES"), evaluatedWith: originalTile, handler: nil)
-        wait(for: [originalSelected], timeout: 15)
+        // A tap never reorders the row: the second built-in is still where it was.
+        let second = element("stickerBuiltIn_receipt_sample", in: app)
+        XCTAssertTrue(second.waitForExistence(timeout: 5), "Second built-in tile never appeared.")
+        tapIfPossible(second)
+        waitSelected(second, timeout: 15, "The second built-in did not become the applied sticker.")
 
         // None clears the sticker and takes the selection — the tile itself never disappears.
         tapIfPossible(noneTile)
-        let noneSelected = expectation(for: NSPredicate(format: "isSelected == YES"), evaluatedWith: noneTile, handler: nil)
-        wait(for: [noneSelected], timeout: 15)
-        XCTAssertTrue(noneTile.exists, "None tile must stay in the rail after clearing.")
+        waitSelected(noneTile, timeout: 15, "None did not take the selection back.")
+        XCTAssertTrue(noneTile.exists, "None tile must stay in the row after clearing.")
         attach(app, "sticker-cleared")
     }
 

@@ -218,11 +218,11 @@
       "verify": "ui-only",
       "supported": false,
       "reason": "Deprecated Artemis adapter; new edges are Agent Device only.",
-      "goal": "In the editor Style tab, open tile mode and switch Repeat to Single (CLAMP). Confirm the preview is no longer a full-tile grid. Do not export."
+      "goal": "In the editor Tile tool, switch the mode from Repeat to Single (CLAMP). Confirm the preview is no longer a full-tile grid. Do not export."
     },
     {
       "id": "editor-typeface-style",
-      "title": "在样式里改字体或描边",
+      "title": "在字体里改字重或描边",
       "edges": [
         "editor-typeface-style"
       ],
@@ -231,7 +231,7 @@
       "verify": "ui-only",
       "supported": false,
       "reason": "Deprecated Artemis adapter; new edges are Agent Device only.",
-      "goal": "In the editor Style tab, open typeface/style and tap Bold. Confirm the watermark text appearance changes. Do not export."
+      "goal": "In the editor Font tool, tap the Bold weight. Confirm the watermark text appearance changes. Do not export."
     },
     {
       "id": "editor-filmstrip-switch",
@@ -245,19 +245,6 @@
       "supported": false,
       "reason": "Deprecated Artemis adapter; new edges are Agent Device only.",
       "goal": "With at least two photos in the editor, tap a non-focused filmstrip thumb and confirm the preview hard-cuts to that photo. Do not export."
-    },
-    {
-      "id": "about-follow-photo",
-      "title": "开关从照片取编辑器主题",
-      "edges": [
-        "about-follow-photo"
-      ],
-      "platform": "android",
-      "setup": "home",
-      "verify": "ui-only",
-      "supported": false,
-      "reason": "Deprecated Artemis adapter; new edges are Agent Device only.",
-      "goal": "Open About and toggle Theme editor from photo. Confirm the switch state flips. Return with Back."
     },
     {
       "id": "about-in-app-gallery",

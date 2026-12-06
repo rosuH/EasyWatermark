@@ -2,6 +2,7 @@
 """Stamp 9:41 / island / battery onto a poster, using the poster's own top color."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -9,7 +10,8 @@ from PIL import Image
 
 W, H = 1320, 2868
 BAR = 140
-CHROME = Path("/Users/rosu/Coding/EasyWatermark/goldie/out/raw/iphone-6.9/style.png")
+ROOT = Path(os.environ.get("EWM_ROOT", Path(__file__).resolve().parents[1]))
+CHROME = ROOT / "goldie/out/raw/iphone-6.9/en-US/style.png"
 
 
 def dist(a: tuple[int, int, int], b: tuple[int, int, int]) -> int:

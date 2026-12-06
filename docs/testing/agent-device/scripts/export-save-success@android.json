@@ -18,7 +18,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" label=\"Content\""
+        "selector": "id=\"editorTool-content\""
       }
     }
   },
@@ -61,7 +61,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextConfirm\""
+        "selector": "id=\"editorTypingDone\""
       }
     }
   },
@@ -85,7 +85,7 @@
   {
     "command": "wait",
     "input": {
-      "selector": "label=\"Output format\"",
+      "selector": "id=\"sharedComposeExportSheet\"",
       "timeoutMs": 10000
     }
   },
@@ -94,14 +94,14 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" value=\"PNG\""
+        "selector": "id=\"sharedComposeExportFormat-PNG\""
       }
     }
   },
   {
     "command": "wait",
     "input": {
-      "selector": "role=\"textview\" label=\"Export to the album\"",
+      "selector": "id=\"sharedComposeExportPrimary\"",
       "timeoutMs": 10000
     }
   },
@@ -110,7 +110,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" label=\"Export to the album\""
+        "selector": "id=\"sharedComposeExportPrimary\""
       }
     }
   },

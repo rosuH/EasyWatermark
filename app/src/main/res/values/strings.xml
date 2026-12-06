@@ -3,7 +3,7 @@
      composeResources is the CMP seed (sync when needed). R.string until Phase 2. -->
 <resources>
     <string name="app_name">Easy Watermark</string>
-    <string name="action_pick">Choose picture</string>
+    <string name="action_pick">Choose images</string>
     <string name="action_save">Save</string>
     <string name="action_settings">About</string>
     <string name="title_layout">Layout</string>
@@ -27,7 +27,7 @@
     <string name="tips_compress_create_uri_failed">Finished compressing, but failed to create the Uri. Please restart the app and try again. %1$s</string>
     <string name="title_text_style">Style</string>
     <string name="title_text_size">Size</string>
-    <string name="title_tile_mode">TileMode</string>
+    <string name="title_tile_mode">Tile mode</string>
     <string name="title_horizon_layout">Horizontal</string>
     <string name="title_vertical_layout">Vertical</string>
     <string name="title_text_color">Color</string>
@@ -41,23 +41,31 @@
     <string name="about_title_feed_back">Feedback</string>
     <string name="about_title_update_log">Changelog</string>
     <string name="about_title_open_source">Open source licenses</string>
+    <!-- ADR-0046-D1/D2: About groups, credit rows (the names are values, never translated), one privacy row. -->
+    <string name="about_title_settings">Settings</string>
+    <string name="about_title_credits">Credits</string>
+    <string name="about_credit_developer">Development</string>
+    <string name="about_credit_designer">Design</string>
+    <string name="about_title_privacy">Privacy policy</string>
+    <!-- ADR-0046-D5: Desktop Windows / Linux menu that holds About. -->
+    <string name="desktop_menu_help">Help</string>
     <string name="error_not_img">Please select an image</string>
     <string name="error_file_not_found">The image couldn\'t be opened or was not selected</string>
     <string name="dialog_export_to_gallery">Export to the album</string>
     <string name="share">Share</string>
-    <string name="desktop_save_as">Save As…</string>
-    <string name="desktop_save_as_dialog_title">Save As</string>
+    <string name="desktop_save_as">Save as…</string>
+    <string name="desktop_save_as_dialog_title">Save as</string>
     <string name="desktop_export">Export</string>
     <string name="desktop_choose_folder">Choose folder…</string>
     <string name="desktop_choose_folder_dialog_title">Choose export folder</string>
     <string name="desktop_importing">Importing %1$d image(s)…</string>
     <string name="desktop_imported">Imported %1$d image(s) (no export)</string>
-    <string name="desktop_import_failed">Import failed: %1$s</string>
+    <string name="desktop_import_failed">Could not open these images. Try other ones.</string>
     <string name="desktop_saved_as">Saved as: %1$s</string>
-    <string name="desktop_save_as_failed">Save As failed: %1$s</string>
+    <string name="desktop_save_as_failed">Could not save the image. Try again.</string>
     <string name="desktop_ready_status">Ready. Open/drop import images; Save/Export writes output; Preview is temp-only.</string>
-    <string name="desktop_drop_busy">Busy — wait for the current operation before dropping another image.</string>
-    <string name="desktop_drop_unsupported">Unsupported drop — no supported image files in drop (%1$s).</string>
+    <string name="desktop_drop_busy">Exporting. Drop again when it finishes.</string>
+    <string name="desktop_drop_unsupported">No images to open</string>
     <string name="water_mark_mode_text">Text</string>
     <string name="water_mark_mode_image">Sticker</string>
     <string name="tips_ok">Confirm</string>
@@ -65,9 +73,9 @@
     <string name="tips_tip_title">Crash detected</string>
     <string name="msg_crash">Would you like to report this crash? This can help us improve the app! This will not collect any personal information.</string>
     <string name="crash_mail">Send email</string>
-    <string name="tip_not_mail_found">No email client detected. Alternatively, you can paste the error message to the app store or GitHub.</string>
+    <string name="tip_not_mail_found">No email app found. Copy the error message first.</string>
     <string name="config_default_water_mark_text">👋 DO NOT REDISTRIBUTE</string>
-    <string name="style_alpha">Alpha</string>
+    <string name="style_alpha">Opacity</string>
     <string name="tips_not_app_can_open_images">No file manager detected.</string>
     <string name="tips_choose_other_file_type">Invalid image</string>
     <string name="error_save_oom">Insufficient memory, please clean up the background and try again</string>
@@ -79,7 +87,7 @@
     <string name="about_title_privacy_statement_zh" translatable="false">隐私政策</string>
     <string name="about_prefer_in_app_gallery">Use in-app gallery</string>
     <!-- Android 14+ partial photo access (dual-write with composeResources). -->
-    <string name="tips_gallery_partial_access">Only selected photos are shown. Allow full access in Settings to see your whole library.</string>
+    <string name="tips_gallery_partial_access">Only photos you allowed are shown.</string>
     <string name="tips_gallery_partial_access_settings">Settings</string>
     <!-- ADR-0029 P5: iOS Library Read upsell. Dual-write EN; qualitative only. -->
     <string name="tips_ios_library_read_upsell_title">Faster previews</string>
@@ -99,7 +107,7 @@
     <string name="text_typeface_normal">Normal</string>
     <string name="text_typeface_bold">Bold</string>
     <string name="text_typeface_italic">Italic</string>
-    <string name="text_typeface_bold_italic">Bold Italic</string>
+    <string name="text_typeface_bold_italic">Bold italic</string>
     <string name="font_panel_title">Font</string>
     <string name="font_row_label">Font</string>
     <string name="font_system_default">System default</string>
@@ -129,7 +137,7 @@
     <string name="cd_font_selected">Selected</string>
     <string name="cd_font_close">Close font panel</string>
     <string name="cd_open_font_panel">Choose watermark font</string>
-    <string name="dialog_save_export_list_title">Export list(%1$s)</string>
+    <string name="dialog_save_export_list_title">Export list (%1$s)</string>
     <string name="dialog_open_in_gallery">View in gallery</string>
     <string name="dialog_save_config_format">Format</string>
     <string name="dialog_save_config_quality">Quality</string>
@@ -154,7 +162,7 @@
     <string name="dialog_save_export_counts">Processed %1$d · Succeeded %2$d · Failed %3$d</string>
     <string name="dialog_save_success_where">Saved %1$d item(s) to %2$s</string>
     <string name="dialog_save_error_source">Could not read the image. Try another photo.</string>
-    <string name="dialog_save_error_render">Could not apply the watermark.</string>
+    <string name="dialog_save_error_render">Could not apply the watermark. Try again.</string>
     <string name="dialog_save_error_encode">Could not encode the image.</string>
     <string name="dialog_save_error_permission">Permission needed to save. Check system settings.</string>
     <string name="dialog_save_error_oom">Not enough memory to export. Try fewer or smaller images.</string>
@@ -162,21 +170,22 @@
     <string name="dialog_save_error_persistence">Could not write to storage. Try again.</string>
     <string name="dialog_save_error_cancelled">Export cancelled.</string>
     <string name="dialog_save_error_generic">Save failed. Try again.</string>
-    <string name="tips_pick_image">Choose Images</string>
-    <string name="pick_via_system">more…</string>
-    <string name="recovery_title">Recovery Mode</string>
+    <string name="tips_pick_image">Choose images</string>
+    <string name="launch_drop_hint">Drop images into the window</string>
+    <string name="pick_via_system">Use system picker</string>
+    <string name="recovery_title">Recovery mode</string>
     <string name="copy_success">Copy success</string>
     <string name="copy_failed">Copy failed</string>
-    <string name="store_not_found">No store is installed\?</string>
-    <string name="recovery_mode_closed">It\'s closed, please try again</string>
+    <string name="store_not_found">No app store found.</string>
+    <string name="recovery_mode_closed">Recovery mode is off.</string>
     <string name="copy">Copy error message</string>
-    <string name="recovery_mode_tips">Entered recovery mode due to multiple crashes. Sending the device and crash info below via the following methods may resolve the issue. Thank you.</string>
+    <string name="recovery_mode_tips">The app crashed several times in a row and is now in recovery mode.</string>
     <string name="turn_off_recovery_mode">Turn off recovery mode</string>
     <string name="tips_input_text_can_not_be_empty">Content cannot be empty</string>
     <string name="back">Back</string>
-    <string name="dialog_title_template_edit">Edit Template</string>
+    <string name="dialog_title_template_edit">Edit template</string>
     <string name="dialog_title_edit_watermark">Edit watermark</string>
-    <string name="dialog_title_template_title">Template List</string>
+    <string name="dialog_title_template_title">Template list</string>
     <string name="tips_list_empty">Look pretty empty</string>
     <string name="dialog_button_add_template">Add</string>
     <string name="tips_use_this_template">Use this template?</string>
@@ -184,18 +193,18 @@
     <string name="tips_database_init_error">Database init failed.</string>
     <string name="tile_mode_title_repeat">Repeat</string>
     <string name="tile_mode_title_decal">Single</string>
-    <string name="sticker_none">No sticker</string>
-    <string name="sticker_import">Import image</string>
+    <string name="sticker_none">None</string>
+    <string name="sticker_import">Import</string>
     <string name="sticker_section_mine">Mine</string>
     <string name="sticker_section_builtin">Built-in</string>
-    <string name="sticker_all_open">All stickers</string>
+    <string name="sticker_all_open">All</string>
     <string name="cd_sticker_close">Close sticker panel</string>
     <string name="sticker_manage">Manage</string>
     <string name="sticker_select_all">Select all</string>
     <string name="sticker_deselect_all">Deselect all</string>
     <string name="sticker_selected_count">%1$d selected</string>
     <string name="sticker_delete_selected">Delete (%1$d)</string>
-    <string name="sticker_delete_title">Delete stickers</string>
+    <string name="sticker_delete_title">Delete stickers?</string>
     <string name="sticker_delete_batch_confirm">%1$d imported sticker(s) will be removed. Your original images are not affected.</string>
     <!-- Built-in sticker labels, in BuiltInSticker display order (ADR-0041 / sticker pack v3). -->
     <string name="sticker_label_verified">Verified</string>
@@ -207,7 +216,7 @@
     <string name="sticker_label_sample">Sample</string>
     <string name="sticker_label_private">Private</string>
     <string name="sticker_label_smiley">Smiley</string>
-    <string name="sticker_label_seal_original">Original work seal</string>
+    <string name="sticker_label_seal_original">Original</string>
     <string name="sticker_label_no_reprint">No reprint</string>
     <string name="sticker_label_anti_theft">Image theft will be pursued</string>
     <!-- I2 accessibility: selection / checkbox state phrases (dual-write with composeResources) -->
@@ -228,4 +237,140 @@
     <string name="preview_reset_view_hint">Restore full view</string>
     <string name="preview_drag_to_delete">Drag here to remove</string>
     <string name="preview_transform_handle">Scale and rotate watermark</string>
+    <!-- UI refresh kit, content group: accessibility labels the component pages fix. -->
+    <string name="ewm_content_swatches_label">Color</string>
+    <string name="ewm_content_swatch_white">White</string>
+    <string name="ewm_content_swatch_black">Black</string>
+    <string name="ewm_content_swatch_amber">Amber</string>
+    <string name="ewm_content_swatch_red">Red</string>
+    <string name="ewm_content_swatch_pink">Pink</string>
+    <string name="ewm_content_swatch_cyan">Cyan</string>
+    <string name="ewm_content_swatch_green">Green</string>
+    <string name="ewm_content_swatch_custom">Custom color</string>
+    <string name="ewm_content_swatch_custom_value">Custom color %1$s</string>
+    <string name="ewm_content_picker_field">Saturation and brightness</string>
+    <string name="ewm_content_picker_field_value">Saturation %1$s, brightness %2$s</string>
+    <string name="ewm_content_picker_saturation_more">More saturation</string>
+    <string name="ewm_content_picker_saturation_less">Less saturation</string>
+    <string name="ewm_content_picker_brightness_more">Brighter</string>
+    <string name="ewm_content_picker_brightness_less">Darker</string>
+    <string name="ewm_content_picker_hue">Hue</string>
+    <string name="ewm_content_picker_hue_value">%1$s degrees</string>
+    <string name="ewm_content_sticker_grid_label">Stickers</string>
+    <string name="ewm_content_sticker_remove">Delete sticker</string>
+    <string name="ewm_content_sticker_importing">Importing</string>
+    <string name="ewm_content_font_unavailable">Unavailable</string>
+    <string name="ewm_content_film_label">Photos in this batch</string>
+    <string name="ewm_content_film_remove">Remove</string>
+    <string name="ewm_content_film_add">Add images</string>
+    <string name="ewm_content_film_pending">Preparing</string>
+    <string name="ewm_content_film_failed">Import failed</string>
+    <string name="ewm_content_export_waiting">Waiting to export</string>
+    <string name="ewm_content_export_busy">Exporting</string>
+    <string name="ewm_content_export_done">Exported</string>
+    <string name="ewm_content_export_failed">Export failed</string>
+    <!-- kit containers group (ui/kit/containers): fixed accessibility labels -->
+    <string name="ewm_containers_tools">Tools</string>
+    <string name="ewm_containers_inspector">Watermark settings</string>
+    <string name="ewm_containers_expanded">Expanded</string>
+    <string name="ewm_containers_collapsed">Collapsed</string>
+    <!-- kit inputs group (ui/kit/inputs): fixed accessibility labels -->
+    <string name="ewm_inputs_color_picker">Color picker</string>
+    <!-- kit overlays group (ui/kit/overlays): fixed accessibility labels -->
+    <string name="ewm_overlays_close">Close</string>
+    <!-- UI refresh 3C: in-app gallery, recovery, confirmations, toasts (dual-write EN). -->
+    <string name="recovery_send_email">Send email</string>
+    <string name="recovery_send_telegram">Send via Telegram</string>
+    <string name="recovery_jump_to_store">Go to the app store</string>
+    <string name="gallery_selected_count">%1$d selected</string>
+    <string name="gallery_done">Done</string>
+    <string name="gallery_loading">Loading photos…</string>
+    <string name="gallery_empty">No photos yet</string>
+    <string name="recovery_mode_tips_send">Sending us the device and crash details below helps us find the cause.</string>
+    <string name="recovery_send_title">Send to us</string>
+    <string name="recovery_crash_info">Device and crash details</string>
+    <string name="dialog_exit_title">Exit editing?</string>
+    <string name="dialog_exit_body">The selected photos will be removed. Your watermark settings are kept.</string>
+    <string name="dialog_exit_confirm">Exit</string>
+    <string name="dialog_delete_template_title">Delete this template?</string>
+    <string name="toast_share_failed">Could not share. Try again.</string>
+    <string name="toast_open_image_failed">Could not open this image. Try another one.</string>
+    <string name="toast_view_failed">No app found to view the image.</string>
+    <!-- UI refresh 4-0: phone editor shell (ADR-0043, guide 11). -->
+    <string name="editor_tool_content">Content</string>
+    <string name="editor_tool_font">Font</string>
+    <string name="editor_tool_color">Color</string>
+    <string name="editor_tool_adjust">Adjust</string>
+    <string name="editor_tool_tile">Tile</string>
+    <string name="editor_mode_group">Mode</string>
+    <string name="editor_photo_position">Photo %1$d of %2$d</string>
+    <string name="editor_photo_previous">Previous</string>
+    <string name="editor_photo_next">Next</string>
+    <string name="editor_template_list_close">Close template list</string>
+    <!-- ui-refresh phase 4 4A: keys of worker 4A go directly below this line -->
+    <string name="editor_watermark_text">Watermark text</string>
+    <string name="editor_template_text_placeholder">Enter template text</string>
+    <string name="editor_templates_group">Templates</string>
+    <string name="editor_template_add">Add template</string>
+    <string name="editor_template_edit">Edit template</string>
+    <string name="editor_template_delete">Delete template</string>
+    <string name="editor_template_list_empty">No templates yet</string>
+    <string name="editor_template_use">Use</string>
+    <!-- ui-refresh phase 4 4B: keys of worker 4B go directly below this line -->
+    <string name="editor_font_trigger">Choose watermark font: %1$s</string>
+    <string name="editor_font_fill_stroke">Fill and stroke</string>
+    <string name="editor_font_weight">Weight</string>
+    <string name="editor_font_source">Font source</string>
+    <string name="editor_font_list_system">System fonts</string>
+    <string name="editor_font_imported_empty">No imported fonts yet</string>
+    <string name="editor_color_hex">Hex value</string>
+    <!-- ui-refresh phase 4 4C: keys of worker 4C go directly below this line -->
+    <!-- ui-refresh phase 4 4D: keys of worker 4D go directly below this line -->
+    <!-- The 16 built-in stickers (ADR-0041-A8), in BuiltInSticker order: Cut, Hand, Seal, Poster. `sticker_label_seal_original` is above (its art and label changed with the set). -->
+    <string name="sticker_label_tape_do_not_copy">Do not copy</string>
+    <string name="sticker_label_receipt_sample">Sample</string>
+    <string name="sticker_label_label_private">Private</string>
+    <string name="sticker_label_film_original">Original, date stamp</string>
+    <string name="sticker_label_hand_mine">Mine</string>
+    <string name="sticker_label_hand_signature">Signature</string>
+    <string name="sticker_label_hand_no_repost">Don’t repost</string>
+    <string name="sticker_label_y2k_original">Original content</string>
+    <string name="sticker_label_seal_no_repost">No repost</string>
+    <string name="sticker_label_seal_theft">Image theft will be pursued</string>
+    <string name="sticker_label_seal_rights">All rights reserved</string>
+    <string name="sticker_label_poster_copyright">Copyright</string>
+    <string name="sticker_label_poster_no_ai">No AI training</string>
+    <string name="sticker_label_poster_original">Original</string>
+    <string name="sticker_label_poster_no_repost">Do not repost</string>
+    <!-- Screen-reader name of one of the user's own stickers (they have no names); %1$d is its place in Mine. -->
+    <string name="sticker_label_user">My sticker %1$d</string>
+    <!-- ui-refresh phase 4-Z (Z1): the stage notice after a font pick reset the style; %1$s is the style applied (text_typeface_*). -->
+    <string name="font_style_reset_to">This font does not support the previous style. Style was set to %1$s.</string>
+    <!-- ui-refresh phase 5-0: the editor stage's selected Single watermark for screen readers (ADR-0040-A4, guide 11). -->
+    <string name="editor_watermark_selected">Watermark, selected</string>
+    <string name="editor_watermark_move_up">Move up</string>
+    <string name="editor_watermark_move_down">Move down</string>
+    <string name="editor_watermark_move_left">Move left</string>
+    <string name="editor_watermark_move_right">Move right</string>
+    <!-- ui-refresh phase 5 5A: keys of worker 5A go directly below this line -->
+    <!-- ui-refresh phase 5 5B: keys of worker 5B go directly below this line -->
+    <!-- ui-refresh phase 5 5C: keys of worker 5C go directly below this line -->
+    <string name="desktop_menu_file">File</string>
+    <string name="desktop_menu_add_images">Add images…</string>
+    <string name="desktop_menu_export">Export…</string>
+    <string name="desktop_window_title">Easy Watermark</string>
+    <!-- ui-refresh phase 5 5D: keys of worker 5D go directly below this line -->
+    <!-- ui-refresh phase 6 6A -->
+    <!-- Export destination line on Android (guide 11 "导出的文案"). -->
+    <string name="export_destination_album">Destination: Gallery</string>
+    <!-- Export destination line on iOS. -->
+    <string name="export_destination_photos">Destination: Photos</string>
+    <!-- Row name of the export folder on the Desktop export page, aligned with Format and Quality. -->
+    <string name="export_destination_label">Destination</string>
+    <!-- Button beside the export folder (ADR-0046-D13: no ellipsis on buttons). -->
+    <string name="export_choose_folder">Choose folder</string>
+    <!-- Desktop action after an export (ADR-0046-D16). -->
+    <string name="export_view_in_folder">View in folder</string>
+    <!-- A photo the watermark could not be applied to, in the export list (guide 11). -->
+    <string name="export_failure_render">Could not apply the watermark. Try again.</string>
 </resources>

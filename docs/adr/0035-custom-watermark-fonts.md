@@ -1,6 +1,6 @@
 # ADR-0035：三端自定义水印字体
 
-**Status:** Accepted — owner-approved 2026-09-05; implementation on `codex/custom-watermark-fonts` (attempt 9 runtime evidence)
+**Status:** Accepted — owner-approved 2026-09-05; implementation on `codex/custom-watermark-fonts` (attempt 9 runtime evidence); **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner)
 
 **Amended:** 2026-09-12 — local name search, window-based panel height, and compact IME header are in-scope product requirements. The original UI plan’s “no search” item is superseded.
 
@@ -250,3 +250,32 @@ Android `previewFingerprint()` 必须纳入 `fontRef`；三端 cell 请求与发
 - 本机 `skiko-iosarm64:0.150.1` 的 `commonMain/org/jetbrains/skia/FontMgr.kt`，及 Compose Native `FontSynthesis.synthesizeTypeface`：低层字体桥与 Native 不执行字体合成的证据。构件源码已读，设备效果未验收。
 
 架构审核中已纠正：将普通 `FileDialog.directory` 误认为目录选择能力、把字体加载失败与提交后绘制失败合为一种回滚、绕过 Session 写配置，以及误将 CoreText 注册等同于 Compose 渲染接通。
+
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
+
+未签或被否决的条目不改变任何东西：该主题仍按上文第 1–10 节（含第 7 节的面板呈现规则）执行，即使别的 ADR 里已签条目的措辞涉及同一主题（如 ADR-0026-A8）。依据是 EasyWatermark design system, version 21 (2026-11-29) 的 guide 07（编辑器）、guide 08（弹层）以及 FontRow、Popover、EditorDesktopFonts、EditorTablet、EditorPhoneLists 页面。尺寸、上限等数字以设计系统为准，这里只写规则。
+
+### 现状
+
+- 第 7 节：窄屏用 `EwmModalBottomSheet`，大界面经 `usesLargeScreenDialog` 路由到居中的 `EwmContentDialog`（`EditorFontSheetHost`，`editorFontDialog`）。2026-09-12 修订加入了按窗口预算固定的外框，以及 IME 后剩余高度不足 400dp 时把默认项与关闭按钮合并一行（`FontPanel` 的 `FontPanelCompactHeaderMaxHeight`）。
+- 点字体只发 `FontPanelEvent.Select`，面板不关闭；系统默认是标题区的独立按钮，来源用「系统 / 导入」切换。
+- `FontPanelMotionSeamsTest` 读源码，钉住了 Sheet 先 hide 再 dismiss、Dialog 用 `closeRequest`、紧凑标题按剩余高度而不按查询切换这几条。
+
+### 条目
+
+- **0035-A1 — 指针下是贴着字体行的 Popover**（R15）。第 7 节「大界面 → `EwmContentDialog`」改为：桌面（指针密度）上点检查器字体组的字体行，字体列表在它下方以 Popover 打开，至少与字体行同宽，放不下时翻到上方。没有遮罩、标题栏和关闭按钮。打开时焦点在搜索框；Esc 先清空搜索，再按一次关闭；点外面或再点字体行也关闭。选字体不关闭。*待定：* Popover 只给指针密度。设计系统按设备的主要输入定密度，所以带触摸屏的电脑仍是指针，接了触控板的 iPad 仍是触屏（走 A2）。
+- **0035-A2 — 触屏检查器里下钻**（R15）。第 7 节「大界面 → `EwmContentDialog`」改为：Android、iOS 上用检查器的窗口（含 ADR-0026-A1 的中等窗口和 A2 的矮窗口标签检查器）里，字体列表是检查器的下一级页面：标题「字体」，起始端 ‹，底部「从文件夹导入」。‹、系统返回或 Esc 回到分组，滚动位置不变。依赖 ADR-0026 的检查器条目；若检查器条目被否决，本条只作用于今天 ≥800dp 的窗口。
+- **0035-A3 — 手机上是工具坞展开**（R15）。第 7 节「窄屏 → `EwmModalBottomSheet`」改为：用工具坞的窗口（宽 < 600，及瘦高的 600–799）里，字体列表是工具坞向上展开的状态，照片在上方继续实时显示，不加遮罩。关闭、系统返回或换工具都会收起。依赖 ADR-0043-D6（列表放不下时工具坞向上展开）；它被否决时本条失效，手机仍用 Sheet。
+
+三条共用的说明（不是单独的签字项）：三种容器里的内容相同：搜索、「系统 / 导入」、字体行列表（每行用该字体排出当前水印文字）、「从文件夹导入」。2026-09-12 修订中「外框按窗口预算固定、查询与结果数量不参与高度计算」的约束保留，各容器的高度分别由 Popover 上限、检查器列高和工具坞展开高度决定。IME 时把默认项与关闭合并一行的做法是否还需要，取决于 ADR-0043-D6 的展开态布局，作为待定项留到那里；不变的要求是 IME 打开时列表与「从文件夹导入」仍可用。
+
+### 不变
+
+第 1–6、8–10 节全部不变：字体身份模型、`WatermarkFontAccess`、导入目录与发布协议、三端适配、切换与失效、导出快照、P0–P3 验收。`EditorFontSheetHost` 仍由 Host 注入数据与回调，不抽取共享 ViewModel；本地名称搜索、选中不关闭、样式能力限制和失败提示照旧。
+
+### 影响
+
+- **代码：** `EditorFontSheetHost` 的两种容器换成 Popover、检查器下钻页、工具坞展开态三种，路由不再看 `usesLargeScreenDialog`，改看「是否用检查器」与密度。`FontPanel` 的内容可以复用，外框与关闭方式各归各的容器。
+- **钉住现状的测试：** `FontPanelMotionSeamsTest` 的 `sheet_and_dialog_wait_for_exit` 与 `compact_header_uses_remaining_height_not_query`；`L1ProductHarness`、`StickerPanelSheetUiTest` 里经 `useLargeDialog` 的路由。需要新增的验证包括 Popover 的翻转与 Esc 顺序、下钻页的返回与滚动保留，以及 IME 下工具坞展开态仍可操作。
+- **用户可见：** 桌面上不再弹出居中对话框，舞台不被遮挡，可以一边看照片一边换字体；平板、折叠屏在检查器里下钻；手机由底部面板变成工具坞展开。
+- **迁移：** 无数据迁移；DataStore 键、字体目录与导入列表都不变。

@@ -91,8 +91,8 @@ export async function runPickExportPilot({ client, modules, model, arm, outputDi
     trace.planner = {};
     trace.plan = validateExportPlan(await grokCall({ modules, model, signal, record: trace.planner,
       state: { goal, controls: exportCandidates(current),
-        workflow: "Launch Choose images -> select the exact timestamp-labelled fixture photo -> Add -> Editor Content tab if needed -> text summary opens edit sheet -> fill editable field -> Confirm -> Save -> PNG -> Export to album. Content may already be selected. Text summary can directly open the sheet; do not click the Text heading. Do not click Share after export." },
-      name: "plan", description: "Plan the full task as 8-18 single click/fill actions. Give semantic instructions only, no refs. One fill replaces the watermark. Include Choose Images, exact timestamp-labelled photo and Add as separate steps; do not use Albums. Include Content tab (host skips already-selected controls), text summary, fill, Confirm, Save, PNG and Export. No extra settings, back or OS actions.",
+        workflow: "Launch Choose images -> select the exact timestamp-labelled fixture photo -> Add -> Editor Content tool tab if needed -> the watermark text row opens the typing state -> fill editable field -> Done (typing top bar) -> Export (top bar) -> PNG -> Export to album. Content may already be selected. Do not click the Text / Sticker segments or the template-list button. Do not click Share after export." },
+      name: "plan", description: "Plan the full task as 8-18 single click/fill actions. Give semantic instructions only, no refs. One fill replaces the watermark. Include Choose images, exact timestamp-labelled photo and Add as separate steps; do not use Albums. Include Content tool tab (host skips already-selected controls), watermark text row, fill, Done, Export, PNG and Export to album. No extra settings, back or OS actions.",
       schema: { type: "object", additionalProperties: false, properties: { steps: { type: "array", minItems: 8, maxItems: 18,
         items: { type: "object", additionalProperties: false, properties: {
           action: { type: "string", enum: ["click", "fill"] }, instruction: { type: "string", minLength: 1, maxLength: 500 } },
@@ -157,7 +157,7 @@ export async function runPickExportPilot({ client, modules, model, arm, outputDi
         step.actionArgs = { ref, text: marker, settle: true, timeoutMs: 10000 };
         step.actionResult = await client.interactions.fill(step.actionArgs);
         step.acted = true;
-      } else if (target.selected === true && (id === "editorTab-0" || target.label === "PNG")) {
+      } else if (target.selected === true && (id === "editorTool-content" || target.label === "PNG")) {
         step.skippedAlreadySelected = true;
       } else {
         requireUnselected(target);
@@ -176,7 +176,7 @@ export async function runPickExportPilot({ client, modules, model, arm, outputDi
         trace.oracle.textFilled = (current.nodes || []).some((n) => n.editable && (n.value === marker || n.label === marker));
         if (!trace.oracle.textFilled) throw new Error("watermark fill readback mismatch");
       }
-      if (id === "watermarkTextConfirm") {
+      if (id === "editorTypingDone") {
         trace.oracle.textConfirmed = trace.oracle.textFilled && !hasId(current, "watermarkTextEditField") && textOf(current).includes(marker);
         if (!trace.oracle.textConfirmed) throw new Error("confirmed watermark not visible in editor");
       }

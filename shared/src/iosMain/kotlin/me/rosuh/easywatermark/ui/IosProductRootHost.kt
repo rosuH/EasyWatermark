@@ -1,22 +1,14 @@
 package me.rosuh.easywatermark.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -26,12 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
+import kotlin.experimental.ExperimentalObjCName
+import kotlin.native.ObjCName
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +37,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import me.rosuh.easywatermark.session.IosSourceStager
 import me.rosuh.easywatermark.ProductVersion
 import me.rosuh.easywatermark.data.db.buildTemplateDatabase
 import me.rosuh.easywatermark.data.model.ImageFormat
@@ -52,7 +45,6 @@ import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
-
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.data.model.entity.Template
@@ -60,20 +52,20 @@ import me.rosuh.easywatermark.data.model.toUiProjection
 import me.rosuh.easywatermark.data.repo.IosIconPersistence
 import me.rosuh.easywatermark.data.repo.TemplateRepository
 import me.rosuh.easywatermark.domain.TemplateEditor
-import androidx.compose.ui.graphics.ImageBitmap
+import me.rosuh.easywatermark.platform.platformMotionPolicy
 import me.rosuh.easywatermark.render.IosByteArrayInterop
 import me.rosuh.easywatermark.render.IosImageDecoder
-import me.rosuh.easywatermark.render.IosPreviewImageRepository
-import me.rosuh.easywatermark.render.IosPreviewKey
-import me.rosuh.easywatermark.render.IosPreviewBench
-import me.rosuh.easywatermark.render.IosPreviewPurpose
 import me.rosuh.easywatermark.render.IosPhotoKitImageSource
 import me.rosuh.easywatermark.render.IosPhotoKitNeighborCache
-import me.rosuh.easywatermark.render.PhotosDaemonNeighborCache
+import me.rosuh.easywatermark.render.IosPreviewBench
+import me.rosuh.easywatermark.render.IosPreviewImageRepository
+import me.rosuh.easywatermark.render.IosPreviewKey
+import me.rosuh.easywatermark.render.IosPreviewPurpose
 import me.rosuh.easywatermark.render.IosPreviewRaster
 import me.rosuh.easywatermark.render.IosWatermarkIconCache
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
 import me.rosuh.easywatermark.render.OverlayPreviewPolicy
+import me.rosuh.easywatermark.render.PhotosDaemonNeighborCache
 import me.rosuh.easywatermark.render.PreviewResolutionPolicy
 import me.rosuh.easywatermark.render.PreviewWorkingSetBudget
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
@@ -83,29 +75,11 @@ import me.rosuh.easywatermark.session.IosAppServices
 import me.rosuh.easywatermark.session.IosAssetIdentityRegistry
 import me.rosuh.easywatermark.session.IosPhotoLibraryAccess
 import me.rosuh.easywatermark.session.IosPickGenerationGate
+import me.rosuh.easywatermark.session.IosSourceStager
 import me.rosuh.easywatermark.session.defaultIosAppServices
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.shared.generated.resources.action_pick
-import me.rosuh.easywatermark.shared.generated.resources.action_save
-import me.rosuh.easywatermark.shared.generated.resources.template_delete
-import me.rosuh.easywatermark.shared.generated.resources.tips_list_empty
-import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
-import me.rosuh.easywatermark.shared.generated.resources.dev_comment
-import me.rosuh.easywatermark.shared.generated.resources.dialog_export_to_gallery
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_done
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_progress
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cancelled
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_failed
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_partial
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_success
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_progress
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_exporting
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_destination_photos
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_filename_policy_ios
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_counts
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_success_where
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_generic
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_cancelled
+import me.rosuh.easywatermark.shared.generated.resources.dialog_save_exporting
 import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_allow_all_photos
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_continue
@@ -113,42 +87,37 @@ import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_u
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_limited
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_settings
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_title
-import me.rosuh.easywatermark.ui.about.AboutDevCard
-import me.rosuh.easywatermark.ui.about.AboutScreen
-import me.rosuh.easywatermark.ui.about.AboutScreenIcons
-import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
 import me.rosuh.easywatermark.ui.EditorLayoutClass
+import me.rosuh.easywatermark.ui.about.AboutScreen
+import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
+import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
 import me.rosuh.easywatermark.ui.editorLayoutClass
-import me.rosuh.easywatermark.ui.usesLargeScreenDialog
-import me.rosuh.easywatermark.ui.compose.EwmConfirmDialog
-import me.rosuh.easywatermark.ui.compose.IconWatermarkOption
-import me.rosuh.easywatermark.ui.compose.TextColorOption
-import me.rosuh.easywatermark.ui.compose.formatArgbHexColor
-import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
-import me.rosuh.easywatermark.platform.platformMotionPolicy
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.theme.AppTheme
-import me.rosuh.easywatermark.ui.theme.ContentEditorTheme
-import me.rosuh.easywatermark.ui.theme.ContentEditorThemeHost
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
 import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSLock
+import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSProcessInfo
-import platform.Foundation.NSUserDefaults
 import platform.Foundation.dataWithContentsOfFile
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIDevice
 import platform.UIKit.UIUserInterfaceIdiomPhone
 import platform.UIKit.UIViewController
-import platform.Foundation.NSLock
-import platform.Foundation.NSNotificationCenter
-import platform.UIKit.UIApplicationDidBecomeActiveNotification
-import platform.UIKit.UIApplicationOpenSettingsURLString
-import kotlin.experimental.ExperimentalObjCName
-import kotlin.native.ObjCName
 
 /**
- * iOS product root — production UI is shared [LaunchScreen] / [EditorScreen] / [AboutScreen]
- * plus shared [SaveExportSheetShell] for export panel interactions (C2 / Android Compose parity).
+ * iOS product root — production UI is shared [LaunchScreen] / [EditorScreen] / [AboutScreen]; the
+ * editor draws the export (phone Sheet, iPad inspector page).
  * Swift only: PHPicker / Share / Save-to-Photos / open URL system edges.
  */
 internal enum class LibraryReadBannerKind {
@@ -317,7 +286,6 @@ class IosProductRootHost(
     private var outputPath by mutableStateOf<String?>(null)
     private var statusLine by mutableStateOf("")
     private var isBusy by mutableStateOf(false)
-    private var showStickerSheet by mutableStateOf(false)
     private var stickers by mutableStateOf(IosIconPersistence.loadStickers())
     private val stickerCatalogMutex = Mutex()
     private var stickerActionGen: Int = 0
@@ -344,6 +312,8 @@ class IosProductRootHost(
     private var libraryDerivativeBitmap by mutableStateOf<ImageBitmap?>(null)
     private var libraryDerivativePath by mutableStateOf<String?>(null)
     private var previewGen: Int = 0
+    /** ADR-0043-D7: the phone typing state's text draft, painted only, never persisted. */
+    private var previewTextDraft: String? = null
     private val photoKitResolveFailedIds = linkedSetOf<String>()
     private var photoKitFastPathForTests: (suspend (assetId: String, targetPx: Int) -> ImageBitmap?)? =
         null
@@ -353,22 +323,54 @@ class IosProductRootHost(
     /** Once-per-generation timeline marks for first visible pixels / completed preview. */
     private var markedFirstFilmstripPixels = false
     private var markedFirstWatermarkedPreview = false
+    /**
+     * Slider and style ticks: one store write in flight plus the newest, and each committed
+     * snapshot goes to [configChangePaints] (one overlay paint in flight plus the newest). The next
+     * write no longer waits for the previous paint, so a long Size / Angle sweep repaints at the
+     * slower of write and paint, not at their sum (owner, 2026-12-06: "掉帧"); the slider's thumb
+     * follows its own drag (EwmSliderHold), not this store echo.
+     */
     private val configChangeRenders = IosDraftRenderConflator<WatermarkConfigChange>(
         scope = hostScope,
     ) { change ->
         if (disposed) return@IosDraftRenderConflator
-        // Same-path style ticks keep last LiveLayers until the new cell publishes.
-        // Dropping the photo here paints Coil WaitThumb and the background jumps.
-        previewGen += 1
-        val gen = previewGen
         runCatching {
             val committed = services.session.applyConfigIf({ !disposed }, change)
-            if (committed != null && gen == previewGen) {
-                renderPreviewForCurrentSelection(gen = gen, forceWaterMark = committed)
-            }
+            if (committed != null) configChangePaints.submit(Unit)
         }.onFailure { t ->
             statusLine = "Failed: ${t.message}"
         }
+    }
+    /** Paints the newest committed config from [configChangeRenders] against the shown photo. */
+    private val configChangePaints = IosDraftRenderConflator<Unit>(
+        scope = hostScope,
+    ) {
+        if (disposed) return@IosDraftRenderConflator
+        // Same-path style ticks keep last LiveLayers until the new cell publishes.
+        // Dropping the photo here paints Coil WaitThumb and the background jumps.
+        // The generation is taken here, not at the write: a write landing mid-paint must not make
+        // the paint in flight stale, or a continuous sweep would never publish.
+        previewGen += 1
+        val gen = previewGen
+        runCatching {
+            // The newest committed snapshot (applyConfigIf publishes each one), not the one current
+            // when this paint was queued: a text committed since must not be painted over.
+            val committed = services.session.launchScreenUiStateFlow.value.waterMark
+            renderPreviewForCurrentSelection(gen = gen, forceWaterMark = committed)
+        }.onFailure { t ->
+            statusLine = "Failed: ${t.message}"
+        }
+    }
+    /**
+     * ADR-0043-D7 typing preview: one draft render in flight plus the latest pending, cell-only
+     * against the photo already shown (no source load: every keystroke is a cell, not a decode).
+     * Started raster work finishes, but a burst of keystrokes no longer queues one render each.
+     */
+    private val textDraftRenders = IosDraftRenderConflator<Int>(
+        scope = hostScope,
+    ) { gen ->
+        if (disposed || gen != previewGen) return@IosDraftRenderConflator
+        runCatching { renderTextDraftCell(gen) }.onFailure { t -> statusLine = "Failed: ${t.message}" }
     }
     private var isSaving by mutableStateOf(false)
     /**
@@ -386,27 +388,22 @@ class IosProductRootHost(
     private var showLibraryReadPickDialog by mutableStateOf(false)
     private var libraryReadPickDialogKind by mutableStateOf<LibraryReadBannerKind?>(null)
     private var pendingPickAfterDialog = false
-    /** C2: shared Android Compose export panel; Photos/Share stay Swift callbacks. */
+    /** The editor's export (phone Sheet, iPad inspector page); Photos/Share stay Swift callbacks. */
     private var showSaveSheet by mutableStateOf(false)
     /** Store-capture: force phone editor tab / option / template sheet. */
     private var storeCaptureTab by mutableStateOf(0)
     private var storeCaptureOption by mutableStateOf(0)
     private var storeCaptureOpenTemplates by mutableStateOf(0)
-    /** Last editor layout class for export sheet ≥800 dialog (export host is outside Editor BoxWithConstraints). */
-    private var lastEditorLayoutClass by mutableStateOf(EditorLayoutClass.Compact)
     private var outputFormat by mutableStateOf(ImageFormat.JPEG)
     private var outputQuality by mutableStateOf(80)
     /** After a successful sheet export, primary CTA flips to Share (Android parity). */
     private var sheetExportFinished by mutableStateOf(false)
     private var sheetExportCancelRequested by mutableStateOf(false)
     private var sheetPhotosResult by mutableStateOf<PhotosPersistBatchResult?>(null)
+    /** The photos the last export ran on: its result shows for that batch only. */
+    private var exportRanOn by mutableStateOf<List<MediaRef>?>(null)
     /** Open-source licenses overlay (Android showOpenSource parity). */
     private var showOpenSource by mutableStateOf(false)
-    /**
- * iOS has no Material You; still persist a force flag (Android CMonet parity) so the About
- * switch is interactive and sticky across launches.
-     */
-    private var followPhoto by mutableStateOf(IosContentThemePrefs.isFollowPhoto())
     /** Container-fit committed decode bucket; draft gestures always use the 720px policy bucket. */
     private var committedPreviewBucket by mutableStateOf(PreviewResolutionPolicy.BUCKET_720)
     /**
@@ -440,6 +437,7 @@ class IosProductRootHost(
      * Production device builds never call this (Swift caller is simulator-only).
      */
     fun applyStoreCaptureScene(scene: String) {
+        // The tab / option / template hooks map onto the new phone editor's dock (EditorScreen).
         when (scene) {
             "photo", "style", "color", "layout" -> {
                 val second = services.session.launchScreenUiStateFlow.value.selectedImageList
@@ -852,6 +850,8 @@ class IosProductRootHost(
             // a dead host (suite isolation + single-scene rebuild safety).
             progressiveImport.close()
             configChangeRenders.close()
+            configChangePaints.close()
+            textDraftRenders.close()
             services.session.cancelExport()
             previewGen += 1
             // Synchronously mark the preview repository closed when uncontended *before*
@@ -946,9 +946,16 @@ class IosProductRootHost(
         StartupTrace.markOnce("host_set_content")
         // ADR-0028: process-wide Coil ImageLoader (path ProductThumb Fetcher).
         me.rosuh.easywatermark.ui.image.installProductImageLoaderFactory()
-        AppTheme(darkTheme = true) {
+        // ADR-0042-D4: the window appearance follows the screen on top (IosSystemChrome.kt).
+        AppTheme(
+            density = EwmDensity.Touch,
+            systemIsDark = rememberIosSystemIsDark(),
+            chromeHost = rememberIosWindowChromeHost(),
+        ) {
             // I3: UIAccessibility reduce motion → MotionPolicy.Reduced when enabled.
             ProvideMotionPolicy(platformMotionPolicy()) {
+            // ADR-0044-D10: the window's haptics (guide 05 table) straight from UIKit.
+            me.rosuh.easywatermark.ui.haptics.ProvideEwmHaptics(remember { me.rosuh.easywatermark.ui.haptics.IosEwmHaptics() }) {
             val waterMark by services.waterMarkRepo.waterMark.collectAsState(WaterMark.default)
             val launchUi by services.session.launchScreenUiStateFlow.collectAsState()
             // exportJobState is collected only while the save sheet is open (see showSaveSheet
@@ -964,6 +971,165 @@ class IosProductRootHost(
             val aboutReturn = ProductShellNav.routeFromLaunchUi(launchUi.aboutReturnUiState)
             val shellBase = ProductShellNav.overlayBase(productRoute, aboutReturn)
             val scope = rememberCoroutineScope()
+            // Leaving the editor by any path closes its export: the next batch opens without it.
+            LaunchedEffect(productRoute) {
+                if (productRoute == ProductShellNav.Route.Launch) showSaveSheet = false
+            }
+
+            // Export: the phone Sheet, the iPad inspector's export page.
+            val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
+            val exportingLabel = stringResource(Res.string.dialog_save_exporting)
+            val runIosExportBatch: (Boolean) -> Unit = start@{ retryFailedOnly ->
+                // As when opening the export: Pending photos are not in the Session yet, so an
+                // export now would run on the Ready ones alone. Checked when Export or Retry starts.
+                if (progressiveImport.importInProgress) return@start
+                val exportItems = sessionImages
+                // The fixture's empty batch (one "preview" row) records none.
+                exportRanOn = exportItems.map { it.uri }.ifEmpty { null }
+                scope.launch {
+                    val alreadyPersistedPaths = if (retryFailedOnly) {
+                        sheetPhotosResult?.persistedPaths.orEmpty()
+                    } else {
+                        emptySet()
+                    }
+                    isSaving = true
+                    sheetExportFinished = false
+                    sheetExportCancelRequested = false
+                    sheetPhotosResult = null
+                    statusLine = exportingLabel
+                    try {
+                        val images = exportItems.ifEmpty {
+                            error("Nothing to export")
+                        }
+                        // Batch pipeline: per-item JobState.Ing → Success + exportJob ticks.
+                        withContext(Dispatchers.Default) {
+                            services.session.exportAndAwait(images)
+                        }
+                        // D4: await Photos per render success before counting persisted.
+                        val lastPath = images
+                            .asReversed()
+                            .firstOrNull {
+                                it.jobState is JobState.Success &&
+                                    (it.result?.data as? MediaRef)?.value != null
+                            }
+                            ?.let { (it.result?.data as? MediaRef)?.value }
+                        val photosResult = persistRenderSuccessesToPhotos(
+                            images = images,
+                            loadBytes = { path ->
+                                NSData.dataWithContentsOfFile(path)
+                                    ?.let { IosByteArrayInterop.fromNSData(it) }
+                            },
+                            photosSave = photosSaveEdge,
+                            shouldStop = { sheetExportCancelRequested },
+                            alreadyPersistedPaths = alreadyPersistedPaths,
+                        )
+                        sheetPhotosResult = photosResult
+                        outputPath = lastPath
+                        sheetExportFinished = true
+                        isSaving = false
+                        statusLine = photosPersistStatusLine(
+                            batchSize = images.size,
+                            result = photosResult,
+                        )
+                        // Restore editor main preview if joint cache pressure blanked it mid-export.
+                        ensureEditorPreviewAfterExport()
+                    } catch (_: Throwable) {
+                        // I0: never surface raw Throwable.message in product chrome.
+                        statusLine = exportErrorGeneric
+                        isSaving = false
+                        sheetExportFinished = true
+                        ensureEditorPreviewAfterExport()
+                    }
+                }
+            }
+            val exportBinding = me.rosuh.easywatermark.ui.export.EditorExportBinding(
+                open = showSaveSheet,
+                running = isSaving,
+                onDismiss = {
+                    if (!isSaving && !services.session.exportJobState.value.isSaving) {
+                        showSaveSheet = false
+                        rebindEditorPreviewIfBlank(scope)
+                    }
+                },
+                onCancel = {
+                    sheetExportCancelRequested = true
+                    services.session.cancelExport()
+                },
+            ) {
+                // Collected here only: export ticks recompose the export, not the editor.
+                val exportJob by services.session.exportJobState.collectAsState()
+                val finished = sheetExportFinished || (exportJob.isFinished && !isSaving)
+                val exporting = isSaving || exportJob.isSaving
+                val images = sessionImages.ifEmpty {
+                    if (previewBitmap != null) listOf(ImageInfo(MediaRef("preview"))) else emptyList()
+                }
+                val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJob(
+                    isSaving = exporting,
+                    isFinished = finished,
+                    successCount = sheetPhotosResult?.persistedCount
+                        ?: exportJob.successCount.coerceAtLeast(exportJob.completedCount),
+                    failureCount = exportJob.failureCount +
+                        (sheetPhotosResult?.photosFailureMessages?.size ?: 0),
+                    processedCount = exportJob.processedCount
+                        .coerceAtLeast(exportJob.successCount + exportJob.failureCount),
+                    totalCount = exportJob.totalCount.takeIf { it > 0 } ?: images.size,
+                )
+                val sharePath = sessionImages.asReversed().firstNotNullOfOrNull { info ->
+                    if (info.jobState is JobState.Success) (info.result?.data as? MediaRef)?.value else null
+                }
+                val persistedResult = sheetPhotosResult
+                val persistedPaths = persistedResult?.persistedPaths
+                me.rosuh.easywatermark.ui.export.EditorExportPanel(
+                    recovery = recovery,
+                    items = me.rosuh.easywatermark.ui.export.editorExportItems(images, running = exporting, finished = finished) { info ->
+                        val raw = info.jobState
+                        // A render reaches Photos after the Session's success: only a photo that
+                        // reached Photos is done; one Photos refused failed (the permission reason
+                        // only when the edge said access was not granted, else the storage one);
+                        // after a cancel the rest has no mark.
+                        if (raw is JobState.Success && finished && (persistedPaths != null || sheetExportCancelRequested)) {
+                            val outPath = (raw.result.data as? MediaRef)?.value ?: (info.result?.data as? MediaRef)?.value
+                            when {
+                                outPath != null && persistedPaths?.contains(outPath) == true -> raw
+                                sheetExportCancelRequested || persistedPaths == null -> JobState.Ready
+                                else -> JobState.Failure(
+                                    me.rosuh.easywatermark.data.model.Result.failure<MediaRef>(
+                                        code = photosPersistFailureCode(outPath, persistedResult),
+                                    ),
+                                )
+                            }
+                        } else {
+                            raw
+                        }
+                    },
+                    format = outputFormat,
+                    quality = outputQuality,
+                    destination = me.rosuh.easywatermark.ui.export.EditorExportDestination.Photos,
+                    onFormatChange = { fmt ->
+                        scope.launch {
+                            services.userConfigRepo.updateFormat(fmt)
+                            outputFormat = fmt
+                        }
+                    },
+                    onQualityChange = { q ->
+                        scope.launch {
+                            services.userConfigRepo.updateCompressLevel(q)
+                            outputQuality = q
+                        }
+                    },
+                    onExport = { runIosExportBatch(false) },
+                    onCancel = {
+                        sheetExportCancelRequested = true
+                        services.session.cancelExport()
+                    },
+                    onRetryFailed = { runIosExportBatch(true) },
+                    share = me.rosuh.easywatermark.ui.export.EditorExportAction(
+                        recovery.canShare && sharePath != null && !sheetExportCancelRequested,
+                    ) { sharePath?.let(onShare) },
+                    startEnabled = !isBusy && !progressiveImport.importInProgress,
+                    ranOn = exportRanOn,
+                )
+            }
 
             var templates by remember { mutableStateOf(emptyList<Template>()) }
             // About overlay keeps Editor composed — collect while the under screen is Editor.
@@ -1029,22 +1195,6 @@ class IosProductRootHost(
                 }
             }
 
-            val aboutPainter = SharedProductDrawables.aboutPainter()
-            val backPainter = SharedProductDrawables.backPainter()
-            val addPainter = SharedProductDrawables.pickerImagePainter()
-            val savePainter = SharedProductDrawables.savePainter()
-            val versionPainter = SharedProductDrawables.versionPainter()
-            val ratePainter = SharedProductDrawables.ratePainter()
-            val feedbackPainter = SharedProductDrawables.feedbackPainter()
-            val updateLogPainter = SharedProductDrawables.updateLogPainter()
-            val openSourcePainter = SharedProductDrawables.openSourcePainter()
-            val privacyZhPainter = SharedProductDrawables.privacyZhPainter()
-            val privacyEnPainter = SharedProductDrawables.privacyEnPainter()
-            val templateListPainter = SharedProductDrawables.templateListPainter()
-            val avatarDevPainter = SharedProductDrawables.avatarDevPainter()
-            val avatarToviPainter = SharedProductDrawables.avatarToviPainter()
-            val devComment = stringResource(Res.string.dev_comment)
-
             // Shared product-shell: Launch ↔ Editor swap; About overlays the live base.
             ProductShellHost(
                 route = productRoute,
@@ -1054,67 +1204,31 @@ class IosProductRootHost(
             ) { route ->
                 when (route) {
                 ProductShellNav.Route.Launch -> {
+                    // ADR-0045: the saved watermark (null until DataStore has answered) is the
+                    // backdrop; fonts and stickers resolve as the editor preview resolves them.
+                    val savedWatermark by remember { services.waterMarkRepo.waterMark }
+                        .collectAsState<WaterMark, WaterMark?>(null)
+                    val launchMarkAccess = remember {
+                        me.rosuh.easywatermark.ui.launch.LaunchMarkAccess(fontAccess) { wm ->
+                            IosWatermarkIconCache.decoded(wm.iconUri, IosPreviewRaster.ICON_MAX_EDGE_PX)
+                        }
+                    }
                     LaunchScreen(
-                        aboutIcon = aboutPainter,
                         onPickImage = { requestPickPhotos() },
                         onGoAbout = { openAboutFromLaunch() },
-                        logo = { modifier, animate ->
-                            BrandLogo(modifier = modifier, animate = animate)
-                        },
+                        watermark = savedWatermark,
+                        markAccess = launchMarkAccess,
+                        // The faster-preview explanation covers this composed Launch.
+                        obscured = showLibraryReadPickDialog,
                     )
                 }
 
                 ProductShellNav.Route.About -> {
-                    // Live watermark config (enableBounds for Show Bounds switch).
-                    val aboutShowBounds = waterMark.enableBounds
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val aboutLarge = usesLargeScreenDialog(
-                        editorLayoutClass(maxWidth.value, maxHeight.value),
-                    )
                     AboutScreen(
-                        versionName = ProductVersion.NAME,
-                        showBounds = aboutShowBounds,
-                        showFollowWallpaperSwitch = false,
-                        followPhotoOn = followPhoto,
-                        onToggleFollowPhoto = { enabled ->
-                            IosContentThemePrefs.setFollowPhoto(enabled)
-                            followPhoto = enabled
-                            scope.launch {
-                                runCatching { services.userConfigRepo.updateFollowPhoto(enabled) }
-                            }
-                        },
-                        icons = AboutScreenIcons(
-                            back = backPainter,
-                            version = versionPainter,
-                            rating = ratePainter,
-                            feedback = feedbackPainter,
-                            updateLog = updateLogPainter,
-                            openSource = openSourcePainter,
-                            privacyZh = privacyZhPainter,
-                            privacyEn = privacyEnPainter,
-                        ),
-                        // Match Android AboutScreenAndroid edge copy.
-                        developerCard = AboutDevCard(
-                            title = "Developed with ♥ by rosu",
-                            description = devComment,
-                            avatar = avatarDevPainter,
-                        ),
-                        designerCard = AboutDevCard(
-                            title = "Designed with ♥ by tovi",
-                            description = "A Designer.",
-                            avatar = avatarToviPainter,
-                        ),
-                        onBack = { closeAbout() },
-                        onVersion = { onOpenUrl(ABOUT_URL_RELEASES) },
-                        // App Store / market scheme is Android; use HTTPS product page on iOS.
-                        onRate = { onOpenUrl(ABOUT_URL_RATE_IOS) },
-                        onFeedback = { onOpenUrl(ABOUT_URL_ISSUES) },
-                        onUpdateLog = { onOpenUrl(ABOUT_URL_RELEASES) },
-                        onOpenSource = { showOpenSource = true },
-                        onPrivacyZh = { onOpenUrl(ABOUT_URL_PRIVACY_ZH) },
-                        onPrivacyEn = { onOpenUrl(ABOUT_URL_PRIVACY_EN) },
-                        onDeveloper = { onOpenUrl(ABOUT_URL_DEV) },
-                        onDesigner = { onOpenUrl(ABOUT_URL_DESIGNER) },
+                        version = ProductVersion.NAME,
+                        rateUrl = ABOUT_URL_RATE_IOS,
+                        // Live watermark config (enableBounds for the show-bounds switch).
+                        showBounds = waterMark.enableBounds,
                         onToggleBounds = { enabled ->
                             scope.launch {
                                 services.waterMarkRepo.toggleBounds(enabled)
@@ -1124,32 +1238,21 @@ class IosProductRootHost(
                                 watermarkedPreviewSourcePath = null
                             }
                         },
-                        // Production: large hero About logo + gradient animation.
-                        logo = { logoModifier ->
-                            me.rosuh.easywatermark.ui.AboutPageLogo(
-                                modifier = logoModifier,
-                                animate = true,
-                            )
-                        },
-                        useLargeLayout = aboutLarge,
+                        onOpenSource = { showOpenSource = true },
+                        onOpenLink = onOpenUrl,
+                        onBack = { closeAbout() },
                     )
-                    } // BoxWithConstraints About
                 }
 
                 ProductShellNav.Route.Editor -> {
                     LaunchedEffect(Unit) {
                         prewarmStickers()
                     }
-                    var colorDraft by remember(waterMark.textColor) {
-                        mutableStateOf(formatArgbHexColor(waterMark.textColor))
-                    }
-
                     // I1: container constraints in Dp → pure EditorLayoutClass (no UIKit types in domain).
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                     val layoutClass = remember(maxWidth, maxHeight) {
                         editorLayoutClass(maxWidth.value, maxHeight.value)
                     }
-                    lastEditorLayoutClass = layoutClass
                     val density = LocalDensity.current
                     val bucketImage = launchUi.curImageInfo ?: sessionImages.firstOrNull()
                     val requestedPreviewBucket = remember(
@@ -1191,8 +1294,10 @@ class IosProductRootHost(
                             EditorProgressiveSlotPresentation(
                                 state = slotState,
                                 importInProgress = progressiveImport.importInProgress,
-                                onSelectReady = progressiveImport::requestFocusReady,
-                                onRetry = progressiveImport::requestRetry,
+                                // A running export owns the batch: a Ready pick republishes the
+                                // Session's selection and a retry adds a photo, so both wait.
+                                onSelectReady = { if (!isSaving) progressiveImport.requestFocusReady(it) },
+                                onRetry = { if (!isSaving) progressiveImport.requestRetry(it) },
                                 onRemove = progressiveImport::requestRemove,
                                 onPrioritize = progressiveImport::requestPrioritize,
                                 measuredCellPx = measuredFilmstripCellPx,
@@ -1208,20 +1313,6 @@ class IosProductRootHost(
                         }
                     CompositionLocalProvider(
                         LocalEditorProgressiveSlotPresentation provides progressivePresentation,
-                    ) {
-                    // ADR-0027/0028: MCU seed via product Coil path (shared max-edge with filmstrip).
-                    val themeSeedRef = (launchUi.curImageInfo ?: sessionImages.firstOrNull())?.uri
-                        ?: previewSourcePath?.let { MediaRef(it) }
-                    val themeSeedKey = themeSeedRef?.value
-                    val themeSeedBitmap = me.rosuh.easywatermark.ui.image.rememberProductThumbBitmap(
-                        ref = themeSeedRef,
-                        maxEdgePx = me.rosuh.easywatermark.ui.image.ProductThumb.UI_THUMB_MAX_EDGE,
-                        enabled = followPhoto,
-                    )
-                    ContentEditorThemeHost(
-                        enabled = followPhoto,
-                        seedBitmap = themeSeedBitmap,
-                        seedKey = themeSeedKey,
                     ) {
                     LaunchedEffect(waterMark.fontRef, waterMark.text) {
                         fontSession.syncFromConfig(waterMark.fontRef, waterMark.text)
@@ -1243,15 +1334,16 @@ class IosProductRootHost(
                         selectedImage = (launchUi.curImageInfo ?: sessionImages.firstOrNull())
                             ?.toUiProjection(),
                         templates = templates,
-                        icons = EditorUiIcons(
-                            // Production navigate-up is a back chevron (ic_back), not the brand logo.
-                            back = backPainter,
-                            addMoreImages = addPainter,
-                            save = savePainter,
-                            about = aboutPainter,
-                            templateList = templateListPainter,
-                        ),
                         preview = { previewModifier ->
+                            // ADR-0043-D7: repaint the cell for each typed draft (source stays resident).
+                            val textDraft = LocalEditorPreviewTextDraft.current
+                            LaunchedEffect(textDraft) {
+                                if (textDraft != previewTextDraft) {
+                                    previewTextDraft = textDraft
+                                    previewGen++
+                                    textDraftRenders.submit(previewGen)
+                                }
+                            }
                             val dragItem = launchUi.curImageInfo ?: sessionImages.firstOrNull()
                             val dragPath = dragItem?.uri?.value.orEmpty()
                             val isTextMode = waterMark.markMode == WatermarkMode.Text
@@ -1285,7 +1377,7 @@ class IosProductRootHost(
                                 },
                                 renderGestureCell = null,
                                 renderGestureCellRaster = { config ->
-                                    val o = composeIosOverlayCell(config, livePhoto!!.width, 0f, 0f)
+                                    val o = composeIosOverlayCell(config, livePhoto!!.width, 0f, 0f, repeatTile = false)
                                     RasteredWatermarkCell(
                                         bitmap = o.cell,
                                         logicalWidth = o.logicalWidth,
@@ -1311,6 +1403,8 @@ class IosProductRootHost(
                                             contentDescription = "Watermark preview",
                                             contentScale = ContentScale.Fit,
                                             modifier = thumbMod,
+                                            // Main preview, not a thumbnail surface: stays a hard cut.
+                                            fadeIn = false,
                                         )
                                     }
                                 } else {
@@ -1351,47 +1445,6 @@ class IosProductRootHost(
                                 ),
                             )
                         },
-                        optionItem = { spec, selected ->
-                            val label = spec.type.label()
-                            EditorOptionItem(
-                                icon = spec.type.iconPainter(),
-                                contentDescription = label,
-                                label = label,
-                                selected = selected,
-                            )
-                        },
-                        colorOption = { optionModifier, mark, onColor ->
-                            TextColorOption(
-                                currentColor = mark.textColor,
-                                customText = colorDraft,
-                                modifier = optionModifier,
-                                showCustomPicker = true,
-                                showCustomInput = false,
-                                onColorSelected = onColor,
-                                onCustomTextChange = { colorDraft = it },
-                            )
-                        },
-                        iconOption = { optionModifier, mark, _ ->
-                            val sheetReq = me.rosuh.easywatermark.ui.compose.LocalStickerSheetRequest.current
-                            LaunchedEffect(sheetReq) {
-                                reloadStickers()
-                            }
-                            me.rosuh.easywatermark.ui.compose.StickerPanelOnIcon(
-                                waterMark = mark,
-                                userStickers = stickers,
-                                modifier = optionModifier,
-                                enabled = !isBusy,
-                                useLargeDialog = usesLargeScreenDialog(layoutClass),
-                                onAdd = onPickIcon,
-                                onApplyBuiltIn = { builtIn, bitmap ->
-                                    applyBuiltInSticker(builtIn, bitmap)
-                                },
-                                onApplyUser = { applySticker(it) },
-                                onDeleteUser = { deleteSticker(it) },
-                                onDeleteUsers = { deleteStickers(it) },
-                                onClear = { clearLiveSticker() },
-                            )
-                        },
                         onBack = {
                             // Session NavigateBack owns Launch; clear optimistic shell flag
                             // and release staged sources + preview bitmaps (leave-editor lifecycle).
@@ -1405,15 +1458,24 @@ class IosProductRootHost(
                             // Block export while progressive import still has Pending/in-flight work
                             // (fresh pick no longer clears Session until first Ready publishes).
                             if (progressiveImport.importInProgress) return@EditorScreen
-                            // C2: open shared Android Compose export panel (not immediate Photos write).
+                            // Opens the editor's export (not an immediate Photos write).
                             services.session.resetJobStatus()
                             sheetExportFinished = false
                             sheetExportCancelRequested = false
                             sheetPhotosResult = null
                             showSaveSheet = true
                         },
+                        export = exportBinding,
                         onGoAboutScreen = { openAboutFromEditor() },
                         onClearWatermark = { clearLiveSticker() },
+                        stickers = EditorStickerBinding(
+                            stickers = stickers,
+                            onApplyBuiltIn = { builtIn, bitmap -> applyBuiltInSticker(builtIn.storageKey, bitmap) },
+                            onApplyUser = { applySticker(it) },
+                            onImport = onPickIcon,
+                            onDelete = { deleteStickers(it) },
+                            onReload = { reloadStickers() },
+                        ),
                         onImageSelected = { info ->
                             scope.launch {
                                 val path = info.uri.value
@@ -1459,6 +1521,22 @@ class IosProductRootHost(
                             // F2: typed WatermarkConfigChange from shared controls (no from()).
                             if (change is WatermarkConfigChange.Icon) {
                                 onPickIcon()
+                                return@EditorScreen
+                            }
+                            if (change is WatermarkConfigChange.Text) {
+                                // The typing state's Done is a commit: the conflated queue below keeps
+                                // only the newest request, so a slider moved before the repaint returns
+                                // would replace it (preview showing the new text, export the old).
+                                scope.launch {
+                                    previewGen += 1
+                                    val gen = previewGen
+                                    runCatching {
+                                        val committed = services.session.applyConfigIf({ !disposed }, change)
+                                        if (committed != null && gen == previewGen) {
+                                            renderPreviewForCurrentSelection(gen = gen, forceWaterMark = committed)
+                                        }
+                                    }.onFailure { t -> statusLine = "Failed: ${t.message}" }
+                                }
                                 return@EditorScreen
                             }
                             // Do not drop slider ticks on isBusy — one persist+paint in flight + latest.
@@ -1514,14 +1592,16 @@ class IosProductRootHost(
                         },
                         layoutClass = layoutClass,
                     )
-                    }
-                                        } // ContentEditorThemeHost
+                    } // CompositionLocalProvider
                     } // BoxWithConstraints Editor
                 }
                 } // when (route)
             } // ProductShellHost
 
-            if (showLibraryReadPickDialog) {
+            // PermissionDialog page: the faster-preview explanation is dark like every product
+            // screen (ADR-0042-D3 as amended); composed through its exit so its theme never lingers
+            // over another screen.
+            if (rememberEwmLayerComposed(showLibraryReadPickDialog)) {
                 val dialogKind = libraryReadPickDialogKind
                     ?: LibraryReadBannerKind.Denied
                 val dialogBody = when (dialogKind) {
@@ -1538,310 +1618,47 @@ class IosProductRootHost(
                     LibraryReadBannerKind.Restricted,
                     -> stringResource(Res.string.tips_ios_library_read_upsell_settings)
                 }
-                EwmConfirmDialog(
+                EwmScreenTheme(EwmColorMode.Dark) {
+                EwmDialog(
+                    visible = showLibraryReadPickDialog,
                     onDismissRequest = { continuePickAfterLibraryReadDialog() },
                     title = stringResource(Res.string.tips_ios_library_read_upsell_title),
                     text = dialogBody,
-                    confirmLabel = confirmLabel,
-                    dismissLabel = stringResource(Res.string.tips_ios_library_read_upsell_continue),
-                    onConfirm = {
-                        showLibraryReadPickDialog = false
-                        openLibraryReadBannerSettings()
+                    icon = EwmIcons.Lock,
+                    // Built as the kit's convenience overload builds them, to carry the UI-test tags.
+                    confirmButton = {
+                        EwmButton(
+                            confirmLabel,
+                            onClick = {
+                                showLibraryReadPickDialog = false
+                                openLibraryReadBannerSettings()
+                            },
+                            modifier = Modifier.testTag("iosLibraryReadUpsellConfirm"),
+                            variant = EwmButtonVariant.Primary,
+                            size = EwmButtonSize.Lg,
+                            fill = true,
+                        )
                     },
-                    confirmTestTag = "iosLibraryReadUpsellConfirm",
-                    dismissTestTag = "iosLibraryReadUpsellContinue",
+                    dismissButton = {
+                        EwmButton(
+                            stringResource(Res.string.tips_ios_library_read_upsell_continue),
+                            onClick = { continuePickAfterLibraryReadDialog() },
+                            modifier = Modifier.testTag("iosLibraryReadUpsellContinue"),
+                            variant = EwmButtonVariant.Secondary,
+                            size = EwmButtonSize.Lg,
+                            fill = true,
+                        )
+                    },
                 )
+                } // EwmScreenTheme
             }
 
             OpenSourceOverlayHost(
                 visible = showOpenSource,
                 onBack = { showOpenSource = false },
                 onOpenLink = onOpenUrl,
-                backIcon = backPainter,
             )
-
-            // C2: shared export panel (Android Compose parity). Photos write + Share are Swift edges.
-            if (showSaveSheet) {
-                // Collect export job only inside the sheet composition — not at product root —
-                // so isSaving/completedCount ticks do not force Editor filmstrip/preview to recompose.
-                val exportJob by services.session.exportJobState.collectAsState()
-                val exportItems: List<ImageInfo> = sessionImages
-                // Always key progress off the live selection size (not stale exportJob.totalCount=0).
-                val exportTotal = exportItems.size.coerceAtLeast(
-                    if (previewBitmap != null && exportItems.isEmpty()) 1 else 0,
-                )
-                // Re-read job ticks so thumbnails recompose during batch export (jobState is mutated
-                // on ImageInfo; ExportJobState Flow is the recomposition signal).
-                val finished = sheetExportFinished || (exportJob.isFinished && !isSaving)
-                val exporting = isSaving || exportJob.isSaving
-                val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJob(
-                    isSaving = exporting,
-                    isFinished = finished,
-                    successCount = sheetPhotosResult?.persistedCount
-                        ?: exportJob.successCount.coerceAtLeast(exportJob.completedCount),
-                    failureCount = exportJob.failureCount +
-                        (sheetPhotosResult?.photosFailureMessages?.size ?: 0),
-                    processedCount = exportJob.processedCount
-                        .coerceAtLeast(exportJob.successCount + exportJob.failureCount),
-                    totalCount = exportJob.totalCount.takeIf { it > 0 } ?: exportTotal,
-                )
-                val sharePath = exportItems.asReversed().firstNotNullOfOrNull { info ->
-                    if (info.jobState is JobState.Success) (info.result?.data as? MediaRef)?.value else null
-                }
-                val canShareOutputs = recovery.canShare && sharePath != null && !sheetExportCancelRequested
-                val primaryLabel = when {
-                    canShareOutputs -> stringResource(Res.string.share)
-                    exporting -> stringResource(Res.string.dialog_save_exporting)
-                    else -> stringResource(Res.string.dialog_export_to_gallery)
-                }
-                val resultSummaryText = when {
-                    recovery.isFinished && sheetExportCancelRequested -> stringResource(
-                        Res.string.dialog_save_export_cancelled,
-                        recovery.successCount,
-                        recovery.totalCount.coerceAtLeast(1),
-                    )
-                    recovery.isExporting -> stringResource(
-                        Res.string.dialog_save_export_progress,
-                        recovery.processedCount,
-                        recovery.totalCount.coerceAtLeast(1),
-                    )
-                    recovery.isCancelled ->
-                        stringResource(Res.string.dialog_save_error_cancelled)
-                    recovery.isAllSuccess ->
-                        stringResource(
-                            Res.string.dialog_save_export_done_success,
-                            recovery.successCount,
-                            recovery.totalCount.coerceAtLeast(1),
-                        )
-                    recovery.isFinished && recovery.successCount > 0 && recovery.failureCount > 0 ->
-                        stringResource(
-                            Res.string.dialog_save_export_done_partial,
-                            recovery.successCount,
-                            recovery.totalCount.coerceAtLeast(1),
-                            recovery.failureCount,
-                        )
-                    recovery.isFinished && recovery.successCount == 0 ->
-                        stringResource(
-                            Res.string.dialog_save_export_done_failed,
-                            recovery.totalCount.coerceAtLeast(1),
-                        )
-                    else -> "${recovery.successCount}/${recovery.totalCount.coerceAtLeast(1)}"
-                }
-                val statusCd = if (recovery.isExporting) {
-                    stringResource(
-                        Res.string.dialog_save_export_cd_progress,
-                        recovery.processedCount,
-                        recovery.totalCount.coerceAtLeast(1),
-                        recovery.successCount,
-                        recovery.failureCount,
-                    )
-                } else {
-                    stringResource(
-                        Res.string.dialog_save_export_cd_done,
-                        recovery.processedCount
-                            .coerceAtLeast(recovery.successCount + recovery.failureCount),
-                        recovery.successCount,
-                        recovery.failureCount,
-                        recovery.totalCount.coerceAtLeast(1),
-                    )
-                }
-                val destinationLine = stringResource(Res.string.dialog_save_destination_photos)
-                val filenamePolicyLine = stringResource(Res.string.dialog_save_filename_policy_ios)
-                val exportCountTotal =
-                    if (recovery.isExporting || recovery.isFinished) {
-                        recovery.totalCount.coerceAtLeast(exportTotal.coerceAtLeast(1))
-                    } else {
-                        0
-                    }
-                val exportCountSuccess =
-                    if (recovery.isExporting || recovery.isFinished) recovery.successCount else 0
-                val exportCountFailure =
-                    if (recovery.isExporting || recovery.isFinished) recovery.failureCount else 0
-                val countsLine = if (exportCountTotal > 0) {
-                    stringResource(
-                        Res.string.dialog_save_export_counts,
-                        exportCountTotal,
-                        exportCountSuccess,
-                        exportCountFailure,
-                    )
-                } else {
-                    ""
-                }
-                // Keep the count-bearing cancellation summary visible in the outcome slot.
-                val outcomeDetailLine = when {
-                    recovery.isCancelled ->
-                        resultSummaryText
-                    recovery.isAllFailed ->
-                        stringResource(Res.string.dialog_save_error_generic)
-                    else -> ""
-                }
-                val listItems = exportItems.ifEmpty {
-                    if (previewBitmap != null) listOf(ImageInfo(MediaRef("preview"))) else emptyList()
-                }
-                val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
-                val exportingLabel = stringResource(Res.string.dialog_save_exporting)
-                val runIosExportBatch: (Boolean) -> Unit = { retryFailedOnly ->
-                    scope.launch {
-                        val alreadyPersistedPaths = if (retryFailedOnly) {
-                            sheetPhotosResult?.persistedPaths.orEmpty()
-                        } else {
-                            emptySet()
-                        }
-                        isSaving = true
-                        sheetExportFinished = false
-                        sheetExportCancelRequested = false
-                        sheetPhotosResult = null
-                        statusLine = exportingLabel
-                        try {
-                            val images = exportItems.ifEmpty {
-                                error("Nothing to export")
-                            }
-                            // Batch pipeline: per-item JobState.Ing → Success + exportJob ticks.
-                            withContext(Dispatchers.Default) {
-                                services.session.exportAndAwait(images)
-                            }
-                            // D4: await Photos per render success before counting persisted.
-                            val lastPath = images
-                                .asReversed()
-                                .firstOrNull {
-                                    it.jobState is JobState.Success &&
-                                        (it.result?.data as? MediaRef)?.value != null
-                                }
-                                ?.let { (it.result?.data as? MediaRef)?.value }
-                            val photosResult = persistRenderSuccessesToPhotos(
-                                images = images,
-                                loadBytes = { path ->
-                                    NSData.dataWithContentsOfFile(path)
-                                        ?.let { IosByteArrayInterop.fromNSData(it) }
-                                },
-                                photosSave = photosSaveEdge,
-                                shouldStop = { sheetExportCancelRequested },
-                                alreadyPersistedPaths = alreadyPersistedPaths,
-                            )
-                            sheetPhotosResult = photosResult
-                            outputPath = lastPath
-                            sheetExportFinished = true
-                            isSaving = false
-                            statusLine = photosPersistStatusLine(
-                                batchSize = images.size,
-                                result = photosResult,
-                            )
-                            // Restore editor main preview if joint cache pressure blanked it mid-export.
-                            ensureEditorPreviewAfterExport()
-                        } catch (_: Throwable) {
-                            // I0: never surface raw Throwable.message in product chrome.
-                            statusLine = exportErrorGeneric
-                            isSaving = false
-                            sheetExportFinished = true
-                            ensureEditorPreviewAfterExport()
-                        }
-                    }
-                }
-                SaveExportSheetShell(
-                    items = listItems,
-                    useLargeDialog = usesLargeScreenDialog(lastEditorLayoutClass),
-                    selectedFormat = outputFormat,
-                    quality = outputQuality,
-                    primaryActionLabel = primaryLabel,
-                    primaryActionEnabled = !exporting && (canShareOutputs || !isBusy),
-                    // iOS has no in-app gallery; after save, primary becomes Share (E09/E10).
-                    showOpenGallery = false,
-                    exportListSubtitle = resultSummaryText,
-                    imageCount = exportTotal,
-                    isExporting = recovery.isExporting,
-                    showCancelButton = recovery.showCancel,
-                    onCancelClick = {
-                        sheetExportCancelRequested = true
-                        services.session.cancelExport()
-                    },
-                    showRetryFailedButton = recovery.showRetryFailed,
-                    onRetryFailedClick = { runIosExportBatch(true) },
-                    statusContentDescription = statusCd,
-                    destinationLine = destinationLine,
-                    filenamePolicyLine = filenamePolicyLine,
-                    countsLine = countsLine,
-                    outcomeDetailLine = outcomeDetailLine,
-                    exportTotalCount = exportCountTotal,
-                    exportSuccessCount = exportCountSuccess,
-                    exportFailureCount = exportCountFailure,
-                    itemKey = { it.uri.value },
-                    onDismiss = {
-                        if (!exporting) {
-                            showSaveSheet = false
-                            // If export thumbs evicted the watermarked preview under budget pressure,
-                            // rebind so the editor does not stay blank after sheet close.
-                            rebindEditorPreviewIfBlank(scope)
-                        }
-                    },
-                    onFormatClick = { fmt ->
-                        scope.launch {
-                            services.userConfigRepo.updateFormat(fmt)
-                            outputFormat = fmt
-                        }
-                    },
-                    onQualityChange = { q ->
-                        scope.launch {
-                            services.userConfigRepo.updateCompressLevel(q)
-                            outputQuality = q
-                        }
-                    },
-                    onExportClick = {
-                        if (canShareOutputs) {
-                            sharePath?.let(onShare)
-                        } else {
-                            runIosExportBatch(false)
-                        }
-                    },
-                    onOpenGalleryClick = {},
-                ) { info, thumbModifier ->
-                    // ADR-0028: export-sheet chrome thumbs via ProductAsyncImage (not preview compose).
-                    val job = remember(
-                        info.uri,
-                        exportJob.completedCount,
-                        exportJob.isSaving,
-                        exportJob.isFinished,
-                        finished,
-                        sheetPhotosResult,
-                        sheetExportCancelRequested,
-                    ) {
-                        val rawJob = info.jobState
-                        if (
-                            rawJob is JobState.Success &&
-                            finished &&
-                            (sheetPhotosResult != null || sheetExportCancelRequested)
-                        ) {
-                            // CPU render completed before Photos persistence; only show ✓ for items
-                            // that actually persisted to Photos (keep info.jobState intact for Retry).
-                            val outPath = (rawJob.result.data as? MediaRef)?.value
-                                ?: (info.result?.data as? MediaRef)?.value
-                            val persisted = sheetPhotosResult?.persistedPaths.orEmpty()
-                            if (outPath == null || outPath !in persisted) {
-                                JobState.Ready
-                            } else {
-                                rawJob
-                            }
-                        } else {
-                            rawJob
-                        }
-                    }
-                    me.rosuh.easywatermark.ui.save.ExportProgressOverlay(
-                        jobState = job,
-                        modifier = thumbModifier,
-                    ) {
-                        me.rosuh.easywatermark.ui.image.ProductAsyncImage(
-                            thumb = me.rosuh.easywatermark.ui.image.ProductThumb(
-                                ref = info.uri,
-                                maxEdgePx = me.rosuh.easywatermark.ui.image.ProductThumb.UI_THUMB_MAX_EDGE,
-                            ),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().background(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                            ),
-                        )
-                    }
-                }
-            }
+            } // ProvideEwmHaptics
             } // ProvideMotionPolicy
         } // AppTheme
         } // ComposeUIViewController
@@ -2321,21 +2138,21 @@ class IosProductRootHost(
         }
     }
 
+    /**
+     * [key] names the deterministic file (`icon_builtin_<key>.png`). Every pick rewrites it, as
+     * Android and Desktop do: a readable cached file may hold art an older build wrote under the
+     * same key (ADR-0041-A9, lead's ruling), so it is never reused.
+     */
     private fun applyBuiltInSticker(
-        builtIn: me.rosuh.easywatermark.ui.compose.BuiltInSticker,
+        key: String,
         bitmap: ImageBitmap,
     ) {
         val gen = ++stickerActionGen
         stickerSwitchJob?.cancel()
         stickerSwitchJob = hostScope.launch {
             val path = withContext(Dispatchers.Default) {
-                val expectedRef = MediaRef(IosIconPersistence.builtInIconPath(builtIn.key))
-                if (IosIconPersistence.canReadIcon(expectedRef)) {
-                    expectedRef.value
-                } else {
-                    val bytes = me.rosuh.easywatermark.render.IosWatermarkRenderer.encodePng(bitmap)
-                    IosIconPersistence.writeBuiltInIconBytes(builtIn.key, bytes)
-                }
+                val bytes = me.rosuh.easywatermark.render.IosWatermarkRenderer.encodePng(bitmap)
+                IosIconPersistence.writeBuiltInIconBytes(key, bytes)
             }
             if (disposed || gen != stickerActionGen) return@launch
             val committed = services.session.applyConfigIf(
@@ -2384,9 +2201,6 @@ class IosProductRootHost(
             renderPreviewForCurrentSelection(gen = previewGen, forceWaterMark = committed)
         }
     }
-
-    private fun deleteSticker(sticker: me.rosuh.easywatermark.data.model.Sticker) =
-        deleteStickers(listOf(sticker))
 
     private fun deleteStickers(
         targets: List<me.rosuh.easywatermark.data.model.Sticker>,
@@ -2551,7 +2365,7 @@ class IosProductRootHost(
         }
         val sourcePath = forcePath ?: cur?.uri?.value.orEmpty()
         if (sourcePath.isBlank()) return
-        val wm = forceWaterMark ?: launch.waterMark
+        val wm = (forceWaterMark ?: launch.waterMark).withPreviewTextDraft(previewTextDraft)
         val previewBucket = committedPreviewBucket
         val ox = draftOffset?.first ?: forceOffsetX ?: cur?.offsetX ?: 0.5f
         val oy = draftOffset?.second ?: forceOffsetY ?: cur?.offsetY ?: 0.5f
@@ -2639,6 +2453,31 @@ class IosProductRootHost(
         )
     }
 
+    /**
+     * The typing draft on the photo as currently shown (ADR-0043-D7, AGENTS.md Preview): only the
+     * text cell is composed again, against the live photo layer; nothing loads or decodes the source
+     * and the preview bucket is not consulted (the shell holds the preview's size while typing).
+     * Without live layers for the current photo it falls back to the full paint.
+     */
+    private suspend fun renderTextDraftCell(gen: Int) {
+        val launch = services.session.launchScreenUiStateFlow.value
+        val cur = launch.curImageInfo ?: launch.selectedImageList.firstOrNull()
+        val path = cur?.uri?.value.orEmpty()
+        val photo = previewBitmap
+        val wm = launch.waterMark.withPreviewTextDraft(previewTextDraft)
+        if (cur == null || photo == null || overlayCell == null || path.isBlank() || previewSourcePath != path || wm.markMode != WatermarkMode.Text) {
+            renderPreviewForCurrentSelection(gen = gen)
+            return
+        }
+        val overlay = if (wm.text.isBlank()) {
+            emptyOverlayCellFor(wm, photo.width)
+        } else {
+            withContext(Dispatchers.Default) { composeIosOverlayCell(wm, photo.width, cur.offsetX, cur.offsetY) }
+        }
+        if (disposed || gen != previewGen) return
+        publishLiveLayers(path, photo, overlay)
+    }
+
     private fun hasLiveLayers(): Boolean =
         previewBitmap != null && overlayCell != null && !previewSourcePath.isNullOrBlank()
 
@@ -2674,6 +2513,7 @@ class IosProductRootHost(
         imageWidth: Int,
         ox: Float,
         oy: Float,
+        repeatTile: Boolean = true,
     ): OverlayCell {
         val isText = wm.markMode == WatermarkMode.Text
         val family = if (isText) {
@@ -2688,14 +2528,18 @@ class IosProductRootHost(
         } else {
             null
         }
-        val cell = withContext(Dispatchers.Default) { IosPreviewRaster.composeCellRaster(wm, imageWidth, family) }
-        return overlayCellFrom(
-            raster = cell,
-            config = wm,
-            offsetX = ox,
-            offsetY = oy,
-            builtForWidth = if (isText) imageWidth else cell.logicalWidth,
-        )
+        // The cell and its stitched REPEAT tile both raster here, off the main thread.
+        return withContext(Dispatchers.Default) {
+            val cell = IosPreviewRaster.composeCellRaster(wm, imageWidth, family)
+            val overlay = overlayCellFrom(
+                raster = cell,
+                config = wm,
+                offsetX = ox,
+                offsetY = oy,
+                builtForWidth = if (isText) imageWidth else cell.logicalWidth,
+            )
+            if (repeatTile) overlay.withPreviewRepeatTile() else overlay
+        }
     }
 
     /**
@@ -3110,16 +2954,8 @@ class IosProductRootHost(
 
 }
 
-// About link edges (match Android MainActivity ABOUT_URL_*).
-private const val ABOUT_URL_RELEASES = "https://github.com/rosuH/EasyWatermark/releases/"
+// About's rating row opens the App Store (the other About links are AboutLinks).
 private const val ABOUT_URL_RATE_IOS = "https://apps.apple.com/app/id6806811093"
-private const val ABOUT_URL_ISSUES = "https://github.com/rosuH/EasyWatermark/issues/new"
-private const val ABOUT_URL_PRIVACY_ZH =
-    "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy_zh-CN.md"
-private const val ABOUT_URL_PRIVACY_EN =
-    "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy.md"
-private const val ABOUT_URL_DEV = "https://github.com/rosuH"
-private const val ABOUT_URL_DESIGNER = "https://tovi.fun/"
 
 /** Phone idle preview long-edge cap (1920). iPad / export stay uncapped here. */
 private fun iosPreviewMaxLongEdgePx(): Int =
@@ -3134,20 +2970,3 @@ private const val CUSTOM_STICKER_MAX_EDGE_PX: Int = 1024
 private fun iosPhysicalMemoryBytes(): Long =
     NSProcessInfo.processInfo.physicalMemory.toLong()
 
-/**
- * ADR-0027: Content editor theme follow-photo (iOS). No wallpaper Material You.
- * Legacy force_dynamic_color key is ignored.
- */
-private object IosContentThemePrefs {
-    private const val KEY = "sp_follow_photo_ios"
-
-    fun isFollowPhoto(): Boolean {
-        val defaults = NSUserDefaults.standardUserDefaults
-        if (defaults.objectForKey(KEY) == null) return true
-        return defaults.boolForKey(KEY)
-    }
-
-    fun setFollowPhoto(enabled: Boolean) {
-        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = KEY)
-    }
-}

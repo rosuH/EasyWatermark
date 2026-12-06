@@ -3,29 +3,20 @@ package me.rosuh.easywatermark.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,19 +24,24 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import me.rosuh.easywatermark.ui.kit.foundation.EwmPageMotion
+import me.rosuh.easywatermark.ui.kit.foundation.PopScale
+import me.rosuh.easywatermark.ui.kit.foundation.ewmPagePlacement
+import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.theme.EwmTheme
-import me.rosuh.easywatermark.ui.theme.MotionPolicy
+import me.rosuh.easywatermark.ui.theme.LocalScreenGroundSink
+import me.rosuh.easywatermark.ui.theme.ScreenGroundSink
 import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
-import me.rosuh.easywatermark.ui.theme.editorChromeColor
+import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
 import me.rosuh.easywatermark.ui.theme.motionDurationMs
 
 /**
@@ -65,23 +61,34 @@ internal val LocalAboutBackArmed = staticCompositionLocalOf { true }
 /**
  * Shared product-shell navigator for Launch / Editor / About.
  * Platforms keep Activity/window containers only; route transitions live here.
- * I3: durations honor [currentMotionPolicy] (0 = instant under Off).
  *
- * Launch↔Editor uses short horizontal slide + fade (not production LaunchView spring morph) —
- * intentional product route transition per ADR-0023.
+ * Every page moves by the one page transition (ADR-0044-D1, guide 05 "页面之间", [EwmPageMotion]):
+ * going forward the arriving page fades in from `space-48` on the end side while the leaving page
+ * fades out moving `space-48` towards the start, both `dur-view`; back mirrors it. Launch → Editor,
+ * → About and About → Open source licences are forward. Reduced: fades only; Off: instant. No
+ * LaunchView springs (ADR-0023).
  *
  * About is an **overlay** on the live Launch/Editor tree (Activity-stack semantics).
  * [AnimatedContent] must not dispose the under screen or About→Launch remounts
- * BrandLogo Offscreen mesh mid-pop. The under [graphicsLayer] is About-cover
- * only — do not wrap Launch↔Editor in a parent layer.
+ * the Launch logo's Offscreen mesh mid-pop. The under [graphicsLayer] is About-cover
+ * only — do not wrap Launch↔Editor in a parent layer. The page under About leaves and comes back
+ * by the same rule as a swapped page, without being swapped.
  *
  * @param aboutReturn Screen under About (Launch or Editor). Session
  * [LaunchScreenState.aboutReturnUiState] mapped with [ProductShellNav.routeFromLaunchUi].
- * @param chromeColor Optional letterbox fill. Desktop passes window chrome so title band and body
- * share one source under content editor theme (ADR-0027 option B). Null → [editorChromeColor].
+ * Each page keeps its own ground (the `stage` its [me.rosuh.easywatermark.ui.theme.EwmScreenTheme]
+ * reports) under it, so a move between a dark and a light page never shows a third colour (design
+ * system v21, guide 01: no transition colour, the light/dark may jump). When the two pages'
+ * grounds differ, the arriving page's ground is opaque from the first frame and travels with it,
+ * only its content fades; the leaving page is covered at once (About leaving over a page of the
+ * other set disappears at once).
+ *
+ * @param chromeColor Letterbox fill until the base page has reported its ground. Desktop passes
+ * its window background. Null → the theme `stage`.
  * @param playProcessFirstReveal When true (iOS / Desktop), the first Launch in this process
  * fades in. Android passes false so the first frame is opaque (2.x; no splash handshake).
- * @param openSourceOpen When true, About's back is disarmed so Open Source owns the top-start back.
+ * @param openSourceOpen When true, About's back is disarmed so Open Source owns the top-start back;
+ * About under the licences page leaves as a page does going forward.
  */
 @Composable
 fun ProductShellHost(
@@ -95,38 +102,34 @@ fun ProductShellHost(
 ) {
     StartupTrace.markOnce("shell_composed")
     val motionPolicy = currentMotionPolicy()
-    // Outer Box owns the product chrome fill. About enter/exit uses scaleIn/Out; the letterbox
-    // around scaled pages must never show Compose/Desktop default white (owner recording
-    // 2026-08-10). Prefer explicit [chromeColor] (Desktop window chrome) or ambient scheme
-    // via editorChromeColor() — never a hard-coded olive that fights photo theme.
-    val chrome = chromeColor ?: editorChromeColor()
+    val placement = ewmPagePlacement()
+    // Outer Box owns the product chrome fill: around and under moving pages it is the base
+    // page's own ground (Launch's for the process-first fade, the ground native launch fills
+    // hold, ADR-0042-D2); [chromeColor] or the root `stage` only until that page has reported it.
+    val chrome = chromeColor ?: EwmTheme.colors.stage
     val baseRoute = ProductShellNav.overlayBase(route, aboutReturn)
+    // Page grounds, written by each page's screen theme in its apply phase and read only while
+    // drawing, so a report never recomposes the shell.
+    val grounds = remember { mutableStateMapOf<ProductShellNav.Route, Color>() }
+    // Cold launch (ADR-0032, guide 05): iOS and Desktop fade the first Launch in from 0.97 over
+    // dur-view; the scale is travel, so Reduced keeps the fade alone (ADR-0044-D2).
     val playColdLaunch = remember { ColdLaunchReveal.observeFirstBase(baseRoute) }
-    val coldMs = motionDurationMs(motionPolicy, EwmTheme.motion.shellShortMs)
+    val motion = EwmTheme.motion
+    val coldMs = motionDurationMs(motionPolicy, motion.durView)
     val animateCold = playProcessFirstReveal && playColdLaunch && coldMs > 0
+    val coldScaleFrom = if (motionAllowsTravel(motionPolicy)) PopScale else 1f
     val coldAlpha = remember { Animatable(if (animateCold) 0f else 1f) }
-    val coldScale = remember {
-        Animatable(if (animateCold) EwmTheme.motion.contentEnterScale else 1f)
-    }
+    val coldScale = remember { Animatable(if (animateCold) coldScaleFrom else 1f) }
     var coldLayerActive by remember { mutableStateOf(animateCold) }
     LaunchedEffect(Unit) {
         if (animateCold) {
+            val spec = ewmTween<Float>(motionPolicy, motion.durView, motion.easeStandard)
             coroutineScope {
-                launch {
-                    coldAlpha.animateTo(
-                        1f,
-                        tween(durationMillis = coldMs, easing = FastOutSlowInEasing),
-                    )
-                }
-                launch {
-                    coldScale.animateTo(
-                        1f,
-                        tween(durationMillis = coldMs, easing = FastOutSlowInEasing),
-                    )
-                }
+                launch { coldAlpha.animateTo(1f, spec) }
+                launch { coldScale.animateTo(1f, spec) }
             }
             // Drop the parent layer after the one-shot — a persistent full-screen
-            // graphicsLayer around Launch↔Editor hitchs the short slide (see KDoc).
+            // graphicsLayer around Launch↔Editor hitchs the swap (see KDoc).
             coldLayerActive = false
         }
         StartupTrace.onColdRevealDone()
@@ -140,49 +143,38 @@ fun ProductShellHost(
     val showAbout = route == ProductShellNav.Route.About
     val aboutCover = updateTransition(showAbout, label = "aboutOverlay")
     val aboutPresent = aboutCover.currentState || aboutCover.targetState
+    // The page under it leaves towards the start side and comes back from it.
+    val underPosition = aboutCover.animateFloat(
+        transitionSpec = { placement.spec(arriving = !targetState) },
+        label = "underPosition",
+    ) { covered -> if (covered) EwmPageMotion.Behind else EwmPageMotion.InPlace }
     val openSourceCover = updateTransition(openSourceOpen, label = "openSourceOverlayArmed")
-    val openSourceSlide = openSourceCover.animateFloat(
-        transitionSpec = { ProductShellTransitions.shortFloatSpec(motionPolicy) },
-        label = "openSourceSlide",
-    ) { shown -> if (shown) 1f else 0f }
-    val openSourcePresent =
-        openSourceCover.currentState || openSourceCover.targetState || openSourceSlide.value > 0f
+    // About under the licences page: the page under a forward move (OpenSourceOverlayHost moves
+    // the licences page itself by the same rule and duration).
+    val aboutUnderLicences = openSourceCover.animateFloat(
+        transitionSpec = { placement.spec(arriving = !targetState) },
+        label = "aboutUnderLicences",
+    ) { open -> if (open) EwmPageMotion.Behind else EwmPageMotion.InPlace }
+    val openSourcePresent = openSourceCover.currentState || openSourceCover.targetState
     val aboutBackArmed = showAbout && !openSourcePresent
+    // About and the page under it in different colour sets (About over the editor, light system).
+    val aboutGroundsDiffer = {
+        val about = grounds[ProductShellNav.Route.About]
+        val base = grounds[baseRoute]
+        about != null && base != null && about != base
+    }
     // One transition drives both the swap and [LocalShellObscured]. A parent
-    // graphicsLayer around this tree is About-only: Launch↔Editor already has
-    // its own slide layers, and a full-screen parent layer forces both pages
-    // through one offscreen pass every frame (Launch→Editor hitch after the
+    // graphicsLayer around this tree is About-only: a full-screen parent layer forces both
+    // swapped pages through one offscreen pass every frame (Launch→Editor hitch after the
     // About overlay landed).
     val baseTransition = updateTransition(baseRoute, label = "productShellBase")
     val baseBusy = baseTransition.currentState != baseTransition.targetState
-    val underScale = aboutCover.animateFloat(
-        transitionSpec = { ProductShellTransitions.mediumFloatSpec(motionPolicy) },
-        label = "underScale",
-    ) { covered ->
-        if (covered) ProductShellTransitions.UnderCoveredScale else 1f
-    }
-    val underSlide = aboutCover.animateFloat(
-        transitionSpec = { ProductShellTransitions.mediumFloatSpec(motionPolicy) },
-        label = "underSlide",
-    ) { covered ->
-        if (covered) ProductShellTransitions.UnderCoveredSlideFraction else 0f
-    }
-    // Layout translation and layer scale keep drawing, pointer hits and a11y
-    // coordinates together throughout the transition.
-    val aboutLayoutSlide = aboutCover.animateFloat(
-        transitionSpec = { ProductShellTransitions.mediumFloatSpec(motionPolicy) },
-        label = "aboutLayoutSlide",
-    ) { visible -> if (visible) 0f else 1f }
-    val aboutScale = aboutCover.animateFloat(
-        transitionSpec = { ProductShellTransitions.mediumFloatSpec(motionPolicy) },
-        label = "aboutScale",
-    ) { visible -> if (visible) 1f else 0.75f }
     val underLayer = if (aboutPresent) {
         Modifier.graphicsLayer {
-            val scale = underScale.value
-            scaleX = scale
-            scaleY = scale
-            translationX = underSlide.value * size.width
+            // The page under About fades over its own ground (the shell fill): never a third colour.
+            val p = underPosition.value
+            translationX = placement.offsetPx(p)
+            alpha = placement.alpha(p)
         }
     } else {
         Modifier
@@ -199,7 +191,7 @@ fun ProductShellHost(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(chrome)
+            .drawBehind { drawRect(grounds[baseRoute] ?: chrome) }
             .ewmTestTagsAsResourceId(),
     ) {
         CompositionLocalProvider(LocalAboutBackArmed provides aboutBackArmed) {
@@ -208,39 +200,142 @@ fun ProductShellHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(underLayer)
-                    .then(coldLayer),
+                    .then(coldLayer)
+                    .ewmCovered(showAbout),
             ) {
                 baseTransition.AnimatedContent(
-                    transitionSpec = {
-                        ProductShellTransitions.transform(initialState, targetState, motionPolicy)
-                    },
+                    // Each page moves itself below (ground vs content); the swap only keeps both.
+                    transitionSpec = { ProductShellTransitions.transform(initialState, targetState) },
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize(),
                 ) { target ->
-                    content(target)
+                    val forward = ProductShellTransitions.isForward(
+                        baseTransition.currentState,
+                        baseTransition.targetState,
+                    )
+                    val position = transition.animateFloat(
+                        transitionSpec = { placement.spec(arriving = targetState == EnterExitState.Visible) },
+                        label = "pagePosition",
+                    ) { state ->
+                        when (state) {
+                            EnterExitState.PreEnter -> EwmPageMotion.arrivesFrom(forward)
+                            EnterExitState.Visible -> EwmPageMotion.InPlace
+                            EnterExitState.PostExit -> EwmPageMotion.leavesTo(forward)
+                        }
+                    }
+                    // The other page of a running swap differs in ground from this one: keep the
+                    // ground opaque and fade only the content.
+                    val groundsDiffer = {
+                        val other = if (target == baseTransition.targetState) {
+                            baseTransition.currentState
+                        } else {
+                            baseTransition.targetState
+                        }
+                        val mine = grounds[target]
+                        val theirs = grounds[other]
+                        other != target && mine != null && theirs != null && mine != theirs
+                    }
+                    val sink = remember(target) {
+                        ScreenGroundSink { stage -> if (grounds[target] != stage) grounds[target] = stage }
+                    }
+                    // Layers and ground only while a swap runs: an idle page paints its own
+                    // stage over the shell fill and keeps no extra layer.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (baseBusy) {
+                                    Modifier
+                                        .graphicsLayer {
+                                            val p = position.value
+                                            translationX = placement.offsetPx(p)
+                                            alpha = if (groundsDiffer()) 1f else placement.alpha(p)
+                                        }
+                                        .drawBehind { grounds[target]?.let { drawRect(it) } }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (baseBusy) {
+                                        Modifier.graphicsLayer {
+                                            alpha = if (groundsDiffer()) placement.alpha(position.value) else 1f
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            CompositionLocalProvider(LocalScreenGroundSink provides sink) {
+                                content(target)
+                            }
+                        }
+                    }
                 }
+                if (showAbout) CoverInputBlocker()
             }
         }
         // Leftover Final-pass consume is a sibling behind About, not a parent
         // pointerInput on this AnimatedVisibility. A parent consume swallowed
-        // mid-enter taps whenever scale made the layout hit miss the button.
-        var aboutOverlayWidthPx by remember { mutableIntStateOf(0) }
+        // mid-enter taps whenever a moving page made the layout hit miss the button.
+        val aboutSink = remember {
+            ScreenGroundSink { stage ->
+                if (grounds[ProductShellNav.Route.About] != stage) grounds[ProductShellNav.Route.About] = stage
+            }
+        }
         aboutCover.AnimatedVisibility(
             visible = { it },
+            // About's position below carries the motion; the visibility only keeps it composed.
             enter = EnterTransition.None,
             exit = ExitTransition.None,
-            modifier = Modifier
-                .fillMaxSize()
-                .onSizeChanged { aboutOverlayWidthPx = it.width }
-                .offset {
-                    IntOffset((aboutLayoutSlide.value * aboutOverlayWidthPx).roundToInt(), 0)
-                }
-                .graphicsLayer {
-                    scaleX = aboutScale.value
-                    scaleY = aboutScale.value
-                },
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Box(Modifier.fillMaxSize()) {
+            // About arrives from the end side (forward) and leaves towards it (back). Animated on the
+            // visibility's own transition (as the licences overlay is), so About stays composed until
+            // it has left: an exit with no animation of its own would drop it at the first frame and
+            // the page under it would fade in from an empty frame.
+            val aboutPosition = transition.animateFloat(
+                transitionSpec = { placement.spec(arriving = targetState == EnterExitState.Visible) },
+                label = "aboutPosition",
+            ) { state -> if (state == EnterExitState.Visible) EwmPageMotion.InPlace else EwmPageMotion.Ahead }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = aboutPosition.value
+                        val differ = aboutGroundsDiffer()
+                        if (differ && !showAbout) {
+                            // Leaving over a page of the other set: gone at once, no blend of the two.
+                            alpha = 0f
+                        } else {
+                            translationX = placement.offsetPx(p)
+                            alpha = if (differ) 1f else placement.alpha(p)
+                        }
+                    }
+                    .drawBehind {
+                        if (aboutGroundsDiffer()) grounds[ProductShellNav.Route.About]?.let { drawRect(it) }
+                    },
+            ) {
+            // Open source licences is the hosts' overlay above this one: About under it is covered.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .ewmCovered(openSourceOpen)
+                    .graphicsLayer {
+                        val under = aboutUnderLicences.value
+                        val arrivingContent = if (aboutGroundsDiffer() && showAbout) {
+                            placement.alpha(aboutPosition.value)
+                        } else {
+                            1f
+                        }
+                        translationX = placement.offsetPx(under)
+                        alpha = arrivingContent * placement.alpha(under)
+                    },
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -255,9 +350,14 @@ fun ProductShellHost(
                             }
                         },
                 )
-                CompositionLocalProvider(LocalShellObscured provides openSourcePresent) {
+                CompositionLocalProvider(
+                    LocalShellObscured provides openSourcePresent,
+                    LocalScreenGroundSink provides aboutSink,
+                ) {
                     content(ProductShellNav.Route.About)
                 }
+                if (openSourceOpen) CoverInputBlocker()
+            }
             }
         }
         }
@@ -265,137 +365,65 @@ fun ProductShellHost(
 }
 
 /**
- * Launch↔Editor still uses [transform]. Product About is a sibling overlay:
- * layout offset for the full-page slide, graphicsLayer scale 0.75 around center.
- * [aboutEnter] / [aboutExit] are fallbacks for About inside the
- * base [AnimatedContent] (tests / accidental); they are not the overlay path.
+ * A page covered by another (Launch or the editor under About, About under Open source licences)
+ * stays composed and drawn, but leaves the accessibility tree and keyboard focus traversal while
+ * [covered]; it comes back the moment the cover starts to leave. Toggling only changes this
+ * node's modifiers, so the page underneath is never remounted (docs/CONTEXT.md "Product shell
+ * About overlay"). Pair it with [CoverInputBlocker] for pointers.
+ */
+private fun Modifier.ewmCovered(covered: Boolean): Modifier =
+    if (covered) {
+        clearAndSetSemantics {}
+            .focusProperties { onEnter = { cancelFocusChange() } }
+            .focusGroup()
+    } else {
+        this
+    }
+
+/**
+ * Last child over a covered page: takes every pointer (touch, mouse, hover) that reaches the page,
+ * also where a scaled or sliding cover leaves part of it showing. No semantics of its own.
+ */
+@Composable
+private fun CoverInputBlocker() {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
+    )
+}
+
+/**
+ * Pure helpers of the shell's page transition. Pages are not moved by an [EnterTransition] /
+ * [ExitTransition] pair: [ProductShellHost] animates each page's [EwmPageMotion] position itself,
+ * so a page's ground and its content can move differently (guide 01) and a page that stays
+ * composed under an overlay moves by the same rule as a swapped one.
  */
 object ProductShellTransitions {
-    /** Covered Launch/Editor rest scale (production `activity_open_out`). */
-    const val UnderCoveredScale = 0.5f
-
-    /** Covered Launch/Editor rest x-fraction (production `activity_open_out`). */
-    const val UnderCoveredSlideFraction = -0.15f
-
-    internal fun mediumFloatSpec(policy: MotionPolicy) = tween<Float>(
-        durationMillis = motionDurationMs(policy, EwmTheme.motion.shellMediumMs),
-        easing = FastOutSlowInEasing,
-    )
-
-    private fun mediumOffset(policy: MotionPolicy) = tween<IntOffset>(
-        durationMillis = motionDurationMs(policy, EwmTheme.motion.shellMediumMs),
-        easing = FastOutSlowInEasing,
-    )
-
-    internal fun shortFloatSpec(policy: MotionPolicy) = tween<Float>(
-        durationMillis = motionDurationMs(policy, EwmTheme.motion.shellShortMs),
-        easing = FastOutSlowInEasing,
-    )
-
-    private fun shortFloat(policy: MotionPolicy) = shortFloatSpec(policy)
-
-    private fun shortOffset(policy: MotionPolicy) = tween<IntOffset>(
-        durationMillis = motionDurationMs(policy, EwmTheme.motion.shellShortMs),
-        easing = FastOutSlowInEasing,
-    )
-
-    /** Used by [transform] if About is in the base AnimatedContent. */
-    fun aboutEnter(policy: MotionPolicy = MotionPolicy.Full): EnterTransition =
-        slideInHorizontally(animationSpec = mediumOffset(policy)) { full -> full } +
-            scaleIn(initialScale = 0.75f, animationSpec = mediumFloatSpec(policy))
-
-    fun aboutExit(policy: MotionPolicy = MotionPolicy.Full): ExitTransition =
-        slideOutHorizontally(animationSpec = mediumOffset(policy)) { full -> full } +
-            scaleOut(targetScale = 0.75f, animationSpec = mediumFloatSpec(policy))
-
     /**
-     * About→Open Source drill-in: Launch↔Editor short family (ADR-0023), not About 0.75/0.5.
-     * Enter from the trailing edge; exit reverses. About stays live underneath (no under-cover).
+     * Whether moving from [from] to [to] goes forward (Launch → Editor → About; licences over About
+     * are forward too). Back mirrors the page transition.
      */
-    fun openSourceEnter(policy: MotionPolicy = MotionPolicy.Full): EnterTransition =
-        fadeIn(animationSpec = shortFloat(policy))
+    fun isForward(from: ProductShellNav.Route, to: ProductShellNav.Route): Boolean =
+        to.ordinal > from.ordinal
 
-    fun openSourceExit(policy: MotionPolicy = MotionPolicy.Full): ExitTransition =
-        fadeOut(animationSpec = shortFloat(policy))
-
+    /** The swap keeps both pages composed while their positions animate; nothing else moves them. */
+    @Suppress("UNUSED_PARAMETER")
     fun transform(
         initialState: ProductShellNav.Route,
         targetState: ProductShellNav.Route,
-        motionPolicy: MotionPolicy = MotionPolicy.Full,
-    ): ContentTransform {
-        val mediumFloat = mediumFloatSpec(motionPolicy)
-        val mediumOffset = mediumOffset(motionPolicy)
-        val shortFloat = shortFloat(motionPolicy)
-        val shortOffset = shortOffset(motionPolicy)
-        val toAbout = targetState == ProductShellNav.Route.About
-        val fromAbout = initialState == ProductShellNav.Route.About
-        val toEditor = targetState == ProductShellNav.Route.Editor
-        val fromEditor = initialState == ProductShellNav.Route.Editor
-        val toLaunch = targetState == ProductShellNav.Route.Launch
-        val fromLaunch = initialState == ProductShellNav.Route.Launch
-        return when {
-            // Kept for tests / accidental About in the base AnimatedContent.
-            toAbout -> {
-                contentTransform(
-                    enter = aboutEnter(motionPolicy),
-                    exit = slideOutHorizontally(animationSpec = mediumOffset) { full ->
-                        (full * UnderCoveredSlideFraction).toInt()
-                    } + scaleOut(targetScale = UnderCoveredScale, animationSpec = mediumFloat),
-                    targetZ = 1f,
-                )
-            }
-            fromAbout -> {
-                contentTransform(
-                    enter = slideInHorizontally(animationSpec = mediumOffset) { full ->
-                        (full * UnderCoveredSlideFraction).toInt()
-                    } + scaleIn(initialScale = UnderCoveredScale, animationSpec = mediumFloat),
-                    exit = aboutExit(motionPolicy),
-                    targetZ = 0f,
-                )
-            }
-            fromLaunch && toEditor -> {
-                contentTransform(
-                    enter = fadeIn(animationSpec = shortFloat) +
-                        slideInHorizontally(animationSpec = shortOffset) { full -> full },
-                    exit = fadeOut(animationSpec = shortFloat) +
-                        slideOutHorizontally(animationSpec = shortOffset) { full ->
-                            (-full * 0.12f).toInt()
-                        },
-                    targetZ = 0f,
-                )
-            }
-            fromEditor && toLaunch -> {
-                contentTransform(
-                    enter = fadeIn(animationSpec = shortFloat) +
-                        slideInHorizontally(animationSpec = shortOffset) { full ->
-                            (-full * 0.12f).toInt()
-                        },
-                    exit = fadeOut(animationSpec = shortFloat) +
-                        slideOutHorizontally(animationSpec = shortOffset) { full -> full },
-                    targetZ = 0f,
-                )
-            }
-            else -> {
-                contentTransform(
-                    enter = fadeIn(animationSpec = shortFloat),
-                    exit = fadeOut(animationSpec = shortFloat),
-                    targetZ = 0f,
-                )
-            }
-        }
-    }
-
-    private fun contentTransform(
-        enter: EnterTransition,
-        exit: ExitTransition,
-        targetZ: Float,
-    ): ContentTransform =
-        ContentTransform(
-            targetContentEnter = enter,
-            initialContentExit = exit,
-            targetContentZIndex = targetZ,
-            sizeTransform = SizeTransform(clip = false),
-        )
+    ): ContentTransform = ContentTransform(
+        targetContentEnter = EnterTransition.None,
+        initialContentExit = ExitTransition.None,
+        targetContentZIndex = 0f,
+        sizeTransform = null,
+    )
 
     fun kind(
         initialState: ProductShellNav.Route,

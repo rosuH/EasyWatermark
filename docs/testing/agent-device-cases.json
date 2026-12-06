@@ -87,7 +87,7 @@
         "android": "docs/testing/agent-device/scripts/launch-to-about@android.ad",
         "ios": "docs/testing/agent-device/scripts/launch-to-about@ios.ad"
       },
-      "honesty": "Launch-class open uses --relaunch. iOS scripts ignore store-seed-* nodes and wait for visible Choose Images / About / Version / Back. A leftover editor session after About Back is product state, reported as REPLAY_DIVERGENCE, not minted as human confirmation."
+      "honesty": "Launch-class open uses --relaunch. iOS scripts ignore store-seed-* nodes and wait for visible Choose images / About / Version / Back. A leftover editor session after About Back is product state, reported as REPLAY_DIVERGENCE, not minted as human confirmation."
     },
     {
       "id": "editor-to-about",
@@ -203,7 +203,7 @@
         "android": "docs/testing/agent-device/scripts/editor-to-custom-color-sheet@android.ad",
         "ios": "docs/testing/agent-device/scripts/editor-to-custom-color-sheet@ios.ad"
       },
-      "honesty": "Android script only opens the custom swatch and waits. iOS fills the hex field. Do not claim RGB 00AABB from an unlabeled wheel. Historical round-2 result.json stays failed; file-recheck is a separate audit."
+      "honesty": "Phone editor (UI refresh 4-Z): there is no colour sheet; both platforms open the Color tool and commit 00D1FF in the panel's hex field, then expect the custom well. Do not claim the RGB from the unlabeled picker field. Historical round-2 result.json stays failed; file-recheck is a separate audit."
     },
     {
       "id": "editor-to-save-export-sheet",
@@ -437,11 +437,11 @@
         "android": "docs/testing/agent-device/scripts/editor-tile-mode-clamp@android.ad",
         "ios": "docs/testing/agent-device/scripts/editor-tile-mode-clamp@ios.ad"
       },
-      "honesty": "In-app Style tile chips. Locale: Repeat/Single or 重复/单个. Replay pass is not a product pass."
+      "honesty": "Tile tool mode segments, addressed by `editorPanel-tile-mode-*` tags (UI refresh 4-Z). Replay pass is not a product pass."
     },
     {
       "id": "editor-typeface-style",
-      "title": "在样式里改字体或描边",
+      "title": "在字体里改字重或描边",
       "edges": [
         "editor-typeface-style"
       ],
@@ -459,7 +459,7 @@
         "android": "docs/testing/agent-device/scripts/editor-typeface-style@android.ad",
         "ios": "docs/testing/agent-device/scripts/editor-typeface-style@ios.ad"
       },
-      "honesty": "In-app Style typeface chips. Locale: Bold or 粗体. Replay pass is not a product pass."
+      "honesty": "Font tool weight segments, addressed by `editorPanel-font-weight-*` tags (glyph-only, ADR-0046-D7; UI refresh 4-Z). Replay pass is not a product pass."
     },
     {
       "id": "editor-filmstrip-switch",
@@ -482,28 +482,6 @@
         "ios": "docs/testing/agent-device/scripts/editor-filmstrip-switch@ios.ad"
       },
       "honesty": "Android proves one owned A+B selection and real fresh-thumbnail A to B to A preview identities. No export, persistence or hard-cut motion timing claim. iOS unchanged; replay pass is not product pass and Human Confirm stays user-owned."
-    },
-    {
-      "id": "about-follow-photo",
-      "title": "开关从照片取编辑器主题",
-      "edges": [
-        "about-follow-photo"
-      ],
-      "platforms": [
-        "android",
-        "ios"
-      ],
-      "setup": "home",
-      "verify": "ui-only",
-      "supported": {
-        "android": true,
-        "ios": true
-      },
-      "script": {
-        "android": "docs/testing/agent-device/scripts/about-follow-photo@android.ad",
-        "ios": "docs/testing/agent-device/scripts/about-follow-photo@ios.ad"
-      },
-      "honesty": "About switch Theme editor from photo. Untranslated zh may still be English. Replay pass is not a product pass."
     },
     {
       "id": "about-in-app-gallery",
@@ -707,7 +685,7 @@
         "android": "docs/testing/agent-device/scripts/editor-style-then-export@android.ad",
         "ios": "docs/testing/agent-device/scripts/editor-style-then-export@ios.ad"
       },
-      "honesty": "One editor session: text fill, Style size/color/alpha, then PNG export. Slider taps hit sliderTrack center. Queuing separate map edges is not this journey — each edge re-applies setup. Replay pass is not a product pass."
+      "honesty": "One editor session: text typed and Done, Adjust size and opacity, Color black, then PNG export. Slider taps hit the centre of the tagged Adjust slider rows (UI refresh 4-Z). Queuing separate map edges is not this journey — each edge re-applies setup. Replay pass is not a product pass."
     },
     {
       "id": "editor-preview-gestures",
@@ -729,7 +707,7 @@
         "android": "docs/testing/agent-device/scripts/editor-preview-gestures@android.json",
         "ios": "docs/testing/agent-device/scripts/editor-preview-gestures@ios.json"
       },
-      "honesty": "Pinned Android 35 1080px and iPhone 17 Pro 402pt coordinates were inspected on native screenshots. A completed tap selects the repeated group before transform; selected transform starts independently of glyph hits. Done exits selection, then a pinch operates the photo and Reset view restores Fit. Controls sit outside the photo. Single-watermark movement is covered by editor-clamp-drag and the independent native recording. Both platforms select with one tap, wait 1200 ms, then open the existing text sheet with a single tap. Setup is seam; native gestures, existing text sheet and pipeline export are real. Actual PNG bytes are archived before precise cleanup. Execution is not visual acceptance or Human Confirm."
+      "honesty": "Pinned Android 35 1080px and iPhone 17 Pro 402pt coordinates were inspected on native screenshots. A completed tap selects the repeated group before transform; selected transform starts independently of glyph hits. Done exits selection, then a pinch operates the photo and Reset view restores Fit. Controls sit outside the photo. Single-watermark movement is covered by editor-clamp-drag and the independent native recording. Both platforms select with one tap, wait 1200 ms, then enter the typing state with a single tap and commit with Done. Setup is seam; native gestures, the typing state and pipeline export are real. UI refresh 4-Z moved the stage: the pinned coordinates need re-inspection on native screenshots before a run counts. Actual PNG bytes are archived before precise cleanup. Execution is not visual acceptance or Human Confirm."
     }
   ]
 }

@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.FilterQuality
@@ -37,15 +39,15 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -61,10 +63,18 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import me.rosuh.easywatermark.data.model.*
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
-import me.rosuh.easywatermark.render.drawWatermarkTiles
+import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
+import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
+import me.rosuh.easywatermark.ui.editor.StageNudgeOrigin
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
+import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
+import me.rosuh.easywatermark.ui.kit.content.EwmStageRemoveTarget
+import me.rosuh.easywatermark.ui.kit.content.EwmStageTools
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonVariant
 import me.rosuh.easywatermark.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.painterResource
 import me.rosuh.easywatermark.ui.theme.*
 import kotlin.math.*
 
@@ -74,6 +84,12 @@ internal data class PreviewInteraction(
     val onConfig: (WatermarkConfigChange) -> Unit,
     val onEditText: () -> Unit,
     val onClear: () -> Unit = {},
+    /**
+     * False: the watermark cannot be selected, dragged, transformed or dropped on the remove target
+     * (the phone editor's typing state: an edit from the draft's bounds would outlive Cancel); photo
+     * pan and zoom still work. A selection shown when it turns false is dropped.
+     */
+    val watermarkGestures: Boolean = true,
 )
 internal val PreviewToolbarHeight = 48.dp
 internal val LocalPreviewInteraction = staticCompositionLocalOf<PreviewInteraction?> { null }
@@ -464,8 +480,8 @@ internal fun InteractiveOverlayPreview(
         var resetJob by remember { mutableStateOf<Job?>(null) }
         var resetting by remember { mutableStateOf(false) }
         val motionPolicy = currentMotionPolicy()
-        val fadeMs = motionDurationMs(motionPolicy, EwmMotionTokens.optionPanelFadeMs)
-        val resetMs = motionDurationMs(motionPolicy, EwmMotionTokens.shellShortMs,
+        val fadeMs = motionDurationMs(motionPolicy, EwmTheme.motion.durPanel)
+        val resetMs = motionDurationMs(motionPolicy, EwmTheme.motion.durView,
             reducedScale = 0f)
         fun interruptReset() { resetJob?.cancel(); resetJob = null; resetting = false }
         LaunchedEffect(motionPolicy) {
@@ -505,7 +521,8 @@ internal fun InteractiveOverlayPreview(
         val currentOverlay by rememberUpdatedState(overlay)
         val currentCommit by rememberUpdatedState(onOffsetCommit)
         val currentRender by rememberUpdatedState(renderCell)
-        val haptic = LocalHapticFeedback.current
+        // Snap and remove-zone haptics (guide 05): fired once per entry where the state flips below.
+        val haptic = currentEwmHaptics()
         val currentHaptic by rememberUpdatedState(haptic)
         val isTextBlank = interaction.config.markMode == WatermarkMode.Text && interaction.config.text.isBlank()
         val overlayEmpty = overlay.alpha <= 0.01f || isTextBlank
@@ -527,6 +544,9 @@ internal fun InteractiveOverlayPreview(
                 transforming = false
                 handleTransformActive = false
             }
+        }
+        LaunchedEffect(interaction.watermarkGestures) {
+            if (!interaction.watermarkGestures) selected = null
         }
         // One conflated cell-only raster at a time, including the exact final cell before commit.
         LaunchedEffect(Unit) {
@@ -614,8 +634,24 @@ internal fun InteractiveOverlayPreview(
         )
         val density = LocalDensity.current
         val fitted = computeFittedImageRect(box.width.toFloat(), box.height.toFloat(), photo.width.toFloat(), photo.height.toFloat())
-        val selectionColor = editorAccentColor()
-        val chromeColor = editorChromeColor()
+        val chromeColor = EwmTheme.colors.surface
+        // Chrome in `accent-text`, or `ink` when the text watermark shown is drawn in a colour
+        // close to the accent (gold text under a gold accent); image/icon watermarks keep the accent.
+        val accentText = EwmTheme.colors.accentText
+        val neutralText = EwmTheme.colors.ink
+        val shownConfig = shownOverlay.renderedConfig ?: current.config
+        val shownTextArgb = if (shownConfig.markMode == WatermarkMode.Text) shownConfig.textColor or 0xFF000000.toInt() else null
+        val selectionColor = remember(accentText, neutralText, shownTextArgb) {
+            resolveSelectionChromeColor(accentText, neutralText, shownTextArgb)
+        }
+        // Under-strokes and filled-surface edge: the original light black halos under the accent,
+        // a strong inverse halo under the neutral chrome so it reads on a photo of its own lightness.
+        val selectionHalo = remember(selectionColor, accentText) {
+            resolveSelectionChromeHalo(selectionColor, accentText)
+        }
+        // Content on a filled chrome surface (transforming handle, snapped HUD): `on-accent` as
+        // before, or `surface` (the inverse of `ink`) once the chrome is neutral.
+        val onSelectionColor = if (selectionColor == accentText) MaterialTheme.colorScheme.onPrimary else chromeColor
         val isRepeatOverlay = shownOverlay.tileMode == WatermarkTileMode.REPEAT
         val isSingleOverlay = !isRepeatOverlay && shownOverlay.alpha > 0.01f && !isTextBlank
         val renderedSize = activeRaster?.let { raster?.first?.textSize }
@@ -636,9 +672,13 @@ internal fun InteractiveOverlayPreview(
         } else {
             0f
         }
+        // Over the remove target the dragged watermark shrinks and fades. The shrink is scale
+        // (ADR-0044-D2): under Reduced and Off it stays at full size and only the fade marks the
+        // arm, with the target's own `danger` state and the remove-zone haptic.
+        val trashTravel = motionAllowsTravel(motionPolicy)
         val trashVisualScale by animateFloatAsState(
-            targetValue = if (overTrash && !isRepeatOverlay) 0.72f else 1f,
-            animationSpec = tween(fadeMs),
+            targetValue = if (trashTravel && overTrash && !isRepeatOverlay) 0.72f else 1f,
+            animationSpec = if (trashTravel) tween(fadeMs) else snap(),
         )
         val trashVisualAlpha by animateFloatAsState(
             targetValue = if (overTrash && !isRepeatOverlay) 0.45f else 1f,
@@ -674,55 +714,158 @@ internal fun InteractiveOverlayPreview(
         }
         val singleFrame: RotatedSelectionFrame? = liveSingleFrame.takeIf { selected != null }
         val hudFrame: RotatedSelectionFrame? = liveSingleFrame.takeIf { transforming || (gestureMultiTransform && !isRepeatOverlay) }
+        // UI refresh 5-0 (ADR-0040-A3 / A4): tell the editor stage when a Single watermark is
+        // selected and let it move that watermark one step through the same offset commit a
+        // finished drag makes (host Session offset + one non-draft paint). Reporting and that one
+        // commit only: gestures, drafts, hit-testing and the selection itself are untouched.
+        val selectionSink = LocalStageSelectionSink.current
+        if (selectionSink != null) {
+            val nudgeable = selected != null && isSingleOverlay && interaction.watermarkGestures &&
+                !dragging && !transforming && draft == null
+            val frameForSink by rememberUpdatedState(singleFrame)
+            val zoomForSink by rememberUpdatedState(zoom)
+            val panForSink by rememberUpdatedState(pan)
+            val boxForSink by rememberUpdatedState(box)
+            SideEffect { selectionSink.single = nudgeable }
+            DisposableEffect(selectionSink) {
+                // Presses faster than the overlay shows each commit build on the previous step.
+                val origin = StageNudgeOrigin()
+                val nudge: (Float, Float) -> Boolean = nudge@{ dx, dy ->
+                    val o = currentOverlay
+                    val size = currentPhotoSize
+                    val config = current.config
+                    if (selected == null || dragging || transforming || draft != null || !current.watermarkGestures) return@nudge false
+                    if (o.tileMode == WatermarkTileMode.REPEAT || o.alpha <= .01f || size.width <= 0 || size.height <= 0) return@nudge false
+                    if (config.markMode == WatermarkMode.Text && config.text.isBlank()) return@nudge false
+                    val shown = Offset(o.offsetX, o.offsetY)
+                    val from = origin.start(current.identity, shown)
+                    val half = Offset(o.logicalWidth / 2f, o.logicalHeight / 2f)
+                    val center = Offset(from.x * size.width, from.y * size.height) + half
+                    val moved = clampSingleWatermarkCenter(
+                        center = center + Offset(dx * size.width, dy * size.height),
+                        photoSize = size,
+                        contentWidth = o.contentWidth,
+                        contentHeight = o.contentHeight,
+                        degree = config.degree,
+                    )
+                    val x = (moved.x - half.x) / size.width
+                    val y = (moved.y - half.y) / size.height
+                    // At the edge the clamp leaves it where it is: nothing to commit.
+                    if (abs(x - from.x) > 1e-6f || abs(y - from.y) > 1e-6f) {
+                        origin.committed(shown, Offset(x, y))
+                        currentCommit(x, y)
+                    }
+                    true
+                }
+                val frame: () -> Rect? = frame@{
+                    val f = frameForSink ?: return@frame null
+                    val b = boxForSink
+                    if (b.width <= 0) return@frame null
+                    val c = Offset(b.width / 2f, b.height / 2f)
+                    val corners = listOf(f.topLeftCanvas, f.topRightCanvas, f.bottomLeftCanvas, f.bottomRightCanvas)
+                        .map { (it - c) * zoomForSink + c + panForSink }
+                    Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
+                }
+                selectionSink.nudge = nudge
+                selectionSink.frame = frame
+                onDispose {
+                    if (selectionSink.nudge === nudge) {
+                        selectionSink.nudge = null
+                        selectionSink.frame = null
+                        selectionSink.single = false
+                    }
+                }
+            }
+        }
+        // Reset view: the stage button, and the host's ⌘0 / Ctrl+0 through the selection sink (UI
+        // refresh 5-Z). Back to the full view over the reset duration, keeping the selection; false
+        // when the view is already full or a gesture or a reset runs.
+        fun resetView(): Boolean {
+            if (dragging || transforming || resetting || (zoom == 1f && pan == Offset.Zero)) return false
+            val fromZoom = zoom
+            val fromPan = pan
+            resetting = true
+            resetJob = scope.launch {
+                try {
+                    animate(0f, 1f, animationSpec = tween(resetMs, easing = FastOutSlowInEasing)) { value, _ ->
+                        zoom = fromZoom + (1f - fromZoom) * value
+                        pan = fromPan * (1f - value)
+                    }
+                    zoom = 1f; pan = Offset.Zero
+                } finally { resetting = false }
+            }
+            return true
+        }
+        if (selectionSink != null) {
+            val resetNow: () -> Boolean = { resetView() }
+            val latestReset by rememberUpdatedState(resetNow)
+            DisposableEffect(selectionSink) {
+                val reset: () -> Boolean = { latestReset() }
+                selectionSink.resetView = reset
+                onDispose { if (selectionSink.resetView === reset) selectionSink.resetView = null }
+            }
+        }
         Column(Modifier.fillMaxSize()) {
             // Keep controls outside the photo and reserve their height across selection changes.
-            Row(Modifier.fillMaxWidth().height(PreviewToolbarHeight).background(MaterialTheme.colorScheme.surface),
+            // UI refresh 4C: drawn with the kit's Stage tools (filled IconButtons in two fixed slots,
+            // Reset view · Done, each named in its own tooltip; Stage page: they appear and go at once).
+            // Still above the photo (ADR-0040-A1's phone part is off); what shows them, what enables
+            // them and what they do are unchanged.
+            Row(Modifier.fillMaxWidth().height(PreviewToolbarHeight),
                 horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp)) {
-                    androidx.compose.animation.AnimatedVisibility(selected != null, enter = fadeIn(tween(fadeMs)), exit = fadeOut(tween(fadeMs))) {
-                        val label = stringResource(Res.string.preview_selection_done)
-                        TooltipBox(positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                            tooltip = { PlainTooltip { Text(stringResource(Res.string.preview_selection_done_hint)) } }, state = rememberTooltipState()) {
-                            IconButton(onClick = { selected = null }, enabled = selected != null && !dragging && !transforming && draft == null,
-                                modifier = Modifier.size(48.dp).testTag("previewSelectionDone")) {
-                                Icon(painterResource(Res.drawable.ic_preview_done), label, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                }
-                Box(Modifier.size(48.dp)) {
-                    androidx.compose.animation.AnimatedVisibility(zoom != 1f || pan != Offset.Zero || resetting,
-                        enter = fadeIn(tween(fadeMs)), exit = fadeOut(tween(fadeMs))) {
-                        val label = stringResource(Res.string.preview_reset_view)
-                        TooltipBox(positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                            tooltip = { PlainTooltip { Text(stringResource(Res.string.preview_reset_view_hint)) } }, state = rememberTooltipState()) {
-                            IconButton(onClick = {
-                                val fromZoom = zoom
-                                val fromPan = pan
-                                resetting = true
-                                resetJob = scope.launch {
-                                    try {
-                                        animate(0f, 1f, animationSpec = tween(resetMs, easing = FastOutSlowInEasing)) { value, _ ->
-                                            zoom = fromZoom + (1f - fromZoom) * value
-                                            pan = fromPan * (1f - value)
-                                        }
-                                        zoom = 1f; pan = Offset.Zero
-                                    } finally { resetting = false }
-                                }
-                            }, enabled = !dragging && !transforming && !resetting,
-                                modifier = Modifier.size(48.dp).testTag("previewResetView")) {
-                                Icon(painterResource(Res.drawable.ic_preview_fit), label, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-                    }
-                }
+                EwmStageTools(
+                    showReset = zoom != 1f || pan != Offset.Zero || resetting,
+                    showDone = selected != null,
+                    reset = {
+                        EwmIconButton(
+                            EwmIcons.ResetView,
+                            stringResource(Res.string.preview_reset_view),
+                            onClick = { resetView() },
+                            modifier = Modifier.testTag("previewResetView"),
+                            variant = EwmIconButtonVariant.Filled,
+                            enabled = !dragging && !transforming && !resetting,
+                            // The host's ⌘0 / Ctrl+0, as the toolbar tooltips show theirs (ADR-0046-D12).
+                            shortcut = selectionSink?.resetViewShortcut,
+                        )
+                    },
+                    done = {
+                        EwmIconButton(
+                            EwmIcons.Check,
+                            stringResource(Res.string.preview_selection_done),
+                            onClick = { selected = null },
+                            modifier = Modifier.testTag("previewSelectionDone"),
+                            variant = EwmIconButtonVariant.Filled,
+                            enabled = selected != null && !dragging && !transforming && draft == null,
+                        )
+                    },
+                )
             }
             // The sticker panel refits this surface while it opens, frame by frame: rebase the pan
             // onto the new fit (no-op while unzoomed) instead of leaving a blank band behind.
             fun fittedFor(size: IntSize) = computeFittedImageRect(
                 size.width.toFloat(), size.height.toFloat(), photo.width.toFloat(), photo.height.toFloat(),
             )
+            // Phone shell stage (UI refresh 4-0): report the photo's on-screen rect for the crop marks.
+            // Read-only reporting; gestures, fit and layout are unchanged.
+            val photoFrameSink = LocalStagePhotoFrameSink.current
+            if (photoFrameSink != null) {
+                DisposableEffect(photoFrameSink, photo) {
+                    val read: () -> Rect? = {
+                        fittedFor(box)?.let { f ->
+                            val cx = box.width / 2f
+                            val cy = box.height / 2f
+                            Rect(
+                                Offset((f.left - cx) * zoom + cx + pan.x, (f.top - cy) * zoom + cy + pan.y),
+                                Offset((f.left + f.width - cx) * zoom + cx + pan.x, (f.top + f.height - cy) * zoom + cy + pan.y),
+                            )
+                        }
+                    }
+                    photoFrameSink.reader = read
+                    onDispose { if (photoFrameSink.reader === read) photoFrameSink.reader = null }
+                }
+            }
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().testTag("previewGestureSurface")
+                .then(if (photoFrameSink != null) Modifier.onGloballyPositioned { photoFrameSink.surface = it } else Modifier)
                 .onSizeChanged { size ->
                     if (pan != Offset.Zero) {
                         pan = rebasedViewPan(pan, zoom, fittedFor(box), fittedFor(size))
@@ -756,19 +899,7 @@ internal fun InteractiveOverlayPreview(
                                             val sy = fit.height / photo.height.coerceAtLeast(1)
                                             translate(fit.left, fit.top) {
                                                 scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) {
-                                                    drawWatermarkTiles(
-                                                        cell = drawOverlay.cell,
-                                                        tileMode = drawOverlay.tileMode,
-                                                        destWidth = photo.width.toFloat(),
-                                                        destHeight = photo.height.toFloat(),
-                                                        offsetX = drawOverlay.offsetX,
-                                                        offsetY = drawOverlay.offsetY,
-                                                        alpha = drawOverlay.alpha,
-                                                        tileWidth = drawOverlay.logicalWidth,
-                                                        tileHeight = drawOverlay.logicalHeight,
-                                                        drawWidth = drawOverlay.drawWidth,
-                                                        drawHeight = drawOverlay.drawHeight,
-                                                    )
+                                                    drawOverlayTiles(drawOverlay, photo.width.toFloat(), photo.height.toFloat())
                                                 }
                                             }
                                         }
@@ -785,9 +916,9 @@ internal fun InteractiveOverlayPreview(
                                 right = fit.left + fit.width,
                                 bottom = fit.top + fit.height,
                             ) {
-                                val guideHalo = Color.Black.copy(alpha = 0.30f)
+                                val guideHalo = selectionHalo.guide
                                 val guideFill = selectionColor.copy(alpha = 0.88f)
-                                val guideHaloW = 2.dp.toPx() / zoom
+                                val guideHaloW = (2.dp + selectionHalo.extraWidth).toPx() / zoom
                                 val guideW = 1.dp.toPx() / zoom
                                 if (snapX) {
                                     val cx = fit.left + fit.width / 2f
@@ -804,12 +935,21 @@ internal fun InteractiveOverlayPreview(
                         val hit = selected
                         if (hit != null && fit != null && shownOverlay.alpha > 0.01f && !isTextBlank) {
                             if (shownOverlay.tileMode == WatermarkTileMode.REPEAT) {
-                                // Whole-layer: hairline + corner ticks; no handles on canvas.
+                                // Whole-layer: hairline + corner ticks; no handles on canvas. Same
+                                // under-stroke as the single frame so it reads on light and gold content.
+                                val contrastHalo = selectionHalo.line
+                                val tickHalo = selectionHalo.mark
                                 val stroke = Stroke(width = 1.dp.toPx() / zoom)
                                 val left = fit.left
                                 val top = fit.top
                                 val right = fit.left + fit.width
                                 val bottom = fit.top + fit.height
+                                drawRect(
+                                    contrastHalo,
+                                    Offset(left, top),
+                                    Size(fit.width, fit.height),
+                                    style = Stroke(width = (2.2.dp + selectionHalo.extraWidth).toPx() / zoom),
+                                )
                                 drawRect(
                                     selectionColor.copy(alpha = 0.6f),
                                     Offset(left, top),
@@ -818,7 +958,10 @@ internal fun InteractiveOverlayPreview(
                                 )
                                 val tick = 12.dp.toPx() / zoom
                                 val tickW = 1.5.dp.toPx() / zoom
+                                val tickHaloW = (2.5.dp + selectionHalo.extraWidth).toPx() / zoom
                                 fun corner(x0: Float, y0: Float, dx: Float, dy: Float) {
+                                    drawLine(tickHalo, Offset(x0, y0), Offset(x0 + dx, y0), strokeWidth = tickHaloW, cap = StrokeCap.Square)
+                                    drawLine(tickHalo, Offset(x0, y0), Offset(x0, y0 + dy), strokeWidth = tickHaloW, cap = StrokeCap.Square)
                                     drawLine(selectionColor, Offset(x0, y0), Offset(x0 + dx, y0), strokeWidth = tickW)
                                     drawLine(selectionColor, Offset(x0, y0), Offset(x0, y0 + dy), strokeWidth = tickW)
                                 }
@@ -827,8 +970,8 @@ internal fun InteractiveOverlayPreview(
                                 corner(left, bottom, tick, -tick)
                                 corner(right, bottom, -tick, -tick)
                             } else if (frame != null) {
-                                val contrastHalo = Color.Black.copy(alpha = 0.34f)
-                                val bracketHalo = Color.Black.copy(alpha = 0.42f)
+                                val contrastHalo = selectionHalo.line
+                                val bracketHalo = selectionHalo.mark
                                 val topLeftLocal = Offset(
                                     frame.centerCanvas.x - frame.halfW,
                                     frame.centerCanvas.y - frame.halfH,
@@ -842,9 +985,9 @@ internal fun InteractiveOverlayPreview(
                                     8.dp.toPx() / zoom,
                                     min(frame.halfW, frame.halfH) * 0.45f,
                                 )
-                                val haloW = 2.2.dp.toPx() / zoom
+                                val haloW = (2.2.dp + selectionHalo.extraWidth).toPx() / zoom
                                 val lineW = 1.dp.toPx() / zoom
-                                val tickHaloW = 3.dp.toPx() / zoom
+                                val tickHaloW = (3.dp + selectionHalo.extraWidth).toPx() / zoom
                                 val tickW = 2.dp.toPx() / zoom
                                 rotate(degrees = frame.degree, pivot = frame.centerCanvas) {
                                     drawRect(contrastHalo, topLeftLocal, frameSize, style = Stroke(width = haloW))
@@ -866,7 +1009,7 @@ internal fun InteractiveOverlayPreview(
                                     cornerBracket(rectLeft, rectBottom, tick, -tick)
                                     if (transforming) {
                                         val cross = 5.dp.toPx() / zoom
-                                        val crossHaloW = 2.dp.toPx() / zoom
+                                        val crossHaloW = (2.dp + selectionHalo.extraWidth).toPx() / zoom
                                         val crossW = 1.dp.toPx() / zoom
                                         drawLine(
                                             bracketHalo,
@@ -942,6 +1085,7 @@ internal fun InteractiveOverlayPreview(
                             fun snapEnterPhotoPx(): Float = 5.dp.toPx() * photo.width / fit.width / zoom
                             fun snapExitPhotoPx(): Float = 9.dp.toPx() * photo.width / fit.width / zoom
                             fun hitAt(position: Offset): PreviewCellHit? {
+                                if (!current.watermarkGestures) return null
                                 if (startOverlay.alpha <= .01f ||
                                     (config.markMode == WatermarkMode.Text && config.text.isBlank())
                                 ) return null
@@ -1001,7 +1145,8 @@ internal fun InteractiveOverlayPreview(
                             val down = firstDown
                             val wasSelected = selected != null
                             var activeTarget: PreviewCellHit? = if (repeat) {
-                                selected?.let { it.copy(origin = origin + Offset(it.column * cellSize.width, it.row * cellSize.height)) }
+                                selected?.takeIf { current.watermarkGestures }
+                                    ?.let { it.copy(origin = origin + Offset(it.column * cellSize.width, it.row * cellSize.height)) }
                             } else {
                                 hitAt(down.position)
                                     ?: currentEvent.changes.filter { it.pressed }.firstNotNullOfOrNull { hitAt(it.position) }
@@ -1089,7 +1234,7 @@ internal fun InteractiveOverlayPreview(
                                                     if (!repeat) {
                                                         val snap = snapWatermarkDegree(config.degree + rawRotation, angleSnapped)
                                                         if (snap.snapped && !angleSnapped) {
-                                                            currentHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            currentHaptic.perform(EwmHapticEvent.Snap)
                                                         }
                                                         angleSnapped = snap.snapped
                                                         snap.degree
@@ -1128,7 +1273,7 @@ internal fun InteractiveOverlayPreview(
                                                             hitRadiusPx = 42.dp.toPx(),
                                                         )
                                                         if (nextOverTrash && !overTrash) {
-                                                            currentHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            currentHaptic.perform(EwmHapticEvent.RemoveZoneEnter)
                                                         }
                                                         overTrash = nextOverTrash
                                                     } else {
@@ -1149,7 +1294,7 @@ internal fun InteractiveOverlayPreview(
                                                             exitThresholdPx = snapExitPhotoPx(),
                                                         )
                                                         if ((snapPos.snappedX && !snapX) || (snapPos.snappedY && !snapY)) {
-                                                            currentHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            currentHaptic.perform(EwmHapticEvent.Snap)
                                                         }
                                                         snapX = snapPos.snappedX
                                                         snapY = snapPos.snappedY
@@ -1253,11 +1398,12 @@ internal fun InteractiveOverlayPreview(
                     SelectionHandle(
                         center = transformAt,
                         tag = "previewSelectionRotate",
-                        icon = painterResource(Res.drawable.ic_func_angle),
+                        // Guide 06 / Stage: the handle's glyph is the set's `rotate` (one clockwise arc).
+                        icon = rememberVectorPainter(EwmIcons.Rotate.forSize(14.dp)),
                         description = stringResource(Res.string.preview_transform_handle),
                         container = if (transforming) selectionColor else chromeColor.copy(alpha = 0.92f),
-                        border = selectionColor,
-                        tint = if (transforming) MaterialTheme.colorScheme.onPrimary else selectionColor,
+                        border = if (transforming) selectionHalo.filledBorder else selectionColor,
+                        tint = if (transforming) onSelectionColor else selectionColor,
                         iconSize = 14.dp,
                         modifier = Modifier.align(AbsoluteAlignment.TopLeft),
                         gestureLocked = dragging,
@@ -1310,7 +1456,7 @@ internal fun InteractiveOverlayPreview(
                                     }
                                     val snap = snapWatermarkDegree(transformRawDegree, angleSnapped)
                                     if (snap.snapped && !angleSnapped) {
-                                        currentHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        currentHaptic.perform(EwmHapticEvent.Snap)
                                     }
                                     angleSnapped = snap.snapped
                                     val nextSize = (transformStartSize * (dist / transformStartDist))
@@ -1361,10 +1507,10 @@ internal fun InteractiveOverlayPreview(
                     val maxCornerY = viewCorners.maxOf { it.y }
                     val sizePct = (hudSizeRatio * 100f).roundToInt()
                     val deg = hudDegree.roundToInt().let { d -> (d % 360).let { if (it > 180) it - 360 else it } }
-                    val hudShape = RoundedCornerShape(EwmTheme.shapes.chipRadiusDp)
+                    val hudShape = RoundedCornerShape(EwmTheme.radius.radiusSm)
                     val hudBg = if (angleSnapped) selectionColor.copy(alpha = 0.94f) else chromeColor.copy(alpha = 0.94f)
-                    val hudBorder = if (angleSnapped) selectionColor else selectionColor.copy(alpha = 0.85f)
-                    val hudTextColor = if (angleSnapped) MaterialTheme.colorScheme.onPrimary else selectionColor
+                    val hudBorder = if (angleSnapped) selectionHalo.filledBorder else selectionColor.copy(alpha = 0.85f)
+                    val hudTextColor = if (angleSnapped) onSelectionColor else selectionColor
                     Layout(
                         content = {
                             Text(
@@ -1404,59 +1550,22 @@ internal fun InteractiveOverlayPreview(
                     }
                 }
                 if (showTrashZone && !isRepeatOverlay) {
-                    val trashScale by animateFloatAsState(
-                        targetValue = if (overTrash) 1.12f else 1f,
-                        animationSpec = tween(fadeMs),
-                    )
-                    val trashBg by animateColorAsState(
-                        targetValue = if (overTrash) MaterialTheme.colorScheme.error else chromeColor.copy(alpha = 0.92f),
-                        animationSpec = tween(fadeMs),
-                    )
-                    val trashBorder by animateColorAsState(
-                        targetValue = if (overTrash) MaterialTheme.colorScheme.error else Color.White.copy(alpha = 0.24f),
-                        animationSpec = tween(fadeMs),
-                    )
-                    val trashContent by animateColorAsState(
-                        targetValue = if (overTrash) MaterialTheme.colorScheme.onError else Color.White.copy(alpha = 0.92f),
-                        animationSpec = tween(fadeMs),
-                    )
-                    val trashShape = RoundedCornerShape(EwmTheme.shapes.chipRadiusDp)
+                    // UI refresh 4C: the kit's remove target (Stage page: `selected` ground with
+                    // `danger` icon and label while over, `dur-fast`). Same place as before: its
+                    // centre must stay inside the hit circle `isInBottomTrashZone` tests (40 up, r 42).
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 16.dp)
+                            .padding(bottom = EwmTheme.space.space16)
                             .zIndex(3f)
                             .testTag("previewDragTrashZone"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .height(40.dp)
-                                .graphicsLayer {
-                                    scaleX = trashScale
-                                    scaleY = trashScale
-                                }
-                                .clip(trashShape)
-                                .background(trashBg, trashShape)
-                                .border(1.dp, trashBorder, trashShape)
-                                .padding(horizontal = 16.dp)
-                                .then(if (overTrash) Modifier.testTag("previewDragTrashArmed") else Modifier),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.ic_template_list_item_remove),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = trashContent,
-                            )
-                            Text(
-                                text = stringResource(Res.string.preview_drag_to_delete),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = trashContent,
-                                maxLines = 1,
-                            )
-                        }
+                        EwmStageRemoveTarget(
+                            label = stringResource(Res.string.preview_drag_to_delete),
+                            over = overTrash,
+                            modifier = if (overTrash) Modifier.testTag("previewDragTrashArmed") else Modifier,
+                        )
                     }
                 }
                 if (renderFailed) Text(
@@ -1492,7 +1601,7 @@ private fun SelectionHandle(
     val transformState = rememberUpdatedState(onTransform)
     val transformEndState = rememberUpdatedState(onTransformEnd)
     val placedTopLeft = remember { PlacedOffsetRef() }
-    val handleShape = RoundedCornerShape(EwmTheme.shapes.chipRadiusDp)
+    val handleShape = RoundedCornerShape(EwmTheme.radius.radiusSm)
     Box(
         modifier
             .zIndex(2f)

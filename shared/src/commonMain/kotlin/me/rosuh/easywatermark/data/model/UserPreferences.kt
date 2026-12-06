@@ -9,18 +9,12 @@ data class UserPreferences(
      * Missing DataStore key reads as false so upgrades move to Photo Picker (P0).
      */
     val preferInAppGallery: Boolean = false,
-    /**
-     * ADR-0027: Content editor theme follows the currently selected photo.
-     * Default **on** (missing key → true).
-     */
-    val followPhoto: Boolean = true,
 ) {
     companion object {
         val DEFAULT = UserPreferences(
             outputFormat = ImageFormat.JPEG,
             compressLevel = 80,
             preferInAppGallery = false,
-            followPhoto = true,
         )
     }
 }

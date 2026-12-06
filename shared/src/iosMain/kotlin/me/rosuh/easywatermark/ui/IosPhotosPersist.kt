@@ -4,6 +4,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
+import me.rosuh.easywatermark.session.ExportErrorCodes
 import kotlin.coroutines.resume
 
 /**
@@ -15,6 +16,15 @@ import kotlin.coroutines.resume
 /** J5: Photos save edge adapter — not a Swift product type. */
 internal fun interface IosPhotosSaveEdge {
     fun save(bytes: ByteArray, onComplete: (success: Boolean, message: String?) -> Unit)
+
+    companion object {
+        /**
+         * The failure message by which the edge reports that Photos access was not granted:
+         * `ImageExportError.photoLibraryAccessDenied.errorDescription` in iosApp's ImageExport.swift
+         * (keep the two in step). Any other failure is not an authorization error.
+         */
+        const val ACCESS_DENIED_MESSAGE: String = "Photo library access was not granted."
+    }
 }
 
 /** Result of applying Photos persistence after Session render successes. */
@@ -27,7 +37,21 @@ internal data class PhotosPersistBatchResult(
     val persistedPaths: Set<String> = emptySet(),
     /** Per-item Photos failure messages (order of failed Photos attempts). */
     val photosFailureMessages: List<String> = emptyList(),
+    /** Render paths Photos refused because access was not granted ([IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE]). */
+    val accessDeniedPaths: Set<String> = emptySet(),
 )
+
+/**
+ * The export failure code of a render at [outPath] that did not reach Photos: the permission
+ * reason only when the edge reported an authorization error for it, else the storage reason
+ * (guide 11's "保存时出现存储问题…": unreadable export bytes, a failed Photos write).
+ */
+internal fun photosPersistFailureCode(outPath: String?, result: PhotosPersistBatchResult?): String =
+    if (outPath != null && result != null && outPath in result.accessDeniedPaths) {
+        ExportErrorCodes.PERMISSION
+    } else {
+        ExportErrorCodes.PERSISTENCE
+    }
 
 /**
  * For each Session render success, load encoded bytes and **await** Photos save.
@@ -46,6 +70,7 @@ internal suspend fun persistRenderSuccessesToPhotos(
     }
     val persistedPaths = alreadyPersistedPaths.toMutableSet()
     val failures = mutableListOf<String>()
+    val denied = mutableSetOf<String>()
     for (info in images) {
         // A submitted PhotoKit write must finish; cancellation stops the next submission.
         if (shouldStop()) break
@@ -61,6 +86,7 @@ internal suspend fun persistRenderSuccessesToPhotos(
             persistedPaths += ref
         } else {
             failures += message ?: "Photos save failed"
+            if (message == IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE) denied += ref
         }
     }
     return PhotosPersistBatchResult(
@@ -68,6 +94,7 @@ internal suspend fun persistRenderSuccessesToPhotos(
         persistedCount = persistedPaths.size,
         persistedPaths = persistedPaths,
         photosFailureMessages = failures,
+        accessDeniedPaths = denied,
     )
 }
 

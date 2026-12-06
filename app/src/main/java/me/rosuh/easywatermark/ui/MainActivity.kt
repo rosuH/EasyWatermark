@@ -15,8 +15,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.SystemBarStyle
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -38,7 +35,6 @@ import android.net.Uri
 import androidx.core.content.IntentCompat
 import me.rosuh.easywatermark.utils.FileUtils
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,69 +43,57 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.copy_failed
 import me.rosuh.easywatermark.shared.generated.resources.copy_success
-import me.rosuh.easywatermark.shared.generated.resources.dev_comment
 import me.rosuh.easywatermark.shared.generated.resources.dialog_cancel_exist_confirm
-import me.rosuh.easywatermark.shared.generated.resources.dialog_content_exist_confirm
-import me.rosuh.easywatermark.ui.compose.EwmConfirmDialog
-import me.rosuh.easywatermark.shared.generated.resources.dialog_export_to_gallery
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_done
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_cd_progress
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_failed
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_partial
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_done_success
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_progress
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_exporting
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_destination_album
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_filename_policy_android
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_counts
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import me.rosuh.easywatermark.shared.generated.resources.dialog_exit_body
+import me.rosuh.easywatermark.shared.generated.resources.dialog_exit_confirm
+import me.rosuh.easywatermark.shared.generated.resources.dialog_exit_title
+import me.rosuh.easywatermark.shared.generated.resources.toast_open_image_failed
+import me.rosuh.easywatermark.shared.generated.resources.toast_share_failed
+import me.rosuh.easywatermark.shared.generated.resources.toast_view_failed
+import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
+import me.rosuh.easywatermark.ui.kit.overlays.EwmToastHost
+import me.rosuh.easywatermark.ui.kit.overlays.EwmToastKind
+import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
+import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_success_where
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_generic
-import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_cancelled
-import me.rosuh.easywatermark.shared.generated.resources.dialog_title_exist_confirm
 import me.rosuh.easywatermark.shared.generated.resources.recovery_mode_closed
 import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.shared.generated.resources.store_not_found
-import me.rosuh.easywatermark.shared.generated.resources.tips_confirm_dialog
 import org.jetbrains.compose.resources.stringResource as cmpStringResource
 import androidx.core.os.BuildCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.MyApp
-import android.widget.Toast
-import androidx.compose.runtime.Composable
 import me.rosuh.easywatermark.BuildConfig
 import me.rosuh.easywatermark.data.model.toEditorSelectionUi
-import me.rosuh.easywatermark.ui.about.AboutDevCard
 import me.rosuh.easywatermark.ui.about.AboutScreen
-import me.rosuh.easywatermark.ui.about.AboutScreenIcons
-import me.rosuh.easywatermark.ui.editorLayoutClass
-import me.rosuh.easywatermark.ui.usesLargeScreenDialog
 import me.rosuh.easywatermark.ui.about.AboutViewModel
 import me.rosuh.easywatermark.ui.about.OpenSourceOverlayHost
 import me.rosuh.easywatermark.utils.ktx.openLink
 import me.rosuh.easywatermark.utils.ktx.toUri
 import me.rosuh.easywatermark.utils.ktx.uriFromExportResultData
-import androidx.compose.ui.layout.ContentScale
-import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.ui.compose.GalleryDialog
-import me.rosuh.easywatermark.ui.image.ProductAsyncImage
-import me.rosuh.easywatermark.ui.image.ProductThumb
-import me.rosuh.easywatermark.ui.save.SaveExportSheetShell
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
+import me.rosuh.easywatermark.ui.export.EditorExportAction
+import me.rosuh.easywatermark.ui.export.EditorExportBinding
+import me.rosuh.easywatermark.ui.export.EditorExportDestination
+import me.rosuh.easywatermark.ui.export.EditorExportPanel
+import me.rosuh.easywatermark.ui.export.editorExportItems
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 @BuildCompat.PrereleaseSdkCheck
@@ -197,9 +181,9 @@ class MainActivity : ComponentActivity() {
         try {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText(text, text))
-            Toast.makeText(this, sharedString(Res.string.copy_success), Toast.LENGTH_SHORT).show()
+            AndroidToasts.show(this, sharedString(Res.string.copy_success), EwmToastKind.Success)
         } catch (e: Exception) {
-            Toast.makeText(this, sharedString(Res.string.copy_failed), Toast.LENGTH_SHORT).show()
+            AndroidToasts.show(this, sharedString(Res.string.copy_failed), EwmToastKind.Failure)
         }
     }
 
@@ -222,37 +206,43 @@ class MainActivity : ComponentActivity() {
         // Port of the legacy MainActivity activity_recovery branch (ADR-0016).
         if (MyApp.recoveryMode) {
             setContent {
-                AppTheme {
-                    Surface(modifier = Modifier.fillMaxSize()) {
-                        RecoveryScreen(
-                            crashInfo = crashStackTrace(),
-                            onCopy = { copyCrashInfo(crashStackTrace()) },
-                            onSendEmail = {
-                                viewModel.extraCrashInfo(this@MainActivity, crashStackTrace())
-                            },
-                            onTelegram = { this@MainActivity.openLink("https://t.me/rosuh") },
-                            onStore = {
-                                this@MainActivity.openLink(
-                                    Uri.parse("market://details?id=me.rosuh.easywatermark")
-                                ) {
-                                    Toast.makeText(
-                                        this@MainActivity,
-                                        sharedString(Res.string.store_not_found),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            onCloseRecovery = {
-                                (application as MyApp).launchSuccess()
-                                Toast.makeText(
+                // ADR-0042-D4: bars follow the recovery screen like every other screen.
+                AppTheme(chromeHost = remember { ActivitySystemBars(this@MainActivity) }) {
+                    // The page paints its own `surface` edge to edge and hosts its toasts. Recovery
+                    // needs only this Activity and the stored trace, nothing of the product's state
+                    // or dependency graph: that may be what crashes (RecoveryIsolationSourceTest).
+                    val report = remember { RecoveryReport.build(crashStackTrace()) }
+                    RecoveryScreen(
+                        crashInfo = report,
+                        onCopy = { copyCrashInfo(report) },
+                        onSendEmail = {
+                            RecoveryReport.sendByEmail(this@MainActivity, report)
+                        },
+                        onTelegram = { this@MainActivity.openLink("https://t.me/rosuh") },
+                        onStore = {
+                            this@MainActivity.openLink(
+                                Uri.parse("market://details?id=me.rosuh.easywatermark")
+                            ) {
+                                AndroidToasts.show(
                                     this@MainActivity,
-                                    sharedString(Res.string.recovery_mode_closed),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                recreate()
+                                    sharedString(Res.string.store_not_found),
+                                    EwmToastKind.Failure,
+                                )
                             }
-                        )
-                    }
+                        },
+                        onCloseRecovery = {
+                            (application as MyApp).launchSuccess()
+                            // recreate() tears this content down at once: the note goes to the
+                            // platform toast, which outlives the activity.
+                            AndroidToasts.detachAll()
+                            AndroidToasts.show(
+                                this@MainActivity,
+                                sharedString(Res.string.recovery_mode_closed),
+                            )
+                            recreate()
+                        },
+                        toasts = rememberAndroidToastHost(),
+                    )
                 }
             }
             return
@@ -269,34 +259,23 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(
                 compositionLocalOf<WindowSizeClass> { error("SizeClass not present") } provides calculateWindowSizeClass(
                     this
-                )
+                ),
+                // ADR-0044-D10: the window's haptics (guide 05 table), read by kit and editor.
+                me.rosuh.easywatermark.ui.haptics.LocalEwmHaptics provides androidx.compose.ui.platform.LocalView.current.let { view ->
+                    remember(view) { me.rosuh.easywatermark.platform.AndroidEwmHaptics(view) }
+                },
             ) {
-                // ADR-0027: wallpaper MY = system available ∧ follow-wallpaper pref (reactive).
+                // ADR-0027: wallpaper accent = system available ∧ follow-wallpaper pref (reactive).
                 var wallpaperDynamicOn by remember {
                     mutableStateOf(dynamicColorCapability.isAvailable())
                 }
-                AppTheme(dynamicColor = wallpaperDynamicOn) {
+                // ADR-0042-D4: transparent edge-to-edge bars whose icons follow the screen on
+                // top (each screen reports through EwmScreenTheme), not the root theme.
+                AppTheme(
+                    dynamicColor = wallpaperDynamicOn,
+                    chromeHost = remember { ActivitySystemBars(this@MainActivity) },
+                ) {
                     me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy(motionPolicy) {
-                    val surfaceColor = MaterialTheme.colorScheme.surface
-                    val isDark = surfaceColor.luminance() < 0.5f
-
-                    // 设置系统UI为透明系统栏
-                    SideEffect {
-                        val transparent = Color.Transparent.toArgb()
-                        enableEdgeToEdge(
-                            statusBarStyle = if (isDark) {
-                                SystemBarStyle.dark(transparent)
-                            } else {
-                                SystemBarStyle.light(transparent, Color.Black.toArgb())
-                            },
-                            navigationBarStyle = if (isDark) {
-                                SystemBarStyle.dark(transparent)
-                            } else {
-                                SystemBarStyle.light(transparent, Color.Black.toArgb())
-                            }
-                        )
-                    }
-
                     // Shared Launch/Editor/About apply [Modifier.safeDrawingPadding] themselves
                     // (CMP-safe immersive). Scaffold must not double-apply safeDrawing insets.
                     Scaffold(
@@ -345,6 +324,10 @@ class MainActivity : ComponentActivity() {
                                         viewModel.launchScreenUiStateFlow.value.uiState,
                                     ),
                                 )
+                            // Leaving the editor by any path closes its export: the next batch opens without it.
+                            LaunchedEffect(productRoute) {
+                                if (productRoute == ProductShellNav.Route.Launch) showSaveSheet = false
+                            }
                             val aboutReturn by viewModel.launchScreenUiStateFlow
                                 .map { ProductShellNav.routeFromLaunchUi(it.aboutReturnUiState) }
                                 .collectAsStateWithLifecycle(
@@ -383,6 +366,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             val context = LocalContext.current
+                            // Toast page: the window's one toast host (see EwmToastHost below).
+                            val toasts = rememberAndroidToastHost()
                             // P2: templates collected only while the template sheet is open.
                             var templateSheetOpen by remember { mutableStateOf(false) }
                             val templates by produceState(
@@ -397,12 +382,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
+                            // The photos the last export ran on: its result shows for that batch only.
+                            var exportRanOn by remember { mutableStateOf<List<me.rosuh.easywatermark.data.model.MediaRef>?>(null) }
                             val doExport: () -> Unit = {
                                 // Export always reads live Session list (mutable jobState/result).
-                                viewModel.saveImage(
-                                    context.contentResolver,
-                                    viewModel.launchScreenUiStateFlow.value.selectedImageList,
-                                )
+                                val batch = viewModel.launchScreenUiStateFlow.value.selectedImageList
+                                exportRanOn = batch.map { it.uri }
+                                viewModel.saveImage(context.contentResolver, batch)
                             }
 
                             // Export port returns MediaRef; convert at the Android Intent edge.
@@ -430,7 +416,12 @@ class MainActivity : ComponentActivity() {
                                     try {
                                         context.startActivity(intent)
                                     } catch (e: SecurityException) {
-                                        Toast.makeText(context, "Share error with ${e.message}", Toast.LENGTH_SHORT).show()
+                                        Log.w(TAG, "share failed", e)
+                                        AndroidToasts.show(
+                                            context,
+                                            sharedString(Res.string.toast_share_failed),
+                                            EwmToastKind.Failure,
+                                        )
                                     }
                                 }
                             }
@@ -444,7 +435,12 @@ class MainActivity : ComponentActivity() {
                                     try {
                                         context.startActivity(intent)
                                     } catch (e: ActivityNotFoundException) {
-                                        Toast.makeText(context, e.message, Toast.LENGTH_SHORT).show()
+                                        Log.w(TAG, "no viewer for the export", e)
+                                        AndroidToasts.show(
+                                            context,
+                                            sharedString(Res.string.toast_view_failed),
+                                            EwmToastKind.Failure,
+                                        )
                                     }
                                 }
                             }
@@ -456,6 +452,54 @@ class MainActivity : ComponentActivity() {
                                 if (permissions) {
                                     currentDoExport()
                                 }
+                            }
+                            // The editor draws the export itself (phone Sheet, inspector page) from this.
+                            // Changes twice per export: the editor does not recompose on every photo.
+                            val exportRunning by remember(viewModel) {
+                                viewModel.saveExportUiState.map { it.isSaving }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(viewModel.saveExportUiState.value.isSaving)
+                            // Photos still being added: an export now would miss them.
+                            val pickerImporting by viewModel.pickerImporting.collectAsStateWithLifecycle()
+                            val startExport: () -> Unit = {
+                                if (!viewModel.pickerImporting.value &&
+                                    viewModel.launchScreenUiStateFlow.value.selectedImageList.isNotEmpty()
+                                ) {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        doExport()
+                                    } else {
+                                        permissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                    }
+                                }
+                            }
+                            val exportBinding = EditorExportBinding(
+                                open = showSaveSheet,
+                                running = exportRunning,
+                                onDismiss = {
+                                    if (!viewModel.saveExportUiState.value.isSaving) showSaveSheet = false
+                                },
+                                onCancel = { viewModel.cancelExport() },
+                            ) {
+                                // P1: export job ticks recompose the export alone, not the editor.
+                                val job by viewModel.saveExportUiState.collectAsStateWithLifecycle()
+                                val images = viewModel.launchScreenUiStateFlow.value.selectedImageList
+                                val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJobState(job, images.size)
+                                val hasOutputs = currentOutputUris().isNotEmpty()
+                                EditorExportPanel(
+                                    recovery = recovery,
+                                    items = editorExportItems(images, running = job.isSaving, finished = job.isFinished),
+                                    format = userPreferences.outputFormat,
+                                    quality = userPreferences.compressLevel,
+                                    destination = EditorExportDestination.Album,
+                                    onFormatChange = { viewModel.updateOutputFormat(it) },
+                                    onQualityChange = { viewModel.updateOutputQuality(it) },
+                                    onExport = startExport,
+                                    onCancel = { viewModel.cancelExport() },
+                                    onRetryFailed = startExport,
+                                    share = EditorExportAction(recovery.canShare && hasOutputs, shareExports),
+                                    view = EditorExportAction(job.isFinished && hasOutputs, openFirstExport),
+                                    startEnabled = !pickerImporting,
+                                    ranOn = exportRanOn,
+                                )
                             }
                             val pickMultipleMedia =
                                 rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
@@ -528,32 +572,35 @@ class MainActivity : ComponentActivity() {
                                 viewModel.process(Action.DialogDismiss(false))
                             }
 
-                            if (showEditorExitConfirm) {
-                                // Product olive confirm (same tokens as template use/delete).
-                                EwmConfirmDialog(
-                                    onDismissRequest = { showEditorExitConfirm = false },
-                                    title = cmpStringResource(Res.string.dialog_title_exist_confirm),
-                                    text = cmpStringResource(Res.string.dialog_content_exist_confirm),
-                                    confirmLabel = cmpStringResource(Res.string.tips_confirm_dialog),
-                                    dismissLabel = cmpStringResource(
-                                        Res.string.dialog_cancel_exist_confirm,
-                                    ),
-                                    properties = DialogProperties(
-                                        dismissOnBackPress = false,
-                                        dismissOnClickOutside = false,
-                                    ),
-                                    onConfirm = {
-                                        showEditorExitConfirm = false
-                                        viewModel.resetJobStatus()
-                                        viewModel.onBackPressed()
-                                    },
-                                )
+                            // Dialog page: opened inside the editor, so always the dark set
+                            // (ADR-0042-D3); composed through its exit only. The scrim does
+                            // not close it; system back is Cancel.
+                            if (rememberEwmLayerComposed(showEditorExitConfirm)) {
+                                EwmScreenTheme(EwmColorMode.Dark) {
+                                    EwmDialog(
+                                        visible = showEditorExitConfirm,
+                                        onDismissRequest = { showEditorExitConfirm = false },
+                                        title = cmpStringResource(Res.string.dialog_exit_title),
+                                        text = cmpStringResource(Res.string.dialog_exit_body),
+                                        confirmText = cmpStringResource(Res.string.dialog_exit_confirm),
+                                        onConfirm = {
+                                            showEditorExitConfirm = false
+                                            viewModel.resetJobStatus()
+                                            viewModel.onBackPressed()
+                                        },
+                                        dismissText = cmpStringResource(
+                                            Res.string.dialog_cancel_exist_confirm,
+                                        ),
+                                    )
+                                }
                             }
 
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .imePadding(),
+                                    // The editor pads for the keyboard itself, inside the box it sizes the
+                                    // window by (AndroidEditorScreen): the keyboard never changes its layout class.
+                                    .then(if (productRoute == ProductShellNav.Route.Editor) Modifier else Modifier.imePadding()),
                             ) {
                                 ProductShellHost(
                                     route = productRoute,
@@ -566,8 +613,15 @@ class MainActivity : ComponentActivity() {
                                             // Shared Common LaunchScreen owns product layout/logo.
                                             // Keep animation flag local: stop logo before opening picker.
                                             var startLogoAnimation by remember { mutableStateOf(true) }
+                                            // ADR-0045: the saved watermark (null until DataStore has
+                                            // answered) is the backdrop; fonts and stickers resolve
+                                            // as the editor preview resolves them.
+                                            val savedWatermark by aboutViewModel.waterMark.collectAsStateWithLifecycle()
                                             LaunchScreen(
-                                                aboutIcon = SharedProductDrawables.aboutPainter(),
+                                                watermark = savedWatermark,
+                                                markAccess = rememberAndroidLaunchMarkAccess(),
+                                                // The in-app gallery covers this composed Launch.
+                                                obscured = showGalleryDialog,
                                                 startLogoAnimation = startLogoAnimation,
                                                 onPickImage = {
                                                     startLogoAnimation = false
@@ -582,7 +636,6 @@ class MainActivity : ComponentActivity() {
                                         }
                                         ProductShellNav.Route.Editor -> {
                                             AndroidEditorScreen(
-                                                followPhoto = userPreferences.followPhoto,
                                                 forcedBottomTab = storeChrome?.tab ?: 0,
                                                 forcedOptionIndex = storeChrome?.option ?: 0,
                                                 openTemplateSheetRequest = storeOpenTemplates,
@@ -590,11 +643,12 @@ class MainActivity : ComponentActivity() {
                                                 waterMark = editorWaterMark,
                                                 selectedImage = editorSelection.selected,
                                                 onUpdateUriFailed = { se ->
-                                                    Toast.makeText(
+                                                    Log.w(TAG, "cannot open image", se)
+                                                    AndroidToasts.show(
                                                         context,
-                                                        se.message ?: "Cannot open image",
-                                                        Toast.LENGTH_SHORT,
-                                                    ).show()
+                                                        sharedString(Res.string.toast_open_image_failed),
+                                                        EwmToastKind.Failure,
+                                                    )
                                                 },
                                                 onBack = {
                                                     showEditorExitConfirm = true
@@ -627,6 +681,7 @@ class MainActivity : ComponentActivity() {
                                                 onShowSaveDialog = {
                                                     showSaveSheet = true
                                                 },
+                                                export = exportBinding,
                                                 templates = templates,
                                                 onUseTemplate = { template ->
                                                     template.content?.let { viewModel.updateText(it) }
@@ -651,16 +706,15 @@ class MainActivity : ComponentActivity() {
                                             var followWallpaper by remember {
                                                 mutableStateOf(dynamicColorCapability.isFollowWallpaper())
                                             }
-                                            val aboutWidthDp = LocalConfiguration.current.screenWidthDp
-                                            AboutScreenAndroid(
-                                                versionName = BuildConfig.VERSION_NAME,
+                                            AboutScreen(
+                                                version = BuildConfig.VERSION_NAME,
+                                                rateUrl = ABOUT_URL_MARKET,
                                                 showBounds = wm?.enableBounds ?: false,
-                                                followWallpaperOn = followWallpaper,
-                                                followPhotoOn = userPreferences.followPhoto,
+                                                // ADR-0027-A3: the row shows only where the system offers dynamic colour.
+                                                followWallpaper = followWallpaper.takeIf {
+                                                    dynamicColorCapability.isSystemSupported()
+                                                },
                                                 preferInAppGallery = userPreferences.preferInAppGallery,
-                                                useLargeLayout = usesLargeScreenDialog(
-                                                    editorLayoutClass(aboutWidthDp.toFloat()),
-                                                ),
                                                 onBack = { viewModel.onBackPressed() },
                                                 onOpenLink = { url ->
                                                     this@MainActivity.openLink(url)
@@ -671,9 +725,6 @@ class MainActivity : ComponentActivity() {
                                                     aboutViewModel.toggleFollowWallpaper(enabled)
                                                     followWallpaper = enabled
                                                     wallpaperDynamicOn = dynamicColorCapability.isAvailable()
-                                                },
-                                                onToggleFollowPhoto = { enabled ->
-                                                    viewModel.setFollowPhoto(enabled)
                                                 },
                                                 onTogglePreferInAppGallery = { enabled ->
                                                     viewModel.setPreferInAppGallery(enabled)
@@ -689,8 +740,19 @@ class MainActivity : ComponentActivity() {
                                     onOpenLink = { url ->
                                         this@MainActivity.openLink(url)
                                     },
-                                    backIcon = SharedProductDrawables.backPainter(),
                                 )
+
+                                // Toast page: one host per window, `space-16` above the system
+                                // bars, in the colours of the screen on top.
+                                EwmTopScreenColors {
+                                    EwmToastHost(
+                                        toasts,
+                                        Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                                            .padding(bottom = EwmTheme.space.space16),
+                                    )
+                                }
                             }
 
                             if (showGalleryDialog) {
@@ -700,17 +762,34 @@ class MainActivity : ComponentActivity() {
                                     .collectAsStateWithLifecycle(
                                         initialValue = viewModel.launchScreenUiStateFlow.value.imageList,
                                     )
+                                // GalleryLoaded moves the session to GalleryDialog: until then the
+                                // MediaStore query has not answered (loading, not "no photos").
+                                val galleryLoaded by viewModel.launchScreenUiStateFlow
+                                    .map { it.uiState == LaunchScreenUiState.GalleryDialog }
+                                    .collectAsStateWithLifecycle(
+                                        initialValue = viewModel.launchScreenUiStateFlow.value.uiState ==
+                                            LaunchScreenUiState.GalleryDialog,
+                                    )
                                 Dialog(
                                     onDismissRequest = {
                                         appendPickedImages = false
                                         showGalleryDialog = false
                                         viewModel.process(Action.DialogDismiss(false))
                                     },
-                                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                                    // A full page: the window runs under both system bars and the
+                                    // page pads itself by the insets (GalleryDialog styles the bars).
+                                    properties = DialogProperties(
+                                        usePlatformDefaultWidth = false,
+                                        decorFitsSystemWindows = false,
+                                    ),
                                 ) {
                                     // Selection is local in the dialog (no per-tap list rebuild).
-                                    // Commit once on FAB dismiss via selectGallery.
+                                    // Commit once on Done via selectGallery.
                                     GalleryDialog(
+                                        // Dark from Launch and from the editor's Add images alike,
+                                        // like every product screen (ADR-0042-D3 as amended).
+                                        colorMode = EwmColorMode.Dark,
+                                        loading = !galleryLoaded,
                                         images = galleryImages,
                                         onLoadImages = {
                                             viewModel.process(
@@ -736,184 +815,6 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             }
-
-                            if (showSaveSheet) {
-                                // P1: export job ticks only recompose the save sheet, not Editor.
-                                val saveExportState by viewModel.saveExportUiState
-                                    .collectAsStateWithLifecycle()
-                                val exportImages =
-                                    viewModel.launchScreenUiStateFlow.value.selectedImageList
-                                val exportTotalCount = exportImages.size.coerceAtLeast(1)
-                                // D5: Session counts are source of truth (not host invent).
-                                val successCount = saveExportState.successCount
-                                    .coerceAtLeast(saveExportState.completedCount)
-                                val failureCount = saveExportState.failureCount
-                                val processedCount = saveExportState.processedCount
-                                    .coerceAtLeast(successCount + failureCount)
-                                val totalCount = saveExportState.totalCount
-                                    .takeIf { it > 0 } ?: exportImages.size
-                                val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJob(
-                                    isSaving = saveExportState.isSaving,
-                                    isFinished = saveExportState.isFinished,
-                                    successCount = successCount,
-                                    failureCount = failureCount,
-                                    processedCount = processedCount,
-                                    totalCount = totalCount.coerceAtLeast(exportTotalCount),
-                                )
-                                val resultSummaryText = when {
-                                    recovery.isExporting -> cmpStringResource(
-                                        Res.string.dialog_save_export_progress,
-                                        recovery.processedCount,
-                                        recovery.totalCount.coerceAtLeast(1),
-                                    )
-                                    recovery.isCancelled ->
-                                        cmpStringResource(Res.string.dialog_save_error_cancelled)
-                                    recovery.isAllSuccess ->
-                                        cmpStringResource(
-                                            Res.string.dialog_save_export_done_success,
-                                            recovery.successCount,
-                                            recovery.totalCount.coerceAtLeast(1),
-                                        )
-                                    recovery.isFinished && recovery.successCount > 0 && recovery.failureCount > 0 ->
-                                        cmpStringResource(
-                                            Res.string.dialog_save_export_done_partial,
-                                            recovery.successCount,
-                                            recovery.totalCount.coerceAtLeast(1),
-                                            recovery.failureCount,
-                                        )
-                                    recovery.isFinished && recovery.successCount == 0 ->
-                                        cmpStringResource(
-                                            Res.string.dialog_save_export_done_failed,
-                                            recovery.totalCount.coerceAtLeast(1),
-                                        )
-                                    else -> "${recovery.successCount}/${recovery.totalCount.coerceAtLeast(1)}"
-                                }
-                                val statusCd = if (recovery.isExporting) {
-                                    cmpStringResource(
-                                        Res.string.dialog_save_export_cd_progress,
-                                        recovery.processedCount,
-                                        recovery.totalCount.coerceAtLeast(1),
-                                        recovery.successCount,
-                                        recovery.failureCount,
-                                    )
-                                } else {
-                                    cmpStringResource(
-                                        Res.string.dialog_save_export_cd_done,
-                                        recovery.processedCount
-                                            .coerceAtLeast(recovery.successCount + recovery.failureCount),
-                                        recovery.successCount,
-                                        recovery.failureCount,
-                                        recovery.totalCount.coerceAtLeast(1),
-                                    )
-                                }
-                                val destinationLine = cmpStringResource(
-                                    Res.string.dialog_save_destination_album,
-                                )
-                                val filenamePolicyLine = cmpStringResource(
-                                    Res.string.dialog_save_filename_policy_android,
-                                )
-                                // Icon counts: structured ints (total/success/fail). No Processed prose.
-                                // Visible cancellation/failure, without Saved-to-destination prose.
-                                val exportCountTotal =
-                                    if (recovery.isExporting || recovery.isFinished) {
-                                        recovery.totalCount.coerceAtLeast(exportImages.size.coerceAtLeast(1))
-                                    } else {
-                                        0
-                                    }
-                                val exportCountSuccess =
-                                    if (recovery.isExporting || recovery.isFinished) recovery.successCount else 0
-                                val exportCountFailure =
-                                    if (recovery.isExporting || recovery.isFinished) recovery.failureCount else 0
-                                val countsLine = if (exportCountTotal > 0) {
-                                    cmpStringResource(
-                                        Res.string.dialog_save_export_counts,
-                                        exportCountTotal,
-                                        exportCountSuccess,
-                                        exportCountFailure,
-                                    )
-                                } else {
-                                    ""
-                                }
-                                val outcomeDetailLine = when {
-                                    recovery.isCancelled ->
-                                        cmpStringResource(Res.string.dialog_save_error_cancelled)
-                                    recovery.isAllFailed ->
-                                        cmpStringResource(Res.string.dialog_save_error_generic)
-                                    else -> ""
-                                }
-                                // Pack ticks into one int so thumbnails recompose on each export step.
-                                val exportTick =
-                                    saveExportState.processedCount * 10 +
-                                        successCount * 100 +
-                                        failureCount * 1000 +
-                                        (if (saveExportState.isSaving) 1 else 0) +
-                                        (if (saveExportState.isFinished) 2 else 0)
-                                val exportWidthDp = LocalConfiguration.current.screenWidthDp
-                                val canShareOutputs = recovery.canShare && currentOutputUris().isNotEmpty()
-                                SaveExportSheetAndroid(
-                                    imageCount = exportImages.size,
-                                    images = exportImages,
-                                    selectedFormatLabel = userPreferences.outputFormat,
-                                    quality = userPreferences.compressLevel,
-                                    useLargeDialog = usesLargeScreenDialog(
-                                        editorLayoutClass(exportWidthDp.toFloat()),
-                                    ),
-                                    resultSummaryText = resultSummaryText,
-                                    statusContentDescription = statusCd,
-                                    destinationLine = destinationLine,
-                                    filenamePolicyLine = filenamePolicyLine,
-                                    countsLine = countsLine,
-                                    outcomeDetailLine = outcomeDetailLine,
-                                    exportTotalCount = exportCountTotal,
-                                    exportSuccessCount = exportCountSuccess,
-                                    exportFailureCount = exportCountFailure,
-                                    primaryActionLabel = when {
-                                        saveExportState.isSaving -> cmpStringResource(Res.string.dialog_save_exporting)
-                                        canShareOutputs -> cmpStringResource(Res.string.share)
-                                        else -> cmpStringResource(Res.string.dialog_export_to_gallery)
-                                    },
-                                    primaryActionEnabled = !saveExportState.isSaving,
-                                    showOpenGallery = saveExportState.isFinished &&
-                                        currentOutputUris().isNotEmpty(),
-                                    isExporting = recovery.isExporting,
-                                    showCancelButton = recovery.showCancel,
-                                    showRetryFailedButton = recovery.showRetryFailed,
-                                    exportTick = exportTick,
-                                    onDismiss = {
-                                        if (!saveExportState.isSaving) showSaveSheet = false
-                                    },
-                                    onFormatClick = { newFormat ->
-                                        viewModel.updateOutputFormat(newFormat)
-                                    },
-                                    onQualityChange = { q ->
-                                        viewModel.updateOutputQuality(q)
-                                    },
-                                    onCancelClick = { viewModel.cancelExport() },
-                                    onRetryFailedClick = {
-                                        if (exportImages.isEmpty()) return@SaveExportSheetAndroid
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                            doExport()
-                                        } else {
-                                            permissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                        }
-                                    },
-                                    onExportClick = {
-                                        if (canShareOutputs) {
-                                            shareExports()
-                                        } else {
-                                            if (exportImages.isEmpty()) {
-                                                return@SaveExportSheetAndroid
-                                            }
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                doExport()
-                                            } else {
-                                                permissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                            }
-                                        }
-                                    },
-                                    onOpenGalleryClick = openFirstExport,
-                                )
-                            }
                         }
                     }
                     } // ProvideMotionPolicy
@@ -921,80 +822,6 @@ class MainActivity : ComponentActivity() {
             } // CompositionLocalProvider WindowSizeClass
         } // setContent
     }
-}
-
-/**
- * Android edge for the shared About shell: resources, URL routing, and legacy animated logo.
- * Kept private in this file so there is no standalone app About wrapper type.
- */
-@Composable
-private fun AboutScreenAndroid(
-    versionName: String,
-    showBounds: Boolean,
-    followWallpaperOn: Boolean,
-    followPhotoOn: Boolean,
-    preferInAppGallery: Boolean,
-    onBack: () -> Unit,
-    onOpenLink: (String) -> Unit,
-    onOpenSource: () -> Unit,
-    onToggleBounds: (Boolean) -> Unit,
-    onToggleFollowWallpaper: (Boolean) -> Unit,
-    onToggleFollowPhoto: (Boolean) -> Unit,
-    onTogglePreferInAppGallery: (Boolean) -> Unit,
-    useLargeLayout: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    AboutScreen(
-        versionName = versionName,
-        showBounds = showBounds,
-        showFollowWallpaperSwitch = true,
-        followWallpaperOn = followWallpaperOn,
-        onToggleFollowWallpaper = onToggleFollowWallpaper,
-        followPhotoOn = followPhotoOn,
-        onToggleFollowPhoto = onToggleFollowPhoto,
-        icons = AboutScreenIcons(
-            back = SharedProductDrawables.backPainter(),
-            version = SharedProductDrawables.versionPainter(),
-            rating = SharedProductDrawables.ratePainter(),
-            feedback = SharedProductDrawables.feedbackPainter(),
-            updateLog = SharedProductDrawables.updateLogPainter(),
-            openSource = SharedProductDrawables.openSourcePainter(),
-            privacyZh = SharedProductDrawables.privacyZhPainter(),
-            privacyEn = SharedProductDrawables.privacyEnPainter(),
-        ),
-        developerCard = AboutDevCard(
-            title = "Developed with ♥ by rosu",
-            description = cmpStringResource(Res.string.dev_comment),
-            avatar = SharedProductDrawables.avatarDevPainter(),
-        ),
-        designerCard = AboutDevCard(
-            title = "Designed with ♥ by tovi",
-            description = "A Designer.",
-            avatar = SharedProductDrawables.avatarToviPainter(),
-        ),
-        onBack = onBack,
-        onVersion = { onOpenLink(ABOUT_URL_RELEASES) },
-        onRate = { onOpenLink(ABOUT_URL_MARKET) },
-        onFeedback = { onOpenLink(ABOUT_URL_ISSUES) },
-        onUpdateLog = { onOpenLink(ABOUT_URL_RELEASES) },
-        onOpenSource = onOpenSource,
-        onPrivacyZh = { onOpenLink(ABOUT_URL_PRIVACY_ZH) },
-        onPrivacyEn = { onOpenLink(ABOUT_URL_PRIVACY_EN) },
-        onDeveloper = { onOpenLink(ABOUT_URL_DEV) },
-        onDesigner = { onOpenLink(ABOUT_URL_DESIGNER) },
-        onToggleBounds = onToggleBounds,
-        showPreferInAppGallerySwitch = true,
-        preferInAppGallery = preferInAppGallery,
-        onTogglePreferInAppGallery = onTogglePreferInAppGallery,
-        useLargeLayout = useLargeLayout,
-        modifier = modifier,
-        logo = { logoModifier ->
-            me.rosuh.easywatermark.ui.AboutPageLogo(
-                modifier = logoModifier,
-                animate = true,
-            )
-        },
-    )
 }
 
 /** Permissions to request when opening the in-app gallery (not Photo Picker). */
@@ -1033,102 +860,5 @@ private fun hasReadableMediaAccess(
     }
 }
 
-// About URL edges (byte-identical to former AboutScreen.kt constants).
-private const val ABOUT_URL_RELEASES = "https://github.com/rosuH/EasyWatermark/releases/"
+// About's rating row hands over to the store app (the other About links are AboutLinks).
 private const val ABOUT_URL_MARKET = "market://details?id=me.rosuh.easywatermark"
-private const val ABOUT_URL_ISSUES = "https://github.com/rosuH/EasyWatermark/issues/new"
-private const val ABOUT_URL_PRIVACY_ZH = "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy_zh-CN.md"
-private const val ABOUT_URL_PRIVACY_EN = "https://github.com/rosuH/EasyWatermark/blob/master/PrivacyPolicy.md"
-private const val ABOUT_URL_DEV = "https://github.com/rosuH"
-private const val ABOUT_URL_DESIGNER = "https://tovi.fun/"
-
-/**
- * Android edge for the shared save/export sheet: Coil URI thumbs + per-item jobState
- * Progress overlay. Export/share/MediaStore/permission stay on the Activity call site. */
-@Composable
-private fun SaveExportSheetAndroid(
-    imageCount: Int,
-    images: List<me.rosuh.easywatermark.data.model.ImageInfo> = emptyList(),
-    selectedFormatLabel: ImageFormat,
-    quality: Int,
-    resultSummaryText: String,
-    primaryActionLabel: String,
-    primaryActionEnabled: Boolean = true,
-    showOpenGallery: Boolean = true,
-    isExporting: Boolean = false,
-    showCancelButton: Boolean = false,
-    showRetryFailedButton: Boolean = false,
-    statusContentDescription: String = resultSummaryText,
-    destinationLine: String = "",
-    filenamePolicyLine: String = "",
-    countsLine: String = "",
-    outcomeDetailLine: String = "",
-    exportTotalCount: Int = 0,
-    exportSuccessCount: Int = 0,
-    exportFailureCount: Int = 0,
-    useLargeDialog: Boolean = false,
-    /** Recomposition tick while exporting (processedCount / isSaving / isFinished). */
-    exportTick: Int = 0,
-    onDismiss: () -> Unit,
-    onFormatClick: (newFormat: ImageFormat) -> Unit,
-    onQualityChange: (Int) -> Unit,
-    onExportClick: () -> Unit,
-    onCancelClick: (() -> Unit)? = null,
-    onRetryFailedClick: (() -> Unit)? = null,
-    onOpenGalleryClick: () -> Unit,
-) {
-    // Prefer migrate SaveExportSheetShell (fixed-height thumbs). Branch-era
-    // itemAspectRatio waterfall API was not taken in conflict resolution.
-    SaveExportSheetShell(
-        items = images,
-        selectedFormat = selectedFormatLabel,
-        quality = quality,
-        useLargeDialog = useLargeDialog,
-        exportListSubtitle = resultSummaryText,
-        imageCount = imageCount,
-        primaryActionLabel = primaryActionLabel,
-        primaryActionEnabled = primaryActionEnabled,
-        showOpenGallery = showOpenGallery,
-        isExporting = isExporting,
-        showCancelButton = showCancelButton,
-        onCancelClick = onCancelClick,
-        showRetryFailedButton = showRetryFailedButton,
-        onRetryFailedClick = onRetryFailedClick,
-        statusContentDescription = statusContentDescription,
-        destinationLine = destinationLine,
-        filenamePolicyLine = filenamePolicyLine,
-        countsLine = countsLine,
-        outcomeDetailLine = outcomeDetailLine,
-        exportTotalCount = exportTotalCount,
-        exportSuccessCount = exportSuccessCount,
-        exportFailureCount = exportFailureCount,
-        itemKey = { it.uri.value },
-        onDismiss = onDismiss,
-        onFormatClick = onFormatClick,
-        onQualityChange = onQualityChange,
-        onExportClick = onExportClick,
-        onOpenGalleryClick = onOpenGalleryClick,
-    ) { info, thumbnailModifier ->
-        // exportTick invalidates this leaf so mutated [ImageInfo.jobState] is re-read. Do not
-        // remember a stale JobState across ticks — but also avoid extra work for stable Success.
-        @Suppress("UNUSED_VARIABLE")
-        val tick = exportTick
-        me.rosuh.easywatermark.ui.save.ExportProgressOverlay(
-            jobState = info.jobState,
-            modifier = thumbnailModifier,
-        ) {
-            // ADR-0028: ProductThumb → MediaStore Fetcher (never bare full-URI Coil decode).
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val thumbPx = with(density) { 72.dp.roundToPx() }.coerceIn(
-                ProductThumb.UI_THUMB_MAX_EDGE,
-                256,
-            )
-            ProductAsyncImage(
-                thumb = ProductThumb(ref = info.uri, maxEdgePx = thumbPx),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}

@@ -1,7 +1,7 @@
 context platform=ios
 open me.rosuh.easywatermark.ios
 press id="store-seed-editor"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible" 90000
+wait "id=\"sharedComposeSaveButton\" visible" 90000
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
 press id="sharedComposeSaveButton"
@@ -11,5 +11,5 @@ wait "id=\"sharedComposeExportCounts\" label=\"Processed 1 · Succeeded 0 · Fai
 wait id="sharedComposeExportRetryFailed"
 press id="sharedComposeExportRetryFailed"
 wait "id=\"sharedComposeExportCounts\" label=\"Processed 1 · Succeeded 1 · Failed 0\" visible" 90000
-wait "id=\"sharedComposeExportPrimary\" label=\"Share, Share\" visible" 15000
+wait "id=\"sharedComposeExportPrimary\" label=\"Share\" visible" 15000
 close

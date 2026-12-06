@@ -1,103 +1,127 @@
 package me.rosuh.easywatermark.ui.theme
+
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
-val md_theme_light_primary = Color(0xFF6E5E00)
-val md_theme_light_onPrimary = Color(0xFFFFFFFF)
-val md_theme_light_primaryContainer = Color(0xFFFFE258)
-val md_theme_light_onPrimaryContainer = Color(0xFF211B00)
-val md_theme_light_secondary = Color(0xFF665E40)
-val md_theme_light_onSecondary = Color(0xFFFFFFFF)
-val md_theme_light_secondaryContainer = Color(0xFFEEE2BC)
-val md_theme_light_onSecondaryContainer = Color(0xFF211B04)
-val md_theme_light_tertiary = Color(0xFF43664F)
-val md_theme_light_onTertiary = Color(0xFFFFFFFF)
-val md_theme_light_tertiaryContainer = Color(0xFFC5ECCE)
-val md_theme_light_onTertiaryContainer = Color(0xFF002110)
-val md_theme_light_error = Color(0xFFBA1A1A)
-val md_theme_light_errorContainer = Color(0xFFFFDAD6)
-val md_theme_light_onError = Color(0xFFFFFFFF)
-val md_theme_light_onErrorContainer = Color(0xFF410002)
-val md_theme_light_background = Color(0xFFFFFBFF)
-val md_theme_light_onBackground = Color(0xFF1D1B16)
-val md_theme_light_outline = Color(0xFF7C7767)
-val md_theme_light_inverseOnSurface = Color(0xFFF6F0E7)
-val md_theme_light_inverseSurface = Color(0xFF32302A)
-val md_theme_light_inversePrimary = Color(0xFFE5C50E)
-val md_theme_light_surfaceTint = Color(0xFF6E5E00)
-val md_theme_light_outlineVariant = Color(0xFFCDC6B4)
-val md_theme_light_scrim = Color(0xFF000000)
-val md_theme_light_surface = Color(0xFFFFF9EF)
-val md_theme_light_onSurface = Color(0xFF1D1B16)
-val md_theme_light_surfaceVariant = Color(0xFFE9E2D0)
-val md_theme_light_onSurfaceVariant = Color(0xFF4B4739)
+/**
+ * Colour tokens of design system v21 (`docs/design/tokens.json`, `color.tokens`), one property
+ * per token. Two instances: [EwmDarkColors] and [EwmLightColors]. Read through
+ * [EwmTheme.colors]; `EwmDesignTokensTest` pins both instances to the vendored table.
+ *
+ * Tokens whose table value is a reference (`pressed` = `{selected}`, `focus` = `{accent-text}`,
+ * `ruler-tick` = `{line-strong}`) are derived getters, so a later override of the target (the
+ * Android wallpaper accent replaces `accent-text`) carries the alias with it.
+ */
+@Immutable
+class EwmColors(
+    val stage: Color,
+    val surface: Color,
+    val field: Color,
+    val hover: Color,
+    val selected: Color,
+    val line: Color,
+    val lineStrong: Color,
+    val ink: Color,
+    val ink2: Color,
+    val ink3: Color,
+    val accent: Color,
+    val accentHover: Color,
+    val accentPressed: Color,
+    val onAccent: Color,
+    val accentText: Color,
+    val textSelection: Color,
+    val danger: Color,
+    val success: Color,
+    val scrim: Color,
+    val cropMark: Color,
+    val launchFramedShade: Color,
+    val swatchEdge: Color,
+    val canvasUi: Color,
+    val canvasHalo: Color,
+    val presetWhite: Color,
+    val presetBlack: Color,
+    val presetAmber: Color,
+    val presetRed: Color,
+    val presetPink: Color,
+    val presetCyan: Color,
+    val presetGreen: Color,
+) {
+    /** `{selected}`: holding an option looks like the option once selected. */
+    val pressed: Color get() = selected
 
-// ---------------------------------------------------------------------------
-// Figma handoff tokens — 简单水印 EasyWatermark App (Community) preview_edit
-// Source: Heron export FILE_DATA named styles + node geometry (375×745 @1x)
-// ---------------------------------------------------------------------------
+    /** `{accent-text}`. */
+    val focus: Color get() = accentText
 
-/** brand — selected icons/labels, tab indicator, filmstrip stroke */
-val DesignBrand = Color(0xFFFFDE32)
+    /** `{line-strong}`. */
+    val rulerTick: Color get() = lineStrong
+}
 
-/** editor full-screen bg (olive-black, not pure Material dark) */
-val DesignEditorBg = Color(0xFF262611)
+/** The dark colour set (`暗场`): the editor always, other screens under a dark system setting. */
+val EwmDarkColors = EwmColors(
+    stage = Color(0xFF151515),
+    surface = Color(0xFF1F1F1F),
+    field = Color(0xFF2A2A2A),
+    hover = Color(0xFF333333),
+    selected = Color(0xFF3C3C3C),
+    line = Color(0xFF2E2E2E),
+    lineStrong = Color(0xFF787878),
+    ink = Color(0xFFF2F2F2),
+    ink2 = Color(0xFFA7A7A7),
+    ink3 = Color(0xFF757575),
+    accent = Color(0xFFFFB800),
+    accentHover = Color(0xFFF0AD00),
+    accentPressed = Color(0xFFDB9D00),
+    onAccent = Color(0xFF161616),
+    accentText = Color(0xFFFFB800),
+    textSelection = Color(0x59FFB800),
+    danger = Color(0xFFFF8274),
+    success = Color(0xFF5CCF8B),
+    scrim = Color(0xA8000000),
+    cropMark = Color(0xFF666666),
+    launchFramedShade = Color(0x00000000),
+    swatchEdge = Color(0x73FFFFFF),
+    canvasUi = Color(0xFFFFFFFF),
+    canvasHalo = Color(0x80000000),
+    presetWhite = Color(0xFFFFFFFF),
+    presetBlack = Color(0xFF000000),
+    presetAmber = Color(0xFFFFB800),
+    presetRed = Color(0xFFFF3535),
+    presetPink = Color(0xFFFF008A),
+    presetCyan = Color(0xFF00D1FF),
+    presetGreen = Color(0xFF1BFF3F),
+)
 
-/** selected function-chip fill */
-val DesignChipSelected = Color(0xFF2C2C14)
-
-/** export pill fill (top-bar CTA in alt frames) */
-val DesignExportPill = Color(0xFF3E3E1E)
-
-/** slider inactive track */
-val DesignSliderTrack = Color(0x24FFFFFF) // white @ 14%
-
-/** unselected icon/label (white @ 50%) */
-val DesignNeutralMuted = Color(0x80FFFFFF)
-
-/** hard UI radius (chips, filmstrip frame, export pill) */
-val DesignRadiusSm = 2
-
-/** tab selected background radius */
-val DesignRadiusTab = 8
-
-// Dark tokens aligned to design handoff (editor is the product surface)
-val md_theme_dark_primary = DesignBrand
-val md_theme_dark_onPrimary = DesignEditorBg
-val md_theme_dark_primaryContainer = DesignChipSelected
-val md_theme_dark_onPrimaryContainer = DesignBrand
-val md_theme_dark_secondary = Color(0xFFD1C6A1)
-val md_theme_dark_onSecondary = Color(0xFF363016)
-val md_theme_dark_secondaryContainer = DesignChipSelected
-val md_theme_dark_onSecondaryContainer = Color(0xFFEEE2BC)
-val md_theme_dark_tertiary = Color(0xFFA9D0B3)
-val md_theme_dark_onTertiary = Color(0xFF143723)
-val md_theme_dark_tertiaryContainer = Color(0xFF2B4E38)
-val md_theme_dark_onTertiaryContainer = Color(0xFFC4ECCE)
-val md_theme_dark_error = Color(0xFFFFB4A9)
-val md_theme_dark_errorContainer = Color(0xFF930006)
-val md_theme_dark_onError = Color(0xFF680003)
-val md_theme_dark_onErrorContainer = Color(0xFFFFDAD4)
-val md_theme_dark_background = DesignEditorBg
-val md_theme_dark_onBackground = Color(0xFFFCFEFD)
-val md_theme_dark_outline = Color(0xFF969080)
-val md_theme_dark_inverseOnSurface = DesignEditorBg
-val md_theme_dark_inverseSurface = Color(0xFFFCFEFD)
-val md_theme_dark_inversePrimary = Color(0xFF6E5D00)
-val md_theme_dark_surfaceTint = DesignBrand
-val md_theme_dark_outlineVariant = Color(0xFF4B4739)
-val md_theme_dark_scrim = Color(0xFF000000)
-val md_theme_dark_surface = DesignEditorBg
-val md_theme_dark_onSurface = Color(0xFFFCFEFD)
-val md_theme_dark_surfaceVariant = DesignChipSelected
-val md_theme_dark_onSurfaceVariant = DesignNeutralMuted
-
-val seed = DesignBrand
-val CustomColor1 = Color(0xFFD532E0)
-val light_CustomColor1 = Color(0xFFA600B1)
-val light_onCustomColor1 = Color(0xFFFFFFFF)
-val light_CustomColor1Container = Color(0xFFFFD6F9)
-val light_onCustomColor1Container = Color(0xFF37003B)
-val dark_CustomColor1 = Color(0xFFFFA9FC)
-val dark_onCustomColor1 = Color(0xFF590060)
-val dark_CustomColor1Container = Color(0xFF7E0088)
-val dark_onCustomColor1Container = Color(0xFFFFD6F9)
+/** The light colour set (`亮场`): screens outside the editor under a light system setting. */
+val EwmLightColors = EwmColors(
+    stage = Color(0xFFEBEBEB),
+    surface = Color(0xFFF8F8F8),
+    field = Color(0xFFECECEC),
+    hover = Color(0xFFE3E3E3),
+    selected = Color(0xFFD9D9D9),
+    line = Color(0xFFE0E0E0),
+    lineStrong = Color(0xFF808080),
+    ink = Color(0xFF161616),
+    ink2 = Color(0xFF5A5A5A),
+    ink3 = Color(0xFF888888),
+    accent = Color(0xFFFFB800),
+    accentHover = Color(0xFFF0AD00),
+    accentPressed = Color(0xFFDB9D00),
+    onAccent = Color(0xFF161616),
+    accentText = Color(0xFF7A4F00),
+    textSelection = Color(0x59FFB800),
+    danger = Color(0xFFB3261E),
+    success = Color(0xFF18763F),
+    scrim = Color(0x66000000),
+    cropMark = Color(0xFF858585),
+    launchFramedShade = Color(0x66000000),
+    swatchEdge = Color(0x79000000),
+    canvasUi = Color(0xFFFFFFFF),
+    canvasHalo = Color(0x80000000),
+    presetWhite = Color(0xFFFFFFFF),
+    presetBlack = Color(0xFF000000),
+    presetAmber = Color(0xFFFFB800),
+    presetRed = Color(0xFFFF3535),
+    presetPink = Color(0xFFFF008A),
+    presetCyan = Color(0xFF00D1FF),
+    presetGreen = Color(0xFF1BFF3F),
+)

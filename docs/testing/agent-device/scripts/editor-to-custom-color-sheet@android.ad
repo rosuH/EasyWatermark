@@ -1,9 +1,13 @@
 context platform=android
+env COLOR="00D1FF"
 open me.rosuh.easywatermark.debug
-press label="Style"
-wait label="Color"
-press label="Color"
-wait "label=\"color picker\""
-press "label=\"color picker\""
-wait "label=\"color picker\""
+# Phone editor (UI refresh 4-Z): no colour sheet; the Color panel holds the picker and the hex value.
+press id="editorTool-color"
+wait id="colorSwatch-custom"
+wait id="editorPanel-color-picker"
+fill id="editorPanel-color-hex" "${COLOR}"
+keyboard return
+wait stable 300 3000
+# Review the synchronized screenshot: the custom well holds #00D1FF and is selected.
+wait id="colorSwatch-custom"
 close

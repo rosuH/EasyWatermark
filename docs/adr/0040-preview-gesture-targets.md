@@ -1,6 +1,6 @@
 # ADR-0040: Preview gesture targets and watermark editing
 
-Status: Accepted (interaction and physical iPhone implementation accepted by the owner on 2026-10-18).
+Status: Accepted (interaction and physical iPhone implementation accepted by the owner on 2026-10-18); **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner).
 
 ## Context
 
@@ -23,3 +23,34 @@ Research: [official product interaction evidence](https://github.com/rosuH/EasyW
 ## Acceptance
 
 Verify Android/iOS and Desktop shared behavior, target lock through pointer-count changes, rotated/scaled hits, view reset and photo switch, existing text-sheet Confirm/Cancel, REPEAT group transforms, CLAMP persistence/cancellation, current-font identity, real exported pixels and unchanged exports after view-only gestures. Run affected host checks plus Mode B from the final change range and provide device recordings. Owner Human Confirm is a separate final acceptance step; no automatic merge.
+
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
+
+An unsigned or rejected item below changes nothing: the accepted decision above stays in force for its subject, even where a signed item in another ADR touches the same subject. The decision bullets have no numbers, so items refer to them by position: bullet 2 is "Reset view and Done sit in a fixed, opaque 48 dp toolbar", and bullet 5 is "A first tap selects a text watermark/group". The rulings come from the EasyWatermark design system, version 21 (2026-11-29): guide 07 (editor: stage and desktop keys), guide 10 (accessibility), and the Stage, EditorPhonePlacing and EditorDesktopPlacing pages. Gesture targeting, selection semantics, drafts, commits and hit-testing (bullets 1, 3, 4 and 6–9) do not change.
+
+### Context: what is in force today
+
+- `InteractiveOverlayPreview` (`shared/.../ui/PreviewGestures.kt`) draws a 48 dp `surface` row (`PreviewToolbarHeight`) above the photo inside the preview area on every window size, with Done and Reset view end-aligned in two fixed 48 dp slots. `PreviewGestureUiTest` asserts that the reset button's bottom edge is at or above the photo's top edge.
+- The drag-to-remove target (`previewDragTrashZone`) is drawn over the photo, 16 dp above the bottom of the gesture surface. `isInBottomTrashZone` hit-tests it relative to that surface.
+- No keyboard input moves a watermark. ← / → switch photos only while the filmstrip has focus (`EditorPhotoStrip`). The watermark has no accessibility node or custom actions.
+- A second tap on a selected text watermark opens `WatermarkTextEditSheet`, a bottom sheet, at every window size (`EditorScreen`), even though inspector windows already have an inline text field.
+
+### Items
+
+- **0040-A1 — Where Reset view and Done sit** (R13). From bullet 2's toolbar, implemented as a row above the photo, to a placement that depends on the layout (ADR-0026 classes):
+  - Phone-stack windows: the controls take the filmstrip's slot under the stage. The filmstrip hides and keeps its space while either control shows.
+  - Inspector windows: the controls sit centred in a work band that is always reserved under the photo.
+  - Short windows (ADR-0026-A2): the controls take the filmstrip's place in the start-edge rail.
+
+  Behaviour does not change: when each control appears, Reset keeps the selection, Done clears it, the slots are fixed, and the reset motion is the same. *Open points:* (1) on phone-stack windows the filmstrip is unavailable while a watermark is selected or the view is zoomed, so switching photos first needs Done or Reset; the design system accepts this, and the owner should confirm it. (2) In compact short windows (ADR-0026-A3) the cell opens under the stage only when needed and the photo shrinks. That breaks bullet 2's "fixed slots prevent layout movement" for that class only. (3) The design system draws the two controls as filled icon buttons in the order Reset · Done. That reverses bullet 2's owner-approved "without filled containers" look, and it takes effect only if the visual baseline in ADR-0042 is signed. (4) The work band costs stage height on inspector windows even when it is empty; the design system accepts this so that the photo never moves when controls or hints appear.
+- **0040-A2 — The drag-to-remove target moves with them** (no sign-off row; design system Stage page). Depends on A1: if A1 is rejected there is no slot, and the target stays where it is. From a target drawn over the bottom of the photo to: during a single-watermark drag the remove target replaces Reset view / Done in the same slot as A1, so nothing is drawn over the photo. The design system implies this fork but leaves it out of its sign-off table. *Open point:* the target then lies outside the gesture surface (in the filmstrip slot, the rail or the work band). The drag must keep tracking a finger that leaves the surface, and the hit test must use the target's position in the window.
+- **0040-A3 — Desktop arrow keys move a selected Single watermark** (R14). New: on Desktop, while a Single (CLAMP) watermark is selected and focus is not in a text field or slider, each arrow key press moves it by 1% of the photo's width or height, or 10% with Shift. It is clamped like a drag, and ← / → do not switch photos while this applies. Each press is one CLAMP offset commit through the existing Session path, followed by one non-draft overlay paint. REPEAT selections do not respond to arrow keys. *Open points:* (1) key auto-repeat produces one commit per repeat; coalescing must not change the one-commit-per-step meaning. (2) The design system also gives the focused stage Enter (select / deselect), Esc (deselect) and ⌘0 / Ctrl+0 (reset view). These are not in the sign-off row and are not decided here.
+- **0040-A4 — Screen readers can move a selected Single watermark** (R14). New, on all three platforms: a selected Single watermark is exposed as one accessibility node ("Watermark, selected") with move up / down / left / right actions, using the same step and commit rule as A3. *Open points:* (1) today the watermark has no accessibility node, so a screen-reader user cannot select it in the first place; this item is useful only with a non-visual way to select it, which the design system gives as Enter on the focused stage. (2) The Stage and EditorDesktopPlacing pages also list "edit text" and "remove" actions, while guide 10 lists only those two in one place and the four moves in another. This item covers the four moves; the other two are for the owner to add or leave out.
+- **0040-A5 — Second tap on inspector windows focuses the text field** (no row of its own; related to R08 and R20). From bullet 5's "opens the existing WatermarkTextEditSheet" to: on inspector windows the second tap moves focus into the Content group's text field. On phone-stack windows it enters ADR-0043's text input state (0043-D7). The two-tap rule itself is unchanged (no double-tap deadline; drags and multi-touch never open editing). This item is the only decision on where the second tap leads. If it is unsigned, the second tap keeps opening the existing sheet on every window, whatever happens to ADR-0043-D7. Its phone half also needs ADR-0043-D7, which creates the input state; if D7 is rejected, phone-stack windows keep the sheet.
+
+### Consequences
+
+- **Code:** `InteractiveOverlayPreview` stops owning the toolbar row and the remove target. Both are placed by the editor layout (filmstrip slot, rail or work band), so `EditorScreen` and the design system's Stage take over that slot. Desktop key handling is added at the stage, with CLAMP commits going through the existing Session path. Accessibility semantics are added to the selection.
+- **Tests that pin today's behaviour:** `PreviewGestureUiTest` (`previewResetView` above the photo; `previewSelectionDone`; the 40 dp `previewDragTrashZone` chip that ADR-0041 also pins). New tests are needed for key steps, clamping and the accessibility actions.
+- **User-visible:** on phones the photo gains the 48 dp the toolbar used, and controls appear where the filmstrip was. On large windows they appear under the photo. Keyboard and screen-reader users can position a Single watermark.
+- **Migration:** none. View transform and selection still never enter Session, caches, export or preferences.

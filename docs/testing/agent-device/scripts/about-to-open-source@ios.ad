@@ -1,6 +1,6 @@
 context platform=ios
 open me.rosuh.easywatermark.ios --relaunch
-wait "id=\"launchPickImageButton\" label=\"Choose Images\" visible"
+wait "id=\"launchPickImageButton\" label=\"Choose images\" visible"
 wait absent id="sharedComposeSaveButton" 5000
 wait absent id="aboutBack" 5000
 press id="launchAboutButton"
@@ -12,7 +12,7 @@ press id="openSourceBack"
 wait label="Version"
 wait absent id="openSourceBack" 5000
 press id="aboutBack"
-wait "id=\"launchPickImageButton\" label=\"Choose Images\" visible"
+wait "id=\"launchPickImageButton\" label=\"Choose images\" visible"
 wait absent id="sharedComposeSaveButton" 5000
 wait absent id="aboutBack" 5000
 close

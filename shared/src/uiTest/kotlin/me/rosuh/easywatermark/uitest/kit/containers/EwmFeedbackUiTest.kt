@@ -1,0 +1,89 @@
+package me.rosuh.easywatermark.uitest.kit.containers
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertRangeInfoEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import me.rosuh.easywatermark.ui.icons.EwmIcons
+import me.rosuh.easywatermark.ui.kit.containers.EwmBusyMark
+import me.rosuh.easywatermark.ui.kit.containers.EwmEmptyState
+import me.rosuh.easywatermark.ui.kit.containers.EwmLinearProgress
+import me.rosuh.easywatermark.ui.theme.MotionPolicy
+import me.rosuh.easywatermark.uitest.kit.assertClickFires
+import me.rosuh.easywatermark.uitest.kit.runKitTest
+import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
+
+/** EmptyState and Progress. */
+@OptIn(ExperimentalTestApi::class)
+class EwmFeedbackUiTest {
+
+    @Test
+    fun emptyState_showsItsSentence_andItsOneAction_inEveryTheme() {
+        var adds = 0
+        runKitTestInEveryTheme(content = {
+            EwmEmptyState("No templates yet", icon = EwmIcons.TemplateList) {
+                Box(Modifier.testTag("add").size(80.dp, 32.dp).clickable { adds++ })
+            }
+        }) {
+            onNodeWithText("No templates yet").assertIsDisplayed()
+            onNodeWithTag("add").assertClickFires { adds }
+        }
+    }
+
+    @Test
+    fun emptyState_announcesPolitely_whenAsked() = runKitTest(content = {
+        EwmEmptyState("No matching fonts", icon = EwmIcons.Search, announce = true)
+    }) {
+        onNodeWithText("No matching fonts").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun determinate_exposesItsValue_andState_inEveryTheme() {
+        runKitTestInEveryTheme(motion = MotionPolicy.Off, content = {
+            Box(Modifier.width(320.dp)) {
+                EwmLinearProgress({ 2 / 3f }, Modifier.testTag("bar"), valueText = "2 / 3", contentDescription = "Export progress")
+            }
+        }) {
+            onNodeWithTag("bar")
+                .assertRangeInfoEquals(ProgressBarRangeInfo(2 / 3f, 0f..1f))
+                .assertContentDescriptionEquals("Export progress")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 / 3"))
+        }
+    }
+
+    @Test
+    fun indeterminate_andBusyMark_areIndeterminate_withTheirSentence() {
+        listOf(MotionPolicy.Off, MotionPolicy.Reduced).forEach { motion ->
+            runKitTestInEveryTheme(motion = motion, content = {
+                Box(Modifier.width(320.dp)) {
+                    androidx.compose.foundation.layout.Column {
+                        EwmLinearProgress(null, Modifier.testTag("bar"), contentDescription = "Loading system fonts…")
+                        EwmBusyMark("Importing fonts…", Modifier.testTag("busy"))
+                        EwmBusyMark("Loading font…", Modifier.testTag("mark"), showLabel = false)
+                    }
+                }
+            }) {
+                onNodeWithTag("bar").assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+                onNodeWithTag("busy")
+                    .assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+                    .assertContentDescriptionEquals("Importing fonts…")
+                onNodeWithTag("mark").assertContentDescriptionEquals("Loading font…")
+            }
+        }
+    }
+}
