@@ -335,6 +335,130 @@ class EwmSliderUiTest {
         }
     }
 
+    // Owner, 2026-12-06 on an iPhone: "seekbar 在拖动过程中很卡". Every drag began held by its own
+    // start value (and by a key it rested on), and each key was a wide dead band.
+
+    /** The legal value (0..100 by 1) under [x] of the control. */
+    private fun InjectionScope.valueAt(x: Float): Float = (x / width * 100f).roundToInt().coerceIn(0, 100).toFloat()
+
+    @Test
+    fun drag_followsTheFingerFromTheFirstFrame_notHeldByItsStartOrTheKeyItRestsOn() {
+        val haptics = RecordingSliderHaptics()
+        runKitTest(content = {
+            ProvideEwmHaptics(haptics) {
+                var v by remember { mutableFloatStateOf(50f) }
+                EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f, snapPoints = listOf(50f))
+            }
+        }) {
+            val node = onAllNodes(control).onFirst()
+            var expected = 0f
+            node.performTouchInput {
+                // Just past the touch slop: inside the arm distance, which a touch widens past the slop.
+                val x = xOf(50f) + viewConfiguration.touchSlop + 1.dp.toPx()
+                expected = valueAt(x)
+                down(Offset(xOf(50f), centerY))
+                moveTo(Offset(x, centerY))
+            }
+            assertTrue(expected > 50f)
+            assertEquals(expected, stateValue(), "the claiming frame already follows the finger")
+            // The small correction back towards the start is not pulled onto it (nor onto the key).
+            node.performTouchInput {
+                val x = xOf(50f) + 3.dp.toPx()
+                expected = valueAt(x)
+                moveTo(Offset(x, centerY))
+            }
+            assertTrue(expected > 50f)
+            assertEquals(expected, stateValue())
+            node.performTouchInput {
+                val x = xOf(50f) - 3.dp.toPx()
+                expected = valueAt(x)
+                moveTo(Offset(x, centerY))
+            }
+            assertTrue(expected < 50f)
+            assertEquals(expected, stateValue())
+            assertEquals(emptyList(), haptics.events)
+            node.performTouchInput { up() }
+        }
+    }
+
+    @Test
+    fun drag_startingOnAKey_doesNotHold_withAPointer() {
+        val haptics = RecordingSliderHaptics()
+        runKitTest(theme = KitTheme.DarkPointer, content = {
+            ProvideEwmHaptics(haptics) {
+                var v by remember { mutableFloatStateOf(20f) }
+                EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f, snapPoints = listOf(50f))
+            }
+        }) {
+            val node = onAllNodes(control).onFirst()
+            // The press is a tap: it lands on the key in reach.
+            node.performMouseInput { moveTo(Offset(xOf(50f) + 1.dp.toPx(), centerY)); press() }
+            assertEquals(50f, stateValue())
+            var expected = 0f
+            for (d in listOf(2, 3, 4)) {
+                node.performMouseInput {
+                    val x = xOf(50f) + d.dp.toPx()
+                    expected = valueAt(x)
+                    moveTo(Offset(x, centerY))
+                }
+                assertEquals(expected, stateValue(), "a drag that began on the key moves freely (+$d dp)")
+            }
+            assertTrue(expected > 50f)
+            node.performMouseInput { release() }
+            assertEquals(emptyList(), haptics.events)
+        }
+    }
+
+    @Test
+    fun drag_aCaughtKeyLetsGoOutsideTheRadius_andCatchesAgainOnReentry() {
+        val haptics = RecordingSliderHaptics()
+        runKitTest(content = {
+            ProvideEwmHaptics(haptics) {
+                var v by remember { mutableFloatStateOf(10f) }
+                EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f, snapPoints = listOf(50f))
+            }
+        }) {
+            val node = onAllNodes(control).onFirst()
+            val inside = EwmSliderSnapRadius - 1.dp
+            node.performTouchInput { down(Offset(xOf(10f), centerY)); moveTo(Offset(xOf(30f), centerY)) }
+            node.performTouchInput { moveTo(Offset(xOf(50f) - inside.toPx(), centerY)) }
+            assertEquals(50f, stateValue())
+            assertEquals(listOf(EwmHapticEvent.Snap), haptics.events)
+            // Just past the radius: the thumb follows the finger at once.
+            var expected = 0f
+            node.performTouchInput {
+                val x = xOf(50f) + (EwmSliderSnapRadius + 1.dp).toPx()
+                expected = valueAt(x)
+                moveTo(Offset(x, centerY))
+            }
+            assertTrue(expected > 50f)
+            assertEquals(expected, stateValue())
+            node.performTouchInput { moveTo(Offset(xOf(50f) + inside.toPx(), centerY)) }
+            assertEquals(50f, stateValue(), "re-entering lands exactly")
+            assertEquals(2, haptics.events.size, "and snaps once more")
+            node.performTouchInput { up() }
+            assertEquals(50f, stateValue())
+        }
+    }
+
+    @Test
+    fun tap_isNeverPulledToTheValueBeforeIt_butStillLandsOnAKeyInReach() = runKitTest(content = {
+        var v by remember { mutableFloatStateOf(30f) }
+        EwmSlider("大小", v, { v = it }, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..100f, snapPoints = listOf(70f))
+    }) {
+        val node = onAllNodes(control).onFirst()
+        var expected = 0f
+        node.performTouchInput {
+            val x = xOf(30f) + 3.dp.toPx()
+            expected = valueAt(x)
+            click(Offset(x, centerY))
+        }
+        assertTrue(expected > 30f)
+        assertEquals(expected, stateValue())
+        node.performTouchInput { click(Offset(xOf(70f) + 3.dp.toPx(), centerY)) }
+        assertEquals(70f, stateValue())
+    }
+
     // endregion
 
     private class RecordingSliderHaptics : EwmHaptics {

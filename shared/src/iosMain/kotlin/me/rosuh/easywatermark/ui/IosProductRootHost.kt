@@ -323,19 +323,40 @@ class IosProductRootHost(
     /** Once-per-generation timeline marks for first visible pixels / completed preview. */
     private var markedFirstFilmstripPixels = false
     private var markedFirstWatermarkedPreview = false
+    /**
+     * Slider and style ticks: one store write in flight plus the newest, and each committed
+     * snapshot goes to [configChangePaints] (one overlay paint in flight plus the newest). The next
+     * write no longer waits for the previous paint, so a long Size / Angle sweep repaints at the
+     * slower of write and paint, not at their sum (owner, 2026-12-06: "掉帧"); the slider's thumb
+     * follows its own drag (EwmSliderHold), not this store echo.
+     */
     private val configChangeRenders = IosDraftRenderConflator<WatermarkConfigChange>(
         scope = hostScope,
     ) { change ->
         if (disposed) return@IosDraftRenderConflator
+        runCatching {
+            val committed = services.session.applyConfigIf({ !disposed }, change)
+            if (committed != null) configChangePaints.submit(Unit)
+        }.onFailure { t ->
+            statusLine = "Failed: ${t.message}"
+        }
+    }
+    /** Paints the newest committed config from [configChangeRenders] against the shown photo. */
+    private val configChangePaints = IosDraftRenderConflator<Unit>(
+        scope = hostScope,
+    ) {
+        if (disposed) return@IosDraftRenderConflator
         // Same-path style ticks keep last LiveLayers until the new cell publishes.
         // Dropping the photo here paints Coil WaitThumb and the background jumps.
+        // The generation is taken here, not at the write: a write landing mid-paint must not make
+        // the paint in flight stale, or a continuous sweep would never publish.
         previewGen += 1
         val gen = previewGen
         runCatching {
-            val committed = services.session.applyConfigIf({ !disposed }, change)
-            if (committed != null && gen == previewGen) {
-                renderPreviewForCurrentSelection(gen = gen, forceWaterMark = committed)
-            }
+            // The newest committed snapshot (applyConfigIf publishes each one), not the one current
+            // when this paint was queued: a text committed since must not be painted over.
+            val committed = services.session.launchScreenUiStateFlow.value.waterMark
+            renderPreviewForCurrentSelection(gen = gen, forceWaterMark = committed)
         }.onFailure { t ->
             statusLine = "Failed: ${t.message}"
         }
@@ -829,6 +850,7 @@ class IosProductRootHost(
             // a dead host (suite isolation + single-scene rebuild safety).
             progressiveImport.close()
             configChangeRenders.close()
+            configChangePaints.close()
             textDraftRenders.close()
             services.session.cancelExport()
             previewGen += 1
@@ -1355,7 +1377,7 @@ class IosProductRootHost(
                                 },
                                 renderGestureCell = null,
                                 renderGestureCellRaster = { config ->
-                                    val o = composeIosOverlayCell(config, livePhoto!!.width, 0f, 0f)
+                                    val o = composeIosOverlayCell(config, livePhoto!!.width, 0f, 0f, repeatTile = false)
                                     RasteredWatermarkCell(
                                         bitmap = o.cell,
                                         logicalWidth = o.logicalWidth,
@@ -2488,6 +2510,7 @@ class IosProductRootHost(
         imageWidth: Int,
         ox: Float,
         oy: Float,
+        repeatTile: Boolean = true,
     ): OverlayCell {
         val isText = wm.markMode == WatermarkMode.Text
         val family = if (isText) {
@@ -2502,14 +2525,18 @@ class IosProductRootHost(
         } else {
             null
         }
-        val cell = withContext(Dispatchers.Default) { IosPreviewRaster.composeCellRaster(wm, imageWidth, family) }
-        return overlayCellFrom(
-            raster = cell,
-            config = wm,
-            offsetX = ox,
-            offsetY = oy,
-            builtForWidth = if (isText) imageWidth else cell.logicalWidth,
-        )
+        // The cell and its stitched REPEAT tile both raster here, off the main thread.
+        return withContext(Dispatchers.Default) {
+            val cell = IosPreviewRaster.composeCellRaster(wm, imageWidth, family)
+            val overlay = overlayCellFrom(
+                raster = cell,
+                config = wm,
+                offsetX = ox,
+                offsetY = oy,
+                builtForWidth = if (isText) imageWidth else cell.logicalWidth,
+            )
+            if (repeatTile) overlay.withPreviewRepeatTile() else overlay
+        }
     }
 
     /**

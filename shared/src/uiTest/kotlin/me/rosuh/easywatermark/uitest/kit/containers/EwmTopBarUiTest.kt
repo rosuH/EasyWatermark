@@ -2,11 +2,15 @@ package me.rosuh.easywatermark.uitest.kit.containers
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,13 +27,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBar
+import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarDefaults
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarFile
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarVariant
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
+import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertClickFires
 import me.rosuh.easywatermark.uitest.kit.runKitTest
@@ -167,6 +177,119 @@ class EwmTopBarUiTest {
         runKitTest(content = { Bar(300.dp) }) {
             onNodeWithTag("count-compact").assertIsDisplayed()
             onNodeWithTag("export-icon").assertIsDisplayed()
+        }
+    }
+
+    /**
+     * Phone editor bar, Touch: lined up by ink. The back box starts 4 from the edge (its arrow's tip,
+     * 4 inside the 24 glyph centred in the 40 box, lands on the 16 gutter), the export fill ends on
+     * the gutter, and 10 more stand before the fill (an icon's ink is 10 inside its box). RTL mirrors.
+     */
+    @Test
+    fun editorTouch_linesUpByInk_onTheGutter_andMirrorsInRtl() {
+        @Composable
+        fun Bar() = Box(Modifier.width(390.dp)) {
+            EwmTopBar(
+                EwmTopBarVariant.Editor,
+                modifier = Modifier.testTag("bar"),
+                navigation = { Square("back") },
+                action = { Square("add") },
+                primaryAction = { Square("export", 104.dp) },
+            )
+        }
+        fun near(actual: Dp, expected: Dp, what: String) =
+            assertTrue((actual - expected).value in -0.5f..0.5f, "$what: $actual, expected $expected")
+        runKitTest(KitTheme.DarkTouch, content = { Bar() }) {
+            val bar = onNodeWithTag("bar").getBoundsInRoot()
+            val back = onNodeWithTag("back").getBoundsInRoot()
+            val add = onNodeWithTag("add").getBoundsInRoot()
+            val export = onNodeWithTag("export").getBoundsInRoot()
+            near(back.left - bar.left, 4.dp, "back box from the start edge")
+            near(bar.right - export.right, 16.dp, "export fill from the end edge")
+            near(export.left - add.right, 18.dp, "space-8 plus an icon's ink inset before the fill")
+        }
+        runKitTest(KitTheme.DarkTouch, layoutDirection = LayoutDirection.Rtl, content = { Bar() }) {
+            val bar = onNodeWithTag("bar").getBoundsInRoot()
+            val back = onNodeWithTag("back").getBoundsInRoot()
+            val add = onNodeWithTag("add").getBoundsInRoot()
+            val export = onNodeWithTag("export").getBoundsInRoot()
+            near(bar.right - back.right, 4.dp, "RTL: back box from the start (right) edge")
+            near(export.left - bar.left, 16.dp, "RTL: export fill from the end (left) edge")
+            near(add.left - export.right, 18.dp, "RTL: the same space before the fill")
+        }
+    }
+
+    /** Pointer editor bars (and the macOS start inset) keep the plain box padding. */
+    @Test
+    fun editorPointer_keepsTheBoxPadding() = runKitTest(
+        KitTheme.DarkPointer,
+        content = {
+            Box(Modifier.width(390.dp)) {
+                EwmTopBar(
+                    EwmTopBarVariant.Editor,
+                    modifier = Modifier.testTag("bar"),
+                    startInset = 76.dp,
+                    navigation = { Square("back", 32.dp) },
+                    action = { Square("add", 32.dp) },
+                    primaryAction = { iconOnly -> if (iconOnly) Square("export-icon", 32.dp) else Square("export", 96.dp) },
+                )
+            }
+        },
+    ) {
+        val bar = onNodeWithTag("bar").getBoundsInRoot()
+        val back = onNodeWithTag("back").getBoundsInRoot()
+        val add = onNodeWithTag("add").getBoundsInRoot()
+        val export = onNodeWithTag("export").getBoundsInRoot()
+        assertTrue((back.left - bar.left - 84.dp).value in -0.5f..0.5f, "space-8 after the 76 inset: ${back.left - bar.left}")
+        assertTrue((bar.right - export.right - 16.dp).value in -0.5f..0.5f, "export margin: ${bar.right - export.right}")
+        assertTrue((export.left - add.right - 4.dp).value in -0.5f..0.5f, "pointer gap: ${export.left - add.right}")
+    }
+
+    /**
+     * The editor bar's icon actions (add photos, About) draw in back's `ink`, not `Plain`'s `ink-2`;
+     * a `Plain` About beside the bar still draws in `ink-2`, so the check tells the two apart.
+     */
+    @Test
+    fun editorBar_iconActions_drawInBacksInk_whilePlainKeepsInk2() {
+        listOf(KitTheme.DarkTouch, KitTheme.LightTouch, KitTheme.DarkPointer).forEach { theme ->
+            runKitTest(theme, motion = MotionPolicy.Off, content = {
+                Column(Modifier.width(390.dp)) {
+                    EwmTopBar(
+                        EwmTopBarVariant.Editor,
+                        navigation = { EwmTopBarDefaults.BackButton({}, Modifier.testTag("back")) },
+                        action = {
+                            Row {
+                                EwmTopBarDefaults.AddPhotosIconButton("Add photos", {}, Modifier.testTag("add"))
+                                EwmTopBarDefaults.AboutIconButton("About", {}, Modifier.testTag("about"))
+                            }
+                        },
+                    )
+                    EwmIconButton(EwmIcons.About, "Plain about", {}, Modifier.testTag("plain"))
+                }
+            }) {
+                val colors = theme.colors
+                fun strongest(tag: String): Color {
+                    // The glyph's most opaque pixel against the ground: a 1.5 stroke fully covers some pixels.
+                    val map = onNodeWithTag(tag).captureToImage().toPixelMap()
+                    var best = colors.surface
+                    var bestDistance = -1f
+                    for (x in 0 until map.width) for (y in 0 until map.height) {
+                        val c = map[x, y]
+                        val d = abs(c.red - colors.surface.red) + abs(c.green - colors.surface.green) + abs(c.blue - colors.surface.blue)
+                        if (d > bestDistance) { bestDistance = d; best = c }
+                    }
+                    return best
+                }
+                fun assertInk(tag: String, expected: Color, name: String) {
+                    val actual = strongest(tag)
+                    val off = maxOf(abs(actual.red - expected.red), abs(actual.green - expected.green), abs(actual.blue - expected.blue))
+                    assertTrue(off <= 3f / 255f, "$theme: $tag glyph is $actual, expected $name $expected")
+                }
+                assertInk("back", colors.ink, "ink")
+                assertInk("add", colors.ink, "ink")
+                assertInk("about", colors.ink, "ink")
+                assertInk("plain", colors.ink2, "ink-2")
+            }
         }
     }
 

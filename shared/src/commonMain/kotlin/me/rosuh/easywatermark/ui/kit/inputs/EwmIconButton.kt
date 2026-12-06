@@ -34,7 +34,11 @@ import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 
-/** IconButton look: [Plain] (top bar, toolbar, row ends), [Strong] (the way out: 返回, 关闭), [Filled] (no panel behind it: stage, beside a text field). */
+/**
+ * IconButton look: [Plain] (`ink-2`: toolbars, row ends, sheets), [Strong] (`ink`: the way out, 返回 and
+ * 关闭, and the editor bars' icon actions beside back, 添加图片 and 关于, so the bar reads in one ink),
+ * [Filled] (no panel behind it: stage, beside a text field).
+ */
 enum class EwmIconButtonVariant { Plain, Strong, Filled }
 
 /** [Small] (28 box, 16 icon) exists only on Pointer density, for actions inside rows; on Touch it draws as [Regular]. */

@@ -685,8 +685,7 @@ private fun InspectorToolbar(
                 // Lead's ruling: the touch editor keeps About (ADR-0046-D4 not implemented). Desktop
                 // passes null: About is in its application menu.
                 if (onGoAboutScreen != null) {
-                    EwmIconButton(
-                        EwmIcons.About,
+                    EwmTopBarDefaults.AboutIconButton(
                         aboutLabel,
                         onGoAboutScreen,
                         Modifier.testTag(if (iconOnly) EditorTestTags.AboutButton + "IconOnly" else EditorTestTags.AboutButton),

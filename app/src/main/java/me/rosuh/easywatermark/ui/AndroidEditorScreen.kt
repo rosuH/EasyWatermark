@@ -61,6 +61,7 @@ import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.OverlayCell
 import me.rosuh.easywatermark.ui.emptyOverlayCellFor
 import me.rosuh.easywatermark.ui.overlayCellFrom
+import me.rosuh.easywatermark.ui.withPreviewRepeatTile
 import me.rosuh.easywatermark.ui.withOffset
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.image.ProductAsyncImage
@@ -516,13 +517,16 @@ private fun WaterMarkCanvas(
                 overlay = null
                 null
             } ?: return@paint
-            val liveOverlay = overlayCellFrom(
-                raster = cell,
-                config = req.wm,
-                offsetX = req.ox,
-                offsetY = req.oy,
-                builtForWidth = if (textMode) base.width else cell.logicalWidth,
-            )
+            // Off the main thread: a small REPEAT cell also gets its stitched preview tile.
+            val liveOverlay = withContext(Dispatchers.Default) {
+                overlayCellFrom(
+                    raster = cell,
+                    config = req.wm,
+                    offsetX = req.ox,
+                    offsetY = req.oy,
+                    builtForWidth = if (textMode) base.width else cell.logicalWidth,
+                ).withPreviewRepeatTile()
+            }
             if (req.token != paintToken) return@paint
             if (
                 !OverlayPreviewPolicy.canPublishLivePhoto(

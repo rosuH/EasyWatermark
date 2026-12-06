@@ -105,4 +105,63 @@ class EwmInputsLogicTest {
         assertEquals(80f, ewmDragValue(74f, 20f..100f, 20f, listOf(80f), 8f))
         assertEquals(60f, ewmDragValue(66f, 20f..100f, 20f, listOf(80f), 8f))
     }
+
+    @Test
+    fun dragSnap_neverHoldsWhereTheDragBegan_noKeyItStartsOn_andNoStartValue() {
+        val r = 0f..100f
+        // Started at 50, on the key 50: every move inside the radius follows the raw value.
+        val snap = EwmSliderDragSnap(listOf(50f), origin = 50f)
+        assertEquals(50f, snap.moveTo(50f, r, 1f, 2f, 6f))
+        assertEquals(51f, snap.moveTo(51f, r, 1f, 2f, 6f))
+        assertEquals(49f, snap.moveTo(49f, r, 1f, 2f, 6f))
+        assertEquals(false, snap.entered)
+        // A touch claim a slop away (past the radius, inside the arm) and the correction back: free.
+        assertEquals(55f, snap.moveTo(55f, r, 1f, 2f, 6f))
+        assertEquals(51f, snap.moveTo(51f, r, 1f, 2f, 6f))
+        assertEquals(false, snap.entered)
+        // Out past the arm distance and back: the key is armed now and catches, once.
+        assertEquals(57f, snap.moveTo(57f, r, 1f, 2f, 6f))
+        assertEquals(50f, snap.moveTo(51.5f, r, 1f, 2f, 6f))
+        assertEquals(true, snap.entered)
+        assertEquals(50f, snap.moveTo(49f, r, 1f, 2f, 6f))
+        assertEquals(false, snap.entered, "staying inside is not a new entry")
+        // It lets go as soon as the raw value is outside the radius.
+        assertEquals(53f, snap.moveTo(52.6f, r, 1f, 2f, 6f))
+    }
+
+    @Test
+    fun dragSnap_theStartValueCatchesOnlyAfterATripPastTheArmDistance() {
+        val r = 0f..100f
+        val snap = EwmSliderDragSnap(emptyList(), origin = 30f)
+        snap.moveTo(30f, r, 1f, 2f, 6f)
+        // A touch claim a slop away, then the small correction back: free, not pulled to 30.
+        assertEquals(34f, snap.moveTo(34f, r, 1f, 2f, 6f))
+        assertEquals(31f, snap.moveTo(31f, r, 1f, 2f, 6f))
+        assertEquals(false, snap.entered)
+        // A real trip away, then back within the radius: lands on 30 exactly, one entry.
+        assertEquals(60f, snap.moveTo(60f, r, 1f, 2f, 6f))
+        assertEquals(30f, snap.moveTo(31.5f, r, 1f, 2f, 6f))
+        assertEquals(true, snap.entered)
+    }
+
+    @Test
+    fun dragSnap_armedPointsFromThePress_andNothingWithoutARadius() {
+        val r = 0f..360f
+        // The press at 120 arms 90 (30° away, past the arm); a drag entering it lands there.
+        val snap = EwmSliderDragSnap(listOf(90f, 180f, 128f), origin = 120f)
+        snap.moveTo(120f, r, 1f, 4f, 12f)
+        // 128 is within the arm of the press: the drag passes over it freely.
+        assertEquals(127f, snap.moveTo(127f, r, 1f, 4f, 12f))
+        assertEquals(false, snap.entered)
+        assertEquals(90f, snap.moveTo(93f, r, 1f, 4f, 12f))
+        assertEquals(true, snap.entered)
+        // That trip armed 128: coming back to it catches.
+        assertEquals(128f, snap.moveTo(126.5f, r, 1f, 4f, 12f))
+        assertEquals(true, snap.entered)
+        // Out-of-range points never catch; a zero radius catches nothing.
+        val none = EwmSliderDragSnap(listOf(90f, 400f), origin = 120f)
+        none.moveTo(200f, r, 1f, 0f, 0f)
+        assertEquals(90f, none.moveTo(90.2f, r, 1f, 0f, 0f))
+        assertEquals(false, none.entered)
+    }
 }

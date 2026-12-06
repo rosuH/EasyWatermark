@@ -84,6 +84,7 @@ import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.OverlayCell
 import me.rosuh.easywatermark.ui.emptyOverlayCellFor
 import me.rosuh.easywatermark.ui.overlayCellFrom
+import me.rosuh.easywatermark.ui.withPreviewRepeatTile
 import me.rosuh.easywatermark.ui.withOffset
 import me.rosuh.easywatermark.ui.withPreviewTextDraft
 import me.rosuh.easywatermark.render.DesktopSaveDecision
@@ -639,13 +640,16 @@ fun launchDesktopWindow() = application {
                 return "Preview no sticker"
             }
             bench.mark("compose")
-            val overlay = overlayCellFrom(
-                raster = cell,
-                config = wm,
-                offsetX = ox,
-                offsetY = oy,
-                builtForWidth = if (isText) source.width else cell.logicalWidth,
-            )
+            // Off the UI thread: a small REPEAT cell also gets its stitched preview tile.
+            val overlay = withContext(Dispatchers.Default) {
+                overlayCellFrom(
+                    raster = cell,
+                    config = wm,
+                    offsetX = ox,
+                    offsetY = oy,
+                    builtForWidth = if (isText) source.width else cell.logicalWidth,
+                ).withPreviewRepeatTile()
+            }
             if (
                 !OverlayPreviewPolicy.canPublishLivePhoto(
                     selectedPath = path,

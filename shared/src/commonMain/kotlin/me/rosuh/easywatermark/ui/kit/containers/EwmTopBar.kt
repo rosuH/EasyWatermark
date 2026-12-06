@@ -89,15 +89,19 @@ data class EwmTopBarFile(
  * The bar across the top of a view (design system v21, TopBar). One height per bar: `bar-touch`
  * 52 (touch) or `bar-pointer` 48 (pointer, and the toolbar always); it grows only when a title
  * wraps. Padding `space-8` at both ends plus [startInset] at the start (macOS traffic lights,
- * given by the window); gaps `space-8` touch, `space-4` pointer. The bar has no state, no shadow
- * and never changes ground on scroll.
+ * given by the window); gaps `space-8` touch, `space-4` pointer. The phone Editor bar (touch) lines
+ * up by ink: the back button starts 4 earlier so the arrow's tip sits on the gutter like the
+ * export fill, and 10 more stand before [primaryAction] so its fill is as far from the last
+ * icon's ink as icon inks are apart. The bar has no state, no shadow and never changes ground on
+ * scroll.
  *
  * Slots, each with its specified button in [EwmTopBarDefaults] (use those: they get the variant,
  * the size and the one-line label right):
  * - [navigation]: `EwmIconButton(Back, Strong)` (Typing: the `取消` text Button md).
- * - [action]: Editor `EwmIconButton(AddPhotos)`; Toolbar the `添加图片` text Button md with its icon,
- *   asked for `iconOnly = true` when the toolbar gives way (the name then lives in its Tooltip and
- *   content description).
+ * - [action]: Editor `EwmIconButton(AddPhotos, Strong)`, then `EwmIconButton(About, Strong)` where the
+ *   host keeps About; Toolbar the `添加图片` text Button md with its icon, asked for `iconOnly = true`
+ *   when the toolbar gives way (the name then lives in its Tooltip and content description), then
+ *   the same About.
  * - [primaryAction]: the one primary Button md `导出` with the export icon (Typing: `完成`, text
  *   accent, disabled while the text is empty). On an Editor bar with a [counter] it is asked for
  *   `iconOnly = true` in long languages at 320 (a 40 square, name kept for screen readers); so it
@@ -157,6 +161,9 @@ fun EwmTopBar(
             )
         }
     }
+    // The phone editor bar lines up by ink, not by box: the back arrow's tip and the export fill
+    // both on the gutter, and the export fill as far from the last icon's ink as icons are apart.
+    val inkAligned = variant == EwmTopBarVariant.Editor && !pointer
     val spec = TopBarSpec(
         variant = variant,
         minHeight = minHeight,
@@ -166,6 +173,8 @@ fun EwmTopBar(
         primaryMargin = if (variant == EwmTopBarVariant.Editor || variant == EwmTopBarVariant.Toolbar) space.space8 else 0.dp,
         fileGap = space.space8,
         stemMin = ToolbarStemMin,
+        navPull = if (inkAligned && navigation != null) EditorBackInkInset else 0.dp,
+        primaryLead = if (inkAligned) EditorIconInkInset else 0.dp,
     )
     // Switching bars (the editor bar ↔ typing) fades the new content in over dur-quick; the old
     // one gives way at once. The bar itself does not move.
@@ -223,7 +232,9 @@ fun EwmTopBar(
  * The specified buttons of [EwmTopBar]'s slots (TopBar page "变体与尺寸"): one height per bar
  * (Button md beside IconButton), labels on one line, 导出 always with its icon. Texts come from the
  * caller (`stringResource`); the back button's name defaults to `cd_back`. [shortcut]s are display
- * text for the Pointer tooltip (`⌘O`, `Ctrl+S`).
+ * text for the Pointer tooltip (`⌘O`, `Ctrl+S`). The editor bars' icon buttons (back, add photos,
+ * About) are all `Strong`, so their glyphs share back's `ink` (the toolbar's 添加图片 text button is
+ * `ink` too); `Plain`'s `ink-2` stays for toolbars, row ends and sheets.
  */
 object EwmTopBarDefaults {
     /** [EwmTopBar.navigation]: ‹ back, `EwmIconButton(Back, Strong)`. */
@@ -237,10 +248,16 @@ object EwmTopBarDefaults {
         EwmIconButton(EwmIcons.Back, label, onClick, modifier, variant = EwmIconButtonVariant.Strong, enabled = enabled)
     }
 
-    /** Editor bar [EwmTopBar.action]: 添加图片 as an `EwmIconButton(AddPhotos)` (phone bars use the icon). */
+    /** Editor bar [EwmTopBar.action]: 添加图片 as an `EwmIconButton(AddPhotos, Strong)` (phone bars use the icon). */
     @Composable
     fun AddPhotosIconButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, shortcut: String? = null) {
-        EwmIconButton(EwmIcons.AddPhotos, label, onClick, modifier, shortcut = shortcut)
+        EwmIconButton(EwmIcons.AddPhotos, label, onClick, modifier, variant = EwmIconButtonVariant.Strong, shortcut = shortcut)
+    }
+
+    /** Editor and Toolbar [EwmTopBar.action], after 添加图片 where the host keeps About: `EwmIconButton(About, Strong)`. */
+    @Composable
+    fun AboutIconButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+        EwmIconButton(EwmIcons.About, label, onClick, modifier, variant = EwmIconButtonVariant.Strong, enabled = enabled)
     }
 
     /**
@@ -413,6 +430,22 @@ private enum class Slot { Nav, Counter, CounterCompact, Title, Action, ActionCom
 /** TopBar page: `--ewm-top-bar-stem-min`, private (about 12 characters of caption). */
 private val ToolbarStemMin = 80.dp
 
+/**
+ * Phone editor bar (Touch): the back arrow's ink is 16 wide, centred in its 24 glyph, so its tip
+ * stands this far inside the glyph box. The bar starts the back button that much earlier, which
+ * puts the tip (not the glyph box) on the gutter, where the export fill ends at the other side and
+ * the panels below start. The 40 box keeps its 48 target (it still clears the window's edge).
+ */
+private val EditorBackInkInset = 4.dp
+
+/**
+ * Phone editor bar (Touch): a bar icon's ink (about 20 of its 24 glyph, centred in the 40 box)
+ * stands this far inside its box, while the export fill starts at its own edge. The bar adds it
+ * before the primary, so the last icon's ink is as far from the fill as icon inks are from each
+ * other (10 + `space-8` + 10).
+ */
+private val EditorIconInkInset = 10.dp
+
 private class TopBarSpec(
     val variant: EwmTopBarVariant,
     val minHeight: Dp,
@@ -422,6 +455,10 @@ private class TopBarSpec(
     val primaryMargin: Dp,
     val fileGap: Dp,
     val stemMin: Dp,
+    /** Taken off the start padding, before the navigation ([EditorBackInkInset]). */
+    val navPull: Dp = 0.dp,
+    /** Added before the primary action ([EditorIconInkInset]). */
+    val primaryLead: Dp = 0.dp,
 )
 
 private class Placed(
@@ -439,7 +476,7 @@ private fun Measurable?.width(): Int = this?.maxIntrinsicWidth(Constraints.Infin
 
 /** An entry of a row: a measured piece, or a grow that takes an equal share of the free width. */
 private sealed interface RowEntry {
-    class Piece(val placeable: Placeable, val endMargin: Int = 0) : RowEntry
+    class Piece(val placeable: Placeable, val endMargin: Int = 0, val startMargin: Int = 0) : RowEntry
     object Grow : RowEntry
     class File(val stem: Placeable?, val stemWidth: Int, val ext: Placeable?, val size: Placeable?, val startMargin: Int, val gap: Int) : RowEntry
 }
@@ -449,12 +486,13 @@ private fun androidx.compose.ui.layout.MeasureScope.measureRow(
     constraints: Constraints,
     spec: TopBarSpec,
 ): Measured {
-    val padStart = spec.padding.roundToPx() + spec.startInset.roundToPx()
+    val padStart = spec.padding.roundToPx() + spec.startInset.roundToPx() - spec.navPull.roundToPx()
     val padEnd = spec.padding.roundToPx()
     val gap = spec.gap.roundToPx()
     val primaryMargin = if (parts[Slot.Primary] != null) spec.primaryMargin.roundToPx() else 0
+    val primaryLead = if (parts[Slot.Primary] != null) spec.primaryLead.roundToPx() else 0
     val width = constraints.maxWidth.takeIf { it != Constraints.Infinity }
-        ?: (padStart + padEnd + parts.values.sumOf { it.width() } + gap * parts.size)
+        ?: (padStart + padEnd + parts.values.sumOf { it.width() } + gap * parts.size + primaryLead)
     val available = (width - padStart - padEnd).coerceAtLeast(0)
     val loose = Constraints(maxWidth = available, maxHeight = constraints.maxHeight)
     val nav = parts[Slot.Nav]
@@ -465,7 +503,7 @@ private fun androidx.compose.ui.layout.MeasureScope.measureRow(
         EwmTopBarVariant.Editor -> {
             val counter = parts[Slot.Counter]
             val count = listOfNotNull(nav, action, primary).size + 1 + (if (counter != null) 2 else 0)
-            val fixed = nav.width() + action.width() + gap * (count - 1) + primaryMargin
+            val fixed = nav.width() + action.width() + gap * (count - 1) + primaryMargin + primaryLead
             val fit = ewmEditorBarFit(
                 available = available,
                 fixed = fixed,
@@ -484,7 +522,7 @@ private fun androidx.compose.ui.layout.MeasureScope.measureRow(
             action?.let { entries += RowEntry.Piece(it.measure(loose)) }
             primary?.let {
                 val chosen = if (fit.primaryIconOnly) parts[Slot.PrimaryCompact] ?: it else it
-                entries += RowEntry.Piece(chosen.measure(loose), primaryMargin)
+                entries += RowEntry.Piece(chosen.measure(loose), primaryMargin, startMargin = primaryLead)
             }
         }
         EwmTopBarVariant.Toolbar -> if (parts[Slot.Title] != null) {
@@ -571,7 +609,7 @@ private fun androidx.compose.ui.layout.MeasureScope.placeRow(
     gap: Int,
 ): Measured {
     fun RowEntry.entryWidth(): Int = when (this) {
-        is RowEntry.Piece -> placeable.width + endMargin
+        is RowEntry.Piece -> startMargin + placeable.width + endMargin
         RowEntry.Grow -> 0
         is RowEntry.File -> startMargin + stemWidth + (ext?.width ?: 0) + (size?.let { gap + it.width } ?: 0)
     }
@@ -592,7 +630,7 @@ private fun androidx.compose.ui.layout.MeasureScope.placeRow(
         if (index > 0) x += gap
         when (entry) {
             is RowEntry.Piece -> {
-                items += Placed(entry.placeable, x, (height - entry.placeable.height) / 2)
+                items += Placed(entry.placeable, x + entry.startMargin, (height - entry.placeable.height) / 2)
                 x += entry.entryWidth()
             }
             RowEntry.Grow -> {

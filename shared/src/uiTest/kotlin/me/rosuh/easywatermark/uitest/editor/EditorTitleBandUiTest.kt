@@ -220,13 +220,14 @@ class EditorTitleBandUiTest {
     /**
      * None (Android, iOS, Windows, Linux): the bar from the window's top and `space-8` from its start,
      * one bar height (touch 52, pointer 48), the stage right under it. The rects are the layout at
-     * fb7ef782, before the band change (the semantics bounds include the touch targets).
+     * fb7ef782, before the band change (the semantics bounds include the touch targets), except the
+     * touch Back: the phone editor bar starts its box 4 earlier so the arrow's tip sits on the gutter.
      */
     @Test
     fun none_phoneShellLaysOutAsBefore() {
         run(phone, KitTheme.DarkTouch, EditorTitleBarInsets.None) {
             val l = layout()
-            assertEquals(DpRect(4.dp, 2.dp, 52.dp, 50.dp), l.back)
+            assertEquals(DpRect(0.dp, 2.dp, 48.dp, 50.dp), l.back)
             assertExportAtTheEnd(l, top = 2.dp, right = 374.dp, bottom = 50.dp)
             assertEquals(DpRect(0.dp, 52.dp, 390.dp, 559.dp), l.stage)
             assertEquals(DpRect(0.dp, 623.dp, 390.dp, 844.dp), l.dock)

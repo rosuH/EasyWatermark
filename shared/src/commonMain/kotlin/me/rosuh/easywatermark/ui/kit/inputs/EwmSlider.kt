@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
 import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
@@ -92,7 +94,9 @@ enum class EwmSliderVariant { Plain, Ruler }
  * One number on a range (Slider page): label, track, thumb and value in one row. Pressing
  * anywhere on the row-tall track jumps the thumb there and drags; values snap to [step] and arrive
  * every frame through [onValueChange]; [onValueChangeFinished] fires once on release, after each
- * key step, wheel notch and committed entry (write to storage and the undo point there).
+ * key step, wheel notch and committed entry (write to storage and the undo point there). The
+ * thumb and the value show what the slider sent until [value] catches up ([EwmSliderHold]), so a
+ * caller that hands the value back late (after a store write or a repaint) never makes them lag.
  *
  * Touch: 48 row, the value as static text. Pointer: 32 row, an [EwmValueField] at the end, wheel
  * steps on the track, and dragging the label left or right steps every 4. Keyboard on the thumb:
@@ -103,8 +107,11 @@ enum class EwmSliderVariant { Plain, Ruler }
  * when the drag began (not for a plain tap, keys or programmatic changes), and the drag is pulled
  * onto that value and onto each of [snapPoints] within [EwmSliderSnapRadius] of track: the value
  * lands exactly there and [EwmHapticEvent.Snap] plays once per entry (owner, 2026-12-05: "bar
- * 拖动时展示旧的数值位置，增加关键位置的吸附效果"). A tap within reach lands there too, silently. Keys,
- * label drags, wheel notches and accessibility stay exact. Pass a setting's key positions (its default, the angle's quarters), not its ends.
+ * 拖动时展示旧的数值位置，增加关键位置的吸附效果"). A point only pulls once the drag has been
+ * [EwmSliderSnapArm] away from it, so the thumb follows the finger from the first frame
+ * ([EwmSliderDragSnap]). A tap within reach of a key position lands there, silently, never on the
+ * value before it. Keys, label drags, wheel notches and accessibility stay exact. Pass a setting's
+ * key positions (its default, the angle's quarters), not its ends.
  *
  * [unit] follows the number ("°", "%"; null for none), never the label. Opacity is shown 0–100: convert the
  * stored byte before passing it. [labelWidth]: a panel whose widest label is longer than the
@@ -145,21 +152,38 @@ fun EwmSlider(
     val currentStep by rememberUpdatedState(step)
     val currentRange by rememberUpdatedState(valueRange)
     var dragging by remember { mutableStateOf(false) }
+    // The thumb, the readout and the next step follow what the slider sent, not the caller's
+    // value, until that comes back (see EwmSliderHold).
+    val hold = remember { EwmSliderHold() }
+    val callerOnGrid = ewmSnapValue(value, valueRange, step)
+    val holdOver = hold.isOver(callerOnGrid, dragging)
+    SideEffect { if (holdOver) hold.drop() }
+    val shown = if (holdOver) value else hold.held ?: value
     // The last value sent: several steps can land before the caller's new value comes back (key
     // repeat, a fast label drag), so steps count from here rather than from the stale [value].
-    val latest = remember { floatArrayOf(value) }
-    SideEffect { latest[0] = value }
+    val latest = remember { floatArrayOf(shown) }
+    SideEffect { latest[0] = shown }
+    val currentCallerOnGrid by rememberUpdatedState(callerOnGrid)
     fun emit(next: Float) {
         if (next != latest[0]) {
             latest[0] = next
+            hold.send(next, currentCallerOnGrid)
             change(next)
+        }
+    }
+    // A caller that settles on another value (clamps, rejects) gets its own value back shortly
+    // after the gesture, whatever the trail says.
+    LaunchedEffect(hold.held, dragging) {
+        if (hold.held != null && !dragging) {
+            delay(EwmSliderHoldTimeoutMs)
+            hold.drop()
         }
     }
     fun stepBy(units: Int) {
         emit(ewmStepValue(latest[0], currentRange, currentStep, units))
         finished?.invoke()
     }
-    val valueText = ewmFormatValue(value, step) + unit.orEmpty()
+    val valueText = ewmFormatValue(shown, step) + unit.orEmpty()
 
     Row(
         modifier.heightIn(min = controlHeight),
@@ -177,7 +201,7 @@ fun EwmSlider(
         )
         SliderControl(
             label = label,
-            value = value,
+            value = shown,
             valueText = valueText,
             range = valueRange,
             step = step,
@@ -201,7 +225,7 @@ fun EwmSlider(
             // The field is 28 high in the 32 row: centred on the row's first line, also in the ruler.
             Box(Modifier.height(row), contentAlignment = Alignment.Center) {
                 EwmValueField(
-                    value = value,
+                    value = shown,
                     onCommit = { v ->
                         emit(v)
                         finished?.invoke()
@@ -283,9 +307,64 @@ private class SliderGeometry(
 
 /**
  * How far along the track (each side) a drag is pulled onto a key position (see [EwmSlider]): a
- * track distance, not a value delta, so 0–360 and 1–100 feel the same.
+ * track distance, not a value delta, so 0–360 and 1–100 feel the same. 4, not the first 6: on a
+ * phone's ~230 track 6 held ±2.6 units of 1–100 and ±9° of the angle, so 12–16 around size 14 and
+ * most of each quarter could not be reached by a drag (owner, 2026-12-06: "很卡"); 4 still catches
+ * a finger aiming at the point.
  */
-internal val EwmSliderSnapRadius = 6.dp
+internal val EwmSliderSnapRadius = 4.dp
+
+/**
+ * How far along the track a drag must have been from a key position, or from the value it started
+ * from, before coming back catches it (see [EwmSliderDragSnap]), at the least. A touch drag uses
+ * the platform's touch slop plus [EwmSliderSnapRadius] when that is wider, so the correction right
+ * after a touch claims the drag, next to where the finger went down, is never pulled back to the
+ * start or to a key the slider rested on.
+ */
+internal val EwmSliderSnapArm = 12.dp
+
+/**
+ * What an [EwmSlider] shows while its caller's value trails the values it sends (owner,
+ * 2026-12-06: Size / Angle sweeps "掉帧" on iPhone). A host may write the config and repaint the
+ * preview before the new value comes back (iOS: one store write and one overlay paint at a time,
+ * newest wins), so a thumb bound to the caller's value moves in jumps at that pace, however
+ * smooth the finger. [held] is the value last sent; the thumb, the readout and the next step show
+ * it in place of the caller's value. It is kept for the whole drag, then dropped once the caller's
+ * value (on the slider's value grid) comes back to it, or turns to a value this hold never had
+ * (someone else changed it: an undo, a template), or after [EwmSliderHoldTimeoutMs] (a caller
+ * that clamps or rejects the value).
+ */
+internal class EwmSliderHold {
+    var held: Float? by mutableStateOf(null)
+        private set
+
+    /** The caller's value when the hold began, and every value sent since: the echoes to wait out. */
+    private val trail = HashSet<Float>()
+
+    /** [sent] is now shown; [callerOnGrid] is the caller's value (on the grid) right now. */
+    fun send(sent: Float, callerOnGrid: Float) {
+        if (held == null) {
+            trail.clear()
+            trail += callerOnGrid
+        }
+        trail += sent
+        held = sent
+    }
+
+    /** True when a hold should give way to the caller's [callerOnGrid] (never during a drag). */
+    fun isOver(callerOnGrid: Float, dragging: Boolean): Boolean {
+        val h = held ?: return false
+        return !dragging && (callerOnGrid == h || callerOnGrid !in trail)
+    }
+
+    fun drop() {
+        held = null
+        trail.clear()
+    }
+}
+
+/** See [EwmSliderHold]: well past a slow host's write and paint, short of a noticeable stale value. */
+internal const val EwmSliderHoldTimeoutMs = 1_000L
 
 /** Test tag of the drag-origin ring [EwmSlider] shows while a drag has moved the value. */
 internal const val EwmSliderOriginTag = "ewm-slider-origin"
@@ -509,20 +588,25 @@ private fun SliderControl(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val startValue = currentValue
-                    // This press's key positions: the caller's, and where the value was, so a drag
-                    // can always go back to it. Taps and drags land on them; only a drag entering
-                    // one plays the snap haptic (its first frame, already resting there, does not).
-                    val points = currentSnapPoints + startValue
                     val radiusPx = EwmSliderSnapRadius.toPx()
-                    var caught: Float? = null
-                    fun moveTo(x: Float, entering: Boolean) {
-                        val raw = rawAtX(x)
-                        val radius = snapRadius(radiusPx)
-                        val point = ewmSnapPointNear(raw, currentRange, points, radius)
-                        if (entering && point != null && point != caught) currentHaptics.perform(EwmHapticEvent.Snap)
-                        caught = point
-                        dragValue(ewmDragValue(raw, currentRange, currentStep, points, radius))
+                    val armPx = if (pointer) {
+                        EwmSliderSnapArm.toPx()
+                    } else {
+                        maxOf(EwmSliderSnapArm.toPx(), viewConfiguration.touchSlop + radiusPx)
                     }
+                    // A tap (and a pointer press) lands on a caller's key position within reach,
+                    // silently; never back on the value it started from.
+                    fun tapTo(x: Float) {
+                        dragValue(ewmDragValue(rawAtX(x), currentRange, currentStep, currentSnapPoints, snapRadius(radiusPx)))
+                    }
+                    // A drag catches only points it has been away from (see EwmSliderDragSnap), so
+                    // it is never held where it began. The press arms it and catches nothing.
+                    val snap = EwmSliderDragSnap(currentSnapPoints, startValue)
+                    fun dragTo(x: Float, haptic: Boolean): Float =
+                        snap.moveTo(rawAtX(x), currentRange, currentStep, snapRadius(radiusPx), snapRadius(armPx)).also {
+                            if (haptic && snap.entered) currentHaptics.perform(EwmHapticEvent.Snap)
+                        }
+                    dragTo(down.position.x, haptic = false)
                     val first: PointerInputChange
                     if (pointer) {
                         // Pointer: the press itself jumps the thumb there and starts the drag.
@@ -540,7 +624,7 @@ private fun SliderControl(
                             if (change.isConsumed) return@awaitEachGesture
                             if (change.changedToUp()) {
                                 change.consume()
-                                moveTo(change.position.x, entering = false)
+                                tapTo(change.position.x)
                                 finish()
                                 return@awaitEachGesture
                             }
@@ -563,7 +647,9 @@ private fun SliderControl(
                     try {
                         originValue = startValue
                         originActive = travelled
-                        moveTo(first.position.x, entering = false)
+                        // The first frame follows the finger: a touch claim is a drag frame (a
+                        // point it lands on is not an entry: no haptic), a pointer press a tap.
+                        if (pointer) tapTo(first.position.x) else dragValue(dragTo(first.position.x, haptic = false))
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) {
@@ -579,7 +665,7 @@ private fun SliderControl(
                                 travelled = true
                                 originActive = true
                             }
-                            moveTo(change.position.x, entering = true)
+                            dragValue(dragTo(change.position.x, haptic = true))
                         }
                     } finally {
                         originActive = false

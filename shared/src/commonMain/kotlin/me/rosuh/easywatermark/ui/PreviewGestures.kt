@@ -63,7 +63,6 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import me.rosuh.easywatermark.data.model.*
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
-import me.rosuh.easywatermark.render.drawWatermarkTiles
 import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
 import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
 import me.rosuh.easywatermark.ui.editor.StageNudgeOrigin
@@ -900,19 +899,7 @@ internal fun InteractiveOverlayPreview(
                                             val sy = fit.height / photo.height.coerceAtLeast(1)
                                             translate(fit.left, fit.top) {
                                                 scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) {
-                                                    drawWatermarkTiles(
-                                                        cell = drawOverlay.cell,
-                                                        tileMode = drawOverlay.tileMode,
-                                                        destWidth = photo.width.toFloat(),
-                                                        destHeight = photo.height.toFloat(),
-                                                        offsetX = drawOverlay.offsetX,
-                                                        offsetY = drawOverlay.offsetY,
-                                                        alpha = drawOverlay.alpha,
-                                                        tileWidth = drawOverlay.logicalWidth,
-                                                        tileHeight = drawOverlay.logicalHeight,
-                                                        drawWidth = drawOverlay.drawWidth,
-                                                        drawHeight = drawOverlay.drawHeight,
-                                                    )
+                                                    drawOverlayTiles(drawOverlay, photo.width.toFloat(), photo.height.toFloat())
                                                 }
                                             }
                                         }

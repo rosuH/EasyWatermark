@@ -97,7 +97,6 @@ import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
-import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmDock
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockDefaults
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
@@ -109,7 +108,6 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarVariant
 import me.rosuh.easywatermark.ui.kit.containers.ewmDockLibraryHeight
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeOut
-import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
 import me.rosuh.easywatermark.ui.kit.overlays.ewmInertWhile
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
@@ -455,7 +453,7 @@ private fun EditorTopBar(
                 // Lead's ruling: the phone editor keeps About on Android and iOS (ADR-0046-D4 not
                 // implemented). Desktop passes null (About is in its application menu).
                 if (onGoAboutScreen != null) {
-                    EwmIconButton(EwmIcons.About, aboutLabel, onGoAboutScreen, Modifier.testTag(EditorTestTags.AboutButton))
+                    EwmTopBarDefaults.AboutIconButton(aboutLabel, onGoAboutScreen, Modifier.testTag(EditorTestTags.AboutButton))
                 }
             }
         },

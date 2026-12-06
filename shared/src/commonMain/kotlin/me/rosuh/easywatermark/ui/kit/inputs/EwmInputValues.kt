@@ -88,8 +88,9 @@ internal fun ewmSnapPointNear(
 }
 
 /**
- * A slider drag's value at [raw]: the point [ewmSnapPointNear] catches, else [raw], then
- * [ewmSnapValue] so the result is still a legal value of [range] and [step].
+ * A slider tap's value at [raw]: the point [ewmSnapPointNear] catches, else [raw], then
+ * [ewmSnapValue] so the result is still a legal value of [range] and [step]. Drags use
+ * [EwmSliderDragSnap].
  */
 internal fun ewmDragValue(
     raw: Float,
@@ -98,6 +99,67 @@ internal fun ewmDragValue(
     snapPoints: List<Float>,
     radius: Float,
 ): Float = ewmSnapValue(ewmSnapPointNear(raw, range, snapPoints, radius) ?: raw, range, step)
+
+/**
+ * One slider drag's "吸附", made less sticky after the owner's iPhone run (2026-12-06: "seekbar
+ * 在拖动过程中很卡"): every key position used to be a dead band the width of two radii, and the
+ * value the drag started from was one of them, so each drag began held.
+ *
+ * Now a point catches only once it is armed: the drag's raw value has been more than `arm` from it
+ * during this drag, `arm` being wider than the radius and than the touch slop. The points are
+ * [keys] (the caller's) and [origin], the value the drag started from. So a drag never starts held
+ * by the value it starts from or by a key it starts on, including the correction right after a
+ * touch claims the drag a slop away (a slider often rests on its default, a key); a point the drag
+ * comes to from further away catches as before. A caught point lets go as soon as the raw value is
+ * outside the radius.
+ *
+ * Feed it every raw value of the drag, the press first ([moveTo] then catches nothing). It builds no
+ * list and boxes nothing per move (only [ewmSnapValue]'s own grid, as before).
+ */
+internal class EwmSliderDragSnap(private val keys: List<Float>, private val origin: Float) {
+    // One slot per key, then the origin.
+    private val armed = BooleanArray(keys.size + 1)
+    private var caught = Float.NaN
+
+    /** Whether the last [moveTo] entered a point it was not caught by before (one Snap haptic). */
+    var entered = false
+        private set
+
+    /**
+     * The drag's legal value at [raw]: the nearest armed point within [radius], else [raw], then
+     * [ewmSnapValue]. [radius] and [arm] are value distances on [range] (the slider converts its
+     * track ones); an [arm] below [radius] counts as [radius].
+     */
+    fun moveTo(
+        raw: Float,
+        range: ClosedFloatingPointRange<Float>,
+        step: Float?,
+        radius: Float,
+        arm: Float,
+    ): Float {
+        val start = minOf(range.start, range.endInclusive)
+        val end = maxOf(range.start, range.endInclusive)
+        val x = raw.coerceIn(start, end)
+        val reach = if (radius > 0f) radius else 0f
+        val armAt = maxOf(reach, arm)
+        var best = Float.NaN
+        var bestDistance = Float.POSITIVE_INFINITY
+        for (i in 0..keys.size) {
+            val point = if (i < keys.size) keys[i] else origin
+            if (!point.isFinite() || point < start || point > end) continue
+            val distance = abs(point - x)
+            if (distance > armAt) armed[i] = true
+            if (armed[i] && reach > 0f && distance <= reach && distance < bestDistance) {
+                best = point
+                bestDistance = distance
+            }
+        }
+        val holding = !best.isNaN()
+        entered = holding && best != caught
+        caught = best
+        return ewmSnapValue(if (holding) best else raw, range, step)
+    }
+}
 
 /** Legal values `start + k × unit` for k in 0..[gridSteps], plus the end when it is off the grid. */
 private class ValueGrid(range: ClosedFloatingPointRange<Float>, step: Float?) {

@@ -8,13 +8,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
@@ -42,7 +51,56 @@ data class OverlayCell(
     val drawHeight: Int = logicalHeight,
     val contentWidth: Float = drawWidth.toFloat(),
     val contentHeight: Float = drawHeight.toFloat(),
+    /** Preview-only REPEAT tile built from [cell] off the UI thread ([withPreviewRepeatTile]). */
+    val previewRepeatTile: PreviewRepeatTile? = null,
 )
+
+/**
+ * Whole REPEAT cells stitched edge to edge at their pitch ([bitmap] is exactly `columns ×
+ * logicalWidth` by `rows × logicalHeight`), so the preview layer draws a few dozen images instead
+ * of one per cell: the default text at size 1 is a ~15 px cell, ~14 000 draws per frame over a
+ * 1440 × 1920 photo (owner, 2026-12-06: Size sweeps drop frames). Its grid is a subset of the
+ * cell grid, so the tiling math and placement are unchanged. Used only while [source] is still
+ * the overlay's cell (a gesture draft that swaps the cell falls back to the per-cell loop).
+ * Export never uses it.
+ */
+class PreviewRepeatTile internal constructor(
+    internal val source: ImageBitmap,
+    val bitmap: ImageBitmap,
+)
+
+/**
+ * Only a cell smaller than this many pixels is stitched: past it the photo takes at most a couple
+ * of hundred cells, and a bigger tile would only add raster time and texture upload per paint.
+ */
+private const val PreviewRepeatTileMaxCellAreaPx = 128 * 128
+
+/** A stitched tile's sides aim at this (px): a few dozen draws over a phone photo, ≤ 512 px a side. */
+private const val PreviewRepeatTileTargetPx = 256
+
+/**
+ * This overlay with a [PreviewRepeatTile] for a small REPEAT cell, else unchanged. Allocates and
+ * rasters: call it off the UI thread, where the cell itself was rastered.
+ */
+fun OverlayCell.withPreviewRepeatTile(): OverlayCell {
+    if (tileMode != WatermarkTileMode.REPEAT || alpha <= 0f) return this
+    // Only an exact-pitch cell (no omitted gap margins, no downscale) stitches without resampling.
+    if (cell.width != logicalWidth || cell.height != logicalHeight) return this
+    if (drawWidth != logicalWidth || drawHeight != logicalHeight) return this
+    if (previewRepeatTile?.source === cell) return this
+    if (logicalWidth.toLong() * logicalHeight >= PreviewRepeatTileMaxCellAreaPx) return this
+    val columns = ((PreviewRepeatTileTargetPx + logicalWidth - 1) / logicalWidth).coerceAtLeast(1)
+    val rows = ((PreviewRepeatTileTargetPx + logicalHeight - 1) / logicalHeight).coerceAtLeast(1)
+    if (columns == 1 && rows == 1) return this
+    val w = columns * logicalWidth
+    val h = rows * logicalHeight
+    val tile = ImageBitmap(w, h, ImageBitmapConfig.Argb8888)
+    // 1:1 at integer pitch: repeated sampling copies the cell's pixels exactly, in one draw.
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(tile), Size(w.toFloat(), h.toFloat())) {
+        drawRect(ShaderBrush(ImageShader(cell, TileMode.Repeated, TileMode.Repeated)))
+    }
+    return copy(previewRepeatTile = PreviewRepeatTile(source = cell, bitmap = tile))
+}
 
 private val EmptyOverlayPixel: ImageBitmap by lazy { ImageBitmap(1, 1) }
 
@@ -158,22 +216,35 @@ internal fun DrawScope.drawLiveOverlayLayer(
         val sy = dest.height / photoHeight.coerceAtLeast(1)
         translate(dest.left, dest.top) {
             scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) {
-                drawWatermarkTiles(
-                    cell = overlay.cell,
-                    tileMode = overlay.tileMode,
-                    destWidth = photoWidth.toFloat(),
-                    destHeight = photoHeight.toFloat(),
-                    offsetX = overlay.offsetX,
-                    offsetY = overlay.offsetY,
-                    alpha = overlay.alpha,
-                    tileWidth = overlay.logicalWidth,
-                    tileHeight = overlay.logicalHeight,
-                    drawWidth = overlay.drawWidth,
-                    drawHeight = overlay.drawHeight,
-                )
+                drawOverlayTiles(overlay, photoWidth.toFloat(), photoHeight.toFloat())
             }
         }
     }
+}
+
+/**
+ * [drawWatermarkTiles] for the preview overlay in photo-pixel space: REPEAT draws the stitched
+ * [OverlayCell.previewRepeatTile] when it still belongs to [OverlayCell.cell] (same grid, far
+ * fewer draws), else one image per cell.
+ */
+internal fun DrawScope.drawOverlayTiles(overlay: OverlayCell, destWidth: Float, destHeight: Float) {
+    val tile = overlay.previewRepeatTile?.takeIf {
+        overlay.tileMode == WatermarkTileMode.REPEAT && it.source === overlay.cell &&
+            overlay.cell.width == overlay.logicalWidth && overlay.cell.height == overlay.logicalHeight
+    }?.bitmap
+    drawWatermarkTiles(
+        cell = tile ?: overlay.cell,
+        tileMode = overlay.tileMode,
+        destWidth = destWidth,
+        destHeight = destHeight,
+        offsetX = overlay.offsetX,
+        offsetY = overlay.offsetY,
+        alpha = overlay.alpha,
+        tileWidth = tile?.width ?: overlay.logicalWidth,
+        tileHeight = tile?.height ?: overlay.logicalHeight,
+        drawWidth = tile?.width ?: overlay.drawWidth,
+        drawHeight = tile?.height ?: overlay.drawHeight,
+    )
 }
 
 internal fun fitDestRect(
