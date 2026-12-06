@@ -1,6 +1,6 @@
 # ADR-0045: Launch backdrop and framing
 
-**Status:** Proposed (2026-11-29) — pending owner sign-off
+**Status:** Accepted (owner 2026-12-06; proposed 2026-11-29)
 **Date:** 2026-11-29
 **Owner decision:** from-scratch design system and phased UI rebuild approved (“重构编辑器并统一组件”); the items below are the new Launch behaviour that needs a record
 **Related:** ADR-0032 (cold launch, unchanged), ADR-0025 / ADR-0035 (watermark fonts), ADR-0041 (sticker files), ADR-0042 (baseline, light theme), ADR-0044 (motion levels), ADR-0026 and its proposed amendment (window classes)

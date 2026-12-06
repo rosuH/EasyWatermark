@@ -1,6 +1,6 @@
 # ADR-0043: Phone editor — five tools, fixed panel, expanded dock, text input state
 
-**Status:** Proposed (2026-11-29) — pending owner sign-off  
+**Status:** Accepted (owner 2026-12-06; proposed 2026-11-29)  
 **Date:** 2026-11-29  
 **Source:** the EasyWatermark design system, version 21 (2026-11-29): guide 07 (Editor), components Dock, ToolTabs, EditorPhone, EditorPhoneTyping; sign-off rows R18, R19, R20  
 **Depends on:** ADR-0042 (the design system replaces v2.10.0 as the visual and behaviour baseline). Without it, every item below is a parity break under ADR-0011.  

@@ -1,6 +1,6 @@
 # ADR-0046: UI refresh micro-decisions
 
-**Status:** Proposed (2026-11-29) — pending owner sign-off
+**Status:** Accepted (owner 2026-12-06; proposed 2026-11-29)
 **Date:** 2026-11-29
 **Owner decision:** from-scratch design system and phased UI rebuild approved (“重构编辑器并统一组件”); the items below are small, independent rulings, recorded together in the manner of ADR-0014
 **Related:** ADR-0014 (earlier micro-decisions), ADR-0026 (large-window presentation), ADR-0042 (baseline; Button and ListRow components), ADR-0043 (phone typing state), ADR-0044 (motion)

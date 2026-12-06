@@ -1,6 +1,6 @@
 # ADR-0042: Design system visual baseline
 
-**Status:** Proposed (2026-11-29) — pending owner sign-off
+**Status:** Accepted (owner 2026-12-06; proposed 2026-11-29)
 **Date:** 2026-11-29
 **Owner decision:** from-scratch design system and phased UI rebuild approved (“重构编辑器并统一组件”); the items below are the parts that need a record
 **Amends if accepted:** ADR-0011 (baseline and forced dark, see 0011-A1 / 0011-A2); ADR-0019 items 1 and 3 for UI icons only (0042-D6)

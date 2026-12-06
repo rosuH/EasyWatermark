@@ -1,6 +1,6 @@
 # ADR-0044: Motion and haptics
 
-**Status:** Proposed (2026-11-29) — pending owner sign-off
+**Status:** Accepted (owner 2026-12-06; proposed 2026-11-29)
 **Date:** 2026-11-29
 **Owner decision:** from-scratch design system and phased UI rebuild approved (“重构编辑器并统一组件”); the items below are the motion and haptic rulings that need a record
 **Amends if accepted:** ADR-0023 (route transitions, see 0023-A1 / 0023-A2)
