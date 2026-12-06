@@ -1713,6 +1713,8 @@ fun launchDesktopWindow() = application {
                                             contentDescription = "Watermark preview",
                                             contentScale = ContentScale.Fit,
                                             modifier = thumbMod,
+                                            // Main preview, not a thumbnail surface: stays a hard cut.
+                                            fadeIn = false,
                                         )
                                     }
                                 } else {

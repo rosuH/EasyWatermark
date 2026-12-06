@@ -34,6 +34,10 @@ import me.rosuh.easywatermark.data.model.MediaRef
  * the source may read differently now (the export row: an export that just read the photo); when
  * it changes after such an Error, the thumb loads again with a fresh retry budget. A thumb that
  * loaded is left as it is.
+ *
+ * A real load fades the image in over whatever [modifier] draws under it ([ProductThumbFade]); a
+ * memory-cache hit is drawn at once. [fadeIn] false keeps the hard cut: the editor preview's wait
+ * thumb, which belongs to the main preview, not to a thumbnail surface.
  */
 @Composable
 fun ProductAsyncImage(
@@ -46,12 +50,14 @@ fun ProductAsyncImage(
     colorFilter: ColorFilter? = null,
     filterQuality: FilterQuality = DefaultFilterQuality,
     reloadKey: Any? = null,
+    fadeIn: Boolean = true,
 ) {
     if (thumb.ref.isEmpty()) {
         Box(modifier = modifier)
         return
     }
     val context = LocalPlatformContext.current
+    val fade = rememberProductThumbFade()
     var retryTick by remember(thumb.ref.value, thumb.maxEdgePx) { mutableIntStateOf(0) }
     var reloads by remember(thumb.ref.value, thumb.maxEdgePx) { mutableIntStateOf(0) }
     var failed by remember(thumb.ref.value, thumb.maxEdgePx) { mutableStateOf(false) }
@@ -78,6 +84,7 @@ fun ProductAsyncImage(
             .size(thumb.maxEdgePx)
             .scale(Scale.FILL)
             .precision(Precision.INEXACT)
+            // The fade in is ours (ProductThumbFade): frame-clocked and under MotionPolicy.
             .crossfade(false)
             .build()
     }
@@ -90,9 +97,11 @@ fun ProductAsyncImage(
         AsyncImage(
             model = request,
             contentDescription = contentDescription,
-            modifier = modifier,
+            // Last, so only the image fades: a ground or clip the caller set stays as it is.
+            modifier = if (fadeIn) modifier.productThumbFade(fade) else modifier,
             contentScale = contentScale,
             onState = { state ->
+                if (fadeIn) fade.onState(state)
                 onState?.invoke(state)
                 if (state is AsyncImagePainter.State.Error) {
                     if (ProductThumbLoadPolicy.shouldRetry(retryTick)) retryTick += 1 else failed = true

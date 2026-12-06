@@ -24,6 +24,8 @@ import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.image.ProductThumb
 import me.rosuh.easywatermark.ui.image.productThumbCacheKey
+import me.rosuh.easywatermark.ui.image.rememberProductThumbFade
+import me.rosuh.easywatermark.ui.image.rememberProductThumbFadePainter
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLabels
 import org.jetbrains.compose.resources.stringResource
 
@@ -70,7 +72,7 @@ internal fun stickerGridLabels(): EwmStickerGridLabels {
 /**
  * A user sticker's art as a painter, through the product Coil path (ADR-0028) with the same
  * request and memory-cache key as `ProductAsyncImage`, so the old surfaces and these tiles share
- * one decoded thumb.
+ * one decoded thumb, and with its fade in.
  */
 @Composable
 internal fun rememberUserStickerPainter(ref: MediaRef): Painter {
@@ -90,7 +92,10 @@ internal fun rememberUserStickerPainter(ref: MediaRef): Painter {
             .crossfade(false)
             .build()
     }
-    return rememberAsyncImagePainter(model = request, contentScale = ContentScale.Fit)
+    // A real load fades in like every product thumb; a memory-cache hit is drawn at once.
+    val fade = rememberProductThumbFade()
+    val painter = rememberAsyncImagePainter(model = request, onState = fade::onState, contentScale = ContentScale.Fit)
+    return rememberProductThumbFadePainter(painter, fade)
 }
 
 /** Test tags of the sticker panels: `editorPanel-content-sticker…` (the library lives under the Content tool). */
