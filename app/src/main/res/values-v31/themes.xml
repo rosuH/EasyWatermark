@@ -2,8 +2,9 @@
 
     <style name="Theme.MyApp" parent="Theme.BaseTheme">
         <item name="android:windowAnimationStyle">@style/WindowAnimationTransition</item>
-        <item name="android:statusBarColor">@color/material_dynamic_neutral99</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <!-- Launch is dark under either system setting: same bar as values-night-v31. -->
+        <item name="android:statusBarColor">@color/material_dynamic_neutral10</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/splash_screen_background</item>
     </style>
 </resources>

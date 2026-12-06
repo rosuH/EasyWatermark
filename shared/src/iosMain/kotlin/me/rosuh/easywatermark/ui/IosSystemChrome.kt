@@ -30,7 +30,9 @@ import platform.UIKit.UIWindow
 
 /**
  * The window's interface style for the screen on top: Dark screens pin dark; FollowSystem leaves
- * the system in charge (unspecified), which also keeps the system reading below unaffected.
+ * the system in charge (unspecified), which also keeps the system reading below unaffected. Every
+ * product screen declares Dark today (ADR-0042-D3 as amended), so the window is pinned dark once
+ * the first screen reports; the FollowSystem branch stays for a screen that follows the system.
  */
 internal fun iosInterfaceStyleFor(chrome: ScreenChrome): UIUserInterfaceStyle =
     when (chrome.mode) {

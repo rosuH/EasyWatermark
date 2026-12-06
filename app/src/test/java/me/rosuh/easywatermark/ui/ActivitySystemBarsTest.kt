@@ -8,6 +8,7 @@ import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.theme.EwmDarkColors
 import me.rosuh.easywatermark.ui.theme.EwmLightColors
 import me.rosuh.easywatermark.ui.theme.ScreenChrome
+import me.rosuh.easywatermark.ui.theme.resolveEwmColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,13 +21,16 @@ import org.robolectric.annotation.Config
 /**
  * ADR-0042-D4 on Android: status and navigation bar icons follow the screen on top, the bars
  * stay transparent edge-to-edge, and API 23–25 (no dark navigation-bar icons) keeps a dark
- * navigation-bar scrim under a light screen (open point c).
+ * navigation-bar scrim under a light screen (open point c). Every product screen is dark
+ * whatever the system setting (ADR-0042-D3 as amended); the light screen here is synthetic and
+ * keeps the host's light path covered.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class ActivitySystemBarsTest {
 
     private val dark = ScreenChrome.of(EwmColorMode.Dark, EwmDarkColors)
+    /** A FollowSystem screen under a light system: no product screen reports this today. */
     private val light = ScreenChrome.of(EwmColorMode.FollowSystem, EwmLightColors)
 
     private fun activity(): ComponentActivity =
@@ -47,6 +51,21 @@ class ActivitySystemBarsTest {
         assertFalse("dark screen: light navigation icons", a.lightNavIcons())
         @Suppress("DEPRECATION")
         assertEquals(Color.TRANSPARENT, a.window.statusBarColor)
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun productScreen_underALightSystem_lightIcons() {
+        // What Launch, About, the gallery and the rest report under a light system: Dark mode
+        // resolves the dark set, so the bars keep light icons.
+        val chrome = ScreenChrome.of(
+            EwmColorMode.Dark,
+            resolveEwmColors(EwmColorMode.Dark, systemIsDark = false),
+        )
+        val a = activity()
+        ActivitySystemBars(a).apply(chrome)
+        assertFalse("light system, dark screen: light status icons", a.lightStatusIcons())
+        assertFalse("light system, dark screen: light navigation icons", a.lightNavIcons())
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,17 +30,19 @@ import kotlin.test.assertTrue
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.ui.LaunchScreen
 import me.rosuh.easywatermark.ui.theme.AppTheme
+import me.rosuh.easywatermark.ui.theme.EwmColorMode
 import me.rosuh.easywatermark.ui.theme.EwmDarkColors
 import me.rosuh.easywatermark.ui.theme.EwmDensity
-import me.rosuh.easywatermark.ui.theme.EwmLightColors
 import me.rosuh.easywatermark.ui.theme.EwmSize
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
+import me.rosuh.easywatermark.ui.theme.SystemChromeController
 
 /**
  * Launch on the component layer (design system v21: LaunchPhone, LaunchTablet, LaunchDesktop,
- * LaunchDesktopDrop; ADR-0045, ADR-0042-D3): tags kept, the layout per window, the Desktop drop
- * copy, the system's light / dark, the backdrop only once the saved watermark is in.
+ * LaunchDesktopDrop; ADR-0045, ADR-0042-D3 as amended): tags kept, the layout per window, the
+ * Desktop drop copy, always dark whatever the system setting, the backdrop only once the saved
+ * watermark is in.
  */
 @OptIn(ExperimentalTestApi::class)
 class LaunchScreenDesktopUiTest {
@@ -56,9 +59,10 @@ class LaunchScreenDesktopUiTest {
         obscured: Boolean = false,
         onPick: () -> Unit = {},
         onAbout: () -> Unit = {},
+        chromeController: SystemChromeController = remember { SystemChromeController() },
     ) {
         ProvideMotionPolicy(MotionPolicy.Off) {
-            AppTheme(density = density, systemIsDark = systemIsDark) {
+            AppTheme(density = density, systemIsDark = systemIsDark, chromeController = chromeController) {
                 Box(Modifier.size(width, height).testTag("host")) {
                     LaunchScreen(
                         onPickImage = onPick,
@@ -124,14 +128,27 @@ class LaunchScreenDesktopUiTest {
     }
 
     @Test
-    fun followsTheSystem_lightAndDark() = runDesktopComposeUiTest(390, 844) {
+    fun isDark_underALightOrADarkSystem() = runDesktopComposeUiTest(390, 844) {
         var dark by mutableStateOf(false)
         setContent { Host(390.dp, 844.dp, systemIsDark = dark) }
         waitForIdle()
-        assertTrue(pixel(4, 4).near(EwmLightColors.stage), "light system: light stage")
+        assertTrue(pixel(4, 4).near(EwmDarkColors.stage), "light system: still the dark stage")
         dark = true
         waitForIdle()
         assertTrue(pixel(4, 4).near(EwmDarkColors.stage), "dark system: dark stage")
+    }
+
+    @Test
+    fun underALightSystem_resolvesTheDarkSet_andReportsDarkChrome() = runDesktopComposeUiTest(390, 844) {
+        // ADR-0042-D3 as amended: Launch declares Dark; the system setting does not reach it.
+        val controller = SystemChromeController()
+        setContent { Host(390.dp, 844.dp, systemIsDark = false, chromeController = controller) }
+        waitForIdle()
+        assertEquals(1, controller.size, "Launch reports to the chrome controller")
+        assertEquals(EwmColorMode.Dark, controller.top.mode, "Launch declares Dark")
+        assertTrue(controller.top.isDark, "dark chrome: light system-bar icons, dark window appearance")
+        assertEquals(EwmDarkColors.stage, controller.top.stage, "the window fill and title band are the dark stage")
+        assertTrue(pixel(4, 4).near(EwmDarkColors.stage), "Launch paints the dark stage")
     }
 
     @Test

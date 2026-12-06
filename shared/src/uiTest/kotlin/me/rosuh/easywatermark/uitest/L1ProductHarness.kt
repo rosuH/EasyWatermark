@@ -509,12 +509,12 @@ internal fun L1ProductTree(
                         onOpenLink = { session.lastOpenSourceLink = it },
                     )
                     if (rememberEwmLayerComposed(session.showLibraryReadUpsell)) {
-                        // Mirrors IosProductRootHost: the explanation follows the system.
+                        // Mirrors IosProductRootHost: the explanation is dark like every screen.
                         val continuePick = {
                             session.showLibraryReadUpsell = false
                             session.seamFeedImage()
                         }
-                        EwmScreenTheme(EwmColorMode.FollowSystem) {
+                        EwmScreenTheme(EwmColorMode.Dark) {
                         EwmDialog(
                             visible = session.showLibraryReadUpsell,
                             onDismissRequest = continuePick,
@@ -635,14 +635,11 @@ private fun L1About(session: L1Session) {
 
 @Composable
 private fun L1Gallery(session: L1Session, previewBitmap: ImageBitmap) {
-    // Mirrors MainActivity (ADR-0042-D3, lead's ruling): dark from the editor, the system's set from Launch.
-    val mode = remember {
-        if (session.route == ProductShellNav.Route.Editor) EwmColorMode.Dark else EwmColorMode.FollowSystem
-    }
     GalleryDialogShell(
         images = session.galleryImages,
         title = stringResource(Res.string.action_pick),
-        colorMode = mode,
+        // Mirrors MainActivity (ADR-0042-D3 as amended): dark from Launch and from the editor alike.
+        colorMode = EwmColorMode.Dark,
         onLoadImages = {},
         onDismiss = { picked ->
             session.showGallery = false

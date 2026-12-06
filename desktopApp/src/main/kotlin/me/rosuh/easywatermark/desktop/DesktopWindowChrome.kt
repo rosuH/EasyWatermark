@@ -28,17 +28,15 @@ import javax.swing.RootPaneContainer
 import javax.swing.SwingUtilities
 import androidx.compose.ui.graphics.luminance
 import me.rosuh.easywatermark.ui.theme.EwmDarkColors
-import me.rosuh.easywatermark.ui.theme.EwmLightColors
 import me.rosuh.easywatermark.ui.theme.ScreenChrome
 import me.rosuh.easywatermark.ui.theme.SystemChromeHost
 
 /**
  * The window's fill before any screen has composed (AWT pre-paint, the shell's letterbox): Launch's
- * `stage` for the system's light or dark, the colour Launch paints first (ADR-0042-D3,
- * ADR-0032-A3). Pinned by NativeLaunchFillTest.
+ * dark `stage`, the colour Launch paints first, whatever the system setting (Launch is always
+ * dark; ADR-0042-D3 as amended, ADR-0032-A3). Pinned by NativeLaunchFillTest.
  */
-internal fun launchWindowFill(systemIsDark: Boolean): ComposeColor =
-    if (systemIsDark) EwmDarkColors.stage else EwmLightColors.stage
+internal fun launchWindowFill(): ComposeColor = EwmDarkColors.stage
 
 /** True when running on macOS (Darwin). */
 internal fun isMacOs(): Boolean =

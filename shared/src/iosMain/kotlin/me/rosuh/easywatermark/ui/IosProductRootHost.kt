@@ -1598,8 +1598,9 @@ class IosProductRootHost(
                 } // when (route)
             } // ProductShellHost
 
-            // PermissionDialog page: the faster-preview explanation follows the system (ADR-0042-D3);
-            // composed through its exit so its theme never lingers over another screen.
+            // PermissionDialog page: the faster-preview explanation is dark like every product
+            // screen (ADR-0042-D3 as amended); composed through its exit so its theme never lingers
+            // over another screen.
             if (rememberEwmLayerComposed(showLibraryReadPickDialog)) {
                 val dialogKind = libraryReadPickDialogKind
                     ?: LibraryReadBannerKind.Denied
@@ -1617,7 +1618,7 @@ class IosProductRootHost(
                     LibraryReadBannerKind.Restricted,
                     -> stringResource(Res.string.tips_ios_library_read_upsell_settings)
                 }
-                EwmScreenTheme(EwmColorMode.FollowSystem) {
+                EwmScreenTheme(EwmColorMode.Dark) {
                 EwmDialog(
                     visible = showLibraryReadPickDialog,
                     onDismissRequest = { continuePickAfterLibraryReadDialog() },

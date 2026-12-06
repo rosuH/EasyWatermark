@@ -72,8 +72,8 @@ import org.jetbrains.compose.resources.stringResource
  * [loading]: the host's library query has not answered yet. An empty grid then shows nothing
  * for `delay-loading`, then an indeterminate Progress with "Loading photos…"; an empty answer
  * shows the empty state. [banner] sits under the top bar (Android partial photo access).
- * [colorMode]: ADR-0042-D3 with the lead's ruling, follows the system when opened from Launch and
- * stays Dark when opened from the editor; the host decides.
+ * [colorMode]: the product passes Dark from both entries (Launch and the editor's Add images;
+ * amends ADR-0042-D3); the parameter stays so the host can choose.
  */
 @Composable
 fun GalleryDialogShell(

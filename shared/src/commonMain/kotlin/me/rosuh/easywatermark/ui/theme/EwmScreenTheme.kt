@@ -11,11 +11,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// ADR-0042-D3: the colour set is chosen per screen, not per process. The editor and everything
-// opened inside it is always dark; Launch, About, Open source licences, the Android in-app
-// gallery, Android recovery mode and the iOS faster-preview explanation follow the system
-// (design system v21, guide 01 "明暗"). Each screen entry wraps its root in [EwmScreenTheme]
-// with its mode; the root [AppTheme] only supplies what the resolution needs.
+// ADR-0042-D3: the colour set is chosen per screen, not per process. Every product screen
+// (Launch, the editor and everything opened inside it, About, Open source licences, the Android
+// in-app gallery, Android recovery mode, the iOS faster-preview explanation) declares
+// [EwmColorMode.Dark], whatever the system setting (owner's decision, amending D3's earlier
+// "the other screens follow the system"). [EwmColorMode.FollowSystem], the light set and the
+// per-screen resolution stay so a screen can follow the system again by changing its declared
+// mode. Each screen entry wraps its root in [EwmScreenTheme] with its mode; the root [AppTheme]
+// only supplies what the resolution needs.
 
 /** How a screen picks its colour set. */
 enum class EwmColorMode {

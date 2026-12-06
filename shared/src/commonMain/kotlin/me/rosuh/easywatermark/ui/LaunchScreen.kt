@@ -67,7 +67,7 @@ import org.jetbrains.compose.resources.stringResource
  * Launch (design system v21: LaunchPhone, LaunchTablet, LaunchDesktop, LaunchDesktopDrop;
  * ADR-0045). The Lockup (logo over the app name, or the drop hint on Desktop), one primary
  * 选择图片 button and About at the end of the top bar row, on the `stage` ground, with the saved
- * watermark drifting behind as the backdrop. Follows the system's light / dark (ADR-0042-D3).
+ * watermark drifting behind as the backdrop. Always the dark set, whatever the system setting.
  *
  * The layout follows the window ([launchLayoutFor]): phones, short and medium-tall windows get the
  * column (the button in the thumb zone); larger windows a crop-marked drop area in the middle.
@@ -118,8 +118,9 @@ private fun LaunchScreenContent(
     pickShortcut: String?,
     startLogoAnimation: Boolean,
 ) {
-    // ADR-0042-D3: Launch follows the system; the native launch fills carry both `stage` values.
-    EwmScreenTheme(EwmColorMode.FollowSystem) {
+    // Always dark, whatever the system setting (owner's decision, amends ADR-0042-D3): the native
+    // launch fills are the dark `stage` in both system modes.
+    EwmScreenTheme(EwmColorMode.Dark) {
         StartupTrace.markOnce("launch_composed")
         val colors = EwmTheme.colors
         val space = EwmTheme.space

@@ -374,10 +374,10 @@ fun launchDesktopWindow() = application {
     // About open-source overlay (shared OpenSourceScreen; same as Android/iOS).
     var showOpenSource by remember { mutableStateOf(false) }
     // ADR-0042-D2 / ADR-0032-A3: the window background before any screen has composed (AWT
-    // pre-paint, shell letterbox fallback) is Launch's `stage` for the system's light or dark,
-    // the colour Launch paints first. The retired photo theme's stored "follow_photo" preference
-    // is no longer read (ADR-0027-A1).
-    val windowChromeColor = launchWindowFill(androidx.compose.foundation.isSystemInDarkTheme())
+    // pre-paint, shell letterbox fallback) is Launch's dark `stage`, the colour Launch paints
+    // first, whatever the system setting. The retired photo theme's stored "follow_photo"
+    // preference is no longer read (ADR-0027-A1).
+    val windowChromeColor = launchWindowFill()
     // ADR-0042-D4: then the window background, root fill and mac title band follow the screen on
     // top (DesktopWindowChromeHost).
     val chromeController = remember { SystemChromeController() }

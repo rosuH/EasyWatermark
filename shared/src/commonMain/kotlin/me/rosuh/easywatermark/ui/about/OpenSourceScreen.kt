@@ -37,7 +37,7 @@ val EwmOpenSourceLibraries: List<OssLibrary> = listOf(
  * Open source licences (design system v21, Licenses): the page TopBar over one group of rows, a
  * library per row, its name and its licence, `external` at the end; a tap opens the library's page
  * through [onOpenLink]. When name and licence do not fit on one line the licence drops under the
- * name (ListRow). Follows the system light / dark setting (ADR-0042-D3).
+ * name (ListRow). Always the dark set, like About it opens in (amends ADR-0042-D3).
  */
 @Composable
 fun OpenSourceScreen(
@@ -48,7 +48,7 @@ fun OpenSourceScreen(
     topBarStartInset: Dp = 0.dp,
     topBarTopInset: Dp = 0.dp,
 ) {
-    EwmScreenTheme(EwmColorMode.FollowSystem) {
+    EwmScreenTheme(EwmColorMode.Dark) {
         AboutPageFrame(
             title = stringResource(Res.string.about_title_open_source),
             onBack = onBack,

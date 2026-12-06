@@ -40,8 +40,8 @@ private const val CreditDesignerName = "tovi"
 /**
  * The About page (design system v21, About and AboutDesktop; ADR-0046-D1, D2, D3): a settings
  * page of four ListRow groups (information, settings, about, credits) under the page TopBar. It is
- * an overlay over a composed Launch or Editor (`ProductShellHost`); it follows the system light /
- * dark setting (ADR-0042-D3).
+ * an overlay over a composed Launch or Editor (`ProductShellHost`); always the dark set, whatever
+ * the system setting (owner's decision, amends ADR-0042-D3).
  *
  * Every row that leaves the app goes through [onOpenLink] with its URL ([AboutLinks]); only the
  * rating target differs per platform ([rateUrl]: the store app on Android and iOS, the project
@@ -72,7 +72,7 @@ fun AboutScreen(
     topBarStartInset: Dp = 0.dp,
     topBarTopInset: Dp = 0.dp,
 ) {
-    EwmScreenTheme(EwmColorMode.FollowSystem) {
+    EwmScreenTheme(EwmColorMode.Dark) {
         val privacyUrl = AboutLinks.privacyPolicy(Locale.current.language)
         AboutPageFrame(
             title = stringResource(Res.string.about_title_about),

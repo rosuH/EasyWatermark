@@ -14,11 +14,11 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * ADR-0042-D2 / ADR-0032-A1–A3: the native fills that exist before Compose draws hold the `stage`
- * value of the system's light or dark set, so cold start does not jump from a native colour to the
- * first Compose frame (Launch follows the system and paints `stage`, ADR-0042-D3). Each copy is
- * read from its source file and compared with the vendored token table and [EwmDarkColors] /
- * [EwmLightColors].
+ * ADR-0042-D2 / ADR-0032-A1–A3: the native fills that exist before Compose draws hold the dark
+ * `stage` value under either system setting, so cold start does not jump from a native colour to
+ * the first Compose frame (Launch is always dark and paints `stage`, ADR-0042-D3 as amended). Each
+ * copy is read from its source file and compared with the vendored token table and
+ * [EwmDarkColors].
  */
 class NativeLaunchFillTest {
 
@@ -39,13 +39,9 @@ class NativeLaunchFillTest {
         stageRgb("dark").also { assertEquals(EwmDarkColors.stage.toArgb() and 0xFFFFFF, it, "EwmDarkColors.stage vs table") }
     }
 
-    private val lightRgb: Int by lazy {
-        stageRgb("light").also { assertEquals(EwmLightColors.stage.toArgb() and 0xFFFFFF, it, "EwmLightColors.stage vs table") }
-    }
-
     @Test
-    fun android_splashScreenBackground_isStage_inBothModes() {
-        assertEquals(hex(lightRgb), splashColor("values/colors.xml"), "Android starting-window fill, light (default)")
+    fun android_splashScreenBackground_isTheDarkStage_inBothModes() {
+        assertEquals(hex(darkRgb), splashColor("values/colors.xml"), "Android starting-window fill, light system (default)")
         assertEquals(hex(darkRgb), splashColor("values-night/colors.xml"), "Android starting-window fill, night")
     }
 
@@ -68,7 +64,7 @@ class NativeLaunchFillTest {
 
     @Test
     fun android_startingWindowStatusBar_readsOnTheFill() {
-        // API 23–30: the bar is the fill, its icons dark on the light fill and light on the dark one.
+        // API 23–30: the bar is the dark fill with light icons, under either system setting.
         for (path in listOf("values-v23/themes.xml", "values-v29/themes.xml")) {
             val xml = File(root, "app/src/main/res/$path").readText()
             assertTrue(
@@ -80,23 +76,23 @@ class NativeLaunchFillTest {
                 "$path: status-bar icons follow the fill",
             )
         }
-        assertEquals("true", launchLightStatusBar("values/bools.xml"))
+        assertEquals("false", launchLightStatusBar("values/bools.xml"))
         assertEquals("false", launchLightStatusBar("values-night/bools.xml"))
-        // API 31+: the v31 themes already pair the mode with the icons.
+        // API 31+: light icons under either system setting, like the dark fill.
         assertTrue(File(root, "app/src/main/res/values-v31/themes.xml").readText()
-            .contains("""<item name="android:windowLightStatusBar">true</item>"""))
+            .contains("""<item name="android:windowLightStatusBar">false</item>"""))
         assertTrue(File(root, "app/src/main/res/values-night-v31/themes.xml").readText()
             .contains("""<item name="android:windowLightStatusBar">false</item>"""))
     }
 
     @Test
-    fun ios_launchBackgroundColorSet_isStage_inBothAppearances() {
+    fun ios_launchBackgroundColorSet_isTheDarkStage_forEveryAppearance() {
         val json = Json.parseToJsonElement(
             File(root, "iosApp/iosApp/Assets.xcassets/LaunchBackground.colorset/Contents.json")
                 .readText(),
         ).jsonObject
         val colors = json.getValue("colors").jsonArray.map { it.jsonObject }
-        assertEquals(2, colors.size, "LaunchBackground has an Any (light) and a Dark entry")
+        assertEquals(1, colors.size, "LaunchBackground has one entry for every appearance")
         fun appearance(entry: JsonObject): String? = entry["appearances"]?.jsonArray
             ?.map { it.jsonObject }
             ?.singleOrNull { (it.getValue("appearance") as JsonPrimitive).content == "luminosity" }
@@ -109,12 +105,12 @@ class NativeLaunchFillTest {
             assertEquals("1.000", (c.getValue("alpha") as JsonPrimitive).content)
             return (channel("red") shl 16) or (channel("green") shl 8) or channel("blue")
         }
-        assertEquals(lightRgb, rgb(colors.single { appearance(it) == null }), "Any appearance = light stage")
-        assertEquals(darkRgb, rgb(colors.single { appearance(it) == "dark" }), "Dark appearance = dark stage")
+        assertEquals(null, appearance(colors.single()), "no per-appearance variant")
+        assertEquals(darkRgb, rgb(colors.single()), "Any appearance = dark stage")
     }
 
     @Test
-    fun ios_swiftUiRootBackground_isStage_inBothAppearances() {
+    fun ios_swiftUiRootBackground_isTheDarkStage_forEveryAppearance() {
         val swift = File(root, "iosApp/iosApp/ContentView.swift").readText()
         val body = swift.substringAfter("private var productBackground: Color {", "")
             .substringBefore("\n    }\n", "")
@@ -125,12 +121,12 @@ class NativeLaunchFillTest {
             val (r, g, b) = m.destructured
             (r.toInt(16) shl 16) or (g.toInt(16) shl 8) or b.toInt(16)
         }.toList()
-        assertTrue(body.contains("userInterfaceStyle == .dark"), "productBackground follows the window's appearance")
-        assertEquals(listOf(darkRgb, lightRgb), colors, "productBackground: dark stage, then light stage")
+        assertTrue(!body.contains("userInterfaceStyle"), "productBackground does not follow the appearance")
+        assertEquals(listOf(darkRgb), colors, "productBackground: the dark stage only")
     }
 
     @Test
-    fun desktop_windowBackground_isLaunchStage_forTheSystemMode() {
+    fun desktop_windowBackground_isLaunchDarkStage_whateverTheSystem() {
         // Desktop reads the tokens directly; pin that the pre-paint and the root fill use them.
         val window = File(
             root,
@@ -141,19 +137,22 @@ class NativeLaunchFillTest {
             "desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindowChrome.kt",
         ).readText()
         assertTrue(
-            chrome.contains("if (systemIsDark) EwmDarkColors.stage else EwmLightColors.stage"),
-            "launchWindowFill is the stage of the system's set",
+            chrome.contains("internal fun launchWindowFill(): ComposeColor = EwmDarkColors.stage"),
+            "launchWindowFill is the dark stage",
         )
         assertTrue(
-            window.contains("val windowChromeColor = launchWindowFill(androidx.compose.foundation.isSystemInDarkTheme())"),
-            "window root fill is Launch's stage for the system mode",
+            window.contains("val windowChromeColor = launchWindowFill()"),
+            "window root fill is Launch's dark stage",
+        )
+        assertTrue(
+            !window.contains("isSystemInDarkTheme") && !chrome.contains("isSystemInDarkTheme"),
+            "the Desktop window does not read the system setting",
         )
         assertTrue(
             window.contains("applyProductWindowChrome(composeWindow, windowChromeColor)"),
             "AWT pre-paint in SwingWindow init is the same fill",
         )
         assertEquals(Color(0xFF000000.toInt() or darkRgb), EwmDarkColors.stage)
-        assertEquals(Color(0xFF000000.toInt() or lightRgb), EwmLightColors.stage)
     }
 
     private fun splashColor(path: String): String {

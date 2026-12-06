@@ -24,7 +24,7 @@ import me.rosuh.easywatermark.ui.theme.motionDurationMs
  *
  * The layer cannot simply stay composed: every `EwmScreenTheme` reports its chrome to the root
  * controller and the screen entered last wins, so an idle dark layer would pin dark system bars
- * over a light Launch. Removing it together with [visible] would cut the exit the layer plays.
+ * over a light screen. Removing it together with [visible] would cut the exit the layer plays.
  */
 @Composable
 fun rememberEwmLayerComposed(visible: Boolean, exitMs: Int = EwmTheme.motion.durQuick): Boolean {
@@ -38,8 +38,8 @@ fun rememberEwmLayerComposed(visible: Boolean, exitMs: Int = EwmTheme.motion.dur
 /**
  * Gives [content] the colour set of the screen on top, as the root chrome controller knows it,
  * without reporting a screen itself: for window-level layers drawn above whichever screen is
- * showing, such as the toast host (dark over the editor, the system's set over Launch). Outside a
- * root `AppTheme` with a controller, the dark set.
+ * showing, such as the toast host (the top screen's set: dark over every product screen today).
+ * Outside a root `AppTheme` with a controller, the dark set.
  */
 @Composable
 fun EwmTopScreenColors(content: @Composable () -> Unit) {

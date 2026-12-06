@@ -7,8 +7,8 @@ import kotlin.test.assertTrue
 
 /**
  * ADR-0042-D3 / D4 source guards for what host unit tests cannot reach: the process-wide dark
- * locks stay removed, each host hands its system chrome to the root theme, and every screen entry
- * declares its colour mode.
+ * locks stay removed, each host hands its system chrome to the root theme, every screen entry
+ * declares its colour mode, and (D3 as amended) every product screen declares Dark.
  */
 class ScreenChromeHostsTest {
 
@@ -31,7 +31,7 @@ class ScreenChromeHostsTest {
             "the window (not only the Compose controller) carries the appearance, so SwiftUI " +
                 "sheets and window-root presentations follow it",
         )
-        assertTrue(chrome.contains("UIUserInterfaceStyleUnspecified"), "FollowSystem leaves it")
+        assertTrue(chrome.contains("UIUserInterfaceStyleUnspecified"), "FollowSystem still leaves it (machinery kept)")
     }
 
     @Test
@@ -90,6 +90,30 @@ class ScreenChromeHostsTest {
         for (path in entries) {
             assertTrue(readFirst(path).contains("EwmScreenTheme("), "$path wraps its screen")
         }
+    }
+
+    @Test
+    fun everyProductScreen_declaresDark_noneFollowsTheSystem() {
+        val fixedDark = listOf(
+            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/LaunchScreen.kt",
+            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorScreen.kt",
+            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/AboutScreenShell.kt",
+            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/OpenSourceScreen.kt",
+            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/RecoveryScreen.kt",
+            "shared/src/iosMain/kotlin/me/rosuh/easywatermark/ui/IosProductRootHost.kt",
+            "app/src/main/java/me/rosuh/easywatermark/ui/MainActivity.kt",
+        )
+        for (path in fixedDark) {
+            val source = readFirst(path)
+            assertTrue(source.contains("EwmScreenTheme(EwmColorMode.Dark)"), "$path declares Dark")
+            assertFalse(source.contains("EwmColorMode.FollowSystem"), "$path never follows the system")
+        }
+        // The gallery takes its mode from the host: Android passes Dark from both entries.
+        val activity = readFirst("app/src/main/java/me/rosuh/easywatermark/ui/MainActivity.kt")
+        val gallery = activity.substringAfter("GalleryDialog(").substringBefore("loading =")
+        assertTrue(gallery.contains("colorMode = EwmColorMode.Dark"), "the in-app gallery is Dark")
+        val shell = readFirst("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/GalleryDialogShell.kt")
+        assertTrue(shell.contains("colorMode: EwmColorMode = EwmColorMode.Dark"), "the shell defaults to Dark")
     }
 
     private fun readFirst(vararg paths: String): String {

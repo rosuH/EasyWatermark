@@ -125,9 +125,26 @@ class EwmScreenThemeTest {
 
     // region Chrome stacking
 
-    private val launchLight = ScreenChrome.of(EwmColorMode.FollowSystem, EwmLightColors)
+    // Synthetic screens: no product screen declares FollowSystem any more (ADR-0042-D3 as
+    // amended), but the stack must still order a light screen and a dark one correctly.
+    private val followLight = ScreenChrome.of(EwmColorMode.FollowSystem, EwmLightColors)
     private val editorDark = ScreenChrome.of(EwmColorMode.Dark, EwmDarkColors)
-    private val aboutLight = ScreenChrome.of(EwmColorMode.FollowSystem, EwmLightColors)
+    private val otherFollowLight = ScreenChrome.of(EwmColorMode.FollowSystem, EwmLightColors)
+
+    @Test
+    fun darkScreen_underALightSystem_reportsDarkChrome() {
+        // What every product screen (Launch, About, the gallery, ...) reports under a light system.
+        val chrome = ScreenChrome.of(EwmColorMode.Dark, resolveEwmColors(EwmColorMode.Dark, systemIsDark = false))
+        assertTrue(chrome.isDark, "light system-bar icons, dark window appearance")
+        assertEquals(EwmDarkColors.stage, chrome.stage)
+        assertEquals(EwmColorMode.Dark, chrome.mode)
+        val seeded = ScreenChrome.of(
+            EwmColorMode.Dark,
+            resolveEwmColors(EwmColorMode.Dark, systemIsDark = false, seed = seed),
+        )
+        assertTrue(seeded.isDark, "a wallpaper seed changes the accent, not the set")
+        assertEquals(EwmDarkColors.stage, seeded.stage)
+    }
 
     @Test
     fun chrome_emptyStackIsTheRootDefault() {
@@ -142,20 +159,20 @@ class EwmScreenThemeTest {
     fun chrome_ofReflectsTheResolvedSet() {
         assertTrue(editorDark.isDark)
         assertEquals(EwmDarkColors.stage, editorDark.stage)
-        assertTrue(!launchLight.isDark)
-        assertEquals(EwmLightColors.stage, launchLight.stage)
-        assertEquals(EwmColorMode.FollowSystem, launchLight.mode)
+        assertTrue(!followLight.isDark)
+        assertEquals(EwmLightColors.stage, followLight.stage)
+        assertEquals(EwmColorMode.FollowSystem, followLight.mode)
     }
 
     @Test
     fun chrome_lastToEnterWins_andLeavingRestoresTheOneBelow() {
         val controller = SystemChromeController()
-        val launch = controller.enter(launchLight)
-        assertEquals(launchLight, controller.top)
+        val launch = controller.enter(followLight)
+        assertEquals(followLight, controller.top)
         val about = controller.enter(editorDark)
         assertEquals(editorDark, controller.top, "an overlay entering later is on top")
         about.leave()
-        assertEquals(launchLight, controller.top, "the screen under the overlay is back on top")
+        assertEquals(followLight, controller.top, "the screen under the overlay is back on top")
         launch.leave()
         assertEquals(ScreenChrome.Default, controller.top)
         assertEquals(0, controller.size)
@@ -165,19 +182,19 @@ class EwmScreenThemeTest {
     fun chrome_leavingAScreenBelowKeepsTheTop() {
         val controller = SystemChromeController()
         val editor = controller.enter(editorDark)
-        controller.enter(launchLight)
+        controller.enter(followLight)
         editor.leave()
-        assertEquals(launchLight, controller.top, "an outgoing page leaving after the swap")
+        assertEquals(followLight, controller.top, "an outgoing page leaving after the swap")
         assertEquals(1, controller.size)
     }
 
     @Test
     fun chrome_updateKeepsThePosition() {
         val controller = SystemChromeController()
-        val launch = controller.enter(launchLight)
-        val about = controller.enter(aboutLight)
+        val launch = controller.enter(followLight)
+        val about = controller.enter(otherFollowLight)
         launch.update(editorDark)
-        assertEquals(aboutLight, controller.top, "an update below does not move it to the top")
+        assertEquals(otherFollowLight, controller.top, "an update below does not move it to the top")
         about.update(editorDark)
         assertEquals(editorDark, controller.top)
         about.leave()
@@ -187,11 +204,11 @@ class EwmScreenThemeTest {
     @Test
     fun chrome_leaveIsIdempotent() {
         val controller = SystemChromeController()
-        val launch = controller.enter(launchLight)
+        val launch = controller.enter(followLight)
         val editor = controller.enter(editorDark)
         editor.leave()
         editor.leave()
-        assertEquals(launchLight, controller.top)
+        assertEquals(followLight, controller.top)
         assertEquals(1, controller.size)
         launch.leave()
     }

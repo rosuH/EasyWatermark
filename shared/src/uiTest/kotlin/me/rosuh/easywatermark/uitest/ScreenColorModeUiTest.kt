@@ -41,8 +41,12 @@ import me.rosuh.easywatermark.ui.theme.SystemChromeHost
 /**
  * ADR-0042-D3 / D4 in a real composition: per-screen colour modes against an overridden system
  * appearance, the chrome controller following the screen on top through the product shell, no
- * transition colour in a dark↔light swap, and today's screens (all Dark in this slice) staying
- * dark under a light system.
+ * transition colour in a dark↔light swap, and every product screen staying dark under a light
+ * system (ADR-0042-D3 as amended: no product screen follows the system any more).
+ *
+ * The mechanism tests use synthetic [GroundPage]s on the shell's routes, one of them a
+ * FollowSystem page, because no product screen declares FollowSystem; the machinery stays so a
+ * screen can follow the system again by changing its declared mode.
  */
 @OptIn(ExperimentalTestApi::class)
 class ScreenColorModeUiTest {
@@ -111,31 +115,31 @@ class ScreenColorModeUiTest {
             }
         }
         waitForIdle()
-        assertFalse(controller.top.isDark, "Launch follows the light system")
+        assertFalse(controller.top.isDark, "the FollowSystem page on the Launch route is light")
         assertEquals(controller.top, applied.last())
 
         route = ProductShellNav.Route.Editor
         waitForIdle()
-        assertTrue(controller.top.isDark, "the editor is dark")
-        assertEquals(1, controller.size, "the outgoing Launch left after the swap")
+        assertTrue(controller.top.isDark, "the Dark page on the editor route is dark")
+        assertEquals(1, controller.size, "the outgoing page left after the swap")
         assertEquals(controller.top, applied.last())
 
         aboutReturn = ProductShellNav.Route.Editor
         route = ProductShellNav.Route.About
         waitForIdle()
-        assertFalse(controller.top.isDark, "About over the editor is on top")
-        assertEquals(2, controller.size, "the editor stays composed under About")
+        assertFalse(controller.top.isDark, "the FollowSystem page on the About route is on top")
+        assertEquals(2, controller.size, "the editor route stays composed under About")
         assertEquals(controller.top, applied.last())
 
         route = ProductShellNav.Route.Editor
         waitForIdle()
-        assertTrue(controller.top.isDark, "About left: the editor is on top again")
+        assertTrue(controller.top.isDark, "About left: the editor route is on top again")
         assertEquals(1, controller.size)
         assertEquals(controller.top, applied.last())
 
         route = ProductShellNav.Route.Launch
         waitForIdle()
-        assertFalse(controller.top.isDark, "Launch re-entered later than the editor")
+        assertFalse(controller.top.isDark, "the Launch route re-entered later than the editor")
         assertEquals(controller.top, applied.last())
     }
 
@@ -150,9 +154,10 @@ class ScreenColorModeUiTest {
     }
 
     /**
-     * Launch forced light (system light, FollowSystem) and the editor dark: halfway through the
-     * swap every pixel is one of the two grounds, and both are on screen (guide 01: no
-     * transition colour). A whole-page cross-fade would paint a grey between them.
+     * A synthetic light page (system light, FollowSystem) on the Launch route and a dark one on
+     * the editor route: halfway through the swap every pixel is one of the two grounds, and both
+     * are on screen (guide 01: no transition colour). A whole-page cross-fade would paint a grey
+     * between them. (The product's Launch is dark, so its real swap has one ground only.)
      */
     private fun ComposeUiTest.swapShowsOnlyTwoGrounds(
         from: ProductShellNav.Route,
@@ -200,17 +205,31 @@ class ScreenColorModeUiTest {
     }
 
     @Test
-    fun todaysScreens_stayDarkUnderALightSystem() = runComposeUiTest {
-        L1Live.activeTest = "todaysScreens_stayDarkUnderALightSystem"
+    fun everyProductScreen_isDarkUnderALightSystem() = runComposeUiTest {
+        L1Live.activeTest = "everyProductScreen_isDarkUnderALightSystem"
         val session = L1Session()
         val controller = SystemChromeController()
         setContent { L1ProductTree(session, systemIsDark = false, chromeController = controller) }
 
         awaitTag("sharedComposeLaunchScreen")
-        // ADR-0042-D3: Launch follows the system (3A).
-        assertReportedFollowingLight(controller, "Launch")
-        assertTrue(cornerPixel("sharedComposeLaunchScreen").near(lightStage), "Launch ground")
+        // ADR-0042-D3 as amended: Launch is dark whatever the system setting.
+        assertReportedDark(controller, "Launch")
+        assertTrue(cornerPixel("sharedComposeLaunchScreen").near(darkStage), "Launch ground")
 
+        // Launch → About under a light system: no colour change, both dark.
+        session.aboutReturn = ProductShellNav.Route.Launch
+        session.route = ProductShellNav.Route.About
+        waitForIdle()
+        assertReportedDark(controller, "About over Launch")
+        session.showOpenSource = true
+        waitForIdle()
+        assertReportedDark(controller, "Open source over Launch")
+        session.showOpenSource = false
+        session.route = ProductShellNav.Route.Launch
+        waitForIdle()
+        assertReportedDark(controller, "Launch again")
+
+        // Launch → editor: dark to dark.
         onNodeWithTag("launchPickImageButton", useUnmergedTree = true).performClick()
         awaitTag("sharedComposeEditorScreen")
         assertReportedDark(controller, "Editor")
@@ -218,66 +237,55 @@ class ScreenColorModeUiTest {
         session.aboutReturn = ProductShellNav.Route.Editor
         session.route = ProductShellNav.Route.About
         waitForIdle()
-        // ADR-0042-D3: About and Open source licences follow the system (3B).
-        assertReportedFollowingLight(controller, "About")
+        assertReportedDark(controller, "About over the editor")
         assertTrue(controller.size >= 2, "About is reported over the editor")
 
         session.showOpenSource = true
         waitForIdle()
-        assertReportedFollowingLight(controller, "Open source")
+        assertReportedDark(controller, "Open source")
         session.showOpenSource = false
         session.route = ProductShellNav.Route.Editor
         waitForIdle()
 
-        // ADR-0042-D3 (lead's ruling, 3C): the in-app gallery opened from the editor stays dark.
         session.showGallery = true
         waitForIdle()
         assertReportedDark(controller, "Gallery from the editor")
         session.showGallery = false
         waitForIdle()
 
-        // 3C: recovery mode and the faster-preview explanation follow the system.
         session.showRecovery = true
         waitForIdle()
-        assertReportedFollowingLight(controller, "Recovery")
-        assertTrue(cornerPixel("sharedComposeRecoveryScreen").near(EwmLightColors.surface), "Recovery ground")
+        assertReportedDark(controller, "Recovery")
+        assertTrue(cornerPixel("sharedComposeRecoveryScreen").near(EwmDarkColors.surface), "Recovery ground")
         session.showRecovery = false
         waitForIdle()
 
         session.showLibraryReadUpsell = true
         waitForIdle()
-        assertReportedFollowingLight(controller, "Faster-preview explanation")
+        assertReportedDark(controller, "Faster-preview explanation")
         session.showLibraryReadUpsell = false
         waitForIdle()
         assertReportedDark(controller, "Editor again once the explanation has left")
     }
 
     @Test
-    fun gallery_fromLaunch_followsTheSystem() = runComposeUiTest {
-        L1Live.activeTest = "gallery_fromLaunch_followsTheSystem"
+    fun gallery_fromLaunch_isDarkUnderALightSystem() = runComposeUiTest {
+        L1Live.activeTest = "gallery_fromLaunch_isDarkUnderALightSystem"
         val session = L1Session()
         val controller = SystemChromeController()
         setContent { L1ProductTree(session, systemIsDark = false, chromeController = controller) }
         awaitTag("sharedComposeLaunchScreen")
         session.showGallery = true
         waitForIdle()
-        assertReportedFollowingLight(controller, "Gallery from Launch")
-        assertTrue(cornerPixel("sharedComposeGalleryDialog").near(EwmLightColors.surface), "Gallery ground")
+        assertReportedDark(controller, "Gallery from Launch")
+        assertTrue(cornerPixel("sharedComposeGalleryDialog").near(EwmDarkColors.surface), "Gallery ground")
     }
 
     private fun assertReportedDark(controller: SystemChromeController, screen: String) {
         assertTrue(controller.size > 0, "$screen reports to the chrome controller")
         assertTrue(controller.top.isDark, "$screen resolves the dark set")
         assertEquals(darkStage, controller.top.stage, "$screen ground")
-        assertEquals(EwmColorMode.Dark, controller.top.mode, "$screen declares Dark in this slice")
-    }
-
-    /** A FollowSystem screen under the light system this test sets. */
-    private fun assertReportedFollowingLight(controller: SystemChromeController, screen: String) {
-        assertTrue(controller.size > 0, "$screen reports to the chrome controller")
-        assertFalse(controller.top.isDark, "$screen resolves the light set")
-        assertEquals(lightStage, controller.top.stage, "$screen ground")
-        assertEquals(EwmColorMode.FollowSystem, controller.top.mode, "$screen follows the system")
+        assertEquals(EwmColorMode.Dark, controller.top.mode, "$screen declares Dark")
     }
 
     private fun ComposeUiTest.awaitTag(tag: String) {

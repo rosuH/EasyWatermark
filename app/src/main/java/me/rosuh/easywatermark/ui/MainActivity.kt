@@ -770,11 +770,6 @@ class MainActivity : ComponentActivity() {
                                         initialValue = viewModel.launchScreenUiStateFlow.value.uiState ==
                                             LaunchScreenUiState.GalleryDialog,
                                     )
-                                // ADR-0042-D3 (lead's ruling): follows the system when opened from
-                                // Launch, dark when opened from the editor (Add images appends).
-                                val galleryColorMode = remember {
-                                    if (appendPickedImages) EwmColorMode.Dark else EwmColorMode.FollowSystem
-                                }
                                 Dialog(
                                     onDismissRequest = {
                                         appendPickedImages = false
@@ -791,7 +786,9 @@ class MainActivity : ComponentActivity() {
                                     // Selection is local in the dialog (no per-tap list rebuild).
                                     // Commit once on Done via selectGallery.
                                     GalleryDialog(
-                                        colorMode = galleryColorMode,
+                                        // Dark from Launch and from the editor's Add images alike,
+                                        // like every product screen (ADR-0042-D3 as amended).
+                                        colorMode = EwmColorMode.Dark,
                                         loading = !galleryLoaded,
                                         images = galleryImages,
                                         onLoadImages = {
