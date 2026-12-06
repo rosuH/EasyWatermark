@@ -1,42 +1,53 @@
 # Live App Store preview. Capture starts recording first, then this
 # fragment drives real chrome (not store-seed jumps) so the clip shows
 # tool motion, a color change, spacing, and the export sheet.
-# UI refresh 4-Z: the phone editor's five tool tabs replace Content / Style /
-# Layout. Coordinates are ESTIMATED for the 440x956 pt store simulator from the
-# 360x640 L1 frame plus the iPhone safe areas (dock rows keep their height from
-# the bottom); re-measure them on a capture before shipping a preview.
+# Coordinates measured on the 440x956 pt store simulator (iPhone 17 Pro Max,
+# 1320x2868 capture) with the phone editor's five tool tabs
+# (Content / Font / Color / Adjust / Tile) and the seeded "© rosu · 2026" mark.
+# The tour changes the saved color and spacing: capture-store.sh reseeds
+# Documents/ before the next locale's stills.
 executionPrerequisite: >-
   Editor is open on Content with the Skytree sample (store seed photo).
 steps:
   - echo: Hold Content so the tiled mark reads
-  - wait: 1800
+  - wait: 2500
   - echo: Color tool (third of five tabs, editorTool-color)
   - tap:
-      x: 0.50
-      y: 0.935
+      x: 0.498
+      y: 0.933
   - wait: 1400
   - echo: Cyan swatch (second row, second column of the swatches)
   - tap:
-      x: 0.20
-      y: 0.815
-  - wait: 1800
+      x: 0.198
+      y: 0.816
+  - wait: 2000
   - echo: Tile tool (fifth tab, editorTool-tile)
   - tap:
-      x: 0.90
-      y: 0.935
-  - wait: 900
-  - echo: Drag horizontal spacing (the Tile panel's second row)
+      x: 0.872
+      y: 0.933
+  - wait: 1200
+  - echo: Drag horizontal spacing out from its thumb (Tile panel, Horizontal row)
   - tool: gesture-swipe
     args:
-      fromX: 0.35
-      fromY: 0.815
-      toX: 0.80
-      toY: 0.815
+      fromX: 0.249
+      fromY: 0.818
+      toX: 0.45
+      toY: 0.818
       durationMs: 1600
       settle: true
-  - wait: 2000
+  - wait: 1200
+  - echo: Bring the spacing back so two columns stay on the photo
+  - tool: gesture-swipe
+    args:
+      fromX: 0.45
+      fromY: 0.818
+      toX: 0.33
+      toY: 0.818
+      durationMs: 1200
+      settle: true
+  - wait: 1800
   - echo: Export (top bar, right)
   - tap:
-      x: 0.85
+      x: 0.826
       y: 0.092
   - wait: 4000
