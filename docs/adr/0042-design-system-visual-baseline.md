@@ -4,7 +4,7 @@
 **Date:** 2026-11-29
 **Owner decision:** from-scratch design system and phased UI rebuild approved (“重构编辑器并统一组件”); the items below are the parts that need a record
 **Amends if accepted:** ADR-0011 (baseline and forced dark, see 0011-A1 / 0011-A2); ADR-0019 items 1 and 3 for UI icons only (0042-D6)
-**Related:** ADR-0025 / ADR-0035 (watermark fonts, unchanged), ADR-0027 and ADR-0032 (proposed amendments of the same date), ADR-0043 to ADR-0046 (other UI refresh drafts)
+**Related:** ADR-0025 / ADR-0035 (watermark fonts, unchanged), ADR-0027 and ADR-0032 (amendments of the same date), ADR-0043 to ADR-0046 (other UI refresh drafts)
 
 ## Context
 

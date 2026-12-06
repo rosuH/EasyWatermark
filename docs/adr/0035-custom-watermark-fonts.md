@@ -1,6 +1,6 @@
 # ADR-0035：三端自定义水印字体
 
-**Status:** Accepted — owner-approved 2026-09-05; implementation on `codex/custom-watermark-fonts` (attempt 9 runtime evidence); **amendment proposed 2026-11-29** (pending owner sign-off)
+**Status:** Accepted — owner-approved 2026-09-05; implementation on `codex/custom-watermark-fonts` (attempt 9 runtime evidence); **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner)
 
 **Amended:** 2026-09-12 — local name search, window-based panel height, and compact IME header are in-scope product requirements. The original UI plan’s “no search” item is superseded.
 
@@ -251,7 +251,7 @@ Android `previewFingerprint()` 必须纳入 `fontRef`；三端 cell 请求与发
 
 架构审核中已纠正：将普通 `FileDialog.directory` 误认为目录选择能力、把字体加载失败与提交后绘制失败合为一种回滚、绕过 Session 写配置，以及误将 CoreText 注册等同于 Compose 渲染接通。
 
-## Proposed amendment (2026-11-29, UI refresh) — not in force until the owner signs
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
 
 未签或被否决的条目不改变任何东西：该主题仍按上文第 1–10 节（含第 7 节的面板呈现规则）执行，即使别的 ADR 里已签条目的措辞涉及同一主题（如 ADR-0026-A8）。依据是 EasyWatermark design system, version 21 (2026-11-29) 的 guide 07（编辑器）、guide 08（弹层）以及 FontRow、Popover、EditorDesktopFonts、EditorTablet、EditorPhoneLists 页面。尺寸、上限等数字以设计系统为准，这里只写规则。
 

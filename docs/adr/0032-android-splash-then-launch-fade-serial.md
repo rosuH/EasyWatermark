@@ -1,6 +1,6 @@
 # ADR-0032: Android splash then Launch fade are serial; iOS launch matches first-screen fill
 
-**Status:** Accepted (owner 2026-08-26; iPhone 16 Pro Launch fill witness). **Amended 2026-09-13:** Android handshake reverted; **amendment proposed 2026-11-29** (pending owner sign-off).  
+**Status:** Accepted (owner 2026-08-26; iPhone 16 Pro Launch fill witness). **Amended 2026-09-13:** Android handshake reverted; **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner).  
 **Context slice:** Cold start / system launch chrome vs process-first Launch reveal  
 **Related:** ADR-0023, I3 MotionPolicy  
 **Hub:** [cold-launch knowledge](https://github.com/rosuH/EasyWatermark/blob/dae43630/docs/superpowers/research/2026-08-26-cold-launch-knowledge.md) (historical; Android hold is no longer product code)
@@ -63,7 +63,7 @@ ran (#431).
   listener). Do not restore it. iOS plist can revert to an empty `UILaunchScreen` dict
   (that regresses to `systemBackground` — do not do this casually).
 
-## Proposed amendment (2026-11-29, UI refresh) — not in force until the owner signs
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
 
 Decisions 1–4 and the amendments above remain in force until the owner signs the items below. Under ADR-0042-D3 Launch stops being dark-only: it follows the system setting and paints the design system’s `stage` token (EasyWatermark design system, version 21, guide 01), which has a light and a dark value. The system launch fill exists so the first app frame matches it, so it needs both values too. All three items depend on 0042-D3; none changes the timing rules.
 

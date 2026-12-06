@@ -1,6 +1,6 @@
 # ADR-0027: Wallpaper dynamic color + Content editor theme
 
-**Status:** Accepted (2026-08-11); **amendment proposed 2026-11-29** (pending owner sign-off)  
+**Status:** Accepted (2026-08-11); **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner)  
 **Owner decision:** grill-with-docs on cross-platform dynamic color (archived research [`2026-08-10-cross-platform-dynamic-color.md`](https://github.com/rosuH/EasyWatermark/blob/dae43630/docs/superpowers/research/2026-08-10-cross-platform-dynamic-color.md))  
 **Supersedes in part:** ADR-0014 palette “keep/drop” product path for photo-driven chrome (S4d-41 drop remains for dormant Palette plumbing; **feature reopened** here under a different design)  
 **Related:** ADR-0007 (`DynamicColorCapability` = wallpaper gate only), ADR-0011 (forced-dark parity)
@@ -85,7 +85,7 @@ Copy must not claim Material You / wallpaper on non-Android.
 - Glossary updated in `docs/CONTEXT.md` (`Wallpaper dynamic color`, `Content editor theme`, narrowed `DynamicColorCapability`).
 - Implementation work is a follow-up milestone (capability split, MaterialKolor, Editor theme host, preference migration).
 
-## Proposed amendment (2026-11-29, UI refresh) — not in force until the owner signs
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
 
 Decisions 1–5 above remain in force until the owner signs the items below. The amendment follows the EasyWatermark design system, version 21 (2026-11-29), guide 01 (colour): surfaces and text are neutral grey, `accent` marks only primary actions, selection and focus, photo colour never enters the UI, and wallpaper colour replaces only the accent group on Android. A tinted UI changes how the user judges the watermark’s colour on the photo, which is the judgement the editor exists for.
 

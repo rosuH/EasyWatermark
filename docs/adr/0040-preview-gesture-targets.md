@@ -1,6 +1,6 @@
 # ADR-0040: Preview gesture targets and watermark editing
 
-Status: Accepted (interaction and physical iPhone implementation accepted by the owner on 2026-10-18); **amendment proposed 2026-11-29** (pending owner sign-off).
+Status: Accepted (interaction and physical iPhone implementation accepted by the owner on 2026-10-18); **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner).
 
 ## Context
 
@@ -24,7 +24,7 @@ Research: [official product interaction evidence](https://github.com/rosuH/EasyW
 
 Verify Android/iOS and Desktop shared behavior, target lock through pointer-count changes, rotated/scaled hits, view reset and photo switch, existing text-sheet Confirm/Cancel, REPEAT group transforms, CLAMP persistence/cancellation, current-font identity, real exported pixels and unchanged exports after view-only gestures. Run affected host checks plus Mode B from the final change range and provide device recordings. Owner Human Confirm is a separate final acceptance step; no automatic merge.
 
-## Proposed amendment (2026-11-29, UI refresh) — not in force until the owner signs
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
 
 An unsigned or rejected item below changes nothing: the accepted decision above stays in force for its subject, even where a signed item in another ADR touches the same subject. The decision bullets have no numbers, so items refer to them by position: bullet 2 is "Reset view and Done sit in a fixed, opaque 48 dp toolbar", and bullet 5 is "A first tap selects a text watermark/group". The rulings come from the EasyWatermark design system, version 21 (2026-11-29): guide 07 (editor: stage and desktop keys), guide 10 (accessibility), and the Stage, EditorPhonePlacing and EditorDesktopPlacing pages. Gesture targeting, selection semantics, drafts, commits and hit-testing (bullets 1, 3, 4 and 6–9) do not change.
 

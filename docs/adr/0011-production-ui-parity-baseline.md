@@ -1,6 +1,6 @@
 # ADR-0011: Production v2.10.0 is the UI parity baseline
 
-**Status:** Accepted (2026-06-13) · **Plan ref:** Goal 2, C1.10; **amendment proposed 2026-11-29** (pending owner sign-off)
+**Status:** Accepted (2026-06-13) · **Plan ref:** Goal 2, C1.10; **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner)
 
 ## Context
 Developer goal: "UI fully aligned with the production version." The current Compose branch contains interim screens that drifted from production (e.g., simplified EditorScreen layouts). The latest release is **v2.10.0** (2025-10-26) — note the branch's `versionName 2.9.6` is stale.
@@ -12,7 +12,7 @@ The visual/behavioral source of truth is the v2.10.0 release build (master). Cur
 - Parity also resolves smaller calls by default: Palette background stays, pinch-to-scale stays off, quality snapping stays (ADR-0014).
 - The audit needs production APK + debug build side-by-side (different applicationIds — they coexist).
 
-## Proposed amendment (2026-11-29, UI refresh) — not in force until the owner signs
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
 
 The Decision and Consequences above remain in force until the owner signs the items below. Each item is the record on this ADR of an ADR-0042 item and is signed together with it: signing or rejecting one does the same to the other.
 

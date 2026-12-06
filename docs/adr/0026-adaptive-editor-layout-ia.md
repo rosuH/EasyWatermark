@@ -1,6 +1,6 @@
 # ADR-0026: Adaptive editor layout IA (Supporting-pane + optional Three-zone)
 
-**Status:** Accepted (2026-08-09); **amended 2026-08-10** (drop three-zone left rail); **amended 2026-08-16** (dual-pane threshold 840 → 800 dp); **amendment proposed 2026-11-29** (pending owner sign-off)  
+**Status:** Accepted (2026-08-09); **amended 2026-08-10** (drop three-zone left rail); **amended 2026-08-16** (dual-pane threshold 840 → 800 dp); **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner)  
 **Owner decision:** grill-with-docs Round 1–2 + UX demo sign-off (“符合预期”); 2026-08-10 live Desktop review — left session library “毫无意义”, use dual-pane only; 2026-08-16 iOS iPad route B review — lower the dual-pane floor so 11" iPads are not stuck on the phone stack  
 **UX demo:** [`easywatermark-adaptive-layout-ux-demo.html`](https://github.com/rosuH/EasyWatermark/blob/dae43630/docs/superpowers/research/easywatermark-adaptive-layout-ux-demo.html)  
 **Research:** [`2026-08-09-large-screen-layout-synthesis.md`](https://github.com/rosuH/EasyWatermark/blob/dae43630/docs/superpowers/research/2026-08-09-large-screen-layout-synthesis.md)
@@ -53,7 +53,7 @@ Product research compared three schemes: **A** Supporting Pane Studio, **B** Imm
 - **Three-zone batch editor** — **withdrawn** for product chrome (2026-08-10). Was: session images | canvas | inspector at ≥1440. Do not reintroduce without ADR.
 - **Editor layout class** — width-derived layout band driving stack vs supporting-pane (implementation may name Compact/Medium/Expanded/Wide; Wide no longer implies a third pane).
 
-## Proposed amendment (2026-11-29, UI refresh) — not in force until the owner signs
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
 
 An unsigned or rejected item below changes nothing: the accepted rule for its subject (decisions 1–11, or the presentation rule another ADR sets) stays in force, even where a signed item's wording touches the same subject. The owner approved a from-scratch design system and a plan to rebuild the editor on it. Its layout rulings live in the EasyWatermark design system, version 21 (2026-11-29): guide 04 (spacing and windows), guide 07 (editor), guide 08 (overlays), and the Inspector, Stage, EditorFold, EditorLandscape, EditorPhoneShort, EditorTablet, EditorWide and ExportDesktop pages. Numbers (breakpoints, widths, heights) stay there; this section names the rules.
 

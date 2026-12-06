@@ -1,6 +1,6 @@
 # ADR-0041: Reusable sticker asset library
 
-Status: Proposed (design direction approved by owner on 2026-11-14; implementation pending verification and device sign-off); **amendment proposed 2026-11-29** (pending owner sign-off).
+Status: Proposed (design direction approved by owner on 2026-11-14; implementation pending verification and device sign-off); **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner).
 
 ## Context
 
@@ -29,7 +29,7 @@ Meanwhile, saving multi-field layout/style snapshots belongs to a dedicated glob
 - Android unit and debug APK builds pass (`:app:testDebugUnitTest`, `:app:assembleDebug`), and `:desktopApp:classes` compiles cleanly.
 - Physical-device / visual review via `e2e-testmap` Mode B remains required before merge.
 
-## Proposed amendment (2026-11-29, UI refresh) — not in force until the owner signs
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
 
 Source: the EasyWatermark design system, version 21 (2026-11-29): components StickerGrid, StickerTile, Dock, EditorPhoneSticker, EditorPhoneLibrary; asset page Stickers; guide 07 (Editor) and guide 11 (States and copy); sign-off rows R09, R10, R11, R12, R26. Everything in the Decision section above stays in force until the owner signs an item here. An unsigned or rejected item changes nothing, and the accepted rule for its subject stays in force, even where another signed item's wording touches the same subject. Each item names the Decision bullet it changes ("from → to") and can be signed or rejected on its own unless it names a dependency. The amendment depends on ADR-0042 (design system as baseline). It does not touch the model, the swap-icon-only rule, deterministic built-in filenames, `None` as the single clear affordance, the order-recompute rule, the inert-tile semantics of selection mode, the inspector's inline body, or the rotated Single-mode selection box.
 

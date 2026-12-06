@@ -1,6 +1,6 @@
 # ADR-0023: Launch↔Editor uses product-shell route transitions
 
-**Status:** Accepted (2026-08-07); **amendment proposed 2026-11-29** (pending owner sign-off)  
+**Status:** Accepted (2026-08-07); **amended 2026-12-06** (UI refresh amendment of 2026-11-29, accepted by the owner)  
 **Context slice:** Motion / parity vs Compose navigation  
 **Related:** ADR-0011, ADR-0015, I3 MotionPolicy
 
@@ -29,7 +29,7 @@ composition. Owner (2026-08-07) authorized shipping the shell route family as in
 - **Trade-off:** Launch↔Editor feel differs from v2.10.0 morph (accepted).
 - **Revert path:** only with a new ADR and a dedicated spring-parity slice.
 
-## Proposed amendment (2026-11-29, UI refresh) — not in force until the owner signs
+## Amendment (2026-11-29, UI refresh) — accepted by the owner 2026-12-06, in force
 
 Decisions 1–3 above stay in force until the owner signs an item below; an unsigned or rejected item changes nothing and the accepted rule for its subject stays, including where another signed item’s wording touches the same subject. The page motion of the UI refresh is decided in ADR-0044 (EasyWatermark design system, version 21, guide 05 “动效与交互”); these items only point this ADR at it.
 
