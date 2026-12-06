@@ -41,9 +41,14 @@ final class PickerFlowUITests: XCTestCase {
     }
 
     /// Select a tool tab of the phone dock and return its rest panel (`editorPanel-<tool>`).
-    /// The dock composes one panel at a time, as a user sees it.
+    /// The dock composes one panel at a time, as a user sees it. Font and Color exist only in text
+    /// mode (sticker mode hides them, ADR-0043-D5), and the watermark mode persists across launches,
+    /// so opening either first puts Content back in text mode.
     @discardableResult
     private func openTool(_ tool: String, in app: XCUIApplication) -> XCUIElement {
+        if tool == "font" || tool == "color" {
+            ensureTextMode(in: app)
+        }
         let tab = element("editorTool-\(tool)", in: app)
         XCTAssertTrue(tab.waitForExistence(timeout: 15), "Missing editor tool tab \(tool).")
         tapIfPossible(tab)
@@ -52,10 +57,38 @@ final class PickerFlowUITests: XCTestCase {
         return panel
     }
 
-    /// Compose may put `selected` on the tagged node or on the tile / segment inside it.
+    /// Content → the Text segment (`editorPanel-content-mode-text`), selected. A previous test (or
+    /// session) may have left the persisted watermark mode on Sticker.
+    private func ensureTextMode(in app: XCUIApplication) {
+        openTool("content", in: app)
+        let text = element("editorPanel-content-mode-text", in: app)
+        XCTAssertTrue(text.waitForExistence(timeout: 10), "Content's Text segment is missing.")
+        if !isSelectedWithin(text) {
+            tapIfPossible(text)
+        }
+        waitSelected(text, timeout: 10, "Content's Text segment did not become selected.")
+    }
+
+    /// Compose may put `selected` on the tagged node, on the tile / segment inside it, or — because
+    /// Compose on iOS flattens a tagged wrapper and its clickable child into sibling accessibility
+    /// elements — on a selected sibling that covers exactly the tagged node's frame.
     private func isSelectedWithin(_ element: XCUIElement) -> Bool {
         if element.isSelected { return true }
-        return element.descendants(matching: .any).matching(NSPredicate(format: "isSelected == YES")).count > 0
+        if element.descendants(matching: .any).matching(NSPredicate(format: "isSelected == YES")).count > 0 {
+            return true
+        }
+        guard element.exists else { return false }
+        let frame = element.frame
+        let app = XCUIApplication()
+        let selected = app.descendants(matching: .any).matching(NSPredicate(format: "isSelected == YES"))
+        for i in 0..<selected.count {
+            let other = selected.element(boundBy: i).frame
+            if abs(other.minX - frame.minX) <= 1, abs(other.minY - frame.minY) <= 1,
+               abs(other.width - frame.width) <= 1, abs(other.height - frame.height) <= 1 {
+                return true
+            }
+        }
+        return false
     }
 
     private func waitSelected(_ element: XCUIElement, timeout: TimeInterval, _ message: String) {
@@ -67,11 +100,36 @@ final class PickerFlowUITests: XCTestCase {
         XCTAssertTrue(element.exists && isSelectedWithin(element), message)
     }
 
+    /// The slider control of a tagged slider row. Compose on iOS exposes the tagged row and the
+    /// control's node as siblings (not parent and child), and on iOS 27 the control (EwmSlider's track
+    /// box: name, state description, progress range) arrives as an `Other` element with a label and a
+    /// value ("Size", "14") rather than a `Slider`. So: a slider inside the row if there is one, else
+    /// the labelled element with a value whose frame lies inside the row's frame.
+    private func sliderElement(_ row: XCUIElement) -> XCUIElement? {
+        let inner = row.descendants(matching: .slider).firstMatch
+        if inner.exists { return inner }
+        guard row.exists else { return nil }
+        let rowFrame = row.frame.insetBy(dx: -1, dy: -1)
+        let app = XCUIApplication()
+        let sliders = app.sliders
+        for i in 0..<sliders.count {
+            let slider = sliders.element(boundBy: i)
+            if rowFrame.contains(slider.frame) { return slider }
+        }
+        let valued = app.descendants(matching: .any).matching(NSPredicate(format: "label != '' AND value != nil"))
+        for i in 0..<valued.count {
+            let candidate = valued.element(boundBy: i)
+            guard let value = candidate.value as? String, !value.isEmpty else { continue }
+            let frame = candidate.frame
+            if rowFrame.contains(frame), frame.width < rowFrame.width - 8 { return candidate }
+        }
+        return nil
+    }
+
     /// What a panel slider reads (its state description, e.g. "14", "60%", "315°"): the value of the
-    /// slider element inside the tagged row, else the row's own value or label.
+    /// row's slider element, else the row's own value or label.
     private func sliderReading(_ row: XCUIElement) -> String {
-        let slider = row.descendants(matching: .slider).firstMatch
-        if slider.exists, let value = slider.value as? String, !value.isEmpty { return value }
+        if let slider = sliderElement(row), let value = slider.value as? String, !value.isEmpty { return value }
         if let value = row.value as? String, !value.isEmpty { return value }
         return row.label
     }
@@ -80,14 +138,20 @@ final class PickerFlowUITests: XCTestCase {
         Int(text.filter { $0.isNumber || $0 == "-" })
     }
 
-    /// Tap the slider's track at both ends of its usable span (the label column sits at the start) and
-    /// return the reading after the second change, proving a real Compose pointer write each time.
+    /// Tap the slider's track near both ends and return the reading after the second change, proving
+    /// a real Compose pointer write each time. The taps go to the slider node itself (the row also
+    /// holds the label and value columns); a tap is a release within the touch slop, which the armed
+    /// snap (ADR-0043 A10) lands on the tapped value or a key position within 4 dp of it.
     private func moveSlider(_ tag: String, in app: XCUIApplication) -> String {
         let row = element(tag, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 10), "Slider \(tag) did not appear.")
+        let slider = sliderElement(row)
+        XCTAssertNotNil(slider,"Slider \(tag) exposes no slider element inside its row.")
+        guard let track = slider else { return "" }
         let initial = sliderReading(row)
-        let low = row.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
-        let high = row.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        XCTAssertNotNil(digits(initial), "Slider \(tag) did not expose a numeric reading: \(initial)")
+        let low = track.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let high = track.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
         high.tap()
         if waitForReadingChange(row, from: initial, timeout: 15) {
             let first = sliderReading(row)
@@ -282,6 +346,8 @@ final class PickerFlowUITests: XCTestCase {
     /// into Font, Color, Adjust and Tile; ADR-0043-D3).
     func testSharedComposeStyleCatalogNavigation() {
         let app = launchFixtureApp()
+        // Text mode: Content's text controls and the Font / Color tabs exist only there.
+        ensureTextMode(in: app)
         let controls: [(String, [String])] = [
             ("content", ["editorPanel-content-mode", "watermarkTextContent", "watermarkTextTemplateIcon"]),
             ("font", ["editorFontEntryRow", "editorPaintStyle", "editorPanel-font-weight"]),
@@ -326,6 +392,7 @@ final class PickerFlowUITests: XCTestCase {
     /// Size is the Adjust tool's first slider: real track taps, persisted through a relaunch.
     func testSharedComposeTextSizeChanges() {
         let app = launchFixtureApp()
+        ensureTextMode(in: app)
         openTool("adjust", in: app)
         let reading = moveSlider("editorPanel-adjust-size", in: app)
         assertSliderPersists("editorPanel-adjust-size", tool: "adjust", reading: reading, in: app, shot: "08-shared-compose-text-size")
@@ -421,19 +488,29 @@ final class PickerFlowUITests: XCTestCase {
         XCTAssertTrue(addMore.waitForExistence(timeout: 10), "Add-more control missing.")
         tapIfPossible(addMore)
 
-        let continuePick = app.descendants(matching: .any)["iosLibraryReadUpsellContinue"].firstMatch
-        if continuePick.waitForExistence(timeout: 3) {
-            tapIfPossible(continuePick)
-        }
-
-        let pickerScroll = app.scrollViews.firstMatch
-        XCTAssertTrue(pickerScroll.waitForExistence(timeout: 12),
-                      "PHPicker did not open from editor add-more.")
-        attach(app, "41-add-more-picker")
-
+        // Before the picker (ADR-0029): the first pick of a process asks once for Library Read while
+        // the status is not determined (system alert; decline it, the privacy-preserving answer), and a
+        // Limited / Denied status shows the faster-preview dialog, whose Continue goes on to the picker.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let cancel = app.buttons.matching(
             NSPredicate(format: "label == %@ OR label == %@", "Cancel", "取消")
         ).firstMatch
+        let continuePick = app.descendants(matching: .any)["iosLibraryReadUpsellContinue"].firstMatch
+        let deadline = Date().addingTimeInterval(25)
+        while Date() < deadline, !cancel.exists {
+            let decline = [springboard, app]
+                .map { $0.buttons.matching(NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow", "不允许"])).firstMatch }
+                .first { $0.exists }
+            if let decline = decline {
+                attach(app, "41a-library-read-system-prompt")
+                decline.tap()
+            } else if continuePick.exists {
+                attach(app, "41b-library-read-upsell")
+                tapIfPossible(continuePick)
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        attach(app, "41-add-more-picker")
         XCTAssertTrue(cancel.waitForExistence(timeout: 8), "PHPicker Cancel control missing.")
         tapIfPossible(cancel)
 
@@ -576,7 +653,7 @@ final class PickerFlowUITests: XCTestCase {
 
         // 3. Apply the saved marker over the different live value, then confirm the dialog.
         let applyArea = rowElement.descendants(matching: .any).matching(NSPredicate(format: "label == %@", marker)).firstMatch
-        tapIfPossible(applyArea.exists ? applyArea : rowElement)
+        tapIfPossible(applyArea.exists ? applyArea : (labelledElement(marker, within: rowElement, in: app) ?? rowElement))
         let use = app.buttons.matching(NSPredicate(format: "label == %@", "Use")).firstMatch
         XCTAssertTrue(use.waitForExistence(timeout: 10), "The use-template confirmation did not appear.")
         tapIfPossible(use)
@@ -609,7 +686,7 @@ final class PickerFlowUITests: XCTestCase {
 
     /// Content panel → template-list button → the expanded template dock.
     private func openTemplateListViaSharedCompose(in app: XCUIApplication) -> XCUIElement {
-        openTool("content", in: app)
+        ensureTextMode(in: app)
         let templateIcon = element("watermarkTextTemplateIcon", in: app)
         XCTAssertTrue(templateIcon.waitForExistence(timeout: 10), "Template-list button did not appear in the Content panel.")
         tapIfPossible(templateIcon)
@@ -618,8 +695,9 @@ final class PickerFlowUITests: XCTestCase {
         return list
     }
 
-    /// The template row (`templateRow-<id>`) whose name is [name]: the name sits on the row or on its
-    /// apply area inside it.
+    /// The template row (`templateRow-<id>`) whose name is [name]: the name sits on the row, on its
+    /// apply area inside it, or (Compose on iOS flattens the tagged row and its apply button into
+    /// sibling elements) on an element inside the row's frame.
     private func templateRow(named name: String, in app: XCUIApplication, timeout: TimeInterval) -> XCUIElement? {
         let deadline = Date().addingTimeInterval(timeout)
         let named = NSPredicate(format: "label == %@", name)
@@ -627,7 +705,8 @@ final class PickerFlowUITests: XCTestCase {
             let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "templateRow-"))
             for i in 0..<rows.count {
                 let row = rows.element(boundBy: i)
-                if row.label == name || row.descendants(matching: .any).matching(named).count > 0 {
+                if row.label == name || row.descendants(matching: .any).matching(named).count > 0
+                    || labelledElement(name, within: row, in: app) != nil {
                     return row
                 }
             }
@@ -636,15 +715,30 @@ final class PickerFlowUITests: XCTestCase {
         return nil
     }
 
-    /// Whether the Content panel's text row shows exactly [text] (it is one button named
-    /// "Watermark text, <text>").
+    /// An element labelled exactly one of [names] whose frame lies inside [container]'s frame
+    /// (a flattened sibling of the tagged container rather than its descendant).
+    private func labelledElement(_ names: String..., within container: XCUIElement, in app: XCUIApplication) -> XCUIElement? {
+        guard container.exists else { return nil }
+        let bounds = container.frame.insetBy(dx: -1, dy: -1)
+        let matches = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", names))
+        for i in 0..<matches.count {
+            let candidate = matches.element(boundBy: i)
+            if bounds.contains(candidate.frame) { return candidate }
+        }
+        return nil
+    }
+
+    /// Whether the Content panel's text row shows exactly [text]: the row is one button named
+    /// "Watermark text, <text>" (`editorPanel-content-text`), drawn over the `watermarkTextContent` box.
     private func textRowShows(_ text: String, in app: XCUIApplication) -> Bool {
         let row = element("watermarkTextContent", in: app)
         guard row.exists else { return false }
         let names = ["Watermark text, \(text)", text]
         if names.contains(row.label) { return true }
-        return row.descendants(matching: .any)
-            .matching(NSPredicate(format: "label IN %@", names)).count > 0
+        if row.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", names)).count > 0 {
+            return true
+        }
+        return labelledElement(names[0], names[1], within: row, in: app) != nil
     }
 
     @discardableResult
@@ -667,7 +761,7 @@ final class PickerFlowUITests: XCTestCase {
     /// fully clears prior content and types `text` without inserting Return/newlines.
     private func applyWatermarkTextViaSharedCompose(_ text: String, in app: XCUIApplication) {
         XCTAssertFalse(text.contains("\n"), "Test helper must not inject multi-line watermark text.")
-        openTool("content", in: app)
+        ensureTextMode(in: app)
         let host = element("watermarkTextContent", in: app)
         XCTAssertTrue(host.waitForExistence(timeout: 10), "Content panel text row did not appear.")
         tapIfPossible(host)
