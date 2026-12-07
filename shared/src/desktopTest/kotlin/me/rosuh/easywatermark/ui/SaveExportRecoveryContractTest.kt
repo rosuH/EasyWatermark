@@ -81,7 +81,7 @@ class SaveExportRecoveryContractTest {
         // ADR-0048: a share-without-saving run retries as a share run, a gallery run as an export.
         assertTrue(android.contains("onRetryFailed = if (shareRun) startShareWithoutSaving else startExport"))
         assertTrue(desktop.contains("onRetryFailed = runBatchExport"))
-        assertTrue(ios.contains("onRetryFailed = { runIosExportBatch(true) }"))
+        assertTrue(ios.contains("onRetryFailed = { if (shareRun) runIosShareBatch() else runIosExportBatch(true) }"))
     }
 
     /** I0 — the export panel exposes destination / counts / outcome detail. */
