@@ -19,7 +19,6 @@ object ShareIntents {
         return Intent().apply {
             type = mimeType
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (uris.size == 1) {
                 action = Intent.ACTION_SEND
                 putExtra(Intent.EXTRA_STREAM, uris.single())
@@ -36,13 +35,14 @@ object ShareIntents {
     /**
      * What the host starts: [build] wrapped in the system share sheet ([Intent.createChooser]), so the
      * user is not shown the "Just once / Always" resolver. The chooser carries the read grant and the
-     * [ClipData] too, so the app picked in it can read every URI.
+     * [ClipData] too, so the app picked in it can read every URI. No [Intent.FLAG_ACTIVITY_NEW_TASK]
+     * on either intent: the host starts it from its Activity, and the flag made the receiving app
+     * open in its own task.
      */
     fun chooser(uris: List<Uri>, mimeType: String = "image/*"): Intent? {
         val send = build(uris, mimeType) ?: return null
         return Intent.createChooser(send, null).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             clipData = send.clipData
         }
     }

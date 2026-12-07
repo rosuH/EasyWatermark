@@ -175,12 +175,13 @@ class AndroidShareCacheExportTest {
             val chooser = ShareIntents.chooser(uris)!!
             assertEquals(Intent.ACTION_CHOOSER, chooser.action)
             assertTrue(chooser.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
-            assertTrue(chooser.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+            assertEquals(0, chooser.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
             assertEquals(uris, (0 until chooser.clipData!!.itemCount).map { chooser.clipData!!.getItemAt(it).uri })
             val target = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
             assertEquals(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE, target.action)
             assertEquals("image/*", target.type)
             assertTrue(target.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertEquals(0, target.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
             assertEquals(uris, (0 until target.clipData!!.itemCount).map { target.clipData!!.getItemAt(it).uri })
         }
     }
