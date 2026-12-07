@@ -1,4 +1,4 @@
-# ADR-0048: Share without saving (Android) renders into app-private cache, beside Export
+# ADR-0048: Share without saving renders into app-private storage, beside Export (Android, iOS)
 
 **Status:** Proposed
 **Date:** 2026-12-07
@@ -35,7 +35,12 @@ Constraints: the receiving app reads a shared URI whenever it likes (a messenger
 
 ## Parity and follow-up
 
-- **iOS:** not changed here. Its result Share hands one file path (the last export) to `UIActivityViewController` after saving to Photos. Parity means rendering the batch (`IosFinalRenderSpine`) to temporary files without `onSaveToPhotos`, presenting all of them in one activity controller, and removing them when the controller completes (iOS reports completion, unlike Android). Track as a follow-up.
+- **iOS (0048-D8):** same action, placement, strings, auto-open rule (full success only) and result as Android (D1, D3, D4), so one owner change covers both.
+  - A share run is the Session's export loop with `ExportTarget.ShareCache` routed through `IosShareExportRouting`: `IosExportPipelinePort` renders through `IosFinalRenderSpine` as for an export (no EXIF) and writes `tmp/ewm_share/ewm_<uuid>.<ext>` instead of the gallery temp `ewm_out_*`. The host never calls `onSaveToPhotos` for it (`IosShareWithoutSaving` has no Photos edge); no Photos permission is asked.
+  - Every rendered file of the batch goes to one `UIActivityViewController` (Swift `presentShare(paths:onComplete:)`). iOS reports when the sheet is done, unlike Android, so the share-only files it was given are deleted then — done, cancelled or failed alike — and at once if the sheet cannot show. Share again from the result renders the removed files anew (and opens the sheet when all rendered). Share files of other batches go before each share run; a process killed with the sheet open leaves files that go at the next process start (`IosShareExportRouting.sweepLeftoversOnce` from the services singleton).
+  - D5 holds: a run to another target resets the batch first, so Save to gallery renders and saves every photo; a share run also renders again a photo whose share file is gone. A gallery retry never renders again a photo whose temp file is gone, so Photos gets no duplicate.
+  - The result's Share after a normal export now also hands over every exported file of the batch in one sheet (it handed over the last one only); those `ewm_out_*` temps are not deleted by the sheet, as before.
+  - The completion handler is the receiver's signal on iOS: a share extension that kept the file URL to read after it closed would find it gone. Apple's extensions and the usual messengers copy the item before completing; a device run with the owner's apps confirms it.
 - **Desktop:** no follow-up. There is no gallery to pollute (export goes to a chosen folder) and no system share target in the product.
 
 ## Assumptions awaiting the owner
@@ -47,4 +52,4 @@ Constraints: the receiving app reads a shared URI whenever it likes (a messenger
 
 ## Evidence
 
-Unit tests: `ShareExportPolicyTest` (target switch reset, auto-open rule, file naming, pruning), `AndroidShareCacheExportTest` (Robolectric: FileProvider URI under `share_exports`, no MediaStore row on API 34, nothing under `Pictures/` on API 28, no APP1/EXIF segment in the JPEG, encode failure leaves no file, gallery target unchanged, one vs several share intents with `ClipData`), `EditorExportShareOnlyTest` (when the share-only result shows), `EditorExportUiTest.sheet_shareWithoutSaving` (buttons, destination line, cancelled heading, result actions). Device run: pending.
+Unit tests: `ShareExportPolicyTest` (target switch reset, auto-open rule, file naming, pruning), `AndroidShareCacheExportTest` (Robolectric: FileProvider URI under `share_exports`, no MediaStore row on API 34, nothing under `Pictures/` on API 28, no APP1/EXIF segment in the JPEG, encode failure leaves no file, gallery target unchanged, one vs several share intents with `ClipData`), `EditorExportShareOnlyTest` (when the share-only result shows), `EditorExportUiTest.sheet_shareWithoutSaving` (buttons, destination line, cancelled heading, result actions). iOS: `IosShareExportTest` (share folder ownership, delete and sweep; the port writes a share run into the share folder, not `ewm_out_*`, with no EXIF from an EXIF source; a failed write leaves no file), `IosShareWithoutSavingTest` (coordinator: one sheet with every output in batch order, completion deletes share files only, full-success-only auto-open, target switch reset and re-render of removed outputs; host: a share run makes no Photos call, hands all three files to one sheet, completion removes them, sharing again re-renders; a part failure opens no sheet and leaves no file for the failed photo). Device run: pending.

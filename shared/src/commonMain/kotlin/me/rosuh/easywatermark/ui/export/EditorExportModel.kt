@@ -64,7 +64,7 @@ class EditorExportPanel(
     /**
      * Share without saving (ADR-0048), beside Export before the export: the host renders the batch
      * through the same export path into app-private storage and opens the system share sheet; no copy
-     * lands in the gallery. Null where the host has none (iOS and Desktop today).
+     * lands in the gallery. Null where the host has none (Desktop).
      */
     val shareWithoutSaving: EditorExportAction? = null,
     /**

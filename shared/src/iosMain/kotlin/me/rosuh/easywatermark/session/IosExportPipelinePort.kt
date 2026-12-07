@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package me.rosuh.easywatermark.session
 
 import androidx.compose.ui.text.font.FontFamily
@@ -15,6 +17,7 @@ import me.rosuh.easywatermark.render.IosByteArrayInterop
 import me.rosuh.easywatermark.render.IosFinalRenderSpine
 import me.rosuh.easywatermark.render.IosRenderRequest
 import platform.Foundation.NSData
+import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
 import platform.Foundation.dataWithContentsOfFile
@@ -37,6 +40,9 @@ import platform.Foundation.writeToFile
 internal class IosExportPipelinePort internal constructor(
     private val textFontFamilyProvider: (WatermarkFontRef) -> FontFamily?,
     private val fontAccess: IosWatermarkFontAccess? = null,
+    /** ADR-0048: read per photo; [ExportTarget.ShareCache] writes into [shareFiles]. */
+    private val target: () -> ExportTarget = { IosShareExportRouting.target },
+    private val shareFiles: IosShareExportFiles = IosShareExportRouting.files,
 ) : ExportPipelinePort {
 
     /** Production entry: resolve the request config's font identity. */
@@ -46,9 +52,15 @@ internal class IosExportPipelinePort internal constructor(
     )
 
     /** Test seam: ignore stored identity and return an injected family. */
-    internal constructor(textFontFamilyProvider: () -> FontFamily?) : this(
+    internal constructor(
+        textFontFamilyProvider: () -> FontFamily?,
+        target: () -> ExportTarget = { ExportTarget.Gallery },
+        shareFiles: IosShareExportFiles = IosShareExportRouting.files,
+    ) : this(
         textFontFamilyProvider = { _ -> textFontFamilyProvider() },
         fontAccess = null,
+        target = target,
+        shareFiles = shareFiles,
     )
 
     /**
@@ -122,10 +134,19 @@ internal class IosExportPipelinePort internal constructor(
                 // imageBytes / iconBytes fall out of scope; only encoded retained for write.
             }
             val ext = encoded.format.fileExtension
-            val outPath = NSTemporaryDirectory() + "ewm_out_" + NSUUID().UUIDString + "." + ext
+            // ADR-0048: a share run writes into the share folder (never Photos); else the gallery
+            // export's temp file, which the host then saves to Photos.
+            val outPath = if (target() == ExportTarget.ShareCache) {
+                shareFiles.newPath(ext)
+            } else {
+                NSTemporaryDirectory() + "ewm_out_" + NSUUID().UUIDString + "." + ext
+            }
             // Issue 22 §2.5 steps 7–8: write first; mutate dimensions only after success.
             val ok = writeEncodedBytes(encoded.bytes, outPath)
             if (!ok) {
+                // A failed write leaves nothing behind (an atomic write keeps no part file; this
+                // also covers a writer that does).
+                NSFileManager.defaultManager.removeItemAtPath(outPath, null)
                 return ExportOutcome.failure(
                     ExportFailure.Persistence(message = "Failed to write $outPath"),
                 )
