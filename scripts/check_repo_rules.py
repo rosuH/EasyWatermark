@@ -460,9 +460,9 @@ PROSE_DATA_FILES = {
     "docs/design/sticker-pack/README.md",  # built-in sticker sources + regeneration steps
     "docs/release/3.2.0-release-notes.md",  # GitHub Release body text
 }
-# Owner decisions recorded after the 2026-12 prose audit; kept until the owner rules on them.
+# Owner decisions recorded after the 2026-12 prose audit; the owner chose to keep them (2026-12-07).
 # Their citations of deleted ADRs are left as written (docs-links-resolve skips them).
-PENDING_OWNER_DECISION_ADRS = {
+OWNER_KEPT_ADRS = {
     "docs/adr/0041-reusable-sticker-asset-library.md",
     "docs/adr/0042-design-system-visual-baseline.md",
     "docs/adr/0043-phone-editor-five-tools.md",
@@ -482,7 +482,7 @@ def _no_prose(repo: Repo):
         if any(f == m or f.startswith(m + "/") for m in SKILL_MIRRORS):
             out.append(Violation("no-agent-prose-regrowth", f, 0, f, "skill file"))
         elif (re.match(r"^(docs|eval)/.*\.md$", f, re.I) and f not in PROSE_DATA_FILES
-              and f not in PENDING_OWNER_DECISION_ADRS):
+              and f not in OWNER_KEPT_ADRS):
             out.append(Violation("no-agent-prose-regrowth", f, 0, f, "markdown prose"))
     return out
 
@@ -544,7 +544,7 @@ def _docs_links(repo: Repo):
                 resolved = (repo.root / path.lstrip("/")) if path.startswith("/") else (base / path)
                 if not os.path.lexists(resolved):
                     out.append(Violation("docs-links-resolve", f, i, raw, f"broken link: {target}"))
-            if f in PENDING_OWNER_DECISION_ADRS:
+            if f in OWNER_KEPT_ADRS:
                 continue
             for m in ADR_REF_RX.finditer(raw):
                 num = m.group(1) or m.group(2)
