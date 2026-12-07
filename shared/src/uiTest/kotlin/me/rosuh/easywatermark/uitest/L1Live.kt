@@ -10,7 +10,7 @@ import okio.Path
 import okio.Path.Companion.toPath
 
 /**
- * Live preview + key-node frames for the local console (ADR-0032).
+ * Live preview + key-node frames for the local console.
  *
  * Writes under `docs/testmap/artifacts/` (gitignored). Not a golden: no
  * byte/hash assertion. Desktop is the human-view target; iOS writes are

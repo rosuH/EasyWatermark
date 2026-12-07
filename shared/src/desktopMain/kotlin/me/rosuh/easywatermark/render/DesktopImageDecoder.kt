@@ -15,7 +15,7 @@ import javax.imageio.ImageIO
  * ([WatermarkCellComposer.composeOverBackground]) can watermark an actually-decoded photo (not only a
  * generated in-memory background).
  *
- * This is the ADR-0004 decode boundary made concrete on Desktop: decode stays **platform-side**
+ * This is the decode boundary made concrete on Desktop: decode stays **platform-side**
  * (`ImageIO.read` → `BufferedImage.toComposeImageBitmap()`); commonMain keeps its clean contract of
  * *already-decoded `ImageBitmap` in, composed `ImageBitmap` out* — NO commonMain decode API is added. The
  * Android decode path is unchanged (it stays `BitmapFactory` in `:app`); the iOS decoder is a later slice

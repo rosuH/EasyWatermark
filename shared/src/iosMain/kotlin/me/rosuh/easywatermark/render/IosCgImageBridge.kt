@@ -30,7 +30,7 @@ import platform.CoreGraphics.kCGColorSpaceSRGB
 import kotlin.time.TimeSource
 
 /**
- * Shared CGImage → Skia transfer (ADR-0029 P2 extract).
+ * Shared CGImage → Skia transfer.
  *
  * Algorithms moved unchanged from [IosImageIODecoder] (owned + legacy A/B arms).
  */

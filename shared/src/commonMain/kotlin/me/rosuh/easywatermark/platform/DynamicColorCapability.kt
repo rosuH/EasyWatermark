@@ -1,8 +1,8 @@
 package me.rosuh.easywatermark.platform
 
 /**
- * Platform gate for the **wallpaper** accent only (ADR-0007, narrowed by ADR-0027 and its
- * amendment A2: the wallpaper colour replaces the accent group, not the whole scheme).
+ * Platform gate for the **wallpaper** accent only (the wallpaper colour replaces the accent
+ * group, not the whole scheme).
  *
  * Android implements via `:cmonet` / Material `DynamicColors`. Other platforms have no
  * implementation: no wallpaper colour on iOS or Desktop.
@@ -16,8 +16,7 @@ interface DynamicColorCapability {
 
     /**
      * True when the system offers dynamic colour at all (Android 12+ with dynamic colour
-     * available), whatever the preference. Decides whether the About switch is shown
-     * (ADR-0027-A3).
+     * available), whatever the preference. Decides whether the About switch is shown.
      */
     fun isSystemSupported(): Boolean
 

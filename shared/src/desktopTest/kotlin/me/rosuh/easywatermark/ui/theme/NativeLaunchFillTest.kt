@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * ADR-0042-D2 / ADR-0032-A1–A3: the native fills that exist before Compose draws hold the dark
+ * ADR-0042-D2: the native fills that exist before Compose draws hold the dark
  * `stage` value under either system setting, so cold start does not jump from a native colour to
  * the first Compose frame (Launch is always dark and paints `stage`, ADR-0042-D3 as amended). Each
  * copy is read from its source file and compared with the vendored token table and

@@ -52,7 +52,7 @@ import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 
 /**
  * The Font panel and the font list inside the real phone shell (UI refresh 4B; EditorPhoneStyle,
- * EditorPhoneLists, ADR-0035-A3, ADR-0046-D7): every control writes the old Style option's change,
+ * EditorPhoneLists, ADR-0046-D7): every control writes the old Style option's change,
  * the list opens upward, sends `Open` once per opening, applies picks without closing, and the
  * "style was reset" notice goes to the stage band, never into the panel.
  */

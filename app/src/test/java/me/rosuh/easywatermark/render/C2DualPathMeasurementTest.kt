@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * ADR-0018 / plan **P0.3**: test-only dual-path measurement — **native** [WatermarkRenderer]
+ * Plan **P0.3**: test-only dual-path measurement — **native** [WatermarkRenderer]
  * oracle vs **shipped** [AndroidCommonRaster] / [CommonWatermarkPipeline] on the same fixture.
  *
  * Production no longer switches paths; this harness still compares both for IoU / non-blank

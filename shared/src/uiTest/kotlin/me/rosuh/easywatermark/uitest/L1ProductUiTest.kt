@@ -72,7 +72,7 @@ import me.rosuh.easywatermark.ui.compose.parseArgbHexColor
 import org.jetbrains.compose.resources.getString
 
 /**
- * ADR-0032 P1 L1 cases. Drive the real shared tree via [L1ProductTree].
+ * L1 cases. Drive the real shared tree via [L1ProductTree].
  *
  * Editor cases drive the phone editor shell (UI refresh phase 4-Z: tool tabs `editorTool-*`,
  * panels `editorPanel-*`, the typing state with Done in the top bar, expanded docks for the lists).
@@ -535,7 +535,7 @@ class L1ProductUiTest {
     }
 
     /**
-     * The custom-colour sheet is gone (ADR-0035-A3, ADR-0046-D6): the Color panel holds the picker
+     * The custom-colour sheet is gone (ADR-0046-D6): the Color panel holds the picker
      * and the hex value; a committed hex writes an opaque custom colour and the custom well holds it.
      */
     @Test

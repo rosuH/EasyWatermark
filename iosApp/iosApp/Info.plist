@@ -50,8 +50,8 @@
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 	<!-- iPad landscape stays closed: CMP 1.12 keeps the pre-rotation scene width, so landscape
-	     renders an 834pt-wide scene with the rest of the screen black (see ADR-0026 / iOS
-	     readiness doc). Dual-pane is already reached in iPad portrait at the 800dp floor, so
+	     renders an 834pt-wide scene with the rest of the screen black.
+	     Dual-pane is already reached in iPad portrait at the 800dp floor, so
 	     the large-screen layout does not depend on landscape.
 	     Portrait-only iPad must opt out of Slide Over / Split View or App Store Validate
 	     requires all four orientations (ITMS-90474). -->

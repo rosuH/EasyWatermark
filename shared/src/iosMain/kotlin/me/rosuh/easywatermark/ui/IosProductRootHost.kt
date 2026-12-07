@@ -279,7 +279,7 @@ class IosProductRootHost(
     private var sourceBytes by mutableStateOf<ByteArray?>(null)
     /** Live photo layer (Source or Library). Never assigned without a matching [overlayCell]. */
     private var previewBitmap by mutableStateOf<ImageBitmap?>(null)
-    /** Overlay cell tiled at display time (ADR-0033). */
+    /** Overlay cell tiled at display time. */
     private var overlayCell by mutableStateOf<OverlayCell?>(null)
     /** Source path that the current LiveLayers were published for. */
     private var previewSourcePath by mutableStateOf<String?>(null)
@@ -308,7 +308,7 @@ class IosProductRootHost(
     }
     /** Current visible bitmap is not a second cache; identity marks whether it is watermarked. */
     private var watermarkedPreviewSourcePath by mutableStateOf<String?>(null)
-    /** Unwatermarked Library derivative underlay (ADR-0029 Q1=B). Not a cache identity. */
+    /** Unwatermarked Library derivative underlay. Not a cache identity. */
     private var libraryDerivativeBitmap by mutableStateOf<ImageBitmap?>(null)
     private var libraryDerivativePath by mutableStateOf<String?>(null)
     private var previewGen: Int = 0
@@ -944,7 +944,7 @@ class IosProductRootHost(
         StartupTrace.markOnce("host_create_start")
         return ComposeUIViewController {
         StartupTrace.markOnce("host_set_content")
-        // ADR-0028: process-wide Coil ImageLoader (path ProductThumb Fetcher).
+        // Process-wide Coil ImageLoader (path ProductThumb Fetcher).
         me.rosuh.easywatermark.ui.image.installProductImageLoaderFactory()
         // ADR-0042-D4: the window appearance follows the screen on top (IosSystemChrome.kt).
         AppTheme(
@@ -1417,7 +1417,7 @@ class IosProductRootHost(
                             )
                         },
                         thumbnail = { imageInfo, contentDescription, thumbModifier ->
-                            // ADR-0028: Coil ProductThumb. JPEG/PNG = Skia; HEIC = IosHeifImageDecoder.
+                            // Coil ProductThumb. JPEG/PNG = Skia; HEIC = IosHeifImageDecoder.
                             // Shared max-edge with theme seed for memory-cache hits.
                             val path = imageInfo.uri.value
                             if (path.isNotBlank() && path != "preview" && !markedFirstFilmstripPixels) {
@@ -2341,7 +2341,7 @@ class IosProductRootHost(
     }
 
     /**
-     * Editor main preview (ADR-0033): decode Source, compose overlay cell, publish atomically.
+     * Editor main preview: decode Source, compose overlay cell, publish atomically.
      * Never paints [IosPreviewRaster.renderWatermarked]. Draft updates overlay offset only.
      * [gen] drops stale ImageIO results on rapid filmstrip taps.
      */
@@ -2733,7 +2733,7 @@ class IosProductRootHost(
     }
 
     /**
-     * ADR-0029 + ADR-0033: Library is the photo layer only. Never paints without a
+     * Library is the photo layer only. Never paints without a
      * matching overlay cell for the Library bitmap width. Does not bump [previewGen].
      * Does not write SourcePlaceholder or Watermarked caches.
      * Does not call [IosPreviewRaster.renderWatermarked].

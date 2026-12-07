@@ -407,7 +407,7 @@ internal class RecordingExportPort : ExportPipelinePort {
 internal val L1CompactWidthDp = 360f
 internal val L1CompactHeightDp = 640f
 
-/** Expanded floor (ADR-0026). 800×600 fits the 1024×768 px host at harness density 1. */
+/** Expanded floor. 800×600 fits the 1024×768 px host at harness density 1. */
 internal val L1ExpandedWidthDp = 800f
 internal val L1ExpandedHeightDp = 600f
 

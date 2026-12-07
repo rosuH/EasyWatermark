@@ -87,7 +87,7 @@ import me.rosuh.easywatermark.uitest.kit.KitTheme
 
 /**
  * The Content group in text mode (UI refresh 5A: EditorDesktop, EditorTablet, TemplateRow,
- * TextField; ADR-0026-A7, ADR-0040-A5) inside the real five-group inspector at 1280 × 800 Pointer and
+ * TextField) inside the real five-group inspector at 1280 × 800 Pointer and
  * 1024 × 1366 Touch. The other groups are empty stand-ins so only this group is under test.
  */
 class ContentTextInspectorGroupUiTest {
@@ -292,7 +292,7 @@ class ContentTextInspectorGroupUiTest {
         assertEquals("ABC", host.pending.last())
     }
 
-    /** ADR-0040-A5: the second tap on the selected text watermark puts the caret in this field. */
+    /** The second tap on the selected text watermark puts the caret in this field. */
     @Test
     fun secondTapOnTheWatermarkFocusesTheField() = run {
         repeat(2) {
@@ -335,7 +335,7 @@ class ContentTextInspectorGroupUiTest {
         assertEquals(0f, (panel.bottom - list.bottom).value, 0.5f, "nothing under the list inside the group")
     }
 
-    /** ADR-0026-A7: five rows show, the rest scroll inside the list. */
+    /** Five rows show, the rest scroll inside the list. */
     @Test
     fun theListShowsFiveRows_thenScrolls() = run(templates = (1..8).map { Template(it, "Template $it", null, null) }) {
         val list = node("templateListSheet").getBoundsInRoot()

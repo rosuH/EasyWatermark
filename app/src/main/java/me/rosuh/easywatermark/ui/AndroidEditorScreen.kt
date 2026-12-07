@@ -208,7 +208,7 @@ fun AndroidEditorScreen(
                     )
                 }
             },
-            // ADR-0028: ProductThumb → MediaStore Fetcher (not bare content Uri).
+            // ProductThumb → MediaStore Fetcher (not bare content Uri).
             thumbnail = { imageInfo, contentDescription, thumbnailModifier ->
                 EditorFilmstripThumb(
                     imageInfo = imageInfo,
@@ -268,7 +268,7 @@ fun AndroidEditorScreen(
 }
 
 /**
- * Filmstrip cell via product Coil path (ADR-0028). MediaStore Fetcher on Android.
+ * Filmstrip cell via product Coil path. MediaStore Fetcher on Android.
  */
 @TraceRecomposition(tag = "editor-filmstrip", threshold = 2)
 @Composable
@@ -311,7 +311,7 @@ private fun WaterMark.previewFingerprint(): String = buildString {
 }
 
 /**
- * Android editor preview (ADR-0033): wait chrome (filmstrip thumb / empty) or atomic
+ * Android editor preview: wait chrome (filmstrip thumb / empty) or atomic
  * photo + overlay cell. Never paints Source or a baked [AndroidCommonRaster.composeToBitmap]
  * frame in this slot. Path change drops the previous live layers immediately.
  * CLAMP drag updates overlay offset only.

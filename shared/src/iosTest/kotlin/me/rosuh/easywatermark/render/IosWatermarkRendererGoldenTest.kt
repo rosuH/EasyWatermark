@@ -37,7 +37,7 @@ import kotlin.test.assertTrue
  * expected to provide glyphs/fallback; a degenerate blank/crash would fail).
  *
  * iOS platform golden only. Android production also uses commonMain text/icon via
- * `AndroidCommonRaster` (ADR-0018); native `WatermarkRenderer` is oracle/golden only.
+ * `AndroidCommonRaster`; native `WatermarkRenderer` is oracle/golden only.
  */
 class IosWatermarkRendererGoldenTest {
 

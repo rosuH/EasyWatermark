@@ -6,7 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Recovery mode (ADR-0016, CONTEXT "Recovery mode") runs because the app keeps crashing: its branch
+ * Recovery mode runs because the app keeps crashing: its branch
  * of `MainActivity` and the report it shows and mails must need only the Activity and the stored
  * stack trace, never the product ViewModel, repositories or the Koin graph that may be what fails.
  */

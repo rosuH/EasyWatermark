@@ -18,7 +18,7 @@ import androidx.compose.ui.input.key.type
 
 /**
  * Where the live preview reports a selected Single (CLAMP) watermark to the stage, and the one way
- * the stage may move it (ADR-0040-A3 arrow keys on Desktop, A4 screen-reader move actions). The
+ * the stage may move it (arrow keys on Desktop, screen-reader move actions). The
  * preview sets [single] and registers [nudge] and [frame]; it keeps its selection, gestures and
  * drafts to itself. A nudge is one offset commit through the same host callback a finished drag
  * uses (Session `applyOffset` and one non-draft overlay paint), never a draft.
@@ -61,7 +61,7 @@ internal fun isRemovePhotoKey(key: Key, modified: Boolean): Boolean =
 
 internal val LocalStageSelectionSink = staticCompositionLocalOf<StageSelectionSink?> { null }
 
-/** One arrow step: 1% of the photo, ⇧ 10% (guide 07 "桌面", ADR-0040-A3). */
+/** One arrow step: 1% of the photo, ⇧ 10% (guide 07 "桌面"). */
 internal const val StageNudgeStep = 0.01f
 internal const val StageNudgeShiftStep = 0.10f
 

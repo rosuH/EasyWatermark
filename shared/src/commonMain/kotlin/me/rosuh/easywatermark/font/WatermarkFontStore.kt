@@ -25,7 +25,7 @@ sealed class FontPublishOutcome {
 
 /**
  * Per-font immutable directories under `<app data>/watermark_fonts/`.
- * Directory name is the content SHA-256; metadata is the list index (ADR-0035).
+ * Directory name is the content SHA-256; metadata is the list index.
  */
 class WatermarkFontStore(
     private val fileSystem: FileSystem,

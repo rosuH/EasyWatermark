@@ -93,7 +93,7 @@ import me.rosuh.easywatermark.uitest.kit.KitTheme
  * in catalog order with the old layout tags kept, widths per window, folding below 1440 without
  * moving the stage, the short window's rail and tabs, pages and Back, the morph between shells
  * keeping tool, folds, list and draft, and the stage's arrow keys and screen-reader moves for a
- * selected Single watermark (ADR-0040-A3 / A4) and the second tap's focus (A5).
+ * selected Single watermark and the second tap's focus.
  */
 class EditorInspectorShellUiTest {
     private val photoInfo = ImageInfoUi(MediaRef("/tmp/inspector-photo.jpg"), width = 300, height = 300)
@@ -491,7 +491,7 @@ class EditorInspectorShellUiTest {
         node(EditorTestTags.TypingDone).performClick()
         waitForIdle()
         assertEquals(WatermarkConfigChange.Text("Kept draft"), host.changes.filterIsInstance<WatermarkConfigChange.Text>().single())
-        // The template list open on the phone becomes the Content group's inline list (ADR-0026-A7, UI refresh 5A).
+        // The template list open on the phone becomes the Content group's inline list (UI refresh 5A).
         runOnIdle { host.size = DpSize(390.dp, 760.dp) }
         waitForIdle()
         node(EditorTestTags.panelControl(EditorTool.Content, "templateList")).performClick()
@@ -519,7 +519,7 @@ class EditorInspectorShellUiTest {
         node("previewWatermarkTarget").assertExists()
     }
 
-    /** ADR-0040-A3: on Pointer the arrows move a selected Single watermark 1 % (⇧ 10 %), also from the filmstrip; without a selection the filmstrip keeps them. */
+    /** On Pointer the arrows move a selected Single watermark 1 % (⇧ 10 %), also from the filmstrip; without a selection the filmstrip keeps them. */
     @Test
     fun arrowKeysMoveASelectedSingleWatermark() = runProduct(DpSize(1280.dp, 800.dp)) { host ->
         clickWatermark()
@@ -562,7 +562,7 @@ class EditorInspectorShellUiTest {
         runOnIdle { assertTrue(host.commits.isEmpty(), "the caret moved, the watermark did not") }
     }
 
-    /** ADR-0040-A4: a selected Single watermark is one screen-reader node with four moves, on Touch too. */
+    /** A selected Single watermark is one screen-reader node with four moves, on Touch too. */
     @Test
     fun screenReadersCanMoveASelectedSingleWatermark() = runProduct(DpSize(834.dp, 1194.dp), KitTheme.DarkTouch) { host ->
         node(EditorTestTags.SelectedWatermark).assertDoesNotExist()
@@ -581,7 +581,7 @@ class EditorInspectorShellUiTest {
         node(EditorTestTags.SelectedWatermark).assertDoesNotExist()
     }
 
-    /** ADR-0040-A5: the second tap on the selected text watermark focuses the Content group's field. */
+    /** The second tap on the selected text watermark focuses the Content group's field. */
     @Test
     fun secondTapFocusesTheContentTextField() = runShell(DpSize(1280.dp, 800.dp)) {
         clickWatermark()

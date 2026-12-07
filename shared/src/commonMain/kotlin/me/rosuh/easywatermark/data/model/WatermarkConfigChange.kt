@@ -26,7 +26,7 @@ sealed class WatermarkConfigChange {
     data class Transform(val size: Float, val degree: Float, val repeatOffsetX: Float? = null, val repeatOffsetY: Float? = null) : WatermarkConfigChange()
     data class Typeface(val typeface: TextTypeface) : WatermarkConfigChange()
     /**
-     * Atomic font identity + style capability (ADR-0035). Repository writes font key and
+     * Atomic font identity + style capability. Repository writes font key and
      * normalizes [TextTypeface] in one DataStore edit.
      */
     data class FontSelection(

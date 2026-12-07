@@ -31,7 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The inspector's Content group, text mode (EditorDesktop, EditorDesktopInspector, EditorTablet,
- * TextField, TemplateRow; ADR-0026-A7, ADR-0040-A5). Under the shell's title row (Text / Sticker at
+ * TextField, TemplateRow). Under the shell's title row (Text / Sticker at
  * its end): the watermark text as a multi-line field (one line, growing to three, then it scrolls
  * inside; Return is a line break), then 模板列表 with its + and the saved templates inline
  * ([InspectorTemplateList]: at most five rows show, then it scrolls).

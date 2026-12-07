@@ -27,7 +27,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * ADR-0029 P5 — pick-time dialog only. No chrome strip on Launch or Editor.
+ * Pick-time dialog only. No chrome strip on Launch or Editor.
  */
 class IosLibraryReadUpsellTest {
 

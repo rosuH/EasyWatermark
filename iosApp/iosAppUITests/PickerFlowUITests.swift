@@ -488,7 +488,7 @@ final class PickerFlowUITests: XCTestCase {
         XCTAssertTrue(addMore.waitForExistence(timeout: 10), "Add-more control missing.")
         tapIfPossible(addMore)
 
-        // Before the picker (ADR-0029): the first pick of a process asks once for Library Read while
+        // Before the picker: the first pick of a process asks once for Library Read while
         // the status is not determined (system alert; decline it, the privacy-preserving answer), and a
         // Limited / Denied status shows the faster-preview dialog, whose Continue goes on to the picker.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")

@@ -16,7 +16,7 @@ import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorListPresentation
 
 /**
  * What the inspector keeps for the editor session (design system Inspector "折叠状态在本次会话内保留";
- * ADR-0026 amendment: one session, never persisted): the folded groups, and whether the export
+ * one session, never persisted): the folded groups, and whether the export
  * page holds the inspector. `EditorScreen` holds it above the shell branch, so a window that goes
  * from the phone dock to the inspector and back keeps both; the folded groups also survive an
  * Activity recreation (saved-instance state), the export page does not.
@@ -35,7 +35,7 @@ class EditorInspectorMemory internal constructor(folded: Collection<EditorTool>)
         if (expanded) foldedTools.remove(tool) else if (tool !in foldedTools) foldedTools.add(tool)
     }
 
-    /** True while the export page holds the inspector (ADR-0026-A6). Only with an export page from the host. */
+    /** True while the export page holds the inspector. Only with an export page from the host. */
     var exportOpen: Boolean by mutableStateOf(false)
 
     // ADR-0041-A7: the reveal of the applied sticker's row, one-shot (plain fields: read only as the
@@ -101,7 +101,7 @@ sealed interface EditorInspectorPageKey {
         override val key: String = "typing"
     }
 
-    /** Export takes the inspector over (ADR-0026-A6): the page frame; its content is the host's. */
+    /** Export takes the inspector over: the page frame; its content is the host's. */
     data object Export : EditorInspectorPageKey {
         override val key: String = "export"
     }
@@ -180,10 +180,10 @@ data class EditorShortcutLabels(
 }
 
 /**
- * The export page of ADR-0026-A6, from the host (phase 6 writes the content): while the host gives
+ * The export page, from the host (phase 6 writes the content): while the host gives
  * one, the toolbar's Export (and the tabbed inspector's) toggles the page instead of calling
  * `onShowSaveDialog`. [running]: an export runs — ‹ is disabled and does nothing, Esc calls
- * [onCancelExport]; system Back does nothing either (ADR-0026-A6 open point 1, conservative).
+ * [onCancelExport]; system Back does nothing either (conservative).
  * Without one, Export calls `onShowSaveDialog` and the host's old export presentation opens.
  *
  * [open] / [onOpenChange] (phase 6): the host holds whether the page is open (its export state, so

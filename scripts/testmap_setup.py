@@ -825,7 +825,7 @@ def ios_require_photos_decided(udid: str) -> None:
     Replay never answers it (it would change authorization that setup cannot restore), so the
     dedicated simulator must already hold a decision: Photos read/write decided, and Photos Add
     allowed unless read/write is. "Keep Add Only" (read/write denied, add allowed) is the state
-    the Library Read upsell edges need (ADR-0029: system prompt first, then the pick-time dialog).
+    the Library Read upsell edges need (system prompt first, then the pick-time dialog).
     """
     auth = ios_photos_authorization(udid)
     photos, add = auth["kTCCServicePhotos"], auth["kTCCServicePhotosAdd"]
