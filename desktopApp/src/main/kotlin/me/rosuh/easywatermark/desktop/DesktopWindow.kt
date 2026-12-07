@@ -217,7 +217,7 @@ private fun openUrlInBrowser(url: String): String? {
 }
 
 /**
- * Desktop Content editor theme pref (ADR-0027).
+ * Desktop Content editor theme pref.
  * Wallpaper Material You does not exist on Desktop — only follow-photo.
  * Legacy force_dynamic_color is ignored (was a no-op).
  */
@@ -341,7 +341,7 @@ fun launchDesktopWindow() = application {
             println("PREVIEW_REUSE_PROBE enabled")
         }
     }
-    // ADR-0028: process-wide Coil ImageLoader (path ProductThumb Fetcher).
+    // Process-wide Coil ImageLoader (path ProductThumb Fetcher).
     me.rosuh.easywatermark.ui.image.installProductImageLoaderFactory()
     // Persist window state under OS-native app-data (J3 DesktopAppPaths; legacy ~/.easywatermark
     // copy-forward when empty). Headless/demo witnesses stay under build/ (Main.kt).
@@ -431,16 +431,16 @@ fun launchDesktopWindow() = application {
     // About open-source overlay (shared OpenSourceScreen; same as Android/iOS).
     var showOpenSource by remember { mutableStateOf(false) }
     var followPhoto by remember { mutableStateOf(DesktopContentThemePrefs.isFollowPhoto()) }
-    // ADR-0027 option B: root/AWT chrome tracks content scheme in Editor; brand olive elsewhere.
+    // Root/AWT chrome tracks content scheme in Editor; brand olive elsewhere.
     var windowChromeColor by remember { mutableStateOf(EditorChromeColor.brand) }
-    // ADR-0028: filmstrip/export thumbs via ProductAsyncImage (Coil path Fetcher).
+    // Filmstrip/export thumbs via ProductAsyncImage (Coil path Fetcher).
     // U2: watermark config is session/repo-owned — collect once; no parallel mutableStateOf mirrors.
     val waterMark by repo.waterMark.collectAsState(WaterMark.default)
     LaunchedEffect(waterMark.fontRef, waterMark.text) {
         fontSession.syncFromConfig(waterMark.fontRef, waterMark.text)
         fontSession.refreshCurrent(waterMark.fontRef)
     }
-    // Live overlay layers (ADR-0033). Never a baked composeOverBackground bitmap.
+    // Live overlay layers. Never a baked composeOverBackground bitmap.
     var previewPhoto by remember { mutableStateOf<ImageBitmap?>(null) }
     var overlayCell by remember { mutableStateOf<OverlayCell?>(null) }
     /** URI of the Session image that live layers currently represent. */
@@ -912,7 +912,7 @@ fun launchDesktopWindow() = application {
 
     
 
-    // ADR-0026 E2E: optional auto-import without FileDialog.
+    // E2E: optional auto-import without FileDialog.
     // -Dewm.desktop.autoOpen=/path/a.png[,/path/b.png] — colon-separated list also accepted.
     // -Dewm.desktop.forceMarkMode=text|image — pin Content segment for hard-door screenshots.
     // Production launches omit these properties.
@@ -1062,7 +1062,7 @@ fun launchDesktopWindow() = application {
         exitApplication()
     }
 
-    // ADR-0026 E2E: optional initial size via -Dewm.desktop.widthDp / -Dewm.desktop.heightDp.
+    // E2E: optional initial size via -Dewm.desktop.widthDp / -Dewm.desktop.heightDp.
     val e2eW = System.getProperty("ewm.desktop.widthDp")?.toFloatOrNull()
     val e2eH = System.getProperty("ewm.desktop.heightDp")?.toFloatOrNull()
     // Form-inspector E2E: 0=Content 1=Style 2=Layout (default Content).
@@ -1568,7 +1568,7 @@ fun launchDesktopWindow() = application {
             // C2: shared Android Compose export panel; Desktop only implements FS write + reveal/share edges.
             if (showSaveSheet) {
                 val exportItems = sessionImages
-                // ADR-0028: export thumbs load via ProductAsyncImage; Coil memory cache handles hits.
+                // Export thumbs load via ProductAsyncImage; Coil memory cache handles hits.
                 val exportTotalFixed = exportItems.size
                 val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJob(
                     isSaving = exportJobState.isSaving,

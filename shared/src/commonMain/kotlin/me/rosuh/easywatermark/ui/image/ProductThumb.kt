@@ -4,7 +4,7 @@ import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.ui.theme.ContentEditorTheme
 
 /**
- * Coil `data` for product UI chrome thumbs (ADR-0028).
+ * Coil `data` for product UI chrome thumbs.
  *
  * Platform Fetchers map this to MediaStore (Android) or a file source
  * (Desktop/iOS JPEG/PNG → Coil/Skia size; iOS HEIC → ImageIO). Never bare full content open.

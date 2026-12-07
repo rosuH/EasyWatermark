@@ -7,7 +7,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Single source for Editor chrome fill (ADR-0027 option B).
+ * Single source for Editor chrome fill.
  *
  * - Content editor theme active → photo-seeded [ColorScheme.background]
  * - Else → brand olive [DesignEditorBg]

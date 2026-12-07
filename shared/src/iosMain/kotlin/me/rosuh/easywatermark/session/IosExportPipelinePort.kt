@@ -31,7 +31,7 @@ import platform.Foundation.writeToFile
  * D1: returns typed [ExportOutcome] with [ExportedMedia] (ref/dims/format/bytes).
  *
  * Optional internal [textFontFamilyProvider] construction seam for Text-mode only (tests).
- * Production defaults to [FontFamily.Default] (ADR-0025). Image mode never invokes the provider.
+ * Production defaults to [FontFamily.Default]. Image mode never invokes the provider.
  */
 /** J5: Session export port — not called from Swift. */
 internal class IosExportPipelinePort internal constructor(

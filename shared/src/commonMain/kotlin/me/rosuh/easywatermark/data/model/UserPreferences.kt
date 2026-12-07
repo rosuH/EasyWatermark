@@ -10,7 +10,7 @@ data class UserPreferences(
      */
     val preferInAppGallery: Boolean = false,
     /**
-     * ADR-0027: Content editor theme follows the currently selected photo.
+     * Content editor theme follows the currently selected photo.
      * Default **on** (missing key → true).
      */
     val followPhoto: Boolean = true,

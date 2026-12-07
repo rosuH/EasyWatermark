@@ -103,7 +103,7 @@ fun AndroidEditorScreen(
     onUpdateTemplate: (Template) -> Unit = {},
     onDeleteTemplate: (Template) -> Unit = {},
     onTemplateSheetVisibilityChange: (Boolean) -> Unit = {},
-    /** ADR-0027: full Editor ColorScheme from selected photo (default on). */
+    /** Full Editor ColorScheme from selected photo (default on). */
     followPhoto: Boolean = true,
     onUpdateUriFailed: (SecurityException) -> Unit = { },
     /** Store-capture hook. Phone bottom chrome tab (0 Content / 1 Style / 2 Layout). */
@@ -170,7 +170,7 @@ fun AndroidEditorScreen(
     }
     val seedSel = selectedImage ?: imageList.firstOrNull()
     val seedUri = seedSel?.uri?.value
-    // ADR-0028: theme seed via product Coil path (shared max-edge with filmstrip).
+    // Theme seed via product Coil path (shared max-edge with filmstrip).
     val seedBitmap = rememberProductThumbBitmap(
         ref = seedSel?.uri,
         maxEdgePx = ProductThumb.UI_THUMB_MAX_EDGE,
@@ -178,7 +178,7 @@ fun AndroidEditorScreen(
     )
 
     // I1: host feeds window size in Dp → pure EditorLayoutClass (no Android types in commonMain).
-    // ADR-0027: content theme outranks wallpaper for the entire Editor surface.
+    // Content theme outranks wallpaper for the entire Editor surface.
     ContentEditorThemeHost(
         enabled = followPhoto,
         seedBitmap = seedBitmap,
@@ -218,7 +218,7 @@ fun AndroidEditorScreen(
                     )
                 }
             },
-            // ADR-0028: ProductThumb → MediaStore Fetcher (not bare content Uri).
+            // ProductThumb → MediaStore Fetcher (not bare content Uri).
             thumbnail = { imageInfo, contentDescription, thumbnailModifier ->
                 EditorFilmstripThumb(
                     imageInfo = imageInfo,
@@ -285,7 +285,7 @@ fun AndroidEditorScreen(
 }
 
 /**
- * Filmstrip cell via product Coil path (ADR-0028). MediaStore Fetcher on Android.
+ * Filmstrip cell via product Coil path. MediaStore Fetcher on Android.
  */
 @TraceRecomposition(tag = "editor-filmstrip", threshold = 2)
 @Composable
@@ -325,7 +325,7 @@ private fun WaterMark.previewFingerprint(): String = buildString {
 }
 
 /**
- * Android editor preview (ADR-0033): wait chrome (filmstrip thumb / empty) or atomic
+ * Android editor preview: wait chrome (filmstrip thumb / empty) or atomic
  * photo + overlay cell. Never paints Source or a baked [AndroidCommonRaster.composeToBitmap]
  * frame in this slot. Path change drops the previous live layers immediately.
  * CLAMP drag updates overlay offset only.

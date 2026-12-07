@@ -13,7 +13,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image as SkiaImage
 
 /**
- * Evidence-only L1 frame dump (ADR-0010 / ADR-0032). No byte or hash assertions.
+ * Evidence-only L1 frame dump. No byte or hash assertions.
  *
  * File write uses okio so the same helper compiles on desktop and iOS. Desktop
  * `desktopTest` cwd is typically `shared/`; iOS simulator may not be able to

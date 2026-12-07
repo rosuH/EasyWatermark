@@ -54,7 +54,7 @@ import kotlin.time.Clock
 /**
  * Shared (commonMain) replacement for the legacy text-template surface —
  * `TextContentTemplateListFragment` (the list) + `EditTemplateContentFragment` (add/edit).
- * View→Compose migration, ADR-0016. Moved to commonMain in .
+ * View→Compose migration. Moved to commonMain in .
  *
  * The template CRUD already lives in [me.rosuh.easywatermark.ui.MainViewModel]
  * (`templateListFlow` + add/update/delete); this is a pure UI port over those callbacks.

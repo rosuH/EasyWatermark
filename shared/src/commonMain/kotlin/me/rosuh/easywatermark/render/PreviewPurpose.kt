@@ -6,10 +6,10 @@ import kotlin.native.HiddenFromObjC
 /**
  * Product use of a cached preview frame.
  *
- * [SourceFastPath] is **iOS-only chrome** (ADR-0029 Library derivative). Android and Desktop
+ * [SourceFastPath] is **iOS-only chrome** (Library derivative). Android and Desktop
  * must never write it and must never compose from it.
  *
- * [Filmstrip] is a leftover / test slot. Production filmstrip thumbs are Coil (ADR-0028).
+ * [Filmstrip] is a leftover / test slot. Production filmstrip thumbs are Coil.
  */
 @OptIn(ExperimentalObjCRefinement::class)
 @HiddenFromObjC
@@ -18,7 +18,7 @@ enum class PreviewPurpose {
     Watermarked,
     Filmstrip,
     ExportThumbnail,
-    /** Unwatermarked Library derivative chrome (ADR-0029). Never a compose background. */
+    /** Unwatermarked Library derivative chrome. Never a compose background. */
     SourceFastPath,
 }
 

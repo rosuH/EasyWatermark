@@ -1,5 +1,4 @@
-# EasyWatermark e2e map — single source of truth (historical ADR-0032 test-map contract;
-# current docs/adr/0032 is splash fade — see historical-adr-0032-e2e-test-map-and-harness.md).
+# EasyWatermark e2e map — single source of truth.
 # Artemis Android agent payloads live in docs/testing/artemis-cases.json, bound 1:1 by edge id.
 # That file is execution material, not a second topology. Drive labels below are unchanged:
 # an Artemis run that used the system picker does not rewrite pick-to-editor android.drive.
@@ -890,7 +889,7 @@ edges:
       - layer: L0
         ref: EditorLayoutClassTest.fixtures_requiredBreakpoints
       - layer: L0
-        ref: EditorLayoutClassTest.thresholds_widthPrimary_adr0026
+        ref: EditorLayoutClassTest.thresholds_widthPrimary
       - layer: L0
         ref: EditorLayoutClassTest.ipadPortraitWidths_reachDualPane
       - layer: L0

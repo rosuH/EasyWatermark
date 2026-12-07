@@ -23,7 +23,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Content editor theme (ADR-0027): full dark M3 [ColorScheme] from the selected photo seed.
+ * Content editor theme: full dark M3 [ColorScheme] from the selected photo seed.
  *
  * Pure seed — no brand-amber harmonize. Wallpaper Material You stays on [DynamicColorCapability].
  */
@@ -95,7 +95,7 @@ internal class ContentThemeJobSequencer {
  *
  * **No if/else theme remount:** brand and photo share one [MaterialTheme] call site so the first
  * photo seed does not dispose/recreate the Editor subtree (that remount looked like a full UI
- * refresh). ADR-0027 short transition via MaterialKolor [animateColorScheme].
+ * refresh). Short transition via MaterialKolor [animateColorScheme].
  *
  * [onChromeColorChange] reports the Editor chrome fill for hosts that paint **outside** this
  * subtree (Desktop root Box / AWT title band). Tracks the **animated** background so external

@@ -66,7 +66,7 @@ fun GalleryDialog(
     onDismiss: (selectedImages: List<GalleryImage>) -> Unit = {},
     onPickImageViaSystem: () -> Unit = {},
 ) {
-    // Cell is ~1/4 screen; ADR-0028 ProductThumb → MediaStore Fetcher (shared UI edge).
+    // Cell is ~1/4 screen; ProductThumb → MediaStore Fetcher (shared UI edge).
     val density = LocalDensity.current
     val thumbPx = remember(density.density) {
         with(density) { 96.dp.roundToPx() }.coerceIn(

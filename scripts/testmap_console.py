@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local ADR-0032 testmap console HTTP layer (stdlib only). Never a CI gate.
+"""Local testmap console HTTP layer (stdlib only). Never a CI gate.
 
     scripts/e2e-console.sh
     python3 scripts/testmap_console.py --port 8931

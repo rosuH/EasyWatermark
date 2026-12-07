@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Structural proof for ADR-0027 wallpaper gate: availability is system ∧ follow-wallpaper.
+ * Structural proof for the wallpaper gate: availability is system ∧ follow-wallpaper.
  * No OEM manufacturer set is consulted.
  */
 class MonetManufacturerTest {

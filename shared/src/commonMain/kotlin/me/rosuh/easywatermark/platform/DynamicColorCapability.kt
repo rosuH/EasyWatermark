@@ -1,7 +1,7 @@
 package me.rosuh.easywatermark.platform
 
 /**
- * Platform gate for **wallpaper** Material You only (ADR-0007, narrowed by ADR-0027).
+ * Platform gate for **wallpaper** Material You only.
  *
  * Android implements via `:cmonet`. Content editor theme is a separate path — do not fold it here.
  * Other platforms: unavailable / no-op.

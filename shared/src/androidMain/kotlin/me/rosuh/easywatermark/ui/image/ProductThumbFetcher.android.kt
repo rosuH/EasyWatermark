@@ -18,7 +18,7 @@ import coil3.request.Options
 
 /**
  * Android product UI Fetcher: MediaStore system thumbnail first, subsampled content decode fallback.
- * Never opens bare full content via Coil's default ContentUriFetcher (ADR-0028 / Q4=A).
+ * Never opens bare full content via Coil's default ContentUriFetcher.
  *
  * `loadThumbnail(Size(n, n))` fits the whole image into a square. Extreme aspects
  * collapse the short edge; those slivers are discarded and re-decoded so Crop cells

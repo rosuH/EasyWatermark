@@ -3,7 +3,7 @@ package me.rosuh.easywatermark.platform
 import me.rosuh.cmonet.CMonet
 
 /**
- * Android [DynamicColorCapability] — wallpaper Material You via `:cmonet` (ADR-0027).
+ * Android [DynamicColorCapability] — wallpaper Material You via `:cmonet`.
  * No OEM allowlist; follow-wallpaper preference (legacy `dynamic_color_force` migration in cmonet).
  */
 class AndroidDynamicColorCapability : DynamicColorCapability {

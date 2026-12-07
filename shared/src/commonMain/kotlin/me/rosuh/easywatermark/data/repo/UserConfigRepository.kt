@@ -42,7 +42,7 @@ class UserConfigRepository(private val dataStore: DataStore<Preferences>) {
                 .coerceAtMost(100)
             val compressLevel = if (savedValue % 20 != 0) DEFAULT_COMPRESS_LEVEL else savedValue
             val preferInAppGallery = it[KEY_PREFER_IN_APP_GALLERY] ?: false
-            // ADR-0027 default ON when key absent.
+            // Default ON when key absent.
             val followPhoto = it[KEY_FOLLOW_PHOTO] ?: true
             UserPreferences(outputFormat, compressLevel, preferInAppGallery, followPhoto)
         }

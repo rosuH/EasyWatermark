@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pin R8 pg-map-id on the unsigned GitHub/Build-packages APK (ADR-0036).
+# Pin R8 pg-map-id on the unsigned GitHub/Build-packages APK.
 # Fetches fdroid/reproducible-apk-tools at a pinned commit; do not vendor it.
 set -euo pipefail
 

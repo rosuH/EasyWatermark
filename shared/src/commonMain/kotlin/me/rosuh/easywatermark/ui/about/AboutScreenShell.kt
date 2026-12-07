@@ -111,7 +111,7 @@ fun AboutScreen(
     onToggleBounds: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     /**
-     * ADR-0027: Android-only wallpaper Material You preference.
+     * Android-only wallpaper Material You preference.
      * When false, hide the Follow wallpaper switch (iOS/Desktop).
      */
     showFollowWallpaperSwitch: Boolean = false,

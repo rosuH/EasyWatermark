@@ -23,7 +23,7 @@ import me.rosuh.easywatermark.ui.theme.EwmMaterialShapes
  *   (`me.rosuh.easywatermark.ui.theme.AppTheme`), which builds the static
  *   `Light/DarkColorScheme` + shapes from the relocated tokens.
  *
- * Parity (ADR-0011): production v2.10.0 is forced-dark (Theme.Material3.Dark, no DayNight).
+ * Parity: production v2.10.0 is forced-dark (Theme.Material3.Dark, no DayNight).
  * The static color tokens + schemes now live in `:shared/commonMain` (`ui/theme/Color.kt` +
  * `ui/theme/Theme.kt`) so shared CMP screens can use the same product theme; the Android
  * dynamic-color path stays here because `dynamicDark/LightColorScheme` + `LocalContext` +

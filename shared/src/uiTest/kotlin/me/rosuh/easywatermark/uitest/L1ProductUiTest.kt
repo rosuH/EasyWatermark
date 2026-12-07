@@ -66,7 +66,7 @@ import me.rosuh.easywatermark.ui.compose.parseArgbHexColor
 import org.jetbrains.compose.resources.getString
 
 /**
- * ADR-0032 P1 L1 cases. Drive the real shared tree via [L1ProductTree].
+ * L1 cases. Drive the real shared tree via [L1ProductTree].
  *
  * API: CMP 1.12 `androidx.compose.ui.test.v2.runComposeUiTest` (still opt-in
  * [ExperimentalTestApi] per current CMP docs).

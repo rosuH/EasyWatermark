@@ -4,7 +4,7 @@ import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.ui.Image
 
 /**
- * Platform media-library seam (ADR-0017 follow-on).
+ * Platform media-library seam.
  *
  * Android: MediaStore query / picker enrichment.
  * Desktop/iOS: typically unused (system pickers feed [MediaRef] paths/bytes directly).

@@ -60,10 +60,10 @@ import org.koin.java.KoinJavaComponent.inject
 typealias SaveExportUiState = ExportJobState
 
 /**
- * Android product host over [WatermarkSessionViewModel] (ADR-0017).
+ * Android product host over [WatermarkSessionViewModel].
  *
  * Maps legacy [Action] to [AppIntent]; owns MediaStore gallery query and crash export.
- * Pre-compress recovery UI dropped (ADR-0022) — OOM/export failures use recovery copy only.
+ * Pre-compress recovery UI dropped — OOM/export failures use recovery copy only.
  */
 class MainViewModel (
     private val userRepo: UserConfigRepository,
@@ -255,7 +255,7 @@ class MainViewModel (
         }
     }
 
-    /** ADR-0027: Content editor theme follows selected photo. */
+    /** Content editor theme follows selected photo. */
     fun setFollowPhoto(enabled: Boolean) {
         viewModelScope.launch {
             userRepo.updateFollowPhoto(enabled)

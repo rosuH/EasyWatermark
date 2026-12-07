@@ -3,7 +3,7 @@ package me.rosuh.easywatermark.render
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.native.HiddenFromObjC
 
-/** Editor-preview chrome after ADR-0033: wait slot or atomic two-layer live paint. */
+/** Editor-preview chrome: wait slot or atomic two-layer live paint. */
 enum class OverlayPreviewChrome {
     EditorEmpty,
     WaitThumb,
@@ -12,7 +12,7 @@ enum class OverlayPreviewChrome {
 }
 
 /**
- * Pure gate for the editor main preview (ADR-0033).
+ * Pure gate for the editor main preview.
  *
  * [OverlayPreviewChrome.LiveLayers] only when a preview-resolution photo and a matching
  * overlay cell can appear together. Text cells must match the displayed photo width;

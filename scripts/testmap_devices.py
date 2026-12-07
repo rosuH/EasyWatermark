@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List / attach / boot devices for the local testmap console (ADR-0032).
+"""List / attach / boot devices for the local testmap console.
 
 Never a CI gate. Never shut down an already-live emulator or simulator.
 """

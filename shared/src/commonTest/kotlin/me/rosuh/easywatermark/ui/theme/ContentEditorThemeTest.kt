@@ -11,7 +11,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * ADR-0027: content editor theme seed → full dark ColorScheme (MaterialKolor).
+ * Content editor theme seed → full dark ColorScheme (MaterialKolor).
  * Pure / desktop-hostable — no Android wallpaper APIs.
  */
 class ContentEditorThemeTest {

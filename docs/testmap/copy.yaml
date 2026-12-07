@@ -342,9 +342,9 @@ cases:
   EditorLayoutClassTest.fixtures_requiredBreakpoints:
     en: Layout fixtures hit the required breakpoints
     zh: 布局夹具覆盖规定的断点
-  EditorLayoutClassTest.thresholds_widthPrimary_adr0026:
-    en: Layout class is width-primary (ADR-0026)
-    zh: 布局档位只看宽度（ADR-0026）
+  EditorLayoutClassTest.thresholds_widthPrimary:
+    en: Layout class is width-primary
+    zh: 布局档位只看宽度
   EditorLayoutClassTest.ipadPortraitWidths_reachDualPane:
     en: iPad portrait widths reach dual-pane
     zh: iPad 竖屏宽度能进双栏

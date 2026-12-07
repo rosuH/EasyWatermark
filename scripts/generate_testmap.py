@@ -139,7 +139,7 @@ def classify_edge_cases(
     """Split an edge's cases into console-runnable vs skipped_refs for [platform].
 
     Host slice: Desktop / iOS L1 (uiTest) plus L0 in that target's test source set.
-    Android host: L0 in `app/src/test` only — no L1 (ADR-0032).
+    Android host: L0 in `app/src/test` only — no L1.
     Device slice: iOS XCUITest, Android macrobenchmark journeys, desktop headless.
     L3 and other-platform refs are never silently dropped.
     """

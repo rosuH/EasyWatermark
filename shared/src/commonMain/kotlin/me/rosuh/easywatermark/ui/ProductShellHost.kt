@@ -68,7 +68,7 @@ internal val LocalAboutBackArmed = staticCompositionLocalOf { true }
  * I3: durations honor [currentMotionPolicy] (0 = instant under Off).
  *
  * Launch↔Editor uses short horizontal slide + fade (not production LaunchView spring morph) —
- * intentional product route transition per ADR-0023.
+ * intentional product route transition.
  *
  * About is an **overlay** on the live Launch/Editor tree (Activity-stack semantics).
  * [AnimatedContent] must not dispose the under screen or About→Launch remounts
@@ -78,7 +78,7 @@ internal val LocalAboutBackArmed = staticCompositionLocalOf { true }
  * @param aboutReturn Screen under About (Launch or Editor). Session
  * [LaunchScreenState.aboutReturnUiState] mapped with [ProductShellNav.routeFromLaunchUi].
  * @param chromeColor Optional letterbox fill. Desktop passes window chrome so title band and body
- * share one source under content editor theme (ADR-0027 option B). Null → [editorChromeColor].
+ * share one source under content editor theme. Null → [editorChromeColor].
  * @param playProcessFirstReveal When true (iOS / Desktop), the first Launch in this process
  * fades in. Android passes false so the first frame is opaque (2.x; no splash handshake).
  * @param openSourceOpen When true, About's back is disarmed so Open Source owns the top-start back.
@@ -309,7 +309,7 @@ object ProductShellTransitions {
             scaleOut(targetScale = 0.75f, animationSpec = mediumFloatSpec(policy))
 
     /**
-     * About→Open Source drill-in: Launch↔Editor short family (ADR-0023), not About 0.75/0.5.
+     * About→Open Source drill-in: Launch↔Editor short family, not About 0.75/0.5.
      * Enter from the trailing edge; exit reverses. About stays live underneath (no under-cover).
      */
     fun openSourceEnter(policy: MotionPolicy = MotionPolicy.Full): EnterTransition =

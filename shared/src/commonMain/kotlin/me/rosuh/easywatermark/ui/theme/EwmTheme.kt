@@ -32,7 +32,7 @@ object EwmTheme {
 /**
  * Product panel chrome for confirms + bottom sheets.
  * Shape inherits [MaterialTheme.shapes] after [AppTheme].
- * Container fill tracks [editorChromeColor] so content editor theme (ADR-0027) paints sheets
+ * Container fill tracks [editorChromeColor] so content editor theme paints sheets
  * with the photo surface; brand olive remains the fallback outside a scheme.
  */
 object EwmPanelTokens {
@@ -69,7 +69,7 @@ object EwmColorTokens {
     val editorBackground: Color get() = DesignEditorBg
     /**
      * Live editor surface fill — content scheme background when themed, else brand olive.
-     * ADR-0027 option B single chrome source for Compose consumers.
+     * Single chrome source for Compose consumers.
      */
     val editorChrome: Color
         @Composable
@@ -119,7 +119,7 @@ object EwmMotionTokens {
     /** Product shell About enter/exit (~config_mediumAnimTime). */
     const val shellMediumMs: Int = 340
 
-    /** Product shell Launch↔Editor short crossfade/slide (ADR-0023 intentional route family). */
+    /** Product shell Launch↔Editor short crossfade/slide (intentional route family). */
     const val shellShortMs: Int = 240
 
     /**
@@ -172,7 +172,7 @@ object EwmMotionTokens {
     const val textCaretBlinkMs: Int = 900
 
     /**
-     * Content editor theme (ADR-0027) brand → photo seed ColorScheme settle.
+     * Content editor theme brand → photo seed ColorScheme settle.
      * Keep short: longer feels like a full UI refresh after first image load.
      */
     const val contentThemeTransitionMs: Int = 240

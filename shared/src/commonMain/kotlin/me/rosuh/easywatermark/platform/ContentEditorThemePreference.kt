@@ -1,7 +1,7 @@
 package me.rosuh.easywatermark.platform
 
 /**
- * Cross-platform **follow current photo** preference for Content editor theme (ADR-0027).
+ * Cross-platform **follow current photo** preference for Content editor theme.
  * Default **on**. Separate from wallpaper [DynamicColorCapability].
  *
  * Hosts persist via platform stores (DataStore / Preferences / NSUserDefaults).

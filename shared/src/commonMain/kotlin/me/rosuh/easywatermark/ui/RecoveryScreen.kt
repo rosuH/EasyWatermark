@@ -33,7 +33,7 @@ import me.rosuh.easywatermark.shared.generated.resources.turn_off_recovery_mode
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Compose crash-recovery screen (ADR-0016). S-i18n-2: labels from [Res], not bags.
+ * Compose crash-recovery screen. S-i18n-2: labels from [Res], not bags.
  */
 @Composable
 fun RecoveryScreen(

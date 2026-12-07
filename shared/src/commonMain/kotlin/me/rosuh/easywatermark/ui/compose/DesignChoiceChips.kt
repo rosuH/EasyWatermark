@@ -35,7 +35,7 @@ import me.rosuh.easywatermark.ui.theme.editorSelectedContainerColor
 /**
  * Design-aligned choice chips for Style tab (tile mode, typeface, paint style).
  * Selected fill/label track ambient Material scheme (content editor theme primary) with brand
- * fallbacks — not a hard-coded amber that fights photo-seeded chrome (ADR-0027 option B).
+ * fallbacks — not a hard-coded amber that fights photo-seeded chrome.
  */
 @Composable
 fun <T> DesignChoiceChips(

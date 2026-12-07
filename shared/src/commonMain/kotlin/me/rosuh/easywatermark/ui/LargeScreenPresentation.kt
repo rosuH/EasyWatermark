@@ -2,7 +2,7 @@ package me.rosuh.easywatermark.ui
 
 /**
  * Shared presentation helpers for ≥800dp surfaces (export / template / about measure).
- * Breakpoints stay in [editorLayoutClass] — do not re-open ADR-0026 here.
+ * Breakpoints stay in [editorLayoutClass] — do not re-open them here.
  */
 
 /** True when dual-pane / Desktop-class width should prefer dialog over phone bottom sheet. */

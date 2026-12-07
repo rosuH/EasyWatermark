@@ -107,7 +107,7 @@ internal val DarkColorScheme = darkColorScheme(
  * [EwmTheme.colors.editorBackground] (dark `colorScheme.surface` already matches; sheets keep
  * the product token so dynamic-color Android does not paint Material You into export chrome).
  *
- * Parity (ADR-0011): production v2.10.0 is forced-dark, so [darkTheme] defaults to `true`.
+ * Parity: production v2.10.0 is forced-dark, so [darkTheme] defaults to `true`.
  */
 @Composable
 fun AppTheme(

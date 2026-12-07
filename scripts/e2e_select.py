@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Suggest e2e layers/tasks from a git range (ADR-0032 P2).
+"""Suggest e2e layers/tasks from a git range.
 
-Informational only. Never a CI gate (ADR-0031 / ADR-0032 §4). Always exits 0.
+Informational only. Never a CI gate. Always exits 0.
 Stdlib only. Reuses the map parser in generate_testmap.py.
 """
 
@@ -26,7 +26,7 @@ from testmap_agent_device import (  # noqa: E402
 
 PRIORITY_ORDER = {"core": 0, "normal": 1, "edge": 2}
 
-# Extra buckets (not in the ADR list) so uiTest / guard / desktopTest land somewhere honest.
+# Extra buckets so uiTest / guard / desktopTest land somewhere honest.
 BUCKET_COMMON_UI = "shared/src/commonMain ui"
 BUCKET_COMMON = "shared/src/commonMain"
 BUCKET_ANDROID = "shared/src/androidMain"
@@ -320,9 +320,9 @@ def select_report(range_arg: str | None) -> dict:
 
 
 def print_help() -> None:
-    text = """e2e-select.sh — suggest e2e layers from a git range (ADR-0032 P2)
+    text = """e2e-select.sh — suggest e2e layers from a git range
 
-Informational only. Never a CI gate (ADR-0031 / ADR-0032 section 4). Always exits 0.
+Informational only. Never a CI gate. Always exits 0.
 
 Usage:
   scripts/e2e-select.sh              working tree vs HEAD (staged, unstaged, untracked)
@@ -344,7 +344,7 @@ def main(argv: list[str]) -> int:
         print_help()
         return 0
 
-    print("e2e-select (informational; not a CI gate -- testmap / ADR-0031)")
+    print("e2e-select (informational; not a CI gate)")
 
     report = select_report(args.range)
     if report.get("error"):

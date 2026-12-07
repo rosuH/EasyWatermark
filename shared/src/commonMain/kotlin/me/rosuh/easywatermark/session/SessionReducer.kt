@@ -7,7 +7,7 @@ import me.rosuh.easywatermark.ui.LaunchScreenUiState
 import me.rosuh.easywatermark.ui.UiState
 
 /**
- * Pure UI/session transitions for [WatermarkSessionViewModel] (ADR-0017 Phase 1).
+ * Pure UI/session transitions for [WatermarkSessionViewModel].
  */
 data class SessionUiSnapshot(
     val launch: LaunchScreenState = LaunchScreenState(),

@@ -24,8 +24,8 @@ import kotlin.test.assertTrue
  * rotation changes the rendered output; and the icon is centred (not drawn at the origin) at 0°.
  *
  * It does NOT assert cross-platform / cross-impl pixel parity with the native Android
- * `Bitmap.createScaledBitmap(..., filter=false)` oracle — that is gated separately (see
- * `parity-gate-plan.md`). Production Android/Desktop/iOS use this common icon path (ADR-0018);
+ * `Bitmap.createScaledBitmap(..., filter=false)` oracle — that is gated separately.
+ * Production Android/Desktop/iOS use this common icon path;
  * native `WatermarkRenderer` remains comparison/golden oracle only.
  */
 class WatermarkIconCellRasterTest {

@@ -46,7 +46,7 @@ fun IconOption(
             )
         },
         preview = {
-            // ADR-0028: ProductThumb (app-owned file / content ref) — not bare Uri AsyncImage.
+            // ProductThumb (app-owned file / content ref) — not bare Uri AsyncImage.
             ProductAsyncImage(
                 thumb = ProductThumb(
                     ref = waterMark.iconUri,

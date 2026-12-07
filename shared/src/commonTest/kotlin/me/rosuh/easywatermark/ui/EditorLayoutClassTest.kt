@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * ADR-0026 layout class fixtures — Compact / Medium stack, Expanded@800 dual-pane
+ * Layout class fixtures — Compact / Medium stack, Expanded@800 dual-pane
  * (amended 2026-08-16 from 840 so 11" iPads reach dual-pane in portrait),
  * Wide@1440 classified but same dual-pane chrome (no left session rail).
  */
@@ -24,7 +24,7 @@ class EditorLayoutClassTest {
     }
 
     @Test
-    fun thresholds_widthPrimary_adr0026() {
+    fun thresholds_widthPrimary() {
         assertEquals(EditorLayoutClass.Compact, editorLayoutClass(599.9f, 2000f))
         assertEquals(EditorLayoutClass.Medium, editorLayoutClass(600f, 100f))
         assertEquals(EditorLayoutClass.Medium, editorLayoutClass(799.9f, 100f))
@@ -34,7 +34,7 @@ class EditorLayoutClassTest {
     }
 
     /**
-     * iPad portrait logical widths (points == Dp on iOS). Guards the ADR-0026 amendment:
+     * iPad portrait logical widths (points == Dp on iOS). Guards the 800 dp amendment:
      * every iPad except mini must reach dual-pane without relying on landscape.
      */
     @Test

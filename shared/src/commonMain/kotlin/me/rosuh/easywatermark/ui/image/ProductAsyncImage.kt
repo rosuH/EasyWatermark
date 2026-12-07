@@ -24,7 +24,7 @@ import coil3.size.Scale
 import me.rosuh.easywatermark.data.model.MediaRef
 
 /**
- * Product UI thumb via Coil singleton + [ProductThumb] (ADR-0028).
+ * Product UI thumb via Coil singleton + [ProductThumb].
  * Never pass bare content Uri — always [ProductThumb] / [MediaRef].
  */
 @Composable

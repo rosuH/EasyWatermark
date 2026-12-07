@@ -88,7 +88,7 @@ jobs:
     # watermark golden net (device-independent nonblank/geometry/decal/encode structure).
     # S4d-172: the pinned-environment `WATERMARK_GOLDEN_STRICT=true` FNV gate was REMOVED from CI - its
     # baselines are Robolectric-environment pixel hashes captured on a pinned host (see
-    # WatermarkExportGoldenTest's policy comment + ADR-0010) and cannot pass on GitHub Ubuntu/Temurin. The
+    # WatermarkExportGoldenTest's policy comment) and cannot pass on GitHub Ubuntu/Temurin. The
     # strict gate stays a LOCAL / pinned-env gate, run on the capture env or an intentional
     # Robolectric/Skia/font bump via `WATERMARK_GOLDEN_STRICT=true ./gradlew :app:testDebugUnitTest`.
     steps:
@@ -166,7 +166,7 @@ jobs:
         if: env.RUN_PRODUCT == 'true'
         run: ./gradlew :shared:desktopTest
 
-      # ADR-0031: Desktop packaging left the PR gate; this first-party compile step is
+      # Desktop packaging left the PR gate; this first-party compile step is
       # the remaining PR-time desktop net (peers gate PRs on compile/test, not installers).
       - name: Compile :desktopApp (PR-time desktop net, no packaging)
         if: env.RUN_PRODUCT == 'true'

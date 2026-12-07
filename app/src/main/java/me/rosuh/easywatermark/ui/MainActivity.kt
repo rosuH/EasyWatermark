@@ -124,11 +124,11 @@ class MainActivity : ComponentActivity() {
 
     private val aboutViewModel: AboutViewModel by viewModel()
 
-    // (ADR-0007): live dynamic-color reads route through the platform capability (Android
+    // Live dynamic-color reads route through the platform capability (Android
     // delegates to the :cmonet module). Replaces the prior direct isDynamicColorAvailable() calls.
     private val dynamicColorCapability: DynamicColorCapability by inject()
 
-    // ACTION_SEND share-in bridge (ADR-0016): set from intent, observed in setContent → navigate.
+    // ACTION_SEND share-in bridge: set from intent, observed in setContent → navigate.
     private var pendingShareUris by mutableStateOf<List<Uri>?>(null)
 
     /** Emulator store-capture: `--es storeSeedScene photo`. Null in production launches. */
@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // A stable launch resets the crash counter. Ported from the View-era onResume,
-    // which became dead once the Compose launcher took over (ADR-0016).
+    // which became dead once the Compose launcher took over.
     //
     // Delay is intentionally long: the previous 1s window wiped the crash streak as soon as
     // the launch screen appeared, so mid-session crashes (e.g. pick → editor) never reached
@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity() {
         handleStoreSeedIntent(intent)
 
         // Crash-recovery self-heal: MyApp.recoveryMode is computed in MyApp.onCreate.
-        // Port of the legacy MainActivity activity_recovery branch (ADR-0016).
+        // Port of the legacy MainActivity activity_recovery branch.
         if (MyApp.recoveryMode) {
             setContent {
                 AppTheme {
@@ -271,7 +271,7 @@ class MainActivity : ComponentActivity() {
                     this
                 )
             ) {
-                // ADR-0027: wallpaper MY = system available ∧ follow-wallpaper pref (reactive).
+                // Wallpaper MY = system available ∧ follow-wallpaper pref (reactive).
                 var wallpaperDynamicOn by remember {
                     mutableStateOf(dynamicColorCapability.isAvailable())
                 }
@@ -1109,7 +1109,7 @@ private fun SaveExportSheetAndroid(
             jobState = info.jobState,
             modifier = thumbnailModifier,
         ) {
-            // ADR-0028: ProductThumb → MediaStore Fetcher (never bare full-URI Coil decode).
+            // ProductThumb → MediaStore Fetcher (never bare full-URI Coil decode).
             val density = androidx.compose.ui.platform.LocalDensity.current
             val thumbPx = with(density) { 72.dp.roundToPx() }.coerceIn(
                 ProductThumb.UI_THUMB_MAX_EDGE,

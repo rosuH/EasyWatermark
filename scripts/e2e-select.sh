@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ADR-0032 P2: informational e2e layer suggester. Never a CI gate (ADR-0031).
+"""Informational e2e layer suggester. Never a CI gate.
 
 Always exits 0. Logic lives in scripts/e2e_select.py. This launcher is Python so
 `python3 scripts/e2e-select.sh --help` and `scripts/e2e-select.sh --help` both work.

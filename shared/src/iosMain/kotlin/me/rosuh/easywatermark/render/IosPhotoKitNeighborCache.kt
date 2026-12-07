@@ -6,7 +6,7 @@ import platform.Photos.PHCachingImageManager
 import platform.Photos.PHImageContentModeAspectFit
 
 /**
- * Photos-daemon prefetch for already-picked neighbor assets (ADR-0029 P4).
+ * Photos-daemon prefetch for already-picked neighbor assets.
  *
  * Not an [me.rosuh.easywatermark.render.IosPreviewImageRepository] citizen.
  * Callers pass registry asset ids; production resolves [platform.Photos.PHAsset]

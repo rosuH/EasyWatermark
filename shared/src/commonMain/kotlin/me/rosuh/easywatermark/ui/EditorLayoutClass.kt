@@ -1,7 +1,7 @@
 package me.rosuh.easywatermark.ui
 
 /**
- * Hand-rolled editor layout class (ADR-0026 / S1).
+ * Hand-rolled editor layout class.
  *
  * Hosts feed **window size in Dp** (not platform types). Width-primary:
  * - Compact: width &lt; 600 — vertical stack (B density)
@@ -33,7 +33,7 @@ const val EDITOR_LAYOUT_MEDIUM_MIN_WIDTH_DP: Float = 600f
 
 /**
  * Width at which supporting-pane A ([EditorLayoutClass.Expanded]) begins (inclusive), in Dp.
- * ADR-0026 D1, amended 2026-08-16: 840 → 800.
+ * Amended 2026-08-16: 840 → 800.
  *
  * Material's Expanded boundary is 840, but every 11" iPad lands just under it in portrait
  * (Air 11" 820pt, Pro 11" 834pt) and fell back to the phone stack. The inspector is a fixed
@@ -46,7 +46,7 @@ const val EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP: Float = 800f
 
 /**
  * Width band for [EditorLayoutClass.Wide] (inclusive), in Dp.
- * Historically ADR-0026 C-W1 three-zone; chrome is dual-pane same as Expanded (owner 2026-08-10).
+ * Historically three-zone; chrome is dual-pane same as Expanded (owner 2026-08-10).
  */
 const val EDITOR_LAYOUT_WIDE_MIN_WIDTH_DP: Float = 1440f
 

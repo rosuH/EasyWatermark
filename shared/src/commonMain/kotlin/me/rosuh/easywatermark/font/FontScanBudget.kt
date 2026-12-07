@@ -3,7 +3,7 @@ package me.rosuh.easywatermark.font
 /**
  * Visit budget for one-shot directory enumeration. Counts every directory entry
  * (folders, non-fonts, fonts), honors cancel, and records truncation instead of
- * silently stopping (ADR-0035 §4).
+ * silently stopping.
  */
 class FontScanBudget(
     private val limits: FontImportLimits,

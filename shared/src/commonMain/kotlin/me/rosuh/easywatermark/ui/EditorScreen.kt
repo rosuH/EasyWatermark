@@ -45,7 +45,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * Shared product editor screen. S-i18n-2: chrome labels from [Res]; hosts inject painters + slots.
  *
- * ADR-0026 layout (owner 2026-08-10: drop three-zone left rail):
+ * Layout (owner 2026-08-10: drop three-zone left rail):
  * - Compact / Medium: vertical stack (preview → filmstrip → bottom controls)
  * - Expanded / Wide (≥800, including ≥1440): supporting-pane A — main (preview + filmstrip) | form inspector
  * Session switching is filmstrip-only; no left session library rail.
@@ -101,7 +101,7 @@ fun EditorScreen(
     onDeleteTemplate: (Template) -> Unit,
     modifier: Modifier = Modifier,
     /**
-     * ADR-0026 layout class from host window size. Default [EditorLayoutClass.Compact] keeps
+     * Layout class from host window size. Default [EditorLayoutClass.Compact] keeps
      * phone binary-compatible call sites.
      */
     layoutClass: EditorLayoutClass = EditorLayoutClass.Compact,

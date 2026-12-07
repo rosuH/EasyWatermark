@@ -462,7 +462,7 @@ struct ContentView: View {
             productRoot.trimHostCaches()
         }
 
-        // Main-photo picker is UIKit PHPicker so preselectedAssetIdentifiers can bind (ADR-0029 P1).
+        // Main-photo picker is UIKit PHPicker so preselectedAssetIdentifiers can bind.
         // Icon watermark stays SwiftUI PhotosPicker (issue 26 H1 encoding contract).
         let withMainPhotoPicker = withMemoryTrim.sheet(
             isPresented: $isPhotoPickerPresented,

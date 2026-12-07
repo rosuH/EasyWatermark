@@ -19,7 +19,7 @@
     <string name="tips_confirm_dialog">Confirm</string>
     <string name="tips_cancel_dialog">Cancel</string>
     <string name="tips_error">Error</string>
-    <!-- ADR-0022: pre-compress dialog removed; EN stubs keep default rows for translated locales. -->
+    <!-- Pre-compress dialog removed; EN stubs keep default rows for translated locales. -->
     <string name="tips_need_compress_img">Insufficient storage or the image is too large</string>
     <string name="tips_compressing">Compressing…</string>
     <string name="tips_compress_images">Compress picture</string>
@@ -81,7 +81,7 @@
     <!-- Android 14+ partial photo access (dual-write with composeResources). -->
     <string name="tips_gallery_partial_access">Only selected photos are shown. Allow full access in Settings to see your whole library.</string>
     <string name="tips_gallery_partial_access_settings">Settings</string>
-    <!-- ADR-0029 P5: iOS Library Read upsell. Dual-write EN; qualitative only. -->
+    <!-- iOS Library Read upsell. Dual-write EN; qualitative only. -->
     <string name="tips_ios_library_read_upsell_title">Faster previews</string>
     <string name="tips_ios_library_read_upsell_limited">Allow access to all photos for a quicker first preview. You can still pick, edit, and export.</string>
     <string name="tips_ios_library_read_upsell_denied">Allow access to all photos in Settings for a quicker first preview. You can still pick, edit, and export.</string>

@@ -31,12 +31,12 @@ class AboutViewModel(
         }
     }
 
-    /** ADR-0027: follow system wallpaper Material You (Android). */
+    /** Follow system wallpaper Material You (Android). */
     fun toggleFollowWallpaper(enable: Boolean) {
         dynamicColorCapability.setFollowWallpaper(enable)
     }
 
-    /** ADR-0027: content editor theme from photo. */
+    /** Content editor theme from photo. */
     fun toggleFollowPhoto(enable: Boolean) {
         val repo = userConfigRepository ?: return
         launch {

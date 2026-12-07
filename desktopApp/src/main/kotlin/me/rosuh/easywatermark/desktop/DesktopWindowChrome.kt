@@ -41,7 +41,7 @@ internal fun installDesktopProductAppearanceEarly() {
 /**
  * Tint the live window so system title-bar / edges match the product surface.
  *
- * [chrome] defaults to brand olive; pass the photo-seeded Editor chrome (ADR-0027 option B)
+ * [chrome] defaults to brand olive; pass the photo-seeded Editor chrome
  * when Content editor theme is active so the mac title band matches the body.
  *
  * **macOS (option 2):** fullWindowContent + transparent title bar so Compose fill paints
