@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Self-test for scripts/check_repo_rules.py.
+
+Builds a minimal clean fixture tree, proves it passes, then seeds one violation
+per rule and proves that rule (and only a failure exit) is reported. Also
+checks baseline semantics (baselined violation passes; stale entry fails).
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import shutil
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_repo_rules as rules  # noqa: E402
+
+PKG = "kotlin/me/rosuh/easywatermark"
+STRINGS = '<resources>\n    <string name="ok">OK</string>\n</resources>\n'
+WORKFLOW = """name: PR Checks
+on:
+  pull_request:
+    branches: [master]
+jobs:
+  build:
+    name: Compile + migration safety net (assembleDebug, :shared:desktopTest, app unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      # WATERMARK_GOLDEN_STRICT=true stays local only
+      - run: ./gradlew :app:testDebugUnitTest
+  ios:
+    name: iOS simulator tests + host build (macos)
+    runs-on: macos-latest
+    steps:
+      - run: ./gradlew :shared:iosSimulatorArm64Test --max-workers=4
+"""
+
+CLEAN = {
+    "AGENTS.md": "# Agents\n\nSee [ADR](docs/adr/0001-first.md) and ADR-0001.\n",
+    "docs/adr/0001-first.md": "# ADR 0001\n\nBack to [agents](../../AGENTS.md).\n",
+    "gradle.properties": "org.gradle.workers.max=8\n",
+    "gradle/libs.versions.toml": '[libraries]\ncoil = { module = "io.coil-kt.coil3:coil" }\n',
+    ".gitignore": "out/\nnode_modules/\n",
+    ".github/workflows/pr_pre_check.yml": WORKFLOW,
+    "shared/build.gradle.kts": 'kotlin {\n  iosArm64().binaries.framework {\n    baseName = "Shared"\n  }\n}\n',
+    f"shared/src/androidMain/{PKG}/data/CreateDataStore.android.kt":
+        "fun create() = PreferenceDataStoreFactory.create(produceFile = { f }, migrations = m)\n",
+    f"shared/src/commonMain/{PKG}/ui/EditorLayoutClass.kt":
+        "const val EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP: Float = 800f\n"
+        "fun editorLayoutClass(w: Float) = w >= EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP\n",
+    f"shared/src/commonMain/{PKG}/ui/Panel.kt":
+        "val fadeMs = motionDurationMs(policy, EwmMotionTokens.optionPanelFadeMs)\n"
+        "val spec = tween<Float>(durationMillis = fadeMs)\nval snap = tween<Float>(durationMillis = 0)\n"
+        "// ViewInfo and CMonet are retired; >= 800 in a comment is fine\n",
+    f"shared/src/commonMain/{PKG}/ui/image/Thumbs.kt": "import coil3.ImageLoader\n",
+    f"shared/src/desktopMain/{PKG}/desktop/DesktopExportFolderChooser.kt":
+        "import javax.swing.JFileChooser\nval c = JFileChooser()\n",
+    "shared/src/desktopTest/resources/fonts/NotoSans-Regular.ttf": "font",
+    "shared/src/commonMain/composeResources/values/strings.xml": STRINGS,
+    "app/src/main/res/values/strings.xml": STRINGS,
+    f"app/src/main/java/me/rosuh/easywatermark/platform/AndroidDynamicColorCapability.kt": "val x = CMonet.isDynamicColorAvailable()\n",
+    "scripts/testmap_console.py": 'if path == "/api/confirm":\n    pass\n',
+    "skills/foo/SKILL.md": "# foo\n",
+    ".claude/skills/foo/SKILL.md": "# foo\n",
+    ".agents/skills/foo/SKILL.md": "# foo\n",
+}
+
+
+def build(root: Path, extra: dict[str, str] | None = None, drop: tuple[str, ...] = ()):
+    files = dict(CLEAN)
+    files.update(extra or {})
+    for rel, content in files.items():
+        if rel in drop:
+            continue
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content, encoding="utf-8")
+    if "CLAUDE.md" not in files:
+        os.symlink("AGENTS.md", root / "CLAUDE.md")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+
+
+def check(root: Path):
+    buf = io.StringIO()
+    failed, results = rules.run(root, out=buf)
+    return failed, results, buf.getvalue()
+
+
+def seed(path: str, content: str):
+    return lambda root: _write(root / path, content)
+
+
+def _write(p: Path, content: str):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content, encoding="utf-8")
+
+
+def _append(rel: str, text: str):
+    def apply(root: Path):
+        with open(root / rel, "a", encoding="utf-8") as fh:
+            fh.write(text)
+    return apply
+
+
+def _replace(rel: str, old: str, new: str):
+    def apply(root: Path):
+        p = root / rel
+        content = p.read_text(encoding="utf-8")
+        assert old in content, (rel, old)
+        p.write_text(content.replace(old, new), encoding="utf-8")
+    return apply
+
+
+def _track_output(root: Path):
+    _write(root / "goldie/out/shot.png", "png")
+    subprocess.run(["git", "-C", str(root), "add", "-f", "goldie/out/shot.png"], check=True)
+
+
+def _unignore(root: Path):
+    (root / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
+
+
+def _claude_not_symlink(root: Path):
+    (root / "CLAUDE.md").unlink()
+    _write(root / "CLAUDE.md", "copy\n")
+
+
+NEGATIVE = [
+    ("no-viewinfo-androidview", seed(f"app/src/main/java/me/rosuh/easywatermark/ui/Old.kt",
+                                     "val v: ViewInfo = ViewInfo()\n")),
+    ("no-viewinfo-androidview", seed(f"shared/src/androidMain/{PKG}/ui/Preview.kt",
+                                     "AndroidView(factory = { ctx -> View(ctx) })\n")),
+    ("no-common-datastore-factory", seed(f"shared/src/commonMain/{PKG}/data/Store.kt",
+                                         "expect fun createDataStore(): DataStore<Preferences>\n")),
+    ("no-common-datastore-factory", _replace(f"shared/src/androidMain/{PKG}/data/CreateDataStore.android.kt",
+                                             "PreferenceDataStoreFactory.create(", "DataStoreFactory.create(")),
+    ("no-cmonet-in-compose", seed(f"shared/src/commonMain/{PKG}/ui/Theme.kt", "val c = CMonet.getColor()\n")),
+    ("large-screen-via-helper", seed(f"shared/src/commonMain/{PKG}/ui/Pane.kt",
+                                     "if (maxWidth >= 800.dp) DualPane() else Stack()\n")),
+    ("large-screen-via-helper", seed(f"shared/src/commonMain/{PKG}/ui/Pane2.kt",
+                                     "val wide = w >= EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP\n")),
+    ("no-bundled-watermark-fonts", seed("shared/src/desktopMain/resources/fonts/NotoSans-Regular.ttf", "f")),
+    ("no-bundled-watermark-fonts", seed("iosApp/iosApp/Resources/NotoSansSC.otf", "f")),
+    ("no-bundled-watermark-fonts", seed("shared/src/commonMain/composeResources/files/ewm-db-eng.db", "db")),
+    ("i18n-dual-write", seed("shared/src/commonMain/composeResources/values/strings.xml",
+                             STRINGS.replace("</resources>", '    <string name="new_key">New</string>\n</resources>'))),
+    ("i18n-dual-write", seed("app/src/main/res/values/strings.xml", STRINGS.replace(">OK<", ">Okay<"))),
+    ("no-golden-strict-in-pr-ci", _append(".github/workflows/pr_pre_check.yml",
+                                          "      - run: WATERMARK_GOLDEN_STRICT=true ./gradlew :app:testDebugUnitTest\n")),
+    ("no-golden-strict-in-pr-ci", _append(".github/workflows/pr_pre_check.yml",
+                                          "    env:\n      WATERMARK_GOLDEN_STRICT: 'true'\n")),
+    ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "    branches: [master]\n",
+                             "    branches: [master]\n    paths-ignore: ['**.md']\n")),
+    ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "host build (macos)", "host build")),
+    ("pr-ci-shape", _append(".github/workflows/pr_pre_check.yml",
+                            "      - run: ./gradlew :desktopApp:packageDistributionForCurrentOS\n")),
+    ("no-jfilechooser", seed(f"desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindow.kt",
+                             "val chooser = JFileChooser()\n")),
+    ("no-tracking-sdks", _append("gradle/libs.versions.toml",
+                                 'firebase-bom = { module = "com.google.firebase:firebase-bom" }\n')),
+    ("no-tracking-sdks", seed("app/build.gradle.kts",
+                              'dependencies { implementation("io.sentry:sentry-android:7.0.0") }\n')),
+    ("no-coil-in-pipeline", seed(f"shared/src/commonMain/{PKG}/render/Decode.kt", "import coil3.ImageLoader\n")),
+    ("no-swift-export", _append("shared/build.gradle.kts", "kotlin { swiftExport { moduleName = \"Shared\" } }\n")),
+    ("no-swift-export", seed("shared/build.gradle.kts", "kotlin { iosArm64() }\n")),
+    ("confirm-endpoint-human-only", seed("scripts/selfcheck.py",
+                                         'urllib.request.urlopen("http://127.0.0.1:8765/api/confirm", data=b"{}")\n')),
+    ("confirm-endpoint-human-only", seed(".argent/flows/confirm.yaml", "- curl -X POST localhost/api/confirm\n")),
+    ("store-outputs-untracked", _track_output),
+    ("store-outputs-untracked", _unignore),
+    ("skills-mirrors-identical", seed(".claude/skills/foo/SKILL.md", "# foo edited\n")),
+    ("skills-mirrors-identical", seed(".agents/skills/foo/extra.md", "only here\n")),
+    ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/Fade.kt", "fadeIn(tween(300))\n")),
+    ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/compose/Size.kt",
+                           "val s = tween<IntSize>(durationMillis = 220, easing = Linear)\n")),
+    ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/Delay.kt", "val d = motionDurationMs(policy, 120)\n")),
+    ("docs-links-resolve", seed("docs/guide.md", "See [missing](./nope.md).\n")),
+    ("docs-links-resolve", seed("docs/guide.md", "Per ADR-0099 we do this.\n")),
+    ("agents-md-budget", seed("AGENTS.md", "x" * (rules.AGENTS_MD_MAX_BYTES + 1))),
+    ("agents-md-budget", _claude_not_symlink),
+    ("gradle-workers-cap", seed("gradle.properties", "org.gradle.parallel=true\n")),
+    ("gradle-workers-cap", seed("gradle.properties", "org.gradle.workers.max=16\n")),
+]
+
+
+def main():
+    failures = []
+    with TemporaryDirectory() as tmp:
+        clean = Path(tmp) / "clean"
+        clean.mkdir()
+        build(clean)
+        failed, results, output = check(clean)
+        if failed:
+            failures.append(f"clean fixture should pass:\n{output}")
+
+        covered = set()
+        for i, (rule_id, mutate) in enumerate(NEGATIVE):
+            root = Path(tmp) / f"neg{i}"
+            shutil.copytree(clean, root, symlinks=True)
+            mutate(root)
+            failed, results, output = check(root)
+            hit = [rid for rid, vs in results.items() if vs]
+            if not failed or rule_id not in hit:
+                failures.append(f"#{i} {rule_id}: seeded violation not reported (hit={hit})\n{output}")
+            elif hit != [rule_id]:
+                failures.append(f"#{i} {rule_id}: unrelated rules also fired: {hit}\n{output}")
+            elif f"FAIL {rule_id}:" not in output:
+                failures.append(f"#{i} {rule_id}: no FAIL line\n{output}")
+            covered.add(rule_id)
+
+        missing = {rid for rid, _, _ in rules.RULES} - covered
+        if missing:
+            failures.append(f"rules without a negative test: {sorted(missing)}")
+
+        # Baseline: a baselined violation passes; the entry goes stale once fixed.
+        root = Path(tmp) / "baseline"
+        shutil.copytree(clean, root, symlinks=True)
+        seed(f"shared/src/commonMain/{PKG}/ui/Fade.kt", "fadeIn(tween(300))\n")(root)
+        _, results, _ = check(root)
+        key = results["motion-tokens"][0].key
+        _write(root / rules.BASELINE_REL, f"# header\n{key}  # Fade.kt\n")
+        failed, _, output = check(root)
+        if failed or "PASS motion-tokens (1 baselined" not in output:
+            failures.append(f"baselined violation should pass:\n{output}")
+        (root / f"shared/src/commonMain/{PKG}/ui/Fade.kt").write_text("fadeIn(tween(fadeMs))\n", encoding="utf-8")
+        failed, _, output = check(root)
+        if not failed or "stale" not in output:
+            failures.append(f"stale baseline entry should fail:\n{output}")
+        # Line shifts keep the key stable.
+        (root / f"shared/src/commonMain/{PKG}/ui/Fade.kt").write_text("\n\n  fadeIn(tween(300))\n", encoding="utf-8")
+        failed, _, output = check(root)
+        if failed:
+            failures.append(f"baseline key should survive line shifts:\n{output}")
+
+    assert not failures, "\n\n".join(failures)
+    print(f"PASS: clean fixture + {len(NEGATIVE)} seeded violations across "
+          f"{len(rules.RULES)} rules + baseline semantics")
+
+
+if __name__ == "__main__":
+    main()
