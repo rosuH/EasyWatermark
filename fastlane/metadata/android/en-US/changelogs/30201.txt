@@ -1,0 +1,8 @@
+A small release: the app now turns with you.
+
+• Rotate your phone and the editor follows into landscape
+• Rotating or folding keeps your photo, watermark and export sheet where they were
+• Thumbnails stand upright again on Android 9 and older
+• The photo strip keeps its shape next to a camera cutout
+
+Still offline. Still no tracking. Still yours.
