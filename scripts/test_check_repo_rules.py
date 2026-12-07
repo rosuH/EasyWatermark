@@ -39,9 +39,39 @@ jobs:
       - run: ./gradlew :shared:iosSimulatorArm64Test --max-workers=4
 """
 
+PLIST = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+</dict>
+</plist>
+"""
+MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+</manifest>
+"""
+
 CLEAN = {
     "AGENTS.md": "# Agents\n\nSee [ADR](docs/adr/0001-first.md) and ADR-0001.\n",
-    "docs/adr/0001-first.md": "# ADR 0001\n\nBack to [agents](../../AGENTS.md).\n",
+    "docs/adr/0001-first.md": "# ADR 0001\n\n**Status:** Accepted (2026-01-01)\n\nBack to [agents](../../AGENTS.md).\n",
+    "docs/adr/README.md": "# ADRs\n\n| # | Title | Status |\n|---|---|---|\n| [0001](0001-first.md) | First | **Accepted** |\n",
+    "iosApp/iosApp/Info.plist": PLIST,
+    "iosApp/iosApp/Assets.xcassets/LaunchBackground.colorset/Contents.json": "{}\n",
+    "app/src/main/AndroidManifest.xml": MANIFEST,
+    ".github/workflows/repo_rules.yml": "jobs:\n  r:\n    steps:\n      - uses: actions/checkout@v4\n",
+    f"app/src/main/java/me/rosuh/easywatermark/render/WatermarkRenderer.kt":
+        "/** Oracle only. */\nobject WatermarkRenderer { fun compose() = Unit }\n",
+    f"app/src/test/java/me/rosuh/easywatermark/render/WatermarkRendererGoldenTest.kt":
+        "val x = WatermarkRenderer.compose()\n",
+    f"app/src/main/java/me/rosuh/easywatermark/ui/about/AboutViewModel.kt":
+        "// was LiveData via asLiveData(); now StateFlow\nval s = MutableStateFlow(0)\n",
+    f"shared/src/commonMain/{PKG}/render/PreviewPurpose.kt": "enum class PreviewPurpose { SourceFastPath }\n",
+    f"shared/src/iosMain/{PKG}/ui/IosHost.kt": "val p = PreviewPurpose.SourceFastPath\n",
     "gradle.properties": "org.gradle.workers.max=8\n",
     "gradle/libs.versions.toml": '[libraries]\ncoil = { module = "io.coil-kt.coil3:coil" }\n',
     ".gitignore": "out/\nnode_modules/\n",
@@ -185,6 +215,34 @@ NEGATIVE = [
     ("agents-md-budget", _claude_not_symlink),
     ("gradle-workers-cap", seed("gradle.properties", "org.gradle.parallel=true\n")),
     ("gradle-workers-cap", seed("gradle.properties", "org.gradle.workers.max=16\n")),
+    ("no-viewinfo-androidview", seed(f"shared/src/androidMain/{PKG}/ui/Legacy.kt",
+                                     "val v = WaterMarkImageView(ctx)\n")),
+    ("no-internet-permission", _replace("app/src/main/AndroidManifest.xml", "</manifest>",
+                                        '    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>')),
+    ("no-internet-permission", seed("cmonet/src/main/AndroidManifest.xml",
+                                    '<manifest><uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/></manifest>\n')),
+    ("renderer-is-oracle-only", seed(f"app/src/main/java/me/rosuh/easywatermark/ui/MainViewModel.kt",
+                                     "val bmp = WatermarkRenderer.compose() // export\n")),
+    ("renderer-is-oracle-only", seed(f"app/src/main/java/me/rosuh/easywatermark/render/Bridge.kt",
+                                     "import me.rosuh.easywatermark.render.WatermarkRenderer\n")),
+    ("photokit-fast-path-ios-only", seed(f"shared/src/desktopMain/{PKG}/render/DesktopPreview.kt",
+                                         "repo.put(PreviewPurpose.SourceFastPath, bmp)\n")),
+    ("photokit-fast-path-ios-only", seed(f"app/src/main/java/me/rosuh/easywatermark/render/Fast.kt",
+                                         "val p = PreviewPurpose.SourceFastPath\n")),
+    ("no-palette-no-livedata", seed(f"app/src/main/java/me/rosuh/easywatermark/ui/VM.kt",
+                                    "val state = MutableLiveData<Int>()\n")),
+    ("no-palette-no-livedata", seed(f"app/src/main/java/me/rosuh/easywatermark/ui/Seed.kt",
+                                    "import androidx.palette.graphics.Palette\n")),
+    ("no-palette-no-livedata", _append("gradle/libs.versions.toml",
+                                       'palette = { module = "androidx.palette:palette-ktx" }\n')),
+    ("ios-launch-screen", _replace("iosApp/iosApp/Info.plist", "LaunchBackground", "SystemBackground")),
+    ("ios-launch-screen", _replace("iosApp/iosApp/Info.plist", "\t</dict>\n</dict>",
+                                   "\t\t<key>UIImageName</key>\n\t\t<string>LaunchIcon</string>\n\t</dict>\n</dict>")),
+    ("ios-launch-screen", _replace("iosApp/iosApp/Info.plist",
+                                   "\t\t<key>UIColorName</key>\n\t\t<string>LaunchBackground</string>\n", "")),
+    ("adr-index-in-sync", seed("docs/adr/0002-second.md", "# ADR 0002\n\n**Status:** Proposed\n")),
+    ("adr-index-in-sync", _replace("docs/adr/README.md", "**Accepted**", "**Proposed**")),
+    ("no-dorny-actions", _append(".github/workflows/repo_rules.yml", "      - uses: dorny/paths-filter@v3\n")),
 ]
 
 

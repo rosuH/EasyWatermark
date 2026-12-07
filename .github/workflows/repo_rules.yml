@@ -34,3 +34,6 @@ jobs:
 
       - name: Self-test repo rules checker
         run: python3 scripts/test_check_repo_rules.py
+
+      - name: Play policy skill identity regression (all mirrors)
+        run: python3 scripts/test_android_skill_identity.py

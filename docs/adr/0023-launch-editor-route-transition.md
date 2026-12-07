@@ -2,7 +2,7 @@
 
 **Status:** Accepted (2026-08-07)  
 **Context slice:** Motion / parity vs Compose navigation  
-**Related:** ADR-0011, ADR-0015, I3 MotionPolicy
+**Related:** ADR-0011, I3 MotionPolicy
 
 ## Context
 

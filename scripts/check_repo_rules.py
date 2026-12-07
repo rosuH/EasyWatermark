@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -34,7 +35,7 @@ BASELINE_REL = "scripts/repo_rules_baseline.txt"
 
 # Size budget for AGENTS.md in bytes. Lower it after pruning; never raise it
 # without moving content into a linked doc first.
-AGENTS_MD_MAX_BYTES = 12731
+AGENTS_MD_MAX_BYTES = 6000
 
 WALK_SKIP_DIRS = {
     ".git", ".gradle", ".kotlin", ".idea", "build", "node_modules", "__pycache__",
@@ -132,14 +133,20 @@ def is_comment(line: str) -> bool:
     return s.startswith(("//", "*", "/*", "#"))
 
 
-def scan(repo: Repo, files, regex: str, rule_id: str, *, flags=0, skip_comments=True, detail=""):
+def strip_line_comment(line: str) -> str:
+    """Drop a trailing `// ...` comment (not `://` in URLs)."""
+    return re.sub(r"(?<!:)//.*$", "", line)
+
+
+def scan(repo: Repo, files, regex: str, rule_id: str, *, flags=0, skip_comments=True, detail="",
+         strip_trailing=False):
     rx = re.compile(regex, flags)
     out = []
     for f in files:
         for i, line in enumerate(repo.lines(f), 1):
             if skip_comments and is_comment(line):
                 continue
-            if rx.search(line):
+            if rx.search(strip_line_comment(line) if strip_trailing else line):
                 out.append(Violation(rule_id, f, i, line, detail))
     return out
 
@@ -155,10 +162,11 @@ def product_sources(repo: Repo, exts=r"\.(kt|swift)$"):
 
 
 @rule("no-viewinfo-androidview",
-      "Do not reintroduce the retired `ViewInfo` type or an `AndroidView(` renderer; the editor "
-      "preview is the Compose two-layer overlay in shared/commonMain/ui (ADR-0033).")
+      "Do not reintroduce the retired `ViewInfo` type, `WaterMarkImageView` or an `AndroidView(` "
+      "renderer; the editor preview is the Compose two-layer overlay in shared/commonMain/ui (ADR-0033).")
 def _no_viewinfo(repo: Repo):
-    return scan(repo, product_sources(repo), r"\bViewInfo\b|\bAndroidView\s*\(", "no-viewinfo-androidview")
+    return scan(repo, product_sources(repo), r"\bViewInfo\b|\bWaterMarkImageView\b|\bAndroidView\s*\(",
+                "no-viewinfo-androidview", strip_trailing=True)
 
 
 @rule("no-common-datastore-factory",
@@ -565,6 +573,152 @@ def _workers(repo: Repo):
         return [Violation("gradle-workers-cap", "gradle.properties", 0, "workers.max",
                           "org.gradle.workers.max missing or > 8")]
     return []
+
+
+NETWORK_PERMISSION_RX = r"android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)\b"
+
+
+@rule("no-internet-permission",
+      "EasyWatermark is fully offline: no `android.permission.INTERNET` or `ACCESS_NETWORK_STATE` "
+      "in app/, shared/ or cmonet/ AndroidManifest.xml files. If a dependency merges one in, strip "
+      "it with `tools:node=\"remove\"` instead of declaring it.")
+def _no_internet(repo: Repo):
+    files = [f for f in repo.select(r"^(app|shared|cmonet)/src/[^/]+/AndroidManifest\.xml$")
+             if not is_test(f)]
+    out = []
+    rx = re.compile(NETWORK_PERMISSION_RX)
+    for f in files:
+        for i, line in enumerate(repo.lines(f), 1):
+            if rx.search(line) and 'tools:node="remove"' not in line:
+                out.append(Violation("no-internet-permission", f, i, line))
+    return out
+
+
+RENDERER_FILE = "app/src/main/java/me/rosuh/easywatermark/render/WatermarkRenderer.kt"
+
+
+@rule("renderer-is-oracle-only",
+      "`:app` `WatermarkRenderer` is the measurement/golden oracle only: production preview and "
+      "export go through `CommonWatermarkPipeline`. Call `WatermarkRenderer` only from tests "
+      "(app/src/test, androidTest); KDoc/comment mentions are fine.")
+def _renderer_oracle(repo: Repo):
+    files = [f for f in repo.select(r"^(app|shared|desktopApp|cmonet)/src/.*\.kt$")
+             if not is_test(f) and f != RENDERER_FILE]
+    return scan(repo, files, r"\bWatermarkRenderer\b", "renderer-is-oracle-only", strip_trailing=True)
+
+
+@rule("photokit-fast-path-ios-only",
+      "`PreviewPurpose.SourceFastPath` is the iOS-only PhotoKit photo-layer slot (ADR-0029/0033): "
+      "commonMain declares and evicts it, iosMain fills it; never use it from app/, "
+      "shared/androidMain, shared/desktopMain or desktopApp/.")
+def _fast_path(repo: Repo):
+    files = [f for f in repo.select(
+        r"^(app/src/main/|shared/src/(androidMain|desktopMain)/|desktopApp/src/main/).*\.kt$")]
+    return scan(repo, files, r"\bSourceFastPath\b", "photokit-fast-path-ios-only", strip_trailing=True)
+
+
+@rule("no-palette-no-livedata",
+      "Do not reintroduce `androidx.palette` (content theme seeds via ADR-0027) or `LiveData` "
+      "(shared ViewModels expose `StateFlow`; KMP has no LiveData).")
+def _palette_livedata(repo: Repo):
+    code = [f for f in repo.select(r"^(app|shared|desktopApp|cmonet)/src/.*\.kt$") if not is_test(f)]
+    out = scan(repo, code, r"LiveData\b|\bandroidx\.palette\b", "no-palette-no-livedata",
+               strip_trailing=True)
+    build = repo.select(r"(^gradle/libs\.versions\.toml$|\.gradle\.kts$|^buildSrc/.*\.kt$)")
+    out += scan(repo, build, r"androidx\.palette|\bpalette(-ktx)?\b|livedata", "no-palette-no-livedata",
+                flags=re.I, strip_trailing=True)
+    return out
+
+
+IOS_INFO_PLIST = "iosApp/iosApp/Info.plist"
+LAUNCH_COLORSET = "iosApp/iosApp/Assets.xcassets/LaunchBackground.colorset/Contents.json"
+
+
+@rule("ios-launch-screen",
+      "iosApp Info.plist `UILaunchScreen` must be a dict with `UIColorName` = `LaunchBackground` "
+      "(backed by Assets.xcassets/LaunchBackground.colorset) and no `UIImageName`: the iOS launch "
+      "fill matches the first screen, no icon (ADR-0032). No `UILaunchStoryboardName`.")
+def _launch_screen(repo: Repo):
+    def bad(detail):
+        return Violation("ios-launch-screen", IOS_INFO_PLIST, 0, f"UILaunchScreen:{detail}", detail)
+    raw = repo.root / IOS_INFO_PLIST
+    if not raw.is_file():
+        return [bad("Info.plist missing")]
+    try:
+        plist = plistlib.loads(raw.read_bytes())
+    except Exception as exc:  # noqa: BLE001 - any parse failure is a violation
+        return [bad(f"unparseable: {exc}")]
+    out = []
+    ls = plist.get("UILaunchScreen")
+    if not isinstance(ls, dict) or not ls:
+        out.append(bad("UILaunchScreen missing or empty"))
+    else:
+        if ls.get("UIColorName") != "LaunchBackground":
+            out.append(bad("UIColorName is not LaunchBackground"))
+        if "UIImageName" in ls:
+            out.append(bad("UIImageName present"))
+    if "UILaunchStoryboardName" in plist:
+        out.append(bad("UILaunchStoryboardName present"))
+    if LAUNCH_COLORSET not in repo.files:
+        out.append(bad("LaunchBackground.colorset missing"))
+    return out
+
+
+ADR_INDEX = "docs/adr/README.md"
+ADR_STATUS_RX = re.compile(
+    r"\b(Accepted|Proposed|Implemented|Superseded|Deprecated|Rejected|Resolved|Withdrawn)\b")
+
+
+def _status_word(text: str) -> str | None:
+    m = ADR_STATUS_RX.search(text.replace("*", ""))
+    return m.group(1) if m else None
+
+
+@rule("adr-index-in-sync",
+      "Every docs/adr/NNNN-*.md must have a row in docs/adr/README.md (rows linking a missing ADR "
+      "fail docs-links-resolve); the first status word in the README row (Accepted/Proposed/Implemented/...) "
+      "must equal the first status word on the ADR's own `Status:` line.")
+def _adr_index(repo: Repo):
+    adrs = sorted(f for f in repo.select(r"^docs/adr/\d{4}-[^/]*\.md$"))
+    if not adrs:
+        return []
+    if repo.text(ADR_INDEX) is None:
+        return [Violation("adr-index-in-sync", ADR_INDEX, 0, "missing", "ADR index missing")]
+    out = []
+    rows: dict[str, tuple[int, str, str | None]] = {}
+    for i, line in enumerate(repo.lines(ADR_INDEX), 1):
+        if not line.lstrip().startswith("|"):
+            continue
+        m = re.search(r"\]\(\s*(?:\./)?(\d{4}-[^)\s]*\.md)\s*\)", line)
+        if not m:
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        rows[m.group(1)] = (i, line, _status_word(cells[-1]) if len(cells) >= 3 else None)
+    for f in adrs:
+        name = f.rsplit("/", 1)[1]
+        if name not in rows:
+            out.append(Violation("adr-index-in-sync", ADR_INDEX, 0, f"missing-row:{name}",
+                                 f"{name} has no row in {ADR_INDEX}"))
+            continue
+        i, line, readme_status = rows[name]
+        status_line = next((l for l in repo.lines(f)[:12] if re.search(r"\bStatus\b", l)), None)
+        adr_status = _status_word(status_line.split("Status", 1)[1]) if status_line else None
+        if adr_status is None:
+            out.append(Violation("adr-index-in-sync", f, 0, f"no-status:{name}",
+                                 "no recognizable `Status:` line in the first 12 lines"))
+        elif readme_status != adr_status:
+            out.append(Violation("adr-index-in-sync", ADR_INDEX, i, line,
+                                 f"README says {readme_status}, {name} says {adr_status}"))
+    return out
+
+
+@rule("no-dorny-actions",
+      "Do not use `dorny/*` GitHub Actions (e.g. dorny/paths-filter): they download from "
+      "codeload at job setup and intermittently fail required checks (ADR-0031). Classify paths "
+      "with `git diff --name-only` inside the job instead.")
+def _dorny(repo: Repo):
+    files = repo.select(r"^\.github/(workflows|actions)/.*\.ya?ml$")
+    return scan(repo, files, r"^\s*-?\s*uses:\s*['\"]?dorny/", "no-dorny-actions")
 
 
 # --------------------------------------------------------------------------- runner

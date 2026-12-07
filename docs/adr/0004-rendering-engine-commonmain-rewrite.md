@@ -9,7 +9,7 @@ The engine's portable core is ~400–500 LOC and every drawing primitive maps ~1
 Rewrite ONCE in commonMain-compatible compose-ui graphics; do NOT keep per-platform engines. Split:
 - **C2a:** extract `WatermarkRenderer`; the existing View AND `generateImage` both delegate to it; zero behavior change; strict same-platform goldens gate the swap. Golden harness is built BEFORE C2a against the old engine (C1.7).
 - **C2b (executed as S3a–S3c-3):** replace the AndroidView preview with a Compose `Canvas` (S3c-2); move to image-space watermark sizing (S3a — adopted **Option A**, reinterpreting persisted `textSize` in image-space at `REF_WIDTH=1000` with **no** DataStore migration write, instead of the originally-planned one-time config migration); delete `WaterMarkImageView`/`ViewInfo` (S3c-3). **Deviation from the original plan:** `WaterMarkShader` is **retained**, not deleted — it is the current return type of `WatermarkRenderer.build*Shader` and the `compose` parameter, used live by the preview, export, and goldens. It can be revisited if/when the commonMain composition rewrite replaces the Android `BitmapShader` wrapper.
-Only decode/encode/EXIF-orientation/photo-store are expect/actual (behind interfaces, ADR-0005).
+Only decode/encode/EXIF-orientation/photo-store are expect/actual (behind interfaces).
 
 ## Consequences
 - Completing the Compose migration and creating the CMP engine become the same work.

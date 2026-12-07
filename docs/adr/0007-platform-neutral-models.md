@@ -10,7 +10,7 @@ Introduce app-owned `TileMode` and `ImageFormat` enums with explicit ordinal-com
 
 ## Consequences
 - Models become movable to commonMain; persistence stays backward-compatible via the mappers.
-- Parcelize survives only in androidMain if needed; nav args use `@Serializable` (ADR-0003).
+- Parcelize survives only in androidMain if needed; nav args use `@Serializable`.
 
 ## Implementation status — MediaRef (S4d-50, accepted 2026-06-24)
 

@@ -23,7 +23,7 @@
 
 ### 2. Ports (constructor injection)
 
-Interfaces in commonMain, implementations per platform (same style as ADR-0005 / Editors):
+Interfaces in commonMain, implementations per platform (same style as Editors):
 
 | Port | Responsibility |
 |------|----------------|
@@ -69,7 +69,7 @@ Ship in small PRs: toolchain → nav/selection VM → export ports → Desktop b
 
 ## Consequences
 
-- ADR-0005’s “ViewModel split” direction is now the active program (common session VM + platform ports).
+- The earlier “ViewModel split” direction is now the active program (common session VM + platform ports).
 - iOS investment shifts from SwiftUI product chrome to CMP hosts + thin system glue.
 - S4d-191 no longer blocks a shared ViewModel **when** ports keep IO out of commonMain and CMP consumers exist.
 - Agents/implementers must treat §4–5 as acceptance criteria on every session-migration PR.
@@ -78,4 +78,4 @@ Ship in small PRs: toolchain → nav/selection VM → export ports → Desktop b
 
 - Plan: [`2026-07-12-shared-business-state-machine-plan.md`](https://github.com/rosuH/EasyWatermark/blob/dae43630/docs/superpowers/plans/2026-07-12-shared-business-state-machine-plan.md)
 - Android ViewModel KMP: https://developer.android.com/kotlin/multiplatform/viewmodel
-- ADR-0004 (renderer), ADR-0005 (DI/ports), ADR-0011 (parity baseline)
+- ADR-0004 (renderer), ADR-0011 (parity baseline)

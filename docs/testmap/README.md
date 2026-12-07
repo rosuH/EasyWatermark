@@ -134,7 +134,7 @@ Each edge declares per-platform drive coverage:
 
 Walking a system photo picker, native file dialog, share sheet, or permission prompt does not turn a seam into real coverage. The Android share walk delays capture by 500 ms after Share so the native panel can be reviewed; that delay does not assert chooser success or identify the shared file. Unsupported paths stay visible as gaps. Failed, timed-out, interrupted, stopped, or unknown results cannot be made successful by filtering or missing evidence. Diagnose replay/setup failures before deciding whether their cause is the environment, the script, or the product.
 
-Artemis is deprecated historical provenance; [bindings](artemis-binding.md) and historical evidence remain readable. Do not introduce another execution engine.
+Artemis is deprecated historical provenance; its historical evidence remains readable. Do not introduce another execution engine.
 
 ## Records and API
 
@@ -173,7 +173,7 @@ python3 scripts/testmap_run.py --self-check
 ./gradlew --max-workers=8 :shared:desktopTest
 ```
 
-The generator validates the map and titles and produces `map.mmd` and `coverage.md`. `TestMapGuardTest` checks map/code references. L1 witnesses show observable end states, not byte-comparison goldens. Review them visually. Preserve the `screens_ref` links to the [archived parity inventory](https://github.com/rosuH/EasyWatermark/blob/dae43630/docs/parity/v2.10.0/inventory/screens.md).
+The generator validates the map and titles and produces `map.mmd` and a local, gitignored `coverage.md`. `TestMapGuardTest` checks map/code references. L1 witnesses show observable end states, not byte-comparison goldens. Review them visually. Preserve the `screens_ref` links to the [archived parity inventory](https://github.com/rosuH/EasyWatermark/blob/dae43630/docs/parity/v2.10.0/inventory/screens.md).
 
 For product changes, follow [Mode B](../../eval/README.md): select affected paths, run the selected host checks, diagnose failures with bounded single cases, complete the required repetitions, then fill the local verify report with observations and limitations. Human Confirm remains pending until the user acts. Do not recommend merge or ship without the required evidence and confirmation.
 

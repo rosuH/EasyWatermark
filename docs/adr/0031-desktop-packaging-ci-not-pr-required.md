@@ -1,7 +1,7 @@
 # ADR-0031: Desktop packaging CI is not a PR required check
 
 **Status:** Proposed  
-**Related:** ADR-0013 (Desktop positioning — **untouched**; this ADR is CI policy only), ADR-0012 (docs-with-code / CI as verifier surface)
+**Related:** ADR-0013 (Desktop positioning — **untouched**; this ADR is CI policy only)
 
 `desktop_packaging.yml` ran as a PR required check with a `dorny/paths-filter` classifier plus a `desktop-packaging-gate` aggregator so path-filtered skips would still report a stable status. `dorny/paths-filter` downloads from `codeload.github.com` at Set up job and intermittently 429/502s, failing the always-on required-check gate on SHAs whose product checks are green.
 

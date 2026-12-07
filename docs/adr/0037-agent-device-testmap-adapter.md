@@ -4,7 +4,7 @@
 **Date:** 2026-09-14  
 **Owner scope:** 仅替换 change-to-verify 的 **agent 观察/点击适配器**；不改产品代码，不加 PR 动态门禁  
 **Amends:** 历史 testmap 合同里「Android agent = Artemis」的绑定；不改 ADR-0031（选择脚本不是 CI 门禁）、ADR-0010（无 golden）、历史 ADR-0032 测试地图的 reuse 约束  
-**Related:** `docs/testmap/README.md`、`docs/testmap/artemis-binding.md`  
+**Related:** `docs/testmap/README.md`  
 **Amended 2026-09-18:** 地图落地为 **15 节点 / 29 边**（决策当日正文曾写 14/17，以 `docs/testmap/map.yaml` 为准）。
 
 ## Context

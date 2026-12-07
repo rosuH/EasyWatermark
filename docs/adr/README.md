@@ -6,22 +6,15 @@ Early KMP/CMP decisions trace to the archived CMP migration plan ([`2026-06-12-c
 
 | # | Title | Status |
 |---|---|---|
-| [0001](0001-platform-targets-and-order.md) | Platform targets and order: Android → Desktop (validation) → iOS | Accepted |
-| [0002](0002-single-shared-module-agp-hold.md) | Single `:shared` module; hold AGP 8.x with C4-gate re-check | Accepted |
-| [0003](0003-navigation-stay-nav2.md) | Navigation: stay on Nav2 via JetBrains coordinate; defer Nav3 | Accepted |
 | [0004](0004-rendering-engine-commonmain-rewrite.md) | Rendering engine: single commonMain rewrite, C2a/C2b split | Accepted; **production Android native hold partially superseded by [0018](0018-option-c2-common-raster-android-export.md)** |
-| [0005](0005-di-koin-interfaces.md) | DI: interfaces + Koin modules; expect/actual only at the edges | Accepted |
-| [0006](0006-data-layer-kmp.md) | Data layer: Room/DataStore on KMP coordinates; prepopulated DB path | Accepted |
 | [0007](0007-platform-neutral-models.md) | Platform-neutral model layer (TileMode, ImageFormat, MediaRef) | Accepted |
 | [0008](0008-minsdk-23-hold.md) | minSdk stays 23 | Accepted |
 | [0009](0009-exif-strip-is-a-feature.md) | EXIF stripping on export is a privacy feature | Accepted |
 | [0010](0010-bundled-font-and-golden-strategy.md) | Bundled watermark font; two-tier golden strategy; sRGB pin | Accepted (production font scope superseded by [0025](0025-system-default-watermark-fonts.md)) |
 | [0010-c2](0010-c2-golden-policy-delta.md) | Golden policy delta under Option C2 ([0018](0018-option-c2-common-raster-android-export.md)) | Accepted with ADR-0018 |
 | [0011](0011-production-ui-parity-baseline.md) | Production v2.10.0 is the UI parity baseline | Accepted |
-| [0012](0012-ai-friendly-docs-system.md) | AI-friendly repo: CLAUDE/CONTEXT/ADR + docs-with-code gate | Accepted (session-memory files retired to Git history) |
 | [0013](0013-desktop-positioning.md) | Desktop: validation target vs shipped product | **Proposed** |
 | [0014](0014-parity-micro-decisions.md) | Parity micro-decisions: palette path superseded by [0027](0027-wallpaper-and-content-editor-theme.md); pinch-off superseded by [0040](0040-preview-gesture-targets.md); quality snapping | Accepted (+ 0027, 0040) |
-| [0015](0015-parity-vs-compose-idiom-tensions.md) | Parity-vs-Compose-idiom tensions: B (text-edit modal) implemented; A (back arrow) & C (segmented) kept with rationale | Accepted (revertable) |
 | [0016](0016-mainactivity-integration-and-legacy-retirement.md) | Sole Activity owns ACTION_SEND + crash recovery; later renamed back to `MainActivity` for v2.10.0 component-name compatibility | **Implemented** (amended 2026-08-16) |
 | [0017](0017-shared-session-viewmodel-cmp-first.md) | Shared session ViewModel + ports + CMP-first UI | **Accepted** (2026-07-12) |
 | [0018](0018-option-c2-common-raster-android-export.md) | Option C2: common raster for Android export + unified preview | **Accepted** (owner 2026-07-12; editor preview amended by [0033](0033-live-overlay-preview.md)) |
