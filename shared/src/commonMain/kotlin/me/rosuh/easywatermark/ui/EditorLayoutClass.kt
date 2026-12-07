@@ -3,17 +3,17 @@ package me.rosuh.easywatermark.ui
 import me.rosuh.easywatermark.ui.theme.EwmBreakpoint
 
 /**
- * Hand-rolled editor layout class (ADR-0026 / S1; UI refresh phase 5: the height counts, design
+ * Hand-rolled editor layout class (S1; UI refresh phase 5: the height counts, design
  * system guide 04 "窗口尺寸"). Hosts feed the window size in Dp (never platform types); the class
  * is pure geometry, the shell a class gets is [me.rosuh.easywatermark.ui.editor.EditorLayoutSpec].
  *
  * | Class | Window | Editor today |
  * |---|---|---|
  * | [Compact] | width < 600 (`bp-medium`) | phone dock |
- * | [CompactShort] | width < 600, height < 560 (`bp-short`) | phone dock, filmstrip as the top bar counter, floating panel (ADR-0026-A3) |
- * | [Medium] | 600–799, height ≤ 1.3 × width (`bp-tall-ratio`) | phone dock (ADR-0026-A1 is not signed: see [EDITOR_A1_MEDIUM_USES_INSPECTOR]) |
+ * | [CompactShort] | width < 600, height < 560 (`bp-short`) | phone dock, filmstrip as the top bar counter, floating panel |
+ * | [Medium] | 600–799, height ≤ 1.3 × width (`bp-tall-ratio`) | phone dock (A1 is not signed: see [EDITOR_A1_MEDIUM_USES_INSPECTOR]) |
  * | [MediumTall] | 600–799, height > 1.3 × width | phone dock, panel at most `dock-max` 560 wide |
- * | [Short] | width ≥ 600, height < 560, at any width | start-edge rail + tabbed inspector (ADR-0026-A2) |
+ * | [Short] | width ≥ 600, height < 560, at any width | start-edge rail + tabbed inspector |
  * | [Expanded] | 800–1439 (`bp-expanded`) | toolbar, stage + filmstrip, five-group inspector |
  * | [Wide] | ≥ 1440 (`bp-wide`) | as Expanded; groups do not fold |
  *
@@ -40,7 +40,7 @@ enum class EditorLayoutClass {
 }
 
 /**
- * ADR-0026-A1 ("a 600–799 window no taller than 1.3 × its width uses the inspector") is not signed:
+ * A1 ("a 600–799 window no taller than 1.3 × its width uses the inspector") is not signed:
  * the lead ruled the conservative side, so [EditorLayoutClass.Medium] keeps the phone dock like
  * [EditorLayoutClass.MediumTall]. Signing A1 is this one constant (tests pin both values' tables).
  */
@@ -51,7 +51,7 @@ const val EDITOR_LAYOUT_MEDIUM_MIN_WIDTH_DP: Float = 600f
 
 /**
  * Width at which supporting-pane A ([EditorLayoutClass.Expanded]) begins (inclusive), in Dp.
- * ADR-0026 D1, amended 2026-08-16: 840 → 800.
+ * Amended 2026-08-16: 840 → 800.
  *
  * Material's Expanded boundary is 840, but every 11" iPad lands just under it in portrait
  * (Air 11" 820pt, Pro 11" 834pt) and fell back to the phone stack. The inspector below 1280 is
@@ -64,7 +64,7 @@ const val EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP: Float = 800f
 
 /**
  * Width band for [EditorLayoutClass.Wide] (inclusive), in Dp.
- * Historically ADR-0026 C-W1 three-zone; chrome is dual-pane same as Expanded (owner 2026-08-10).
+ * Historically C-W1 three-zone; chrome is dual-pane same as Expanded (owner 2026-08-10).
  */
 const val EDITOR_LAYOUT_WIDE_MIN_WIDTH_DP: Float = 1440f
 

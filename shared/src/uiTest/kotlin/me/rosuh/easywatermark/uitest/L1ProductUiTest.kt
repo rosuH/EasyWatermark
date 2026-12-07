@@ -535,7 +535,7 @@ class L1ProductUiTest {
     }
 
     /**
-     * The custom-colour sheet is gone (ADR-0035-A3, ADR-0046-D6): the Color panel holds the picker
+     * The custom-colour sheet is gone (ADR-0046-D6): the Color panel holds the picker
      * and the hex value; a committed hex writes an opaque custom colour and the custom well holds it.
      */
     @Test

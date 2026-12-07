@@ -261,7 +261,7 @@ fun launchDesktopWindow() = application {
             println("PREVIEW_REUSE_PROBE enabled")
         }
     }
-    // ADR-0028: process-wide Coil ImageLoader (path ProductThumb Fetcher).
+    // Process-wide Coil ImageLoader (path ProductThumb Fetcher).
     me.rosuh.easywatermark.ui.image.installProductImageLoaderFactory()
     // Persist window state under OS-native app-data (J3 DesktopAppPaths; legacy ~/.easywatermark
     // copy-forward when empty). Headless/demo witnesses stay under build/ (Main.kt).
@@ -373,22 +373,22 @@ fun launchDesktopWindow() = application {
     var exportRanOn by remember { mutableStateOf<List<MediaRef>?>(null) }
     // About open-source overlay (shared OpenSourceScreen; same as Android/iOS).
     var showOpenSource by remember { mutableStateOf(false) }
-    // ADR-0042-D2 / ADR-0032-A3: the window background before any screen has composed (AWT
+    // ADR-0042-D2: the window background before any screen has composed (AWT
     // pre-paint, shell letterbox fallback) is Launch's dark `stage`, the colour Launch paints
     // first, whatever the system setting. The retired photo theme's stored "follow_photo"
-    // preference is no longer read (ADR-0027-A1).
+    // preference is no longer read.
     val windowChromeColor = launchWindowFill()
     // ADR-0042-D4: then the window background, root fill and mac title band follow the screen on
     // top (DesktopWindowChromeHost).
     val chromeController = remember { SystemChromeController() }
-    // ADR-0028: filmstrip/export thumbs via ProductAsyncImage (Coil path Fetcher).
+    // Filmstrip/export thumbs via ProductAsyncImage (Coil path Fetcher).
     // U2: watermark config is session/repo-owned — collect once; no parallel mutableStateOf mirrors.
     val waterMark by repo.waterMark.collectAsState(WaterMark.default)
     LaunchedEffect(waterMark.fontRef, waterMark.text) {
         fontSession.syncFromConfig(waterMark.fontRef, waterMark.text)
         fontSession.refreshCurrent(waterMark.fontRef)
     }
-    // Live overlay layers (ADR-0033). Never a baked composeOverBackground bitmap.
+    // Live overlay layers. Never a baked composeOverBackground bitmap.
     var previewPhoto by remember { mutableStateOf<ImageBitmap?>(null) }
     var overlayCell by remember { mutableStateOf<OverlayCell?>(null) }
     /** URI of the Session image that live layers currently represent. */
@@ -957,7 +957,7 @@ fun launchDesktopWindow() = application {
 
     
 
-    // ADR-0026 E2E: optional auto-import without FileDialog.
+    // E2E: optional auto-import without FileDialog.
     // -Dewm.desktop.autoOpen=/path/a.png[,/path/b.png] — colon-separated list also accepted.
     // -Dewm.desktop.forceMarkMode=text|image — pin Content segment for hard-door screenshots.
     // Production launches omit these properties.
@@ -1113,7 +1113,7 @@ fun launchDesktopWindow() = application {
         exitApplication()
     }
 
-    // ADR-0026 E2E: optional start size via -Dewm.desktop.widthDp / -Dewm.desktop.heightDp (both, or
+    // E2E: optional start size via -Dewm.desktop.widthDp / -Dewm.desktop.heightDp (both, or
     // the default size), clamped up to the window's minimum (desktopStartSize: 360 dp wide). The size
     // is not saved between runs; every run starts at the default or the asked size.
     val e2eStartSize = desktopStartSize(

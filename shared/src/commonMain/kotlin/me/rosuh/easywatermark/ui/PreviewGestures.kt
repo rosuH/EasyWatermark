@@ -714,7 +714,7 @@ internal fun InteractiveOverlayPreview(
         }
         val singleFrame: RotatedSelectionFrame? = liveSingleFrame.takeIf { selected != null }
         val hudFrame: RotatedSelectionFrame? = liveSingleFrame.takeIf { transforming || (gestureMultiTransform && !isRepeatOverlay) }
-        // UI refresh 5-0 (ADR-0040-A3 / A4): tell the editor stage when a Single watermark is
+        // UI refresh 5-0: tell the editor stage when a Single watermark is
         // selected and let it move that watermark one step through the same offset commit a
         // finished drag makes (host Session offset + one non-draft paint). Reporting and that one
         // commit only: gestures, drafts, hit-testing and the selection itself are untouched.
@@ -809,7 +809,7 @@ internal fun InteractiveOverlayPreview(
             // Keep controls outside the photo and reserve their height across selection changes.
             // UI refresh 4C: drawn with the kit's Stage tools (filled IconButtons in two fixed slots,
             // Reset view · Done, each named in its own tooltip; Stage page: they appear and go at once).
-            // Still above the photo (ADR-0040-A1's phone part is off); what shows them, what enables
+            // Still above the photo (the phone move is off); what shows them, what enables
             // them and what they do are unchanged.
             Row(Modifier.fillMaxWidth().height(PreviewToolbarHeight),
                 horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {

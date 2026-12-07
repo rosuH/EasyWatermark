@@ -23,7 +23,7 @@ data class ProductThumb(
     companion object {
         /**
          * Shared UI thumb long-edge (px): filmstrip, save sheet and comparable chrome use one
-         * edge so they hit the same Coil memory entries (ADR-0028).
+         * edge so they hit the same Coil memory entries.
          */
         const val UI_THUMB_MAX_EDGE: Int = 128
     }

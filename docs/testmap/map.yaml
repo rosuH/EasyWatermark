@@ -487,7 +487,7 @@ edges:
         drive: real
       desktop:
         drive: real
-        via: "inspector windows (>= 800 wide, every Desktop window by default): no trigger, the template list stands inline in the Content group (templateListSheet, ADR-0026-A7); narrow windows use the phone dock's watermarkTextTemplateIcon"
+        via: "inspector windows (>= 800 wide, every Desktop window by default): no trigger, the template list stands inline in the Content group (templateListSheet); narrow windows use the phone dock's watermarkTextTemplateIcon"
     owners:
       - shared/ui
       - shared/domain

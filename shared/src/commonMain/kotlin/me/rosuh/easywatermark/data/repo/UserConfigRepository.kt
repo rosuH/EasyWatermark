@@ -77,7 +77,7 @@ class UserConfigRepository(private val dataStore: DataStore<Preferences>) {
         const val SP_KEY_FORMAT = "${SP_NAME}_key_format"
         const val SP_KEY_COMPRESS_LEVEL = "${SP_NAME}_key_compress_level"
         const val SP_KEY_PREFER_IN_APP_GALLERY = "${SP_NAME}_key_prefer_in_app_gallery"
-        // Retired with the photo theme (ADR-0027-A1): "${SP_NAME}_key_follow_photo" may still be
+        // Retired with the photo theme: "${SP_NAME}_key_follow_photo" may still be
         // on disk and is no longer read. Do not reuse the name.
     }
 }

@@ -89,7 +89,7 @@ fun WaterMark.withPreviewTextDraft(draft: String?): WaterMark =
 
 /**
  * Shared product editor screen: the phone dock shell ([EditorPhoneScreen]) or the inspector shell
- * ([EditorInspectorScreen]), as [EditorLayoutSpec] decides for [layoutClass] (ADR-0026). Labels come
+ * ([EditorInspectorScreen]), as [EditorLayoutSpec] decides for [layoutClass]. Labels come
  * from [Res]; hosts inject the preview, thumbnails and system edges.
  */
 @Composable
@@ -121,7 +121,7 @@ fun EditorScreen(
     onDeleteTemplate: (Template) -> Unit,
     modifier: Modifier = Modifier,
     /**
-     * ADR-0026 layout class from host window size. Default [EditorLayoutClass.Compact] keeps
+     * Layout class from host window size. Default [EditorLayoutClass.Compact] keeps
      * phone binary-compatible call sites.
      */
     layoutClass: EditorLayoutClass = EditorLayoutClass.Compact,
@@ -153,7 +153,7 @@ fun EditorScreen(
     /** UI refresh phase 5: shortcut text for the inspector toolbar's Pointer tooltips (Desktop). */
     shortcuts: EditorShortcutLabels = EditorShortcutLabels.None,
     /**
-     * UI refresh phase 5 (ADR-0026-A6) routing hook: the export page that takes the inspector over.
+     * UI refresh phase 5 routing hook: the export page that takes the inspector over.
      * Null (every host today, until phase 6): Export calls [onShowSaveDialog] on every window.
      */
     inspectorExportPage: EditorInspectorExportPage? = null,
@@ -186,7 +186,7 @@ fun EditorScreen(
     onModalLayerChange: (Boolean) -> Unit = {},
     /**
      * UI refresh phase 6: the host's export for the new shells (the phone shell's Sheet, the
-     * inspector's export page, ADR-0026-A6), replacing its old sheet there; null keeps Export calling
+     * inspector's export page), replacing its old sheet there; null keeps Export calling
      * [onShowSaveDialog] alone.
      * Export opens through [onShowSaveDialog] (the host's open path) and shows while [EditorExportBinding.open].
      */

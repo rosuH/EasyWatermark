@@ -391,7 +391,7 @@ class EditorExportUiTest {
     }
 
     /**
-     * ADR-0026-A6 on a Pointer window: Export takes the inspector over (no sheet), the toolbar's Export
+     * On a Pointer window: Export takes the inspector over (no sheet), the toolbar's Export
      * shows pressed and toggles it, the folder row chooses a folder; while running ‹ is disabled, back
      * does nothing and Esc cancels; the page is a layer for the window's key gate.
      */

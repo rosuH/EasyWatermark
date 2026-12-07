@@ -29,8 +29,8 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The inspector's Color group (EditorDesktopColor, Inspector page "颜色行", guide 07 "检查器",
- * ADR-0026-A8): the seven presets, then the hex value whose colour chip opens the ColorPicker inside
+ * The inspector's Color group (EditorDesktopColor, Inspector page "颜色行", guide 07 "检查器"):
+ * the seven presets, then the hex value whose colour chip opens the ColorPicker inside
  * the group under that row (and closes it again); the hex value can always be typed. The value
  * stands at the row's end where both fit and on its own line at the start where they do not
  * (`inspector-s` on Pointer, the touch inspector's 4 × 2 presets) ([ColorRowLayout]). No custom

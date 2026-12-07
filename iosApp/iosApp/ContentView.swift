@@ -424,7 +424,7 @@ struct ContentView: View {
     /// Production path: one CMP product root + system PhotosPicker edges only (no SwiftUI templates).
     /// Full-bleed dark `stage` token (docs/design/tokens.json), the colour Launch paints first,
     /// whatever the system appearance: every product screen is dark (ADR-0042-D3 as amended).
-    /// Pinned by NativeLaunchFillTest (ADR-0042-D2, ADR-0032-A2).
+    /// Pinned by NativeLaunchFillTest (ADR-0042-D2).
     private var productBackground: Color {
         Color(uiColor: UIColor(red: 0x15 / 255.0, green: 0x15 / 255.0, blue: 0x15 / 255.0, alpha: 1))
     }
