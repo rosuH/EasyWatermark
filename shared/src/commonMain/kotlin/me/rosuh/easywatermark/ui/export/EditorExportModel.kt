@@ -61,9 +61,25 @@ class EditorExportPanel(
      * for the batch as it is (the job itself is left as it is).
      */
     ranOn: Collection<MediaRef>? = null,
+    /**
+     * Share without saving (ADR-0048), beside Export before the export: the host renders the batch
+     * through the same export path into app-private storage and opens the system share sheet; no copy
+     * lands in the gallery. Null where the host has none (iOS and Desktop today).
+     */
+    val shareWithoutSaving: EditorExportAction? = null,
+    /**
+     * True when the job in [recovery] was a share-without-saving run: its outputs exist only for
+     * sharing. The result then names that destination and offers [saveCopy] instead of [view].
+     */
+    val shareOnly: Boolean = false,
+    /** After a share-without-saving run: run the export to the gallery as well ("Save to gallery"). */
+    val saveCopy: EditorExportAction? = null,
 ) {
     /** False when the finished job ran on another set of photos than [items] ([ranOn]). */
     val resultApplies: Boolean = editorExportResultApplies(ranOn, items.map { it.ref })
+
+    /** Whether the export shows a share-without-saving run (running or its result), not the before-export moment. */
+    val showsShareOnly: Boolean get() = editorExportShowsShareOnly(shareOnly, stage)
 
     val stage: EditorExportStage get() = editorExportStage(recovery).let {
         if (it != EditorExportStage.Running && !resultApplies) EditorExportStage.Ready else it
@@ -77,6 +93,10 @@ class EditorExportPanel(
         items.map { it.copy(state = EwmExportItemState.Idle, failure = null) }
     }
 }
+
+/** Whether a share-without-saving job ([shareOnly]) shows at [stage]: from the run on, never before the export. */
+fun editorExportShowsShareOnly(shareOnly: Boolean, stage: EditorExportStage): Boolean =
+    shareOnly && stage != EditorExportStage.Ready
 
 /** Whether a finished job that ran on [ranOn] (null: none recorded) belongs to the batch [batch]: the same photos. */
 fun editorExportResultApplies(ranOn: Collection<MediaRef>?, batch: List<MediaRef>): Boolean =

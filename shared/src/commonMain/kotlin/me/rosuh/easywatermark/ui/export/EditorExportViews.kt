@@ -59,6 +59,9 @@ import me.rosuh.easywatermark.shared.generated.resources.export_choose_folder
 import me.rosuh.easywatermark.shared.generated.resources.export_destination_album
 import me.rosuh.easywatermark.shared.generated.resources.export_destination_label
 import me.rosuh.easywatermark.shared.generated.resources.export_destination_photos
+import me.rosuh.easywatermark.shared.generated.resources.export_destination_share
+import me.rosuh.easywatermark.shared.generated.resources.export_save_to_gallery
+import me.rosuh.easywatermark.shared.generated.resources.export_share_cancelled
 import me.rosuh.easywatermark.shared.generated.resources.export_failure_render
 import me.rosuh.easywatermark.shared.generated.resources.export_view_in_folder
 import me.rosuh.easywatermark.shared.generated.resources.share
@@ -119,6 +122,12 @@ object EditorExportTags {
 
     /** Android's 在相册中查看 beside 分享. */
     const val OpenGallery = "sharedComposeExportOpenGallery"
+
+    /** Android's 分享 beside 导出 before the export: share without saving (ADR-0048). */
+    const val ShareWithoutSaving = "sharedComposeExportShareWithoutSaving"
+
+    /** After a share-without-saving run, 保存到相册 beside 分享 (ADR-0048). */
+    const val SaveCopy = "sharedComposeExportSaveCopy"
     const val Destination = "sharedComposeExportDestination"
     const val ChooseFolder = "sharedComposeExportChooseDestination"
 
@@ -379,11 +388,17 @@ private fun Destination(panel: EditorExportPanel, page: Boolean) {
             }
         }
         else -> {
+            val shareOnly = panel.showsShareOnly
             val text = stringResource(
-                if (destination == EditorExportDestination.Photos) Res.string.export_destination_photos else Res.string.export_destination_album,
+                when {
+                    shareOnly -> Res.string.export_destination_share
+                    destination == EditorExportDestination.Photos -> Res.string.export_destination_photos
+                    else -> Res.string.export_destination_album
+                },
             )
+            val icon = if (shareOnly) EwmIcons.ShareAndroid else EwmIcons.Album
             val hint: @Composable () -> Unit = {
-                EwmHint(text, Modifier.testTag(EditorExportTags.Destination), icon = EwmIcons.Album)
+                EwmHint(text, Modifier.testTag(EditorExportTags.Destination), icon = icon)
             }
             if (page) EwmInspectorRow { hint() } else hint()
         }
@@ -403,7 +418,11 @@ private fun EditorExportResults(panel: EditorExportPanel, handoff: ExportFocusHa
         EditorExportStage.Done -> stringResource(Res.string.dialog_save_export_done_success, r.successCount, total)
         EditorExportStage.Partial -> stringResource(Res.string.dialog_save_export_done_partial, r.successCount, total, r.failureCount)
         EditorExportStage.AllFailed -> stringResource(Res.string.dialog_save_export_done_failed, total)
-        EditorExportStage.Cancelled -> stringResource(Res.string.dialog_save_export_cancelled, r.successCount, total)
+        EditorExportStage.Cancelled -> stringResource(
+            if (panel.showsShareOnly) Res.string.export_share_cancelled else Res.string.dialog_save_export_cancelled,
+            r.successCount,
+            total,
+        )
     }
     val status = when (stage) {
         EditorExportStage.Ready -> heading
@@ -500,7 +519,9 @@ private fun failureText(kind: ExportFailureUserKind): String = stringResource(
 /**
  * The commit slot (Sheet `__actions`, the inspector page's foot): one lg button per moment — 导出
  * (primary) before, 取消导出 (secondary) while running, then the next steps as secondary buttons
- * (Android 分享 · 在相册中查看 side by side or stacked; iOS 分享; Desktop 在文件夹中查看).
+ * (Android 分享 · 在相册中查看 side by side or stacked; iOS 分享; Desktop 在文件夹中查看). On Android
+ * 导出 has 分享 beside it before the export, and a share-without-saving result offers 分享 · 保存到相册
+ * (ADR-0048).
  */
 @Composable
 private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHandoff) {
@@ -516,16 +537,40 @@ private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHa
     when (stage) {
         EditorExportStage.Ready -> {
             val (focus, export) = handoff.ending(panel.onExport)
-            EwmButton(
-                stringResource(Res.string.desktop_export),
-                export,
-                Modifier.testTag(EditorExportTags.Primary).then(first).then(focus),
-                variant = EwmButtonVariant.Primary,
-                size = EwmButtonSize.Lg,
-                fill = true,
-                icon = EwmIcons.Export,
-                enabled = panel.startEnabled && panel.items.isNotEmpty(),
-            )
+            val canStart = panel.startEnabled && panel.items.isNotEmpty()
+            val exportText = stringResource(Res.string.desktop_export)
+            val exportButton: @Composable (Modifier) -> Unit = { m ->
+                EwmButton(
+                    exportText,
+                    export,
+                    m.testTag(EditorExportTags.Primary).then(first).then(focus),
+                    variant = EwmButtonVariant.Primary,
+                    size = EwmButtonSize.Lg,
+                    fill = true,
+                    icon = EwmIcons.Export,
+                    enabled = canStart,
+                )
+            }
+            val shareAction = panel.shareWithoutSaving
+            if (shareAction == null) {
+                exportButton(Modifier)
+            } else {
+                // ADR-0048: Export stays the primary; Share (render for sharing only) is its secondary.
+                val (shareFocus, share) = handoff.ending(shareAction.onClick)
+                val shareText = stringResource(Res.string.share)
+                ActionPair(exportButton) { m ->
+                    EwmButton(
+                        shareText,
+                        share,
+                        m.testTag(EditorExportTags.ShareWithoutSaving).then(shareFocus),
+                        variant = EwmButtonVariant.Secondary,
+                        size = EwmButtonSize.Lg,
+                        fill = true,
+                        icon = EwmIcons.ShareAndroid,
+                        enabled = canStart && shareAction.enabled,
+                    )
+                }
+            }
         }
         EditorExportStage.Running -> {
             val (focus, cancel) = handoff.ending(panel.onCancel)
@@ -551,8 +596,15 @@ private fun ResultActions(panel: EditorExportPanel, first: Modifier) {
             val text = stringResource(Res.string.share)
             add { m -> ResultButton(text, glyph, share, m.testTag(EditorExportTags.Primary)) }
         }
+        val saveCopy = panel.saveCopy
         val view = panel.view
-        if (view != null) {
+        if (panel.showsShareOnly) {
+            // ADR-0048: nothing is in the gallery to view; offer to put a copy there instead.
+            if (saveCopy != null) {
+                val text = stringResource(Res.string.export_save_to_gallery)
+                add { m -> ResultButton(text, EwmIcons.Album, saveCopy, m.testTag(EditorExportTags.SaveCopy)) }
+            }
+        } else if (view != null) {
             val folder = panel.destination is EditorExportDestination.Folder
             val text = stringResource(if (folder) Res.string.export_view_in_folder else Res.string.dialog_open_in_gallery)
             val glyph = if (folder) EwmIcons.Folder else EwmIcons.Album

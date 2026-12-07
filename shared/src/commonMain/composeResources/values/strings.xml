@@ -384,6 +384,12 @@
     <!-- ui-refresh phase 6 6A -->
     <!-- Export destination line on Android (guide 11 "导出的文案"). -->
     <string name="export_destination_album">Destination: Gallery</string>
+    <!-- ADR-0048: destination line of a share-without-saving run on Android (nothing goes to the gallery). -->
+    <string name="export_destination_share">Destination: Share only, not saved</string>
+    <!-- ADR-0048: after a share-without-saving run, the button that also exports the batch to the gallery. -->
+    <string name="export_save_to_gallery">Save to gallery</string>
+    <!-- ADR-0048: heading of a cancelled share-without-saving run (%1$d rendered of %2$d). -->
+    <string name="export_share_cancelled">Cancelled (%1$d of %2$d ready to share)</string>
     <!-- Export destination line on iOS. -->
     <string name="export_destination_photos">Destination: Photos</string>
     <!-- Row name of the export folder on the Desktop export page, aligned with Format and Quality. -->

@@ -42,6 +42,9 @@ import java.io.OutputStream
  * Android [ExportPipelinePort]: decode → commonMain raster ([AndroidCommonRaster]) → MediaStore /
  * Pre-Q file path. ADR-0018 production path (always common; no rollout flag).
  *
+ * ADR-0048: when [target] says [ExportTarget.ShareCache] the same render and encode write to
+ * app-private cache ([shareCache]) instead, and the result is a FileProvider URI for sharing only.
+ *
  * D1: typed [ExportOutcome] with [ExportedMedia] facts.
  * D3: transactional persistence — Q+ pending rows deleted on failure; pre-Q temp+rename so
  * failed writes never leave a scannable final name; success only after publish/rename.
@@ -54,6 +57,13 @@ class AndroidExportPipelinePort(
      */
     private val hooks: PersistenceHooks = PersistenceHooks.Default,
     private val fontAccess: AndroidWatermarkFontAccess = AndroidWatermarkFontAccess(appContext),
+    /** Read once per photo; the host sets it before a run starts (the export is locked while it runs). */
+    private val target: () -> ExportTarget = { ExportTarget.Gallery },
+    private val shareCache: ShareCacheStore = ShareCacheStore.inCacheDir(appContext.cacheDir),
+    /** The URI a share output is handed out by (FileProvider in production). */
+    private val shareUriFor: (File) -> Uri = { file ->
+        FileProvider.getUriForFile(appContext, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+    },
 ) : ExportPipelinePort {
 
     /**
@@ -174,10 +184,12 @@ class AndroidExportPipelinePort(
         val encodeBitmap = bitmapForEncode(mutableBitmap, outputFormat)
         val ownsEncodeBitmap = encodeBitmap !== mutableBitmap
         try {
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                persistQPlus(encodeBitmap, outputFormat, compressLevel, displayName)
-            } else {
-                persistPreQ(encodeBitmap, outputFormat, compressLevel, displayName)
+            return when {
+                target() == ExportTarget.ShareCache ->
+                    persistShareCache(encodeBitmap, outputFormat, compressLevel)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                    persistQPlus(encodeBitmap, outputFormat, compressLevel, displayName)
+                else -> persistPreQ(encodeBitmap, outputFormat, compressLevel, displayName)
             }
         } finally {
             if (ownsEncodeBitmap && !encodeBitmap.isRecycled) {
@@ -377,6 +389,68 @@ class AndroidExportPipelinePort(
             } else {
                 runCatching { if (tempFile.exists()) tempFile.delete() }
             }
+        }
+    }
+
+    /**
+     * ADR-0048 share without saving: encode into a reserved file of [shareCache] (app-private, never
+     * scanned) and return its FileProvider URI. Same encoder as the gallery paths, so the output has
+     * no EXIF either (ADR-0009). Any failure deletes the file: a part-written output is never handed out.
+     */
+    private fun persistShareCache(
+        encodeBitmap: Bitmap,
+        outputFormat: ImageFormat,
+        compressLevel: Int,
+    ): ExportOutcome {
+        val file = try {
+            shareCache.newFile(outputFormat.fileExtension)
+        } catch (e: Exception) {
+            return ExportOutcome.failure(
+                ExportFailure.Io(message = e.message ?: "share cache unavailable"),
+            )
+        }
+        var committed = false
+        try {
+            val byteCount = file.outputStream().use { stream ->
+                val counting = CountingOutputStream(stream)
+                val ok = hooks.compress(
+                    encodeBitmap,
+                    outputFormat.toCompressFormat(),
+                    compressLevel,
+                    counting,
+                )
+                if (!ok) {
+                    return ExportOutcome.failure(
+                        ExportFailure.Encode(message = "Bitmap.compress returned false"),
+                    )
+                }
+                counting.flush()
+                counting.count
+            }
+            if (byteCount <= 0L) {
+                return ExportOutcome.failure(
+                    ExportFailure.Persistence(message = "share output is empty"),
+                )
+            }
+            val uri = shareUriFor(file)
+            committed = true
+            return ExportOutcome.success(
+                ExportedMedia(
+                    ref = uri.toMediaRef(),
+                    width = encodeBitmap.width,
+                    height = encodeBitmap.height,
+                    format = outputFormat,
+                    byteCount = byteCount,
+                ),
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return ExportOutcome.failure(
+                ExportFailure.Io(message = e.message ?: "share cache write failed"),
+            )
+        } finally {
+            if (!committed) runCatching { file.delete() }
         }
     }
 
