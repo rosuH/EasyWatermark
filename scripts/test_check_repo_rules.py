@@ -128,13 +128,26 @@ CLEAN = {
         "const val EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP: Float = 800f\n"
         "fun editorLayoutClass(w: Float) = w >= EDITOR_LAYOUT_EXPANDED_MIN_WIDTH_DP\n",
     f"shared/src/commonMain/{PKG}/ui/Panel.kt":
-        "val fadeMs = motionDurationMs(policy, EwmMotionTokens.optionPanelFadeMs)\n"
+        "val fadeMs = motionDurationMs(policy, EwmTheme.motion.durPanel)\n"
         "val spec = tween<Float>(durationMillis = fadeMs)\nval snap = tween<Float>(durationMillis = 0)\n"
-        "// ViewInfo and CMonet are retired; >= 800 in a comment is fine\n",
+        "val ease = ewmTween<Float>(policy, EwmTheme.motion.durView, EwmTheme.motion.easeStandard)\n"
+        "currentEwmHaptics().perform(EwmHapticEvent.Select)\n"
+        "// ViewInfo, CMonet, ThemeCompat and ModalBottomSheet are retired; >= 800 in a comment is fine\n",
     f"shared/src/commonMain/{PKG}/ui/image/Thumbs.kt": "import coil3.ImageLoader\n",
     f"shared/src/desktopMain/{PKG}/desktop/DesktopExportFolderChooser.kt":
         "import javax.swing.JFileChooser\nval c = JFileChooser()\n",
     "shared/src/desktopTest/resources/fonts/NotoSans-Regular.ttf": "font",
+    "shared/src/commonMain/composeResources/font/geist_mono_regular.ttf": "ui font",  # UI_FONT_FILES
+    f"shared/src/commonMain/{PKG}/ui/haptics/EwmHaptics.kt":
+        "fun currentEwmHaptics() = ComposeEwmHaptics(LocalHapticFeedback.current)\n",
+    f"shared/src/iosMain/{PKG}/ui/haptics/IosEwmHaptics.kt": "val g = UISelectionFeedbackGenerator()\n",
+    "app/src/main/java/me/rosuh/easywatermark/platform/AndroidEwmHaptics.kt":
+        "fun play(v: View) = v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)\n",
+    f"shared/src/uiTest/{PKG}/uitest/haptics/RecordingFeedback.kt":
+        "CompositionLocalProvider(LocalHapticFeedback provides fake) { content() }\n",
+    # A pending owner-decision ADR may cite ADRs deleted by the audit, and is not prose regrowth.
+    "docs/adr/0041-reusable-sticker-asset-library.md": "# 0041\n\nRelated: ADR-0011, ADR-0042.\n",
+    "docs/design/README.md": "# Design tokens\n",  # PROSE_DATA_FILES
     "shared/src/commonMain/composeResources/values/strings.xml": STRINGS,
     "app/src/main/res/values/strings.xml": STRINGS,
     f"app/src/main/java/me/rosuh/easywatermark/platform/AndroidDynamicColorCapability.kt": "val x = CMonet.isDynamicColorAvailable()\n",
@@ -219,6 +232,7 @@ NEGATIVE = [
     ("no-bundled-watermark-fonts", seed("shared/src/desktopMain/resources/fonts/NotoSans-Regular.ttf", "f")),
     ("no-bundled-watermark-fonts", seed("iosApp/iosApp/Resources/NotoSansSC.otf", "f")),
     ("no-bundled-watermark-fonts", seed("shared/src/commonMain/composeResources/files/ewm-db-eng.db", "db")),
+    ("no-bundled-watermark-fonts", seed("shared/src/commonMain/composeResources/font/noto_sans_sc.otf", "f")),
     ("i18n-dual-write", seed("shared/src/commonMain/composeResources/values/strings.xml",
                              STRINGS.replace("</resources>", '    <string name="new_key">New</string>\n</resources>'))),
     ("i18n-dual-write", seed("app/src/main/res/values/strings.xml", STRINGS.replace(">OK<", ">Okay<"))),
@@ -248,16 +262,21 @@ NEGATIVE = [
     ("no-agent-prose-regrowth", seed("skills/foo/SKILL.md", "# foo\n")),
     ("no-agent-prose-regrowth", seed(".claude/skills/foo/scripts/run.py", "print(1)\n")),
     ("no-agent-prose-regrowth", seed(".agents/skills/foo/SKILL.md", "# foo\n")),
-    ("no-agent-prose-regrowth", seed("docs/adr/0041-new-fork.md", "# ADR 0041\n")),
+    ("no-agent-prose-regrowth", seed("docs/adr/0048-new-fork.md", "# ADR 0048\n")),
     ("no-agent-prose-regrowth", seed("docs/CONTEXT.md", "# Context\n")),
     ("no-agent-prose-regrowth", seed("eval/README.md", "# Eval\n")),
     ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/Fade.kt", "fadeIn(tween(300))\n")),
     ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/compose/Size.kt",
                            "val s = tween<IntSize>(durationMillis = 220, easing = Linear)\n")),
     ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/Delay.kt", "val d = motionDurationMs(policy, 120)\n")),
+    ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/kit/Chip.kt",
+                           "val s = ewmTween<Color>(policy, 160, EwmTheme.motion.easeStandard)\n")),
+    ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/kit/Fill.kt", "val s = ewmTween(160)\n")),
     ("docs-links-resolve", seed("README.md", "See [missing](./nope.md).\n")),
     ("docs-links-resolve", seed("iosApp/README.md", "See [adr](../docs/adr/0029-x.md).\n")),
     ("docs-links-resolve", seed("AGENTS.md", "Per ADR-0099 we do this.\n")),
+    ("docs-links-resolve", _append("docs/adr/0041-reusable-sticker-asset-library.md",
+                                   "See [spec](./missing-spec.md).\n")),
     ("agents-md-budget", seed("AGENTS.md", "x" * (rules.AGENTS_MD_MAX_BYTES + 1))),
     ("agents-md-budget", _claude_not_symlink),
     ("gradle-workers-cap", seed("gradle.properties", "org.gradle.parallel=true\n")),
@@ -301,6 +320,20 @@ NEGATIVE = [
                                             '          changed="$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA" || true)"\n')),
     ("pr-classifier-fails-closed", _replace(".github/workflows/pr_pre_check.yml", "id: classify", "id: paths")),
     ("no-dorny-actions", _append(".github/workflows/repo_rules.yml", "      - uses: dorny/paths-filter@v3\n")),
+    ("no-themecompat", seed("app/src/main/java/me/rosuh/easywatermark/ui/Theme.kt",
+                            "val c = ThemeCompat.colorScheme()\n")),
+    ("no-themecompat", seed(f"shared/src/commonMain/{PKG}/ui/theme/ThemeCompat.kt",
+                            "object ThemeCompat { val x = 1 }\n")),
+    ("no-material-bottom-sheets", seed(f"shared/src/commonMain/{PKG}/ui/TemplateSheet.kt",
+                                       "import androidx.compose.material3.ModalBottomSheet\n")),
+    ("no-material-bottom-sheets", seed(f"shared/src/commonMain/{PKG}/ui/Panel2.kt",
+                                       "val st = rememberModalBottomSheetState()\n")),
+    ("haptics-via-ewmhaptics", seed(f"shared/src/commonMain/{PKG}/ui/kit/Tap.kt",
+                                    "LocalHapticFeedback.current.performHapticFeedback(HapticFeedbackType.LongPress)\n")),
+    ("haptics-via-ewmhaptics", seed("app/src/main/java/me/rosuh/easywatermark/ui/Buzz.kt",
+                                    "view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)\n")),
+    ("haptics-via-ewmhaptics", seed(f"shared/src/iosMain/{PKG}/ui/IosTap.kt",
+                                    "UIImpactFeedbackGenerator().impactOccurred()\n")),
 ]
 
 

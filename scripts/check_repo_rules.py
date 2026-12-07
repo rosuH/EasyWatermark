@@ -124,7 +124,7 @@ def rule(rule_id: str, message: str):
     return deco
 
 
-TEST_PATH = r"(/(test|commonTest|desktopTest|iosTest|androidTest|androidUnitTest|androidInstrumentedTest|jvmTest|commonPureTest)/|Test\.kt$)"
+TEST_PATH = r"(/(test|commonTest|desktopTest|iosTest|uiTest|androidTest|androidUnitTest|androidInstrumentedTest|jvmTest|commonPureTest)/|Test\.kt$)"
 KOTLIN_MAIN = r"\.(kt|kts)$"
 
 
@@ -206,7 +206,8 @@ LAYOUT_DEF_FILES = {
 
 @rule("large-screen-via-helper",
       "Do not compare widths against the 800 dp breakpoint directly: use "
-      "`editorLayoutClass(widthDp)` and `usesLargeScreenDialog(layoutClass)` so every surface switches together.")
+      "`editorLayoutClass(widthDp)` / `EditorLayoutSpec` and `usesLargeScreenDialog(layoutClass)` so every "
+      "surface switches together.")
 def _large_screen(repo: Repo):
     files = [f for f in product_sources(repo) if f not in LAYOUT_DEF_FILES]
     rx = (r"(>=?|<=?)\s*800(\.0)?(f|\.dp)?\b|\b800(\.0)?(f|\.dp)?\s*(>=?|<=?)"
@@ -215,18 +216,24 @@ def _large_screen(repo: Repo):
 
 
 FONT_EXT = r"\.(ttf|otf|ttc|woff2?)$"
+# UI-only fonts (not watermark fonts): Geist Mono for UI digits, ADR-0042-D7.
+UI_FONT_FILES = {
+    "shared/src/commonMain/composeResources/font/geist_mono_regular.ttf",
+    "shared/src/commonMain/composeResources/font/geist_mono_medium.ttf",
+}
 
 
 @rule("no-bundled-watermark-fonts",
       "Text watermarks use system-default fonts: no font files in iOS, desktopMain, "
-      "desktopApp or composeResources; no Room seed DBs in composeResources (seeds stay in "
-      "app assets / iosApp Resources/Seed / desktopMain resources/seed).")
+      "desktopApp or composeResources other than the UI-digit fonts in UI_FONT_FILES; no Room seed "
+      "DBs in composeResources (seeds stay in app assets / iosApp Resources/Seed / desktopMain "
+      "resources/seed).")
 def _no_fonts(repo: Repo):
     out = []
     font_scope = r"^(iosApp/|shared/src/(iosMain|desktopMain)/|desktopApp/src/main/)|/composeResources/"
     for f in repo.files:
         lower = f.lower()
-        if re.search(FONT_EXT, lower) and re.search(font_scope, f):
+        if re.search(FONT_EXT, lower) and re.search(font_scope, f) and f not in UI_FONT_FILES:
             out.append(Violation("no-bundled-watermark-fonts", f, 0, f, "font file"))
         elif "/composeResources/" in f and re.search(r"\.(db|sqlite3?)$", lower):
             out.append(Violation("no-bundled-watermark-fonts", f, 0, f, "Room seed DB"))
@@ -444,9 +451,25 @@ def _store_outputs(repo: Repo):
 
 
 SKILL_MIRRORS = ("skills", ".claude/skills", ".agents/skills")
-# Markdown under docs/ or eval/ that code reads as data (not agent instructions).
+# Markdown under docs/ or eval/ that code reads as data or that documents a data/asset folder
+# (not agent instructions).
 PROSE_DATA_FILES = {
     "eval/templates/verify.md",  # template filled by scripts/testmap_eval.py (TEMPLATE)
+    "docs/design/README.md",  # tokens.json provenance, pinned by EwmDesignTokensTest
+    "docs/design/icons/README.md",  # icon SVG sources + generator for EwmIcons
+    "docs/design/sticker-pack/README.md",  # built-in sticker sources + regeneration steps
+    "docs/release/3.2.0-release-notes.md",  # GitHub Release body text
+}
+# Owner decisions recorded after the 2026-12 prose audit; kept until the owner rules on them.
+# Their citations of deleted ADRs are left as written (docs-links-resolve skips them).
+PENDING_OWNER_DECISION_ADRS = {
+    "docs/adr/0041-reusable-sticker-asset-library.md",
+    "docs/adr/0042-design-system-visual-baseline.md",
+    "docs/adr/0043-phone-editor-five-tools.md",
+    "docs/adr/0044-motion-and-haptics.md",
+    "docs/adr/0045-launch-backdrop-and-framing.md",
+    "docs/adr/0046-ui-refresh-micro-decisions.md",
+    "docs/adr/0047-macos-traffic-lights-on-toolbar-line.md",
 }
 
 
@@ -458,23 +481,26 @@ def _no_prose(repo: Repo):
     for f in repo.files:
         if any(f == m or f.startswith(m + "/") for m in SKILL_MIRRORS):
             out.append(Violation("no-agent-prose-regrowth", f, 0, f, "skill file"))
-        elif re.match(r"^(docs|eval)/.*\.md$", f, re.I) and f not in PROSE_DATA_FILES:
+        elif (re.match(r"^(docs|eval)/.*\.md$", f, re.I) and f not in PROSE_DATA_FILES
+              and f not in PENDING_OWNER_DECISION_ADRS):
             out.append(Violation("no-agent-prose-regrowth", f, 0, f, "markdown prose"))
     return out
 
 
-MOTION_RX = (r"\btween\s*(<[^>]*>)?\s*\(\s*[1-9]\d*\b"
-             r"|\b(durationMillis|delayMillis)\s*=\s*[1-9]\d*\b"
+MOTION_RX = (r"\b(ewmT|t)ween\s*(<[^>]*>)?\s*\(\s*[1-9]\d*\b"
+             r"|\bewmTween\s*(<[^>]*>)?\s*\([^,()]+,\s*[1-9]\d*\b"
+             r"|\b(durationMillis|delayMillis|durationMs)\s*=\s*[1-9]\d*\b"
              r"|\bmotionDurationMs\s*\([^,()]+,\s*[1-9]\d*\b")
 
 
 @rule("motion-tokens",
-      "Animation durations in shared commonMain UI come from `EwmMotionTokens` via "
-      "`motionDurationMs(policy, EwmMotionTokens.x)`, not integer literals in `tween(`, "
-      "`durationMillis =` or `delayMillis =` (0 for instant is fine). Add a token if none fits.")
+      "Animation durations in shared commonMain UI come from `EwmTheme.motion` tokens via "
+      "`motionDurationMs(policy, EwmTheme.motion.x)` (or `ewmTween(policy, EwmTheme.motion.x, ...)`), "
+      "not integer literals in `tween(`, `ewmTween(`, `durationMillis =`, `durationMs =` or "
+      "`delayMillis =` (0 for instant is fine). Add a token to `EwmMotion` if none fits.")
 def _motion(repo: Repo):
     files = [f for f in repo.select(r"^shared/src/commonMain/.*/ui/.*\.kt$")
-             if not f.endswith("/ui/theme/EwmTheme.kt")]
+             if not f.endswith(("/ui/theme/EwmTheme.kt", "/ui/theme/EwmMotion.kt"))]
     return scan(repo, files, MOTION_RX, "motion-tokens")
 
 
@@ -518,6 +544,8 @@ def _docs_links(repo: Repo):
                 resolved = (repo.root / path.lstrip("/")) if path.startswith("/") else (base / path)
                 if not os.path.lexists(resolved):
                     out.append(Violation("docs-links-resolve", f, i, raw, f"broken link: {target}"))
+            if f in PENDING_OWNER_DECISION_ADRS:
+                continue
             for m in ADR_REF_RX.finditer(raw):
                 num = m.group(1) or m.group(2)
                 if num not in adrs:
@@ -598,7 +626,8 @@ def _fast_path(repo: Repo):
 
 
 @rule("no-palette-no-livedata",
-      "Do not reintroduce `androidx.palette` (the content editor theme has its own seed path) or `LiveData` "
+      "Do not reintroduce `androidx.palette` (the per-photo content editor theme is retired; colours "
+      "come from `EwmTheme`) or `LiveData` "
       "(shared ViewModels expose `StateFlow`; KMP has no LiveData).")
 def _palette_livedata(repo: Repo):
     code = [f for f in repo.select(r"^(app|shared|desktopApp|cmonet)/src/.*\.kt$") if not is_test(f)]
@@ -785,6 +814,48 @@ def _classifier(repo: Repo):
         return []
     return [Violation("pr-classifier-fails-closed", PR_WORKFLOW, 0, f"case:{name}", f"{name}: {problem}")
             for name, problem in run_classify_cases(script)]
+
+
+@rule("no-themecompat",
+      "`ThemeCompat` is retired: colours, type and shapes come from `EwmTheme` "
+      "(shared/commonMain/ui/theme); do not reintroduce a `ThemeCompat` bridge.")
+def _no_themecompat(repo: Repo):
+    files = [f for f in repo.select(r"^(shared|app|desktopApp|iosApp|cmonet)/.*\.(kt|kts|swift)$")
+             if not is_test(f)]
+    return scan(repo, files, r"\bThemeCompat\b", "no-themecompat", strip_trailing=True)
+
+
+@rule("no-material-bottom-sheets",
+      "Do not use Material 3 bottom sheets (`ModalBottomSheet`, `BottomSheetScaffold`, "
+      "`rememberModalBottomSheetState`): sheets are the kit's `EwmSheet` in "
+      "shared/commonMain/ui/kit/overlays.")
+def _no_material_sheets(repo: Repo):
+    return scan(repo, product_sources(repo, r"\.kt$"),
+                r"\b(ModalBottomSheet|BottomSheetScaffold|rememberModalBottomSheetState|"
+                r"rememberBottomSheetScaffoldState)\b",
+                "no-material-bottom-sheets", strip_trailing=True)
+
+
+# The only places that may touch platform haptics: the EwmHaptics fallback and the
+# per-platform implementations it delegates to.
+HAPTICS_IMPL_FILES = {
+    "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/haptics/EwmHaptics.kt",
+    "shared/src/iosMain/kotlin/me/rosuh/easywatermark/ui/haptics/IosEwmHaptics.kt",
+    "app/src/main/java/me/rosuh/easywatermark/platform/AndroidEwmHaptics.kt",
+}
+
+
+@rule("haptics-via-ewmhaptics",
+      "Haptics go through `EwmHaptics` (`currentEwmHaptics().perform(EwmHapticEvent.X)`) and the "
+      "events of `EwmHapticEvent`: no `LocalHapticFeedback`, `performHapticFeedback`, `HapticFeedbackConstants`, "
+      "UIKit feedback generators or `Vibrator` outside the EwmHaptics implementations "
+      "(HAPTICS_IMPL_FILES). Add an event to `EwmHapticEvent` only with an owner decision.")
+def _haptics(repo: Repo):
+    files = [f for f in product_sources(repo) if f not in HAPTICS_IMPL_FILES]
+    rx = (r"\bLocalHapticFeedback\b|\bperformHapticFeedback\s*\(|\bHapticFeedbackConstants\b"
+          r"|\bUI(Impact|Selection|Notification)FeedbackGenerator\b|\bVibrator(Manager)?\b"
+          r"|\bNSHapticFeedbackManager\b")
+    return scan(repo, files, rx, "haptics-via-ewmhaptics", strip_trailing=True)
 
 
 # --------------------------------------------------------------------------- runner

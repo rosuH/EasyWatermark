@@ -1,9 +1,6 @@
 # Pre-existing repo-rule violations (scripts/check_repo_rules.py). Shrink only.
 # Format: <rule-id> <path>:<sha1(line content)[:12]>  # note
 # i18n-dual-write: 18 shared default-EN keys not yet dual-written to app/src/main/res/values/strings.xml
-i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:956d391c8291  # shared/src/commonMain/composeResources/values/strings.xml:177 string:recovery_send_email
-i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:8e8954b96897  # shared/src/commonMain/composeResources/values/strings.xml:178 string:recovery_send_telegram
-i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:fb5f8245a286  # shared/src/commonMain/composeResources/values/strings.xml:179 string:recovery_jump_to_store
 i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:378ee02950ef  # shared/src/commonMain/composeResources/values/strings.xml:181 string:about_follow_wallpaper
 i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:2bd88127821e  # shared/src/commonMain/composeResources/values/strings.xml:182 string:about_follow_photo
 i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:25a740bc1e4c  # shared/src/commonMain/composeResources/values/strings.xml:184 string:about_force_dynamic_color
