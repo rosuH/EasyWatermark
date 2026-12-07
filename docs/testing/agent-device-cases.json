@@ -55,10 +55,11 @@
       "setup": "editor",
       "verify": "export-one",
       "supported": {
-        "android": true,
+        "android": false,
         "ios": false
       },
       "reason": {
+        "android": "Duplicate: every Android editor setup already performs this ACTION_SEND share-in, and edge:editor-to-about@android#agent waits for the same Watermark preview; kept as L1 L1ProductUiTest.shareInSelectionOpensEditor and L2 ProductJourneys.tryEnterEditorViaShare / tryEnterEditorMultiShare.",
         "ios": "map.yaml ios.drive is none; ACTION_SEND share-in is Android-only."
       },
       "script": {
@@ -289,7 +290,10 @@
       "verify": "export-one",
       "supported": {
         "android": true,
-        "ios": true
+        "ios": false
+      },
+      "reason": {
+        "ios": "Duplicate of edge:export-system-share@ios#agent, whose script runs every step of this one before pressing Share; iOS has no file check here. Android stays supported for its file checks."
       },
       "script": {
         "android": "docs/testing/agent-device/scripts/export-save-success@android.json",
@@ -430,8 +434,12 @@
       "setup": "editor",
       "verify": "ui-only",
       "supported": {
-        "android": true,
-        "ios": true
+        "android": false,
+        "ios": false
+      },
+      "reason": {
+        "android": "Duplicate: edge:editor-clamp-drag@android#agent presses editorTool-tile and editorPanel-tile-mode-single before its drag; kept as L1 L1ProductUiTest.editorTabAndTileModeUpdatesConfig (asserts CLAMP).",
+        "ios": "Duplicate: edge:editor-clamp-drag@ios#agent runs every step of this script (Tile tool, Single, wait Single) before its drag; kept as L1 L1ProductUiTest.editorTabAndTileModeUpdatesConfig (asserts CLAMP)."
       },
       "script": {
         "android": "docs/testing/agent-device/scripts/editor-tile-mode-clamp@android.ad",
@@ -496,10 +504,11 @@
       "setup": "home",
       "verify": "ui-only",
       "supported": {
-        "android": true,
+        "android": false,
         "ios": false
       },
       "reason": {
+        "android": "Duplicate: edge:launch-to-gallery@android#agent toggles the same About switch with the same waits, then proves the effect (Use system picker); kept as L1 L1ProductUiTest.aboutInAppGalleryToggle.",
         "ios": "map.yaml ios.drive is none; in-app gallery preference is Android-only."
       },
       "script": {
@@ -521,8 +530,12 @@
       "setup": "editor",
       "verify": "ui-only",
       "supported": {
-        "android": true,
-        "ios": true
+        "android": false,
+        "ios": false
+      },
+      "reason": {
+        "android": "Duplicate of edge:editor-to-save-export-sheet@android#agent (identical script); kept as L1 L1ProductUiTest.exportFormatJpegPngSwitchesPrefs.",
+        "ios": "Duplicate of edge:editor-to-save-export-sheet@ios#agent (same script, which adds one wait for sharedComposeExportPrimary); kept as L1 L1ProductUiTest.exportFormatJpegPngSwitchesPrefs."
       },
       "script": {
         "android": "docs/testing/agent-device/scripts/export-format-jpeg-png@android.ad",
