@@ -148,6 +148,7 @@ CLEAN = {
     # A pending owner-decision ADR may cite ADRs deleted by the audit, and is not prose regrowth.
     "docs/adr/0041-reusable-sticker-asset-library.md": "# 0041\n\nRelated: ADR-0011, ADR-0042.\n",
     "docs/design/README.md": "# Design tokens\n",  # PROSE_DATA_FILES
+    "docs/release/9.9.9-release-notes.md": "notes\n",  # RELEASE_NOTES_RX
     "shared/src/commonMain/composeResources/values/strings.xml": STRINGS,
     "app/src/main/res/values/strings.xml": STRINGS,
     f"app/src/main/java/me/rosuh/easywatermark/platform/AndroidDynamicColorCapability.kt": "val x = CMonet.isDynamicColorAvailable()\n",

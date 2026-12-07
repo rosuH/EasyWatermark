@@ -458,8 +458,9 @@ PROSE_DATA_FILES = {
     "docs/design/README.md",  # tokens.json provenance, pinned by EwmDesignTokensTest
     "docs/design/icons/README.md",  # icon SVG sources + generator for EwmIcons
     "docs/design/sticker-pack/README.md",  # built-in sticker sources + regeneration steps
-    "docs/release/3.2.0-release-notes.md",  # GitHub Release body text
 }
+# GitHub Release body text; a new one lands with every release.
+RELEASE_NOTES_RX = re.compile(r"^docs/release/\d+\.\d+\.\d+-release-notes\.md$")
 # Owner decisions recorded after the 2026-12 prose audit; the owner chose to keep them (2026-12-07).
 # Their citations of deleted ADRs are left as written (docs-links-resolve skips them).
 OWNER_KEPT_ADRS = {
@@ -482,6 +483,7 @@ def _no_prose(repo: Repo):
         if any(f == m or f.startswith(m + "/") for m in SKILL_MIRRORS):
             out.append(Violation("no-agent-prose-regrowth", f, 0, f, "skill file"))
         elif (re.match(r"^(docs|eval)/.*\.md$", f, re.I) and f not in PROSE_DATA_FILES
+              and not RELEASE_NOTES_RX.match(f)
               and f not in OWNER_KEPT_ADRS):
             out.append(Violation("no-agent-prose-regrowth", f, 0, f, "markdown prose"))
     return out
