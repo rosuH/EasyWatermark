@@ -2,7 +2,7 @@
 
 Local only. Copy to `docs/testmap/runs/<timestamp>-<sha>-verify.md`. Do not commit the filled copy.
 
-Authority: historical ADR-0032 operating contract. Loop: `eval/README.md`. Pre-merge quality ring, **not** a GitHub required check.
+Pre-merge quality ring, **not** a GitHub required check.
 
 Agent may not recommend merge or ship without this file filled, human Confirm where required, and no blocking stability failure.
 

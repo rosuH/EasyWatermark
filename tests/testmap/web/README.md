@@ -38,7 +38,7 @@ Run settings keeps **Independent cases** as the default. Select **Continuous rou
 
 Start with Android **Edit watermark text** followed by **Change typeface / fill-stroke in Style**. The route prepares the editor once, keeps the same SDK session across both fragments and restores the saved state at the end. A failed or stopped route still restores its state. A route result is its own evidence; it does not mark either independent case as passed or provide Human Confirm.
 
-The initial supported fragments are deliberately bounded. Template CRUD, export-file verification, cancellation and recovery keep their existing isolated executors. They must not be concatenated by stripping setup and cleanup. See [ADR-0038](../../../docs/adr/0038-testmap-continuous-routes.md).
+The initial supported fragments are deliberately bounded. Template CRUD, export-file verification, cancellation and recovery keep their existing isolated executors. They must not be concatenated by stripping setup and cleanup.
 
 ## Files and contracts
 

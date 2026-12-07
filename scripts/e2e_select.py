@@ -530,7 +530,6 @@ def main(argv: list[str]) -> int:
         print("    drive:none on all platforms:")
         for eid in none_edges:
             print(f"      {eid}")
-    print("    walk protocol: docs/agents/e2e-walk.md")
 
     print("  Agent Device (not a second map; drive labels unchanged)")
     if report["agent"]:

@@ -18,12 +18,15 @@ longer match anything also fail, so the baseline only shrinks.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -35,7 +38,7 @@ BASELINE_REL = "scripts/repo_rules_baseline.txt"
 
 # Size budget for AGENTS.md in bytes. Lower it after pruning; never raise it
 # without moving content into a linked doc first.
-AGENTS_MD_MAX_BYTES = 6000
+AGENTS_MD_MAX_BYTES = 2000
 
 WALK_SKIP_DIRS = {
     ".git", ".gradle", ".kotlin", ".idea", "build", "node_modules", "__pycache__",
@@ -63,6 +66,7 @@ class Repo:
         self.root = root.resolve()
         self.is_git = (self.root / ".git").exists()
         self._text: dict[str, str | None] = {}
+        self.skips: dict[str, str] = {}  # rule id -> reason it could not run here
         self.files = self._list_files()
 
     def _list_files(self) -> list[str]:
@@ -163,7 +167,7 @@ def product_sources(repo: Repo, exts=r"\.(kt|swift)$"):
 
 @rule("no-viewinfo-androidview",
       "Do not reintroduce the retired `ViewInfo` type, `WaterMarkImageView` or an `AndroidView(` "
-      "renderer; the editor preview is the Compose two-layer overlay in shared/commonMain/ui (ADR-0033).")
+      "renderer; the editor preview is the Compose two-layer overlay in shared/commonMain/ui.")
 def _no_viewinfo(repo: Repo):
     return scan(repo, product_sources(repo), r"\bViewInfo\b|\bWaterMarkImageView\b|\bAndroidView\s*\(",
                 "no-viewinfo-androidview", strip_trailing=True)
@@ -186,7 +190,7 @@ def _no_common_datastore(repo: Repo):
 
 @rule("no-cmonet-in-compose",
       "`CMonet` is wallpaper Material You only: call it from the Android `DynamicColorCapability` "
-      "glue (app/.../platform, MyApp), never from shared code or Compose screens (ADR-0027).")
+      "glue (app/.../platform, MyApp), never from shared code or Compose screens.")
 def _no_cmonet(repo: Repo):
     files = [f for f in repo.select(r"\.kt$") if not is_test(f)
              and (f.startswith("shared/") or "/ui/" in f)
@@ -202,7 +206,7 @@ LAYOUT_DEF_FILES = {
 
 @rule("large-screen-via-helper",
       "Do not compare widths against the 800 dp breakpoint directly: use "
-      "`editorLayoutClass(widthDp)` and `usesLargeScreenDialog(layoutClass)` (ADR-0026).")
+      "`editorLayoutClass(widthDp)` and `usesLargeScreenDialog(layoutClass)` so every surface switches together.")
 def _large_screen(repo: Repo):
     files = [f for f in product_sources(repo) if f not in LAYOUT_DEF_FILES]
     rx = (r"(>=?|<=?)\s*800(\.0)?(f|\.dp)?\b|\b800(\.0)?(f|\.dp)?\s*(>=?|<=?)"
@@ -214,7 +218,7 @@ FONT_EXT = r"\.(ttf|otf|ttc|woff2?)$"
 
 
 @rule("no-bundled-watermark-fonts",
-      "Text watermarks use system-default fonts (ADR-0025): no font files in iOS, desktopMain, "
+      "Text watermarks use system-default fonts: no font files in iOS, desktopMain, "
       "desktopApp or composeResources; no Room seed DBs in composeResources (seeds stay in "
       "app assets / iosApp Resources/Seed / desktopMain resources/seed).")
 def _no_fonts(repo: Repo):
@@ -284,7 +288,7 @@ PR_WORKFLOW = ".github/workflows/pr_pre_check.yml"
 
 
 @rule("no-golden-strict-in-pr-ci",
-      "Do not set WATERMARK_GOLDEN_STRICT=true in PR CI (ADR-0010): strict goldens are pinned-host "
+      "Do not set WATERMARK_GOLDEN_STRICT=true in PR CI: strict goldens are pinned-host "
       "pixel hashes; run them locally with `WATERMARK_GOLDEN_STRICT=true ./gradlew :app:testDebugUnitTest`.")
 def _golden(repo: Repo):
     return scan(repo, [PR_WORKFLOW] if repo.text(PR_WORKFLOW) is not None else [],
@@ -300,7 +304,7 @@ REQUIRED_JOB_NAMES = (
 @rule("pr-ci-shape",
       "PR Checks must start on every PR (no `paths:`/`paths-ignore:` filter; docs-only PRs skip "
       "Gradle inside the jobs), keep the two required job names unchanged, and not package "
-      "Desktop installers (ADR-0031).")
+      "Desktop installers (unsigned packaging is slow and not a required check).")
 def _pr_ci_shape(repo: Repo):
     text = repo.text(PR_WORKFLOW)
     if text is None:
@@ -348,7 +352,7 @@ def _tracking(repo: Repo):
 
 
 @rule("no-coil-in-pipeline",
-      "Coil is for gallery/filmstrip/save thumbs, icon and theme seed only (ADR-0028): watermark "
+      "Coil is for gallery/filmstrip/save thumbs, icon and theme seed only: watermark "
       "preview and export decode stay on the render pipeline — no `coil` imports in render/, "
       "session/ or app utils/bitmap.")
 def _coil(repo: Repo):
@@ -440,49 +444,22 @@ def _store_outputs(repo: Repo):
 
 
 SKILL_MIRRORS = ("skills", ".claude/skills", ".agents/skills")
-SKILL_SKIP = {"__pycache__", ".DS_Store"}
+# Markdown under docs/ or eval/ that code reads as data (not agent instructions).
+PROSE_DATA_FILES = {
+    "eval/templates/verify.md",  # template filled by scripts/testmap_eval.py (TEMPLATE)
+}
 
 
-def _skill_tree(path: Path) -> dict[str, str]:
-    out = {}
-    for dirpath, dirnames, filenames in os.walk(path, followlinks=True):
-        dirnames[:] = [d for d in dirnames if d not in SKILL_SKIP]
-        for f in filenames:
-            if f in SKILL_SKIP or f.endswith(".pyc"):
-                continue
-            full = Path(dirpath) / f
-            rel = full.relative_to(path).as_posix()
-            try:
-                out[rel] = hashlib.sha1(full.read_bytes()).hexdigest()
-            except OSError:
-                out[rel] = "unreadable"
-    return out
-
-
-@rule("skills-mirrors-identical",
-      "A skill present in more than one of skills/, .claude/skills/, .agents/skills/ must be "
-      "byte-identical in each (symlinks resolved). Edit one copy and re-mirror it to the others.")
-def _skills(repo: Repo):
-    present: dict[str, list[str]] = {}
-    for m in SKILL_MIRRORS:
-        base = repo.root / m
-        if base.is_dir():
-            for name in sorted(os.listdir(base)):
-                if (base / name).is_dir():
-                    present.setdefault(name, []).append(m)
+@rule("no-agent-prose-regrowth",
+      "The 2026-12 ablation found skills and docs prose did not improve agent work; encode the "
+      "constraint as a rule in scripts/check_repo_rules.py or a test instead")
+def _no_prose(repo: Repo):
     out = []
-    for name, mirrors in sorted(present.items()):
-        if len(mirrors) < 2:
-            continue
-        trees = {m: _skill_tree(repo.root / m / name) for m in mirrors}
-        ref = trees[mirrors[0]]
-        for m in mirrors[1:]:
-            other = trees[m]
-            for rel in sorted(set(ref) | set(other)):
-                if ref.get(rel) != other.get(rel):
-                    out.append(Violation("skills-mirrors-identical", f"{m}/{name}/{rel}", 0,
-                                         f"{mirrors[0]}|{m}|{name}/{rel}",
-                                         f"differs from {mirrors[0]}/{name}/{rel}"))
+    for f in repo.files:
+        if any(f == m or f.startswith(m + "/") for m in SKILL_MIRRORS):
+            out.append(Violation("no-agent-prose-regrowth", f, 0, f, "skill file"))
+        elif re.match(r"^(docs|eval)/.*\.md$", f, re.I) and f not in PROSE_DATA_FILES:
+            out.append(Violation("no-agent-prose-regrowth", f, 0, f, "markdown prose"))
     return out
 
 
@@ -510,12 +487,15 @@ def _strip_code(line: str) -> str:
 
 
 @rule("docs-links-resolve",
-      "Relative markdown links and ADR-NNNN / docs/adr/NNNN references in AGENTS.md and docs/ "
-      "must resolve to an existing file or ADR; fix the path or drop the link.")
+      "Relative links in repository markdown (AGENTS.md, READMEs, ...) must resolve to an existing "
+      "file, and ADR-NNNN / docs/adr/NNNN citations must name an ADR that exists; fix the path, or "
+      "drop the link or citation and keep the reason in words.")
 def _docs_links(repo: Repo):
     adrs = {m.group(1) for f in repo.select(r"^docs/adr/\d{4}-")
             for m in [re.match(r"docs/adr/(\d{4})-", f)] if m}
-    files = [f for f in repo.files if f == "AGENTS.md" or (f.startswith("docs/") and f.endswith(".md"))]
+    files = [f for f in repo.files if f.lower().endswith(".md")
+             and not re.search(r"(^|/)node_modules/", f)
+             and not os.path.islink(repo.root / f)]
     out = []
     for f in files:
         in_fence = False
@@ -541,13 +521,13 @@ def _docs_links(repo: Repo):
             for m in ADR_REF_RX.finditer(raw):
                 num = m.group(1) or m.group(2)
                 if num not in adrs:
-                    out.append(Violation("docs-links-resolve", f, i, raw, f"no ADR {num} in docs/adr/"))
+                    out.append(Violation("docs-links-resolve", f, i, raw, f"no ADR {num} in docs/adr/; drop the citation"))
     return out
 
 
 @rule("agents-md-budget",
-      f"AGENTS.md must stay ≤ {AGENTS_MD_MAX_BYTES} bytes (move detail into linked docs; lower "
-      "AGENTS_MD_MAX_BYTES after pruning) and CLAUDE.md must be a symlink to AGENTS.md.")
+      f"AGENTS.md must stay ≤ {AGENTS_MD_MAX_BYTES} bytes (encode a constraint as a rule here or a "
+      "test instead of adding prose) and CLAUDE.md must be a symlink to AGENTS.md.")
 def _agents_budget(repo: Repo):
     out = []
     agents = repo.root / "AGENTS.md"
@@ -608,7 +588,7 @@ def _renderer_oracle(repo: Repo):
 
 
 @rule("photokit-fast-path-ios-only",
-      "`PreviewPurpose.SourceFastPath` is the iOS-only PhotoKit photo-layer slot (ADR-0029/0033): "
+      "`PreviewPurpose.SourceFastPath` is the iOS-only PhotoKit photo-layer slot under a matching overlay: "
       "commonMain declares and evicts it, iosMain fills it; never use it from app/, "
       "shared/androidMain, shared/desktopMain or desktopApp/.")
 def _fast_path(repo: Repo):
@@ -618,7 +598,7 @@ def _fast_path(repo: Repo):
 
 
 @rule("no-palette-no-livedata",
-      "Do not reintroduce `androidx.palette` (content theme seeds via ADR-0027) or `LiveData` "
+      "Do not reintroduce `androidx.palette` (the content editor theme has its own seed path) or `LiveData` "
       "(shared ViewModels expose `StateFlow`; KMP has no LiveData).")
 def _palette_livedata(repo: Repo):
     code = [f for f in repo.select(r"^(app|shared|desktopApp|cmonet)/src/.*\.kt$") if not is_test(f)]
@@ -637,7 +617,7 @@ LAUNCH_COLORSET = "iosApp/iosApp/Assets.xcassets/LaunchBackground.colorset/Conte
 @rule("ios-launch-screen",
       "iosApp Info.plist `UILaunchScreen` must be a dict with `UIColorName` = `LaunchBackground` "
       "(backed by Assets.xcassets/LaunchBackground.colorset) and no `UIImageName`: the iOS launch "
-      "fill matches the first screen, no icon (ADR-0032). No `UILaunchStoryboardName`.")
+      "fill matches the first screen, no icon. No `UILaunchStoryboardName`.")
 def _launch_screen(repo: Repo):
     def bad(detail):
         return Violation("ios-launch-screen", IOS_INFO_PLIST, 0, f"UILaunchScreen:{detail}", detail)
@@ -664,61 +644,147 @@ def _launch_screen(repo: Repo):
     return out
 
 
-ADR_INDEX = "docs/adr/README.md"
-ADR_STATUS_RX = re.compile(
-    r"\b(Accepted|Proposed|Implemented|Superseded|Deprecated|Rejected|Resolved|Withdrawn)\b")
-
-
-def _status_word(text: str) -> str | None:
-    m = ADR_STATUS_RX.search(text.replace("*", ""))
-    return m.group(1) if m else None
-
-
-@rule("adr-index-in-sync",
-      "Every docs/adr/NNNN-*.md must have a row in docs/adr/README.md (rows linking a missing ADR "
-      "fail docs-links-resolve); the first status word in the README row (Accepted/Proposed/Implemented/...) "
-      "must equal the first status word on the ADR's own `Status:` line.")
-def _adr_index(repo: Repo):
-    adrs = sorted(f for f in repo.select(r"^docs/adr/\d{4}-[^/]*\.md$"))
-    if not adrs:
-        return []
-    if repo.text(ADR_INDEX) is None:
-        return [Violation("adr-index-in-sync", ADR_INDEX, 0, "missing", "ADR index missing")]
-    out = []
-    rows: dict[str, tuple[int, str, str | None]] = {}
-    for i, line in enumerate(repo.lines(ADR_INDEX), 1):
-        if not line.lstrip().startswith("|"):
-            continue
-        m = re.search(r"\]\(\s*(?:\./)?(\d{4}-[^)\s]*\.md)\s*\)", line)
-        if not m:
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        rows[m.group(1)] = (i, line, _status_word(cells[-1]) if len(cells) >= 3 else None)
-    for f in adrs:
-        name = f.rsplit("/", 1)[1]
-        if name not in rows:
-            out.append(Violation("adr-index-in-sync", ADR_INDEX, 0, f"missing-row:{name}",
-                                 f"{name} has no row in {ADR_INDEX}"))
-            continue
-        i, line, readme_status = rows[name]
-        status_line = next((l for l in repo.lines(f)[:12] if re.search(r"\bStatus\b", l)), None)
-        adr_status = _status_word(status_line.split("Status", 1)[1]) if status_line else None
-        if adr_status is None:
-            out.append(Violation("adr-index-in-sync", f, 0, f"no-status:{name}",
-                                 "no recognizable `Status:` line in the first 12 lines"))
-        elif readme_status != adr_status:
-            out.append(Violation("adr-index-in-sync", ADR_INDEX, i, line,
-                                 f"README says {readme_status}, {name} says {adr_status}"))
-    return out
-
-
 @rule("no-dorny-actions",
       "Do not use `dorny/*` GitHub Actions (e.g. dorny/paths-filter): they download from "
-      "codeload at job setup and intermittently fail required checks (ADR-0031). Classify paths "
+      "codeload at job setup and intermittently fail required checks. Classify paths "
       "with `git diff --name-only` inside the job instead.")
 def _dorny(repo: Repo):
     files = repo.select(r"^\.github/(workflows|actions)/.*\.ya?ml$")
     return scan(repo, files, r"^\s*-?\s*uses:\s*['\"]?dorny/", "no-dorny-actions")
+
+
+def _step_run_block(text: str, step_id: str) -> str | None:
+    """Return the dedented `run: |` script of the workflow step whose `id:` is step_id."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if not re.match(r"^\s*id:\s*['\"]?" + re.escape(step_id) + r"['\"]?\s*$", line):
+            continue
+        # Step body starts at the `- ` line before the id; search both directions within the step.
+        start = i
+        while start > 0 and not re.match(r"^\s*-\s", lines[start]):
+            start -= 1
+        step_indent = len(lines[start]) - len(lines[start].lstrip())
+        j = start + 1
+        while j < len(lines):
+            cur = lines[j]
+            ind = len(cur) - len(cur.lstrip())
+            if cur.strip() and ind <= step_indent:
+                break
+            m = re.match(r"^(\s*)run:\s*\|[-+]?\s*$", cur)
+            if m:
+                run_indent = len(m.group(1))
+                body = []
+                k = j + 1
+                while k < len(lines):
+                    b = lines[k]
+                    if b.strip() and len(b) - len(b.lstrip()) <= run_indent:
+                        break
+                    body.append(b)
+                    k += 1
+                while body and not body[-1].strip():
+                    body.pop()
+                pad = min((len(b) - len(b.lstrip()) for b in body if b.strip()), default=0)
+                return "\n".join(b[pad:] for b in body) + "\n"
+            j += 1
+        return None
+    return None
+
+
+CLASSIFY_CASES = (
+    # (name, must_be_product)
+    ("unresolvable BASE_SHA", True),
+    ("unresolvable HEAD_SHA (git diff fails after the base resolves)", True),
+    ("docs-only diff", False),
+    ("Kotlin change", True),
+    ("product file renamed to *.md", True),
+)
+
+
+@functools.lru_cache(maxsize=8)
+def run_classify_cases(script: str) -> tuple[tuple[str, str], ...]:
+    """Execute the classify script in throwaway git repos. Returns (case, problem) failures."""
+    failures = []
+    git_env = {
+        **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+
+    def git(cwd, *args):
+        return subprocess.run(["git", "-C", str(cwd), *args], env=git_env, check=True,
+                              capture_output=True).stdout.decode().strip()
+
+    for name, must_product in CLASSIFY_CASES:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            git(repo, "init", "-q")
+            (repo / "README.md").write_text("readme\n", encoding="utf-8")
+            (repo / "app").mkdir()
+            (repo / "app" / "Main.kt").write_text("fun main() {}\n" * 20, encoding="utf-8")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "base")
+            base = git(repo, "rev-parse", "HEAD")
+            if name == "docs-only diff" or name.startswith("unresolvable"):
+                (repo / "README.md").write_text("readme v2\n", encoding="utf-8")
+            elif name == "Kotlin change":
+                (repo / "app" / "Main.kt").write_text("fun main() { }\n" * 20, encoding="utf-8")
+            else:  # rename a product file to *.md, content unchanged (100% similarity)
+                git(repo, "mv", "app/Main.kt", "app/Main.md")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "head")
+            head = git(repo, "rev-parse", "HEAD")
+            # A remote that has no such object, so a fetch cannot rescue a bad SHA.
+            git(repo, "remote", "add", "origin", str(repo))
+            if name == "unresolvable BASE_SHA":
+                base = "0" * 39 + "1"
+            elif name.startswith("unresolvable HEAD_SHA"):
+                head = "0" * 39 + "2"
+            out_file = Path(tmp) / "github_output"
+            out_file.write_text("", encoding="utf-8")
+            script_file = Path(tmp) / "classify.sh"
+            script_file.write_text(script, encoding="utf-8")
+            env = {**git_env, "EVENT_NAME": "pull_request", "BASE_SHA": base, "HEAD_SHA": head,
+                   "GITHUB_OUTPUT": str(out_file)}
+            try:
+                proc = subprocess.run(["bash", str(script_file)], cwd=repo, env=env,
+                                      capture_output=True, timeout=60)
+            except subprocess.TimeoutExpired:
+                failures.append((name, "script timed out"))
+                continue
+            values = re.findall(r"^product=(\S*)\s*$", out_file.read_text(encoding="utf-8"), re.M)
+            last = values[-1] if values else None
+            if must_product:
+                if proc.returncode == 0 and last != "true":
+                    failures.append((name, f"exit 0 with product={last} (must be product=true or a "
+                                           "non-zero exit)"))
+            elif proc.returncode != 0 or last != "false":
+                failures.append((name, f"exit {proc.returncode} with product={last} (must be "
+                                       "exit 0 and product=false)"))
+    return tuple(failures)
+
+
+@rule("pr-classifier-fails-closed",
+      "The `classify` step in .github/workflows/pr_pre_check.yml must fail closed: when `git diff` "
+      "cannot list the PR's files it must emit product=true (or exit non-zero), docs-only diffs "
+      "give product=false, and a product file renamed to *.md still counts as product. Capture "
+      "`git diff --no-renames --name-only` into a variable with its exit status checked instead "
+      "of reading it through process substitution.")
+def _classifier(repo: Repo):
+    text = repo.text(PR_WORKFLOW)
+    if text is None:
+        return [Violation("pr-classifier-fails-closed", PR_WORKFLOW, 0, "missing", "workflow file missing")]
+    script = _step_run_block(text, "classify")
+    if script is None:
+        return [Violation("pr-classifier-fails-closed", PR_WORKFLOW, 0, "no-classify-step",
+                          "no step with `id: classify` and a `run: |` block")]
+    if shutil.which("bash") is None or shutil.which("git") is None:
+        repo.skips["pr-classifier-fails-closed"] = "bash or git not on PATH; classify script not executed"
+        return []
+    return [Violation("pr-classifier-fails-closed", PR_WORKFLOW, 0, f"case:{name}", f"{name}: {problem}")
+            for name, problem in run_classify_cases(script)]
 
 
 # --------------------------------------------------------------------------- runner
@@ -760,6 +826,8 @@ def run(root: Path, out=sys.stdout, use_baseline=True) -> tuple[int, dict[str, l
                 loc = f"{v.path}:{v.line}" if v.line else v.path
                 extra = f" ({v.detail})" if v.detail else ""
                 print(f"  {loc}: [{rid}]{extra} {v.text.strip()[:160]}", file=out)
+        elif rid in repo.skips:
+            print(f"SKIP {rid}: {repo.skips[rid]}", file=out)
         else:
             note = f" ({baselined} baselined in {BASELINE_REL})" if baselined else ""
             print(f"PASS {rid}{note}", file=out)

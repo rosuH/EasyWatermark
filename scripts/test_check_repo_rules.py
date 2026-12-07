@@ -21,11 +21,55 @@ import check_repo_rules as rules  # noqa: E402
 
 PKG = "kotlin/me/rosuh/easywatermark"
 STRINGS = '<resources>\n    <string name="ok">OK</string>\n</resources>\n'
+CLASSIFY_FIXED = """          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "product=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git cat-file -e "${BASE_SHA}^{commit}"; then
+            git fetch --no-tags --prune --depth=1 origin "$BASE_SHA"
+          fi
+          if ! changed="$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA")"; then
+            echo "product=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          product=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            if [[ "$f" == *.md || "$f" == fastlane/* ]]; then
+              continue
+            fi
+            product=true
+            break
+          done <<< "$changed"
+          echo "product=$product" >> "$GITHUB_OUTPUT"
+"""
+# The pre-fix shape: process substitution hides a failing git diff, and rename detection
+# reports only the new *.md path.
+CLASSIFY_OLD_READ = """          product=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            if [[ "$f" == *.md || "$f" == fastlane/* ]]; then
+              continue
+            fi
+            product=true
+            break
+          done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+"""
 WORKFLOW = """name: PR Checks
 on:
   pull_request:
     branches: [master]
 jobs:
+  classify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Classify product vs docs-only
+        id: classify
+        env:
+          BASE_SHA: x
+        run: |
+""" + CLASSIFY_FIXED + """
   build:
     name: Compile + migration safety net (assembleDebug, :shared:desktopTest, app unit tests)
     runs-on: ubuntu-latest
@@ -57,9 +101,10 @@ MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/androi
 """
 
 CLEAN = {
-    "AGENTS.md": "# Agents\n\nSee [ADR](docs/adr/0001-first.md) and ADR-0001.\n",
-    "docs/adr/0001-first.md": "# ADR 0001\n\n**Status:** Accepted (2026-01-01)\n\nBack to [agents](../../AGENTS.md).\n",
-    "docs/adr/README.md": "# ADRs\n\n| # | Title | Status |\n|---|---|---|\n| [0001](0001-first.md) | First | **Accepted** |\n",
+    "AGENTS.md": "# Agents\n\nSee [readme](README.md).\n",
+    "README.md": "# App\n\nBack to [agents](AGENTS.md).\n",
+    "eval/templates/verify.md": "# Verification report\n",  # code-read template, allowed
+    "docs/testmap/map.yaml": "nodes: []\n",
     "iosApp/iosApp/Info.plist": PLIST,
     "iosApp/iosApp/Assets.xcassets/LaunchBackground.colorset/Contents.json": "{}\n",
     "app/src/main/AndroidManifest.xml": MANIFEST,
@@ -94,9 +139,6 @@ CLEAN = {
     "app/src/main/res/values/strings.xml": STRINGS,
     f"app/src/main/java/me/rosuh/easywatermark/platform/AndroidDynamicColorCapability.kt": "val x = CMonet.isDynamicColorAvailable()\n",
     "scripts/testmap_console.py": 'if path == "/api/confirm":\n    pass\n',
-    "skills/foo/SKILL.md": "# foo\n",
-    ".claude/skills/foo/SKILL.md": "# foo\n",
-    ".agents/skills/foo/SKILL.md": "# foo\n",
 }
 
 
@@ -203,14 +245,19 @@ NEGATIVE = [
     ("confirm-endpoint-human-only", seed(".argent/flows/confirm.yaml", "- curl -X POST localhost/api/confirm\n")),
     ("store-outputs-untracked", _track_output),
     ("store-outputs-untracked", _unignore),
-    ("skills-mirrors-identical", seed(".claude/skills/foo/SKILL.md", "# foo edited\n")),
-    ("skills-mirrors-identical", seed(".agents/skills/foo/extra.md", "only here\n")),
+    ("no-agent-prose-regrowth", seed("skills/foo/SKILL.md", "# foo\n")),
+    ("no-agent-prose-regrowth", seed(".claude/skills/foo/scripts/run.py", "print(1)\n")),
+    ("no-agent-prose-regrowth", seed(".agents/skills/foo/SKILL.md", "# foo\n")),
+    ("no-agent-prose-regrowth", seed("docs/adr/0041-new-fork.md", "# ADR 0041\n")),
+    ("no-agent-prose-regrowth", seed("docs/CONTEXT.md", "# Context\n")),
+    ("no-agent-prose-regrowth", seed("eval/README.md", "# Eval\n")),
     ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/Fade.kt", "fadeIn(tween(300))\n")),
     ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/compose/Size.kt",
                            "val s = tween<IntSize>(durationMillis = 220, easing = Linear)\n")),
     ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/Delay.kt", "val d = motionDurationMs(policy, 120)\n")),
-    ("docs-links-resolve", seed("docs/guide.md", "See [missing](./nope.md).\n")),
-    ("docs-links-resolve", seed("docs/guide.md", "Per ADR-0099 we do this.\n")),
+    ("docs-links-resolve", seed("README.md", "See [missing](./nope.md).\n")),
+    ("docs-links-resolve", seed("iosApp/README.md", "See [adr](../docs/adr/0029-x.md).\n")),
+    ("docs-links-resolve", seed("AGENTS.md", "Per ADR-0099 we do this.\n")),
     ("agents-md-budget", seed("AGENTS.md", "x" * (rules.AGENTS_MD_MAX_BYTES + 1))),
     ("agents-md-budget", _claude_not_symlink),
     ("gradle-workers-cap", seed("gradle.properties", "org.gradle.parallel=true\n")),
@@ -240,8 +287,19 @@ NEGATIVE = [
                                    "\t\t<key>UIImageName</key>\n\t\t<string>LaunchIcon</string>\n\t</dict>\n</dict>")),
     ("ios-launch-screen", _replace("iosApp/iosApp/Info.plist",
                                    "\t\t<key>UIColorName</key>\n\t\t<string>LaunchBackground</string>\n", "")),
-    ("adr-index-in-sync", seed("docs/adr/0002-second.md", "# ADR 0002\n\n**Status:** Proposed\n")),
-    ("adr-index-in-sync", _replace("docs/adr/README.md", "**Accepted**", "**Proposed**")),
+    ("pr-classifier-fails-closed", _replace(".github/workflows/pr_pre_check.yml",
+                                            CLASSIFY_FIXED[CLASSIFY_FIXED.index("          if ! changed"):],
+                                            CLASSIFY_OLD_READ
+                                            + '          echo "product=$product" >> "$GITHUB_OUTPUT"\n')),
+    ("pr-classifier-fails-closed", _replace(".github/workflows/pr_pre_check.yml",
+                                            "git diff --no-renames --name-only", "git diff --name-only")),
+    ("pr-classifier-fails-closed", _replace(".github/workflows/pr_pre_check.yml",
+                                            '          if ! changed="$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA")"; then\n'
+                                            '            echo "product=true" >> "$GITHUB_OUTPUT"\n'
+                                            '            exit 0\n'
+                                            '          fi\n',
+                                            '          changed="$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA" || true)"\n')),
+    ("pr-classifier-fails-closed", _replace(".github/workflows/pr_pre_check.yml", "id: classify", "id: paths")),
     ("no-dorny-actions", _append(".github/workflows/repo_rules.yml", "      - uses: dorny/paths-filter@v3\n")),
 ]
 
@@ -294,6 +352,24 @@ def main():
         failed, _, output = check(root)
         if failed:
             failures.append(f"baseline key should survive line shifts:\n{output}")
+
+        # No bash/git: the classifier rule prints a visible SKIP instead of passing silently.
+        real_which = rules.shutil.which
+        rules.shutil.which = lambda name: None if name == "bash" else real_which(name)
+        try:
+            failed, _, output = check(clean)
+        finally:
+            rules.shutil.which = real_which
+        if failed or "SKIP pr-classifier-fails-closed:" not in output:
+            failures.append(f"missing bash should SKIP the classifier rule visibly:\n{output}")
+
+    # The live workflow's classify step passes every case.
+    live = (Path(__file__).resolve().parents[1] / rules.PR_WORKFLOW).read_text(encoding="utf-8")
+    script = rules._step_run_block(live, "classify")
+    if script is None:
+        failures.append("live pr_pre_check.yml has no classify run block")
+    elif rules.run_classify_cases(script):
+        failures.append(f"live classify step fails: {rules.run_classify_cases(script)}")
 
     assert not failures, "\n\n".join(failures)
     print(f"PASS: clean fixture + {len(NEGATIVE)} seeded violations across "
