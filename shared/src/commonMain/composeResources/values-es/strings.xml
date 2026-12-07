@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- S-i18n-1: product UI catalog for Compose Multiplatform (Weblate path). -->
-<!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
-<resources>
+<!-- S-i18n-1: product UI catalog for Compose Multiplatform (Weblate path). --><!-- Agents: edit default values/strings.xml only; other locales via Weblate. --><resources>
     <string name="app_name">Marca de agua fácil</string>
     <string name="action_pick">Elegir imágenes</string>
     <string name="action_save">Guardar</string>
@@ -83,8 +81,8 @@
     <string name="copy">Copiar registros (logs)</string>
     <string name="turn_off_recovery_mode">Desactivar el modo de recuperación</string>
     <string name="recovery_mode_tips">La app se cerró inesperadamente varias veces seguidas y ahora está en modo de recuperación.</string>
-    <string name="tips_use_this_template">¿Utilizar esta plantilla\?</string>
-    <string name="tips_delete_template">¿Borrar la entrada\?</string>
+    <string name="tips_use_this_template">¿Utilizar esta plantilla?</string>
+    <string name="tips_delete_template">¿Borrar la entrada?</string>
     <string name="tips_database_init_error">El inicio de la base de datos ha fallado.</string>
     <string name="title_tile_mode">Modo de baldosas</string>
     <string name="tile_mode_title_repeat">Repetir</string>
