@@ -765,8 +765,10 @@ private fun EditorRail(
     Column(
         Modifier
             .fillMaxHeight()
-            .width(editorFilmstripHeight())
+            // The inset first, then the width: the rail grows by the start inset (a cutout, a
+            // 3-button bar in landscape) and its strip keeps the designed width.
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+            .width(editorFilmstripHeight())
             .testTag(EditorTestTags.Rail),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
