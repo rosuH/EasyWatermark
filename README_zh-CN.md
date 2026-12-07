@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <a href="https://apps.apple.com/app/id6806811093"><img src="static/app-store-badge_cn.png" alt="在 App Store 下载" height="64"></a>
+  <a href="https://apps.apple.com/app/id6806811093?ppid=63758788-fefa-48c2-90c4-945f1db35855"><img src="static/app-store-badge_cn.png" alt="在 App Store 下载" height="64"></a>
   <a href="https://play.google.com/store/apps/details?id=me.rosuh.easywatermark"><img src="static/google-play-badge_cn.png" alt="Google Play 下载" height="64"></a>
   <a href="https://github.com/rosuH/EasyWatermark/releases"><img src="static/github-release-badge_cn.png" alt="在 GitHub 下载" height="64"></a>
 </p>
@@ -72,7 +72,7 @@ Android 10 及以上只需选图，不必再要其他运行时权限。Android 9
 
 | 渠道 | 说明 |
 |---|---|
-| [App Store](https://apps.apple.com/app/id6806811093) | iOS |
+| [App Store](https://apps.apple.com/app/id6806811093?ppid=63758788-fefa-48c2-90c4-945f1db35855) | iOS |
 | [Google Play](https://play.google.com/store/apps/details?id=me.rosuh.easywatermark) | 付费版，代码一致，用于支持后续开发 |
 | [GitHub Releases](https://github.com/rosuH/EasyWatermark/releases) | 最新 APK |
 | [F-Droid](https://f-droid.org/packages/me.rosuh.easywatermark/) | 免费，可复现的 Android 构建 |
@@ -91,12 +91,7 @@ Android 10 及以上只需选图，不必再要其他运行时权限。Android 9
 
 - 界面由 [@tovi](https://www.figma.com/@tovi) 设计。UI 及相关设计资源的权利归他所有，未经许可请勿使用。
 
-**图标**
-
-- [Phosphor Icons](https://phosphoricons.com/) — 选用 Regular 字重，作为 Compose 矢量资源内置。完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-
 **第三方库**
 
 - [Coil](https://github.com/coil-kt/coil) — 图库、胶片条等界面缩略图
 - [Material Components for Android](https://github.com/material-components/material-components-android)
-- [ColorPickerView](https://github.com/skydoves/ColorPickerView) — Android 自定义取色对话框

@@ -1,20 +1,21 @@
 context platform=ios
 # ponytail: coordinates target the 402x874 QA simulator; use AX geometry for other layouts.
+# UI refresh 4-Z: the phone shell moved the stage; re-measure 232 410 on the device before trusting a run.
 open me.rosuh.easywatermark.ios
 press id="store-seed-editor"
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible" 90000
+wait "id=\"sharedComposeSaveButton\" visible" 90000
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
-press id="editorTab-1"
+press id="editorTool-tile"
 wait id="editorControl-TileMode"
-press label="Single"
+press id="editorPanel-tile-mode-single"
 wait label="Single"
 press 232 410
 wait id="previewWatermarkTarget" 10000
 gesture pan 232 410 80 40 500
 wait id="previewWatermarkTarget" 10000
 wait 500
-wait "id=\"sharedComposeSaveButton\" label=\"Save\" visible"
+wait "id=\"sharedComposeSaveButton\" visible"
 wait absent id="aboutBack" 5000
 wait absent id="openSourceBack" 5000
 close

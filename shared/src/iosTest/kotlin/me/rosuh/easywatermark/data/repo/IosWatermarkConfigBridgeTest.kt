@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.toPixelMap
 import kotlinx.coroutines.runBlocking
 import me.rosuh.easywatermark.data.datastore.createWaterMarkDataStore
 import me.rosuh.easywatermark.data.model.MediaRef
+import me.rosuh.easywatermark.data.model.Sticker
+import me.rosuh.easywatermark.data.model.StickerCatalog
 import me.rosuh.easywatermark.data.model.TextPaintStyle
 import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.WatermarkMode
@@ -228,7 +230,7 @@ class IosWatermarkConfigBridgeTest {
 
     /**
  * Persist picked icon bytes (Option A) and prove the full durable-icon contract on the iOS * runtime: empty-store defaults → write copies bytes to an app-private path + flips mode to Image →
- * the bytes read back identically → replacement stores new bytes AND cleans up the prior owned file.
+ * the bytes read back identically → replacement stores new bytes and keeps the prior owned file.
      */
     @Test
     fun bridge_icon_persistence_roundtrip_and_replacement_cleanup() = runBlocking {
@@ -264,9 +266,9 @@ class IosWatermarkConfigBridgeTest {
             IosIconPersistence.readIconBytes(ref2).contentEquals(second),
             "replacement bytes must read back from the new path",
         )
-        assertFalse(
+        assertTrue(
             NSFileManager.defaultManager.fileExistsAtPath(ref1.value),
-            "the prior helper-owned icon file must be cleaned up on replacement",
+            "the prior helper-owned icon file stays so the sticker library can keep it",
         )
     }
 
@@ -337,5 +339,127 @@ class IosWatermarkConfigBridgeTest {
         assertEquals(WatermarkMode.Image, b.currentMarkMode(), "mode must be Image after setIconFromBytes")
         val read = b.currentIconBytes()
         assertTrue(read != null && read.contentEquals(bytes), "currentIconBytes must return the persisted icon bytes")
+    }
+
+    @Test
+    fun iconPersistence_rotated_device_and_simulator_containers_resolve_read_and_delete() {
+        val payload = byteArrayOf(11, 22, 33, 44, 55, 66, 77)
+        val ownedPath = IosIconPersistence.writeIconBytes(payload)
+        val fileName = ownedPath.substringAfterLast(IosIconPersistence.ICON_FILE_PREFIX)
+        assertTrue(fileName.isNotEmpty(), "generated icon path must include UUID suffix")
+
+        val deviceRotatedPath =
+            "/var/mobile/Containers/Data/Application/OLD-UUID/Documents/watermark_icons/icon_$fileName"
+        val simulatorRotatedPath =
+            "/Users/tester/Library/Developer/CoreSimulator/Devices/DEV-1/data/Containers/Data/Application/OLD-UUID/Documents/watermark_icons/icon_$fileName"
+
+        assertEquals(
+            ownedPath,
+            IosIconPersistence.resolveOwnedPath(deviceRotatedPath),
+            "device rotated container path must relocate to current Documents path",
+        )
+        assertEquals(
+            ownedPath,
+            IosIconPersistence.resolveOwnedPath(simulatorRotatedPath),
+            "simulator rotated container path must relocate to current Documents path",
+        )
+        assertTrue(IosIconPersistence.isOwned(deviceRotatedPath))
+        assertTrue(IosIconPersistence.isOwned(simulatorRotatedPath))
+        assertTrue(IosIconPersistence.canReadIcon(MediaRef(deviceRotatedPath)))
+        assertTrue(IosIconPersistence.canReadIcon(MediaRef(simulatorRotatedPath)))
+        assertTrue(IosIconPersistence.readIconBytes(MediaRef(deviceRotatedPath)).contentEquals(payload))
+        assertTrue(IosIconPersistence.readIconBytes(MediaRef(simulatorRotatedPath)).contentEquals(payload))
+
+        // Deleting via rotated container path removes the relocated file in current container.
+        IosIconPersistence.deleteIfOwned(deviceRotatedPath)
+        assertFalse(NSFileManager.defaultManager.fileExistsAtPath(ownedPath))
+        assertFalse(IosIconPersistence.canReadIcon(MediaRef(simulatorRotatedPath)))
+    }
+
+    @Test
+    fun iconPersistence_rotated_container_rejects_traversal_nested_empty_and_foreign() {
+        val ownedPath = IosIconPersistence.writeIconBytes(byteArrayOf(4, 5, 6))
+        try {
+            val rotatedPrefix =
+                "/var/mobile/Containers/Data/Application/OLD-UUID/Documents/watermark_icons/icon_"
+            val simPrefix =
+                "/Users/tester/Library/Developer/CoreSimulator/Devices/DEV-1/data/Containers/Data/Application/OLD-UUID/Documents/watermark_icons/icon_"
+
+            val rejected = listOf(
+                rotatedPrefix + "../secret",
+                rotatedPrefix + "x/foreign",
+                rotatedPrefix,
+                rotatedPrefix + "..",
+                rotatedPrefix + ".",
+                rotatedPrefix + "a..b",
+                simPrefix + "../secret",
+                simPrefix + "x/foreign",
+                simPrefix,
+                "/var/mobile/Containers/Data/Application//Documents/watermark_icons/icon_foo",
+                "/var/mobile/Containers/Data/Application/A/B/Documents/watermark_icons/icon_foo",
+                "/var/mobile/Containers/Data/Application/../Documents/watermark_icons/icon_foo",
+                "var/mobile/Containers/Data/Application/OLD-UUID/Documents/watermark_icons/icon_foo",
+                "/tmp/watermark_icons/icon_foo",
+                "",
+                "   ",
+            )
+            rejected.forEach { candidate ->
+                assertNull(
+                    IosIconPersistence.resolveOwnedPath(candidate),
+                    "resolveOwnedPath must reject '$candidate'",
+                )
+                assertFalse(
+                    IosIconPersistence.isOwned(candidate),
+                    "isOwned must reject '$candidate'",
+                )
+                IosIconPersistence.deleteIfOwned(candidate)
+            }
+            assertTrue(
+                NSFileManager.defaultManager.fileExistsAtPath(ownedPath),
+                "deleteIfOwned on rejected paths must leave real owned icon intact",
+            )
+        } finally {
+            IosIconPersistence.deleteIfOwned(ownedPath)
+        }
+    }
+
+    @Test
+    fun iconPersistence_missing_or_blank_rotated_icon_reports_unreadable_and_throws() {
+        val missingRotated = MediaRef(
+            "/var/mobile/Containers/Data/Application/OLD-UUID/Documents/watermark_icons/icon_missing_${NSUUID().UUIDString()}",
+        )
+        assertFalse(IosIconPersistence.canReadIcon(missingRotated))
+        assertFalse(IosIconPersistence.canReadIcon(MediaRef.Empty))
+        assertFalse(IosIconPersistence.canReadIcon(MediaRef("   ")))
+        assertFailsWith<IllegalStateException> {
+            IosIconPersistence.readIconBytes(missingRotated)
+        }
+    }
+
+    @Test
+    fun iconPersistence_loadStickers_relocates_rotated_container_entries() {
+        val previousCatalog = IosIconPersistence.readCatalogText()
+        val ownedPath = IosIconPersistence.writeIconBytes(byteArrayOf(7, 8, 9, 10))
+        try {
+            val fileName = ownedPath.substringAfterLast(IosIconPersistence.ICON_FILE_PREFIX)
+            val rotatedPath =
+                "/var/mobile/Containers/Data/Application/OLD-UUID/Documents/watermark_icons/icon_$fileName"
+            val encoded = StickerCatalog.encode(
+                listOf(Sticker(id = "sticker-reloc-1", icon = MediaRef(rotatedPath))),
+            )
+            IosIconPersistence.writeCatalogText(encoded)
+
+            val loaded = IosIconPersistence.loadStickers()
+            assertEquals(1, loaded.size)
+            assertEquals("sticker-reloc-1", loaded.single().id)
+            assertEquals(ownedPath, loaded.single().icon.value)
+
+            // loadStickers() also self-heals persisted catalog contents on disk.
+            val healedOnDisk = StickerCatalog.decode(IosIconPersistence.readCatalogText())
+            assertEquals(listOf(Sticker(id = "sticker-reloc-1", icon = MediaRef(ownedPath))), healedOnDisk)
+        } finally {
+            IosIconPersistence.writeCatalogText(previousCatalog)
+            IosIconPersistence.deleteIfOwned(ownedPath)
+        }
     }
 }

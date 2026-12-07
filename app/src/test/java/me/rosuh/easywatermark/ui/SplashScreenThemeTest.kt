@@ -13,7 +13,10 @@ import org.robolectric.annotation.Config
 
 /**
  * Android launch is Theme.MyApp (2.x). No core-splashscreen inflate.
- * Starting window / API 31+ OS splash fill stays olive `#262611`.
+ * Starting window / API 31+ OS splash fill is the dark `stage` token `#151515` under either
+ * system mode — the colour the first Compose frame (Launch, always dark; ADR-0042-D3 as amended)
+ * paints (ADR-0042-D2, ADR-0032-A1). The shared NativeLaunchFillTest pins the resource values to
+ * docs/design/tokens.json.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], application = Application::class)
@@ -31,13 +34,13 @@ class SplashScreenThemeTest {
     }
 
     @Test
-    fun productTheme_windowBackgroundIsOliveLaunchFill() {
+    fun productTheme_windowBackgroundIsStageLaunchFill() {
         val app = RuntimeEnvironment.getApplication()
         val themed = ContextThemeWrapper(app, R.style.Theme_MyApp)
         val ta = themed.obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground))
         try {
             assertEquals(
-                "windowBackground must stay the olive launch fill",
+                "windowBackground must be the stage launch fill",
                 R.color.splash_screen_background,
                 ta.getResourceId(0, 0),
             )
@@ -47,8 +50,46 @@ class SplashScreenThemeTest {
     }
 
     @Test
+    fun launchFill_resolvesToDarkStage_underALightSystem() {
+        val app = RuntimeEnvironment.getApplication()
+        assertEquals(
+            "splash_screen_background must equal the dark stage token under a light system too",
+            0xFF151515.toInt(),
+            app.getColor(R.color.splash_screen_background),
+        )
+        assertEquals(false, app.resources.getBoolean(R.bool.launch_light_status_bar))
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun launchFill_resolvesToDarkStage_atNight() {
+        val app = RuntimeEnvironment.getApplication()
+        assertEquals(
+            "splash_screen_background must equal the dark stage token at night",
+            0xFF151515.toInt(),
+            app.getColor(R.color.splash_screen_background),
+        )
+        assertEquals(false, app.resources.getBoolean(R.bool.launch_light_status_bar))
+    }
+
+    @Test
+    fun startingWindow_statusBarIconsFollowTheFill() {
+        val app = RuntimeEnvironment.getApplication()
+        val themed = ContextThemeWrapper(app, R.style.Theme_MyApp)
+        val ta = themed.obtainStyledAttributes(
+            intArrayOf(android.R.attr.statusBarColor, android.R.attr.windowLightStatusBar),
+        )
+        try {
+            assertEquals(app.getColor(R.color.splash_screen_background), ta.getColor(0, 0))
+            assertEquals("light icons on the dark fill", false, ta.getBoolean(1, true))
+        } finally {
+            ta.recycle()
+        }
+    }
+
+    @Test
     @Config(sdk = [31])
-    fun api31_osSplashBackgroundIsOlive() {
+    fun api31_osSplashBackgroundIsStage() {
         val app = RuntimeEnvironment.getApplication()
         val themed = ContextThemeWrapper(app, R.style.Theme_MyApp)
         val ta = themed.obtainStyledAttributes(
@@ -56,7 +97,7 @@ class SplashScreenThemeTest {
         )
         try {
             assertEquals(
-                "windowSplashScreenBackground must stay the olive launch fill",
+                "windowSplashScreenBackground must be the stage launch fill",
                 R.color.splash_screen_background,
                 ta.getResourceId(0, 0),
             )

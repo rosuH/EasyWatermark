@@ -1,5 +1,9 @@
 package me.rosuh.easywatermark.desktop
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -21,6 +25,8 @@ import me.rosuh.easywatermark.render.DesktopWatermarkComposer
 import me.rosuh.easywatermark.render.DesktopWatermarkTextRenderer
 import me.rosuh.easywatermark.render.WatermarkGeometry
 import me.rosuh.easywatermark.ui.CmpSpikeDesktopWitness
+import me.rosuh.easywatermark.ui.kit.catalog.EwmCatalogScreen
+import me.rosuh.easywatermark.ui.theme.EwmDensity
 import java.io.File
 
 /**
@@ -28,16 +34,36 @@ import java.io.File
  * [DesktopWatermarkFlow.runSaveFlow], then exits.
  */
 fun main(args: Array<String>) {
+    if (kitCatalogRequested()) {
+        launchKitCatalogWindow()
+        return
+    }
     me.rosuh.easywatermark.ui.StartupTrace.mark("app_create_start")
     if (args.none { it == "--headless" }) {
-        // Before AWT/Compose: macOS dark title-bar appearance (product is forced-dark olive).
-        installDesktopProductAppearanceEarly()
         // Default (no-arg) launch -> the Compose Desktop window.
         launchDesktopWindow()
         return
     }
     // --headless -> the console witnesses + the save spine; runs and EXITS (automation path).
     runHeadless(args.filter { it != "--headless" }.toTypedArray())
+}
+
+/**
+ * UI refresh kit catalog (debug, not a product flow): `-Dewm.catalog=true` on the app JVM, or
+ * `EWM_CATALOG=1` in the environment (inherited by `:desktopApp:run`), opens the component
+ * catalog window instead of the app.
+ */
+private fun kitCatalogRequested(): Boolean =
+    System.getProperty("ewm.catalog") == "true" || System.getenv("EWM_CATALOG") == "1"
+
+private fun launchKitCatalogWindow() = application {
+    Window(
+        onCloseRequest = ::exitApplication,
+        title = "EasyWatermark kit catalog",
+        state = rememberWindowState(width = 1200.dp, height = 900.dp),
+    ) {
+        EwmCatalogScreen(initialDensity = EwmDensity.Pointer)
+    }
 }
 
 /**

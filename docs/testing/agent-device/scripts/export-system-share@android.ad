@@ -1,10 +1,11 @@
 context platform=android
 open me.rosuh.easywatermark.debug
-press label="Save"
-wait "label=\"Output format\""
-press value="PNG"
-press value="Export to the album"
+press id="sharedComposeSaveButton"
+wait id="sharedComposeExportSheet"
+press id="sharedComposeExportFormat-PNG"
+press id="sharedComposeExportPrimary"
 wait label="Share" 30000
-press "role=\"textview\" label=\"Share\""
+# After the export the commit slot's Primary is Share (Open in gallery sits beside it).
+press id="sharedComposeExportPrimary"
 wait 500
 close

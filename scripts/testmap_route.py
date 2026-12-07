@@ -13,13 +13,12 @@ from testmap_steps import parse_ad
 ROOT = Path(__file__).resolve().parents[1]
 # Exact payloads establish these boundaries. Changed scripts require a new audit.
 _BOUNDARIES = {
-    "editor-to-text-edit-sheet": ("editor", "editor", "f923b01db72536c00150e05c7cadedb78e850a5f58586bc01c6554fcff8b5ce5"),
-    "editor-typeface-style": ("editor", "editor-style", "cdd9c056b79cbaff16e8638fba8cbd2b980b2f735b8b65577c0afa5fb1bf20c9"),
-    "editor-to-about": ("editor", "editor", "228b139b21ffcfcec765b9a313b0c3fe700b8454466e79b50aef41f724549a87"),
-    "launch-to-about": ("home", "home", "9f853e725564af1e50b50853fe0114a0d0ee24100b444d0bacd706850f48c242"),
-    "about-to-open-source": ("home", "home", "921fd8d3f6cbaaa642e52e5fef06e5aa082a138429c9284d24d973315738a74f"),
-    "about-follow-photo": ("home", "home", "0113fe8c6ff139d75d09bbdfc4e7fee13641f8457f7220bf4bb410ee0b5e563a"),
-    "about-wallpaper": ("home", "home", "e762d52582a88dff5949ba772b848dcaa28eae0fcd7de4bd41a419e0e690585f"),
+    "editor-to-text-edit-sheet": ("editor", "editor", "1ec6f3ae62d03c90ea35536e1b748d53c86d6c02313d56c3c5dff0c685d60267"),
+    "editor-typeface-style": ("editor", "editor-font", "8688f069d2e1b16aa262692b75f45c590675473a13a6fdfbb6e35824a80e6b07"),
+    "editor-to-about": ("editor", "editor", "463ea634bf3214e9d706b7f1f1d24d744fd444840b763fb2e3ec83a9781c44d5"),
+    "launch-to-about": ("home", "home", "fe49019515441d2e141c6746e5a462a1b941d4fd49229867f03436d5de567cf9"),
+    "about-to-open-source": ("home", "home", "ef4956463eda245df1604ed472533dd3820e8473d2a8b6fd8230306d3b936926"),
+    "about-wallpaper": ("home", "home", "8f8d7fd7fc0a04f8f1058ebbbfc7230a41e02cb1c7721d93f41057517c814c62"),
 }
 
 

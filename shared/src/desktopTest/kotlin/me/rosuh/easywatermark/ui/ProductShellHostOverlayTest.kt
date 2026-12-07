@@ -59,10 +59,10 @@ class ProductShellHostOverlayTest {
     }
 
     @Test
-    fun brandLogo_does_not_reset_meshReady_on_obscured() {
+    fun launchLogo_does_not_reset_meshReady_on_obscured() {
         val src = readFirst(
-            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/BrandLogo.kt",
-            "src/commonMain/kotlin/me/rosuh/easywatermark/ui/BrandLogo.kt",
+            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/launch/LaunchLockup.kt",
+            "src/commonMain/kotlin/me/rosuh/easywatermark/ui/launch/LaunchLockup.kt",
         )
         assertTrue(src.contains("LocalShellObscured"))
         assertTrue(
@@ -73,8 +73,6 @@ class ProductShellHostOverlayTest {
         assertTrue(src.contains("mutableFloatStateOf"))
         assertTrue(src.contains("delay("), "mesh must not pin a 60fps InfiniteTransition clock")
         assertTrue(!src.contains("rememberInfiniteTransition"))
-        assertTrue(!src.contains("remember(p)"), "meshPainter must not rebuild every tick in composition")
-        assertTrue(src.contains("val meshPainter = remember {"))
     }
 
     @Test
@@ -85,19 +83,9 @@ class ProductShellHostOverlayTest {
         val openSource = readFirst(
             "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/OpenSourceOverlayHost.kt",
         )
-        val carousel = readFirst(
-            "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorOptionCarousel.kt",
-        )
         assertTrue(recovery.contains("ewmTestTagsAsResourceId"))
         assertTrue(recovery.contains("sharedComposeRecoveryClose"))
         assertTrue(openSource.contains("ewmTestTagsAsResourceId"))
-        assertTrue(
-            carousel.contains("clickable { onOptionSelected(item) }"),
-        )
-        val clickableAt = carousel.indexOf("clickable { onOptionSelected(item) }")
-        val testTagAt = carousel.indexOf("itemTestTag?.invoke(item)?.let { Modifier.testTag(it) }")
-        val mergeAt = carousel.indexOf("semantics(mergeDescendants = true)")
-        assertTrue(clickableAt >= 0 && testTagAt > clickableAt && mergeAt > testTagAt)
     }
 
     @Test

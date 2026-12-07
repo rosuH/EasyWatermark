@@ -66,30 +66,46 @@ class MotionPolicyTest {
     }
 
     @Test
-    fun tokenDurations_present() {
-        assertTrue(EwmTheme.motion.logoSweepMs > 0)
-        assertTrue(EwmTheme.motion.shellMediumMs > 0)
-        assertTrue(EwmTheme.motion.shellShortMs > 0)
-        assertTrue(EwmTheme.motion.exportWipeMs > 0)
-        assertTrue(EwmTheme.motion.contentSizeMs > 0)
-        assertTrue(EwmTheme.motion.gallerySelectMs > 0)
-        assertTrue(EwmTheme.motion.previewCrossfadeMinMs > 0)
-        assertTrue(EwmTheme.motion.previewCrossfadeMaxMs >= EwmTheme.motion.previewCrossfadeMinMs)
-        assertTrue(EwmTheme.motion.firstPreviewRevealMs > 0)
-        assertTrue(EwmTheme.motion.exportCheckAppearMs > 0)
-        assertTrue(EwmTheme.motion.contentThemeTransitionMs > 0)
-        assertTrue(EwmTheme.motion.contentThemeTransitionMs <= EwmTheme.motion.shellShortMs)
+    fun travel_onlyFull() {
+        // ADR-0044-D2: Reduced keeps fades only; Off is instant.
+        assertTrue(motionAllowsTravel(MotionPolicy.Full))
+        assertFalse(motionAllowsTravel(MotionPolicy.Reduced))
+        assertFalse(motionAllowsTravel(MotionPolicy.Off))
+    }
+
+    @Test
+    fun tokenDurations_ascendAndScale() {
+        val m = EwmTheme.motion
+        assertTrue(m.durFast < m.durQuick)
+        assertTrue(m.durQuick < m.durPanel)
+        assertTrue(m.durPanel < m.durView)
+        assertTrue(m.durView < m.durSheet)
+        assertEquals(m.durFrameIn + m.durFrameHold + m.durFrameOut, 5900)
         // Off maps all to 0
-        assertEquals(0, motionDurationMs(MotionPolicy.Off, EwmTheme.motion.exportWipeMs))
+        assertEquals(0, motionDurationMs(MotionPolicy.Off, m.durSheet))
+        assertEquals(64, motionDurationMs(MotionPolicy.Reduced, m.durQuick))
+    }
+
+    @Test
+    fun easings_endpointsAndNoOvershoot() {
+        val m = EwmTheme.motion
+        for (easing in listOf(m.easeStandard, m.easeExit, m.easeLinear)) {
+            assertEquals(0f, easing.transform(0f), 1e-3f)
+            assertEquals(1f, easing.transform(1f), 1e-3f)
+            for (i in 1..19) {
+                val y = easing.transform(i / 20f)
+                assertTrue(y in 0f..1f, "no overshoot or bounce (guide 05)")
+            }
+        }
+        assertEquals(0.5f, m.easeLinear.transform(0.5f), 1e-6f)
     }
 
     @Test
     fun dialogAndColdLaunch_shortFamilyDurations() {
-        assertEquals(240, EwmTheme.motion.shellShortMs)
-        assertEquals(0.97f, EwmTheme.motion.contentEnterScale)
-        assertEquals(240, motionDurationMs(MotionPolicy.Full, EwmTheme.motion.shellShortMs))
-        assertEquals(96, motionDurationMs(MotionPolicy.Reduced, EwmTheme.motion.shellShortMs))
-        assertEquals(0, motionDurationMs(MotionPolicy.Off, EwmTheme.motion.shellShortMs))
+        assertEquals(240, EwmTheme.motion.durView)
+        assertEquals(240, motionDurationMs(MotionPolicy.Full, EwmTheme.motion.durView))
+        assertEquals(96, motionDurationMs(MotionPolicy.Reduced, EwmTheme.motion.durView))
+        assertEquals(0, motionDurationMs(MotionPolicy.Off, EwmTheme.motion.durView))
     }
 
     @Test

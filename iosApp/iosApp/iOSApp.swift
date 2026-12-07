@@ -25,9 +25,9 @@ struct EasyWatermarkApp: App {
     }
     var body: some Scene {
         WindowGroup {
+            // ADR-0042-D4: no process-wide colour scheme. The Compose root sets the window's
+            // appearance (and so the status bar and presented system UI) from the screen on top.
             ContentView()
-                // Product is forced-dark (parity with Android production); light status bar chrome.
-                .preferredColorScheme(.dark)
         }
     }
 }

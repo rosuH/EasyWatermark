@@ -76,7 +76,7 @@ Watermarked preview. Declining (Keep Add Only / Limited / Restricted) leaves
 today’s ImageIO editor intact.
 
 If status is not Allow All, a Library Read upsell appears as a **dialog
-when the user picks photos** (Launch Choose Images or Editor add-more).
+when the user picks photos** (Launch Choose images or Editor add-more).
 There is no persistent strip on Launch or Editor. “Choose images anyway”
 skips the dialog for the rest of that Launch visit. Limited’s button is
 “Allow access to all photos” and opens **Settings** — it does not present

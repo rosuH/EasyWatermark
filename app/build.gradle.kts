@@ -227,9 +227,6 @@ dependencies {
 //    androidTestImplementation(libs.hilt.testing)
 //    kspAndroidTest(libs.hilt.compiler)
 
-    // Production-parity custom color dialog (ColorOption → ColorPickerDialog).
-    implementation(libs.colorpicker)
-
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlin.coroutine.android)
     implementation(libs.kotlin.coroutine.core)

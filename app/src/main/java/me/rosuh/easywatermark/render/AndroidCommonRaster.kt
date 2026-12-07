@@ -13,8 +13,8 @@ import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkMode
 
 /**
- * Android edge for common 光栅: [TextRasterEnv] bootstrap + [Bitmap] ↔ [ImageBitmap].
- * Export always calls [composeToBitmap]. Editor main preview uses [composeCell].
+ * Android edge for ADR-0018 common 光栅: [TextRasterEnv] bootstrap + [Bitmap] ↔ [ImageBitmap].
+ * Export always calls [composeToBitmap]. Editor main preview uses [composeCell] (ADR-0033).
  */
 object AndroidCommonRaster {
 
@@ -79,22 +79,22 @@ object AndroidCommonRaster {
     }
 
     /**
-     * Overlay cell only. Off-main. Export still uses [composeToBitmap].
+     * Overlay cell raster + logical dimensions (ADR-0033). Off-main. Export still uses [composeToBitmap].
      */
-    fun composeCell(
+    fun composeCellRaster(
         context: Context,
         config: WaterMark,
         imageWidth: Int,
         icon: Bitmap? = null,
         fontFamily: FontFamily? = null,
-    ): androidx.compose.ui.graphics.ImageBitmap {
+    ): RasteredWatermarkCell {
         val env = textRasterEnv(context)
         val iconIb = icon?.asImageBitmap()
         if (config.markMode == WatermarkMode.Image) {
-            require(iconIb != null) { "AndroidCommonRaster.composeCell: Image mode requires icon bitmap" }
+            require(iconIb != null) { "AndroidCommonRaster.composeCellRaster: Image mode requires icon bitmap" }
         }
         PreviewSourceReuseProbe.recordCompose()
-        return CommonWatermarkPipeline.composeCell(
+        return CommonWatermarkPipeline.composeCellRaster(
             imageWidth = imageWidth.coerceAtLeast(1),
             config = config,
             env = env,
@@ -102,6 +102,18 @@ object AndroidCommonRaster {
             fontFamily = fontFamily,
         )
     }
+
+    /**
+     * Overlay cell only (ADR-0033). Off-main. Export still uses [composeToBitmap].
+     */
+    fun composeCell(
+        context: Context,
+        config: WaterMark,
+        imageWidth: Int,
+        icon: Bitmap? = null,
+        fontFamily: FontFamily? = null,
+    ): androidx.compose.ui.graphics.ImageBitmap =
+        composeCellRaster(context, config, imageWidth, icon, fontFamily).bitmap
 
     /**
  * Image-space cell width/height for CLAMP hit-testing under common preview.
@@ -115,7 +127,7 @@ object AndroidCommonRaster {
     ): Pair<Int, Int> {
         val env = textRasterEnv(context)
         val cell = when (config.markMode) {
-            WatermarkMode.Text -> CommonWatermarkPipeline.composeTextCell(
+            WatermarkMode.Text -> CommonWatermarkPipeline.composeTextCellRaster(
                 imageWidth = imageInfo.width.coerceAtLeast(1),
                 config = config,
                 env = env,
@@ -123,9 +135,9 @@ object AndroidCommonRaster {
             WatermarkMode.Image -> {
                 val iconIb = icon?.asImageBitmap()
                     ?: error("AndroidCommonRaster.cellSizePx: Image mode requires icon bitmap")
-                CommonWatermarkPipeline.composeIconCell(config, iconIb)
+                CommonWatermarkPipeline.composeIconCellRaster(config, iconIb)
             }
         }
-        return cell.width to cell.height
+        return cell.logicalWidth to cell.logicalHeight
     }
 }

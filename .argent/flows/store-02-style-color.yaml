@@ -1,7 +1,7 @@
 steps:
   - launch: me.rosuh.easywatermark.ios
   - wait: 2000
-  - echo: Seed photos, then Style / Color on the Skytree
+  - echo: Seed photos, then the Color tool on the Skytree
   - tap:
       id: store-seed-color
   - wait: 7000

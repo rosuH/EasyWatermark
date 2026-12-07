@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light status-bar icons over the dark `stage` starting-window fill (ADR-0032-A1); same as
+         values/. -->
+    <bool name="launch_light_status_bar">false</bool>
+</resources>

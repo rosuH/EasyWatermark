@@ -34,23 +34,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" label=\"Content\""
-      }
-    }
-  },
-  {
-    "command": "wait",
-    "input": {
-      "selector": "id=\"watermarkTextContent\" visible",
-      "timeoutMs": 10000
-    }
-  },
-  {
-    "command": "press",
-    "input": {
-      "target": {
-        "kind": "selector",
-        "selector": "id=\"watermarkTextContent\""
+        "selector": "id=\"editorTool-content\""
       }
     }
   },
@@ -66,14 +50,21 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextTemplateIcon\""
+        "selector": "id=\"editorPanel-content-templateList\""
       }
     }
   },
   {
     "command": "wait",
     "input": {
-      "selector": "id=\"templateListSheet\" visible",
+      "selector": "id=\"editorPanel-templates\" visible",
+      "timeoutMs": 10000
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"templateAddButton\" visible",
       "timeoutMs": 10000
     }
   },
@@ -98,7 +89,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"templateAddButton\""
+        "selector": "id=\"editorPanel-content-templateAdd\""
       }
     }
   },
@@ -124,7 +115,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"templateEditConfirm\""
+        "selector": "id=\"editorTypingDone\""
       }
     }
   },
@@ -176,23 +167,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" label=\"Content\""
-      }
-    }
-  },
-  {
-    "command": "wait",
-    "input": {
-      "selector": "id=\"watermarkTextContent\" visible",
-      "timeoutMs": 10000
-    }
-  },
-  {
-    "command": "press",
-    "input": {
-      "target": {
-        "kind": "selector",
-        "selector": "id=\"watermarkTextContent\""
+        "selector": "id=\"editorTool-content\""
       }
     }
   },
@@ -208,14 +183,21 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextTemplateIcon\""
+        "selector": "id=\"editorPanel-content-templateList\""
       }
     }
   },
   {
     "command": "wait",
     "input": {
-      "selector": "id=\"templateListSheet\" visible",
+      "selector": "id=\"editorPanel-templates\" visible",
+      "timeoutMs": 10000
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"templateAddButton\" visible",
       "timeoutMs": 10000
     }
   },
@@ -240,14 +222,14 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"templateRow-__TESTMAP_ROW_ID__\" label=\"__TESTMAP_NONCE__\""
+        "selector": "label=\"__TESTMAP_NONCE__\""
       }
     }
   },
   {
     "command": "wait",
     "input": {
-      "selector": "id=\"templateUseConfirm\" visible",
+      "selector": "label=\"Use this template?\" visible",
       "timeoutMs": 10000
     }
   },
@@ -256,7 +238,23 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"templateUseConfirm\""
+        "selector": "label=\"Use\""
+      }
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "absent": "label=\"Use this template?\"",
+      "timeoutMs": 5000
+    }
+  },
+  {
+    "command": "press",
+    "input": {
+      "target": {
+        "kind": "selector",
+        "selector": "id=\"editorDockLibraryClose\""
       }
     }
   },
@@ -280,30 +278,21 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextContent\""
+        "selector": "id=\"editorPanel-content-templateList\""
       }
     }
   },
   {
     "command": "wait",
     "input": {
-      "selector": "id=\"watermarkTextTemplateIcon\" visible",
+      "selector": "id=\"editorPanel-templates\" visible",
       "timeoutMs": 10000
     }
   },
   {
-    "command": "press",
-    "input": {
-      "target": {
-        "kind": "selector",
-        "selector": "id=\"watermarkTextTemplateIcon\""
-      }
-    }
-  },
-  {
     "command": "wait",
     "input": {
-      "selector": "id=\"templateListSheet\" visible",
+      "selector": "id=\"templateAddButton\" visible",
       "timeoutMs": 10000
     }
   },
@@ -335,7 +324,7 @@
   {
     "command": "wait",
     "input": {
-      "selector": "id=\"templateDeleteConfirm\" visible",
+      "selector": "label=\"Delete this template?\" visible",
       "timeoutMs": 10000
     }
   },
@@ -344,7 +333,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"templateDeleteConfirm\""
+        "selector": "label=\"Delete\""
       }
     }
   },
@@ -389,23 +378,7 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "role=\"textview\" label=\"Content\""
-      }
-    }
-  },
-  {
-    "command": "wait",
-    "input": {
-      "selector": "id=\"watermarkTextContent\" visible",
-      "timeoutMs": 10000
-    }
-  },
-  {
-    "command": "press",
-    "input": {
-      "target": {
-        "kind": "selector",
-        "selector": "id=\"watermarkTextContent\""
+        "selector": "id=\"editorTool-content\""
       }
     }
   },
@@ -421,14 +394,21 @@
     "input": {
       "target": {
         "kind": "selector",
-        "selector": "id=\"watermarkTextTemplateIcon\""
+        "selector": "id=\"editorPanel-content-templateList\""
       }
     }
   },
   {
     "command": "wait",
     "input": {
-      "selector": "id=\"templateListSheet\" visible",
+      "selector": "id=\"editorPanel-templates\" visible",
+      "timeoutMs": 10000
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"templateAddButton\" visible",
       "timeoutMs": 10000
     }
   },

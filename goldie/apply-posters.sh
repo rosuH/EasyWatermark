@@ -3,9 +3,9 @@
 # No status bar — there is no bezel, so 9:41 / island would be a fake chrome.
 # ID stays a live editor capture — do not overwrite it here.
 set -euo pipefail
-ROOT="/Users/rosu/Coding/EasyWatermark"
+ROOT="${EWM_ROOT:-$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)}"
 # shellcheck source=resolve-engine.sh
-. "$(dirname "$0")/resolve-engine.sh"
+. "$ROOT/goldie/resolve-engine.sh"
 resolve_goldie_engine
 V5="/Users/rosu/Downloads/简单水印物料/v5-成图"
 
@@ -15,7 +15,7 @@ scale_poster() {
   python3 "$GOLDIE_HOME/scripts/pad-posters.py" "$src" "$dest" 1320 2868
 }
 
-for loc_src in "en-US:en" "zh-CN:zh"; do
+for loc_src in "en-US:en" "zh-CN:zh" "zh-TW:zh" "ja:en"; do
   loc="${loc_src%%:*}"
   src="${loc_src##*:}"
   dest="$ROOT/goldie/out/screenshots/6.9/$loc/02-award.png"

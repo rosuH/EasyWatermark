@@ -1,7 +1,7 @@
 executionPrerequisite: >-
-  Editor Style tab is open.
+  Editor is open on a style tool.
 steps:
-  - echo: Switch to Layout
+  - echo: Switch to the Tile tool
   - tap:
       id: store-seed-layout
   - wait: 2000

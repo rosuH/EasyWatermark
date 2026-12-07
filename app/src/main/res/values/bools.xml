@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Starting window (API 23–30): light status-bar icons over the dark `stage` fill under either
+         system setting (ADR-0032-A1; Launch is always dark); values-night repeats it. -->
+    <bool name="launch_light_status_bar">false</bool>
+</resources>

@@ -3,6 +3,7 @@ package me.rosuh.easywatermark.ui
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -11,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -33,8 +36,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.skydoves.compose.stability.runtime.TraceRecomposition
-import me.rosuh.easywatermark.data.model.FuncTitleModel
-import me.rosuh.easywatermark.data.model.FuncType
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.WaterMark
@@ -58,21 +59,20 @@ import me.rosuh.easywatermark.render.neighborIndices
 import me.rosuh.easywatermark.ui.DraftRenderConflator
 import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.OverlayCell
+import me.rosuh.easywatermark.ui.emptyOverlayCellFor
 import me.rosuh.easywatermark.ui.overlayCellFrom
+import me.rosuh.easywatermark.ui.withPreviewRepeatTile
 import me.rosuh.easywatermark.ui.withOffset
-import me.rosuh.easywatermark.ui.compose.ColorOption
-import me.rosuh.easywatermark.ui.compose.IconOption
+import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.image.ProductAsyncImage
 import me.rosuh.easywatermark.ui.image.ProductThumb
-import me.rosuh.easywatermark.ui.image.rememberProductThumbBitmap
-import me.rosuh.easywatermark.ui.theme.ContentEditorThemeHost
-import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionDurationMs
 import me.rosuh.easywatermark.utils.bitmap.decodePreviewSourceBypassingCache
 import me.rosuh.easywatermark.utils.bitmap.decodeSampledBitmapFromResourceSync
 import me.rosuh.easywatermark.utils.ktx.obtainTileMode
 import me.rosuh.easywatermark.utils.ktx.toUri
+import java.io.ByteArrayOutputStream
 import kotlin.math.min
 
 /**
@@ -94,17 +94,20 @@ fun AndroidEditorScreen(
     onImageSelected: (ImageInfoUi) -> Unit = {},
     onWaterMrkChange: (WatermarkConfigChange) -> Unit = {},
     onIconPicked: (Uri) -> Unit = {},
+    onApplyBuiltInPng: (String, ByteArray) -> Unit = { _, _ -> },
+    stickers: List<me.rosuh.easywatermark.data.model.Sticker> = emptyList(),
+    onApplySticker: (me.rosuh.easywatermark.data.model.Sticker) -> Unit = {},
+    onDeleteSticker: (me.rosuh.easywatermark.data.model.Sticker) -> Unit = {},
     onAddMoreImages: () -> Unit = { },
     onShowSaveDialog: () -> Unit = { },
     onGoAboutScreen: () -> Unit = { },
+    onClearWatermark: () -> Unit = {},
     templates: List<Template> = emptyList(),
     onUseTemplate: (Template) -> Unit = {},
     onAddTemplate: (String) -> Unit = {},
     onUpdateTemplate: (Template) -> Unit = {},
     onDeleteTemplate: (Template) -> Unit = {},
     onTemplateSheetVisibilityChange: (Boolean) -> Unit = {},
-    /** Full Editor ColorScheme from selected photo (default on). */
-    followPhoto: Boolean = true,
     onUpdateUriFailed: (SecurityException) -> Unit = { },
     /** Store-capture hook. Phone bottom chrome tab (0 Content / 1 Style / 2 Layout). */
     forcedBottomTab: Int = 0,
@@ -112,8 +115,11 @@ fun AndroidEditorScreen(
     forcedOptionIndex: Int = 0,
     /** Store-capture hook. Bump to open the template sheet. */
     openTemplateSheetRequest: Int = 0,
+    onDeleteStickers: ((List<me.rosuh.easywatermark.data.model.Sticker>) -> Unit)? = null,
+    onReloadStickers: () -> Unit = {},
+    /** UI refresh phase 6: the export of the new editors (EditorScreen `export`). */
+    export: me.rosuh.easywatermark.ui.export.EditorExportBinding? = null,
 ) {
-    val colorModel = remember { FuncTitleModel(FuncType.Color) }
     val editorScope = rememberCoroutineScope()
     val previewImages = remember {
         PreviewImageRepository<Bitmap>(
@@ -159,6 +165,10 @@ fun AndroidEditorScreen(
             }
         }
     }
+    // The sticker panels import through the system Photo Picker: one image, no permission.
+    val stickerPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> uri?.let(onIconPicked) }
     DisposableEffect(previewImages) {
         AndroidPreviewWorkingSet.attach(previewImages)
         onDispose {
@@ -168,22 +178,10 @@ fun AndroidEditorScreen(
             iconCache.invalidate()
         }
     }
-    val seedSel = selectedImage ?: imageList.firstOrNull()
-    val seedUri = seedSel?.uri?.value
-    // Theme seed via product Coil path (shared max-edge with filmstrip).
-    val seedBitmap = rememberProductThumbBitmap(
-        ref = seedSel?.uri,
-        maxEdgePx = ProductThumb.UI_THUMB_MAX_EDGE,
-        enabled = followPhoto,
-    )
-
     // I1: host feeds window size in Dp → pure EditorLayoutClass (no Android types in commonMain).
-    // Content theme outranks wallpaper for the entire Editor surface.
-    ContentEditorThemeHost(
-        enabled = followPhoto,
-        seedBitmap = seedBitmap,
-        seedKey = seedUri,
-    ) {
+    // Measured without the keyboard (the product root leaves the editor route unpadded): focusing a
+    // field must not turn the window Short / CompactShort, which would take the focused field out of
+    // composition and close the keyboard. The editor is laid out above the keyboard (`imePadding`).
     BoxWithConstraints(modifier = modifier) {
         val layoutClass = remember(maxWidth, maxHeight) {
             editorLayoutClass(maxWidth.value, maxHeight.value)
@@ -193,21 +191,13 @@ fun AndroidEditorScreen(
             waterMark = waterMark,
             selectedImage = selectedImage,
             templates = templates,
-            icons = EditorUiIcons(
-                back = SharedProductDrawables.backPainter(),
-                addMoreImages = SharedProductDrawables.pickerImagePainter(),
-                save = SharedProductDrawables.savePainter(),
-                about = SharedProductDrawables.aboutPainter(),
-                templateList = SharedProductDrawables.templateListPainter(),
-                templateEdit = SharedProductDrawables.templateEditPainter(),
-                templateDelete = SharedProductDrawables.templateDeletePainter(),
-            ),
             preview = { previewModifier ->
                 val sel = selectedImage ?: imageList.firstOrNull()
                 if (sel != null) {
                     WaterMarkCanvas(
                         modifier = previewModifier,
-                        waterMark = waterMark,
+                        // ADR-0043-D7: the phone typing draft, preview only.
+                        waterMark = waterMark.withPreviewTextDraft(LocalEditorPreviewTextDraft.current),
                         selectedImage = sel,
                         imageList = imageList,
                         previewImages = previewImages,
@@ -218,7 +208,7 @@ fun AndroidEditorScreen(
                     )
                 }
             },
-            // ProductThumb → MediaStore Fetcher (not bare content Uri).
+            // ADR-0028: ProductThumb → MediaStore Fetcher (not bare content Uri).
             thumbnail = { imageInfo, contentDescription, thumbnailModifier ->
                 EditorFilmstripThumb(
                     imageInfo = imageInfo,
@@ -226,37 +216,18 @@ fun AndroidEditorScreen(
                     modifier = thumbnailModifier,
                 )
             },
-            optionItem = { spec, selected ->
-                EditorOptionItem(
-                    icon = spec.type.iconPainter(),
-                    contentDescription = spec.type.label(),
-                    label = spec.type.label(),
-                    selected = selected,
-                )
-            },
-            colorOption = { optionModifier, mark, onColor ->
-                ColorOption(
-                    item = colorModel,
-                    waterMark = mark,
-                    modifier = optionModifier,
-                    onChange = { _, any -> onColor(any as Int) },
-                )
-            },
-            iconOption = { optionModifier, mark, _ ->
-                IconOption(
-                    waterMark = mark,
-                    modifier = optionModifier,
-                    onIconPicked = onIconPicked,
-                )
-            },
             onBack = onBack,
             onAddMoreImages = onAddMoreImages,
             onShowSaveDialog = onShowSaveDialog,
+            export = export,
             onGoAboutScreen = onGoAboutScreen,
+            onClearWatermark = onClearWatermark,
             onImageSelected = onImageSelected,
             // F2: typed WatermarkConfigChange from shared controls; no FuncType+Any / from().
             onConfigChange = { change ->
-                if (change is WatermarkConfigChange.FontSelection) {
+                // Text (the typing state's Done) is a commit, not a slider frame: the conflated queue
+                // would let a later change of another kind replace it before it is written.
+                if (change is WatermarkConfigChange.FontSelection || change is WatermarkConfigChange.Text) {
                     onWaterMrkChange(change)
                 } else {
                     persistConflator.submit(change)
@@ -273,19 +244,31 @@ fun AndroidEditorScreen(
             onAddTemplate = onAddTemplate,
             onUpdateTemplate = onUpdateTemplate,
             onDeleteTemplate = onDeleteTemplate,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().imePadding(),
             layoutClass = layoutClass,
             onTemplateSheetVisibilityChange = onTemplateSheetVisibilityChange,
             forcedBottomTab = forcedBottomTab,
             forcedOptionIndex = forcedOptionIndex,
             openTemplateSheetRequest = openTemplateSheetRequest,
+            overlayBackHandler = { enabled, onDismissOverlay ->
+                androidx.activity.compose.BackHandler(enabled = enabled, onBack = onDismissOverlay)
+            },
+            stickers = EditorStickerBinding(
+                stickers = stickers,
+                onApplyBuiltIn = { builtIn, bitmap -> onApplyBuiltInPng(builtIn.storageKey, bitmap.toPngBytes()) },
+                onApplyUser = onApplySticker,
+                onImport = {
+                    stickerPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onDelete = onDeleteStickers ?: { targets -> targets.forEach(onDeleteSticker) },
+                onReload = onReloadStickers,
+            ),
         )
     }
-    } // ContentEditorThemeHost
 }
 
 /**
- * Filmstrip cell via product Coil path. MediaStore Fetcher on Android.
+ * Filmstrip cell via product Coil path (ADR-0028). MediaStore Fetcher on Android.
  */
 @TraceRecomposition(tag = "editor-filmstrip", threshold = 2)
 @Composable
@@ -307,6 +290,9 @@ private fun EditorFilmstripThumb(
     )
 }
 
+/** The first live preview's fade-in. No design-system token covers it: kept as shipped. */
+private const val FirstPreviewRevealMs = 450
+
 private fun WaterMark.previewFingerprint(): String = buildString {
     append(markMode)
     append('|').append(text)
@@ -325,7 +311,7 @@ private fun WaterMark.previewFingerprint(): String = buildString {
 }
 
 /**
- * Android editor preview: wait chrome (filmstrip thumb / empty) or atomic
+ * Android editor preview (ADR-0033): wait chrome (filmstrip thumb / empty) or atomic
  * photo + overlay cell. Never paints Source or a baked [AndroidCommonRaster.composeToBitmap]
  * frame in this slot. Path change drops the previous live layers immediately.
  * CLAMP drag updates overlay offset only.
@@ -354,6 +340,10 @@ private fun WaterMarkCanvas(
 
         var offsetX by remember(selectedUri) { mutableStateOf(selectedImage.offsetX) }
         var offsetY by remember(selectedUri) { mutableStateOf(selectedImage.offsetY) }
+        LaunchedEffect(selectedUri, selectedImage.offsetX, selectedImage.offsetY) {
+            offsetX = selectedImage.offsetX
+            offsetY = selectedImage.offsetY
+        }
 
         var livePhoto by remember(selectedUri) { mutableStateOf<ImageBitmap?>(null) }
         var overlay by remember(selectedUri) { mutableStateOf<OverlayCell?>(null) }
@@ -364,7 +354,7 @@ private fun WaterMarkCanvas(
 
         val scope = rememberCoroutineScope()
         val motionPolicy = currentMotionPolicy()
-        val firstRevealMs = motionDurationMs(motionPolicy, EwmTheme.motion.firstPreviewRevealMs)
+        val firstRevealMs = motionDurationMs(motionPolicy, FirstPreviewRevealMs)
 
         data class AndroidPreviewPaint(
             val uri: String,
@@ -393,9 +383,7 @@ private fun WaterMarkCanvas(
 
         fun decodeAndroidIcon(wm: WaterMark): Bitmap? {
             if (wm.markMode != WatermarkMode.Image) return null
-            if (wm.iconUri.value.isBlank()) {
-                error("Image-mode preview requires an icon")
-            }
+            if (wm.iconUri.value.isBlank()) return null
             return iconCache.decoded(wm.iconUri, WatermarkIconCache.ICON_MAX_EDGE_PX) {
                 PreviewSourceReuseProbe.recordIconDecode()
                 decodeSampledBitmapFromResourceSync(
@@ -502,6 +490,16 @@ private fun WaterMarkCanvas(
             if (base == null || base.isRecycled) return@paint
             if (selectedImage.uri.value != req.uri) return@paint
             val textMode = req.wm.markMode == WatermarkMode.Text
+            if (
+                (req.wm.markMode == WatermarkMode.Image && req.wm.iconUri.value.isBlank()) ||
+                (req.wm.markMode == WatermarkMode.Text && req.wm.text.isBlank())
+            ) {
+                val emptyOverlay = emptyOverlayCellFor(req.wm, base.width)
+                if (req.token != paintToken) return@paint
+                publishLiveLayers(req.uri, base.asImageBitmap(), emptyOverlay)
+                playFirstRevealIfNeeded()
+                return@paint
+            }
             val cell = try {
                 withContext(Dispatchers.Default) {
                     val icon = decodeAndroidIcon(req.wm)
@@ -513,19 +511,22 @@ private fun WaterMarkCanvas(
                     } else {
                         null
                     }
-                    AndroidCommonRaster.composeCell(context, req.wm, base.width, icon, family)
+                    AndroidCommonRaster.composeCellRaster(context, req.wm, base.width, icon, family)
                 }
             } catch (_: Throwable) {
                 overlay = null
                 null
             } ?: return@paint
-            val liveOverlay = overlayCellFrom(
-                cell = cell,
-                config = req.wm,
-                offsetX = req.ox,
-                offsetY = req.oy,
-                builtForWidth = if (textMode) base.width else cell.width,
-            )
+            // Off the main thread: a small REPEAT cell also gets its stitched preview tile.
+            val liveOverlay = withContext(Dispatchers.Default) {
+                overlayCellFrom(
+                    raster = cell,
+                    config = req.wm,
+                    offsetX = req.ox,
+                    offsetY = req.oy,
+                    builtForWidth = if (textMode) base.width else cell.logicalWidth,
+                ).withPreviewRepeatTile()
+            }
             if (req.token != paintToken) return@paint
             if (
                 !OverlayPreviewPolicy.canPublishLivePhoto(
@@ -619,6 +620,8 @@ private fun WaterMarkCanvas(
                         contentDescription = "Watermark preview",
                         contentScale = ContentScale.Fit,
                         modifier = thumbMod,
+                        // Main preview, not a thumbnail surface: stays a hard cut.
+                        fadeIn = false,
                     )
                 }
             } else {
@@ -631,7 +634,8 @@ private fun WaterMarkCanvas(
                 overlay = overlay?.withOffset(x, y)
                 submitCommittedOverlayPaint(x, y)
             },
-            renderGestureCell = { config ->
+            renderGestureCell = null,
+            renderGestureCellRaster = { config ->
                 withContext(Dispatchers.Default) {
                     val family = if (config.markMode == WatermarkMode.Text) {
                         when (val resolved = fontAccess.resolve(config.fontRef)) {
@@ -639,7 +643,7 @@ private fun WaterMarkCanvas(
                             is FontResolution.Failure -> error(resolved.reason)
                         }
                     } else null
-                    AndroidCommonRaster.composeCell(context, config, photo!!.width, decodeAndroidIcon(config), family)
+                    AndroidCommonRaster.composeCellRaster(context, config, photo!!.width, decodeAndroidIcon(config), family)
                 }
             },
         )
@@ -687,4 +691,10 @@ private suspend fun prefetchAndroidNeighbors(
             }
         }
     }
+}
+
+private fun ImageBitmap.toPngBytes(): ByteArray {
+    val out = ByteArrayOutputStream()
+    asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)
+    return out.toByteArray()
 }

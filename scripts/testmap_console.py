@@ -76,7 +76,7 @@ from testmap_run import (  # noqa: E402
 
 from generate_testmap import catalog_payload, load_copy  # noqa: E402
 
-WEB_HTML = SCRIPTS.parent / "tools" / "testmap" / "web" / "dist" / "index.html"
+WEB_HTML = SCRIPTS.parent / "tests" / "testmap" / "web" / "dist" / "index.html"
 
 MANAGER = RunManager()
 _frame_lock = threading.Lock()

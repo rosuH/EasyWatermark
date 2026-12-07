@@ -1,16 +1,16 @@
 package me.rosuh.easywatermark.ui.image
 
 import me.rosuh.easywatermark.data.model.MediaRef
-import me.rosuh.easywatermark.ui.theme.ContentEditorTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ProductThumbTest {
     @Test
-    fun uiThumbMaxEdge_matchesThemeSeed() {
-        assertEquals(ContentEditorTheme.SEED_MAX_EDGE, ProductThumb.UI_THUMB_MAX_EDGE)
+    fun uiThumbMaxEdge_isOneSharedEdge() {
+        // ADR-0028: one UI thumb edge so filmstrip and save-sheet thumbs share cache entries.
         assertEquals(128, ProductThumb.UI_THUMB_MAX_EDGE)
+        assertEquals(ProductThumb.UI_THUMB_MAX_EDGE, ProductThumb(MediaRef("a.jpg")).maxEdgePx)
     }
 
     @Test

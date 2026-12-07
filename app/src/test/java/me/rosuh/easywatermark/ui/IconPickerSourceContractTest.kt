@@ -15,16 +15,16 @@ class IconPickerSourceContractTest {
 
     @Test
     fun iconPicker_launchesDirectly_withoutBroadMediaOrLegacyStoragePermission() {
-        val sourceFile = locateIconOptionSource()
+        val sourceFile = locateStickerPickerSource()
         val source = sourceFile.readText()
 
         assertTrue(
-            "IconOption must keep using the system PickVisualMedia contract",
+            "The sticker import must keep using the system PickVisualMedia contract",
             source.contains("ActivityResultContracts.PickVisualMedia()"),
         )
         assertTrue(
             "The icon CTA must launch PickVisualMedia directly",
-            source.contains("singlePhotoPickerLauncher.launch("),
+            source.contains("stickerPickerLauncher.launch("),
         )
         assertFalse(
             "A one-off Photo Picker action must not request READ_MEDIA_IMAGES",
@@ -35,19 +35,19 @@ class IconPickerSourceContractTest {
             source.contains("READ_EXTERNAL_STORAGE"),
         )
         assertFalse(
-            "IconOption must not own an accompanist permission state",
+            "The sticker import must not own an accompanist permission state",
             source.contains("rememberPermissionState"),
         )
         assertFalse(
-            "IconOption must not branch through a runtime permission request",
+            "The sticker import must not branch through a runtime permission request",
             source.contains("launchPermissionRequest"),
         )
     }
 
     @Test
     fun pickerResult_routesThroughDurableImport_beforeSharedConfigCommit() {
-        val iconOption = locateSource(
-            "src/main/java/me/rosuh/easywatermark/ui/compose/IconOption.kt",
+        val pickerEdge = locateSource(
+            "src/main/java/me/rosuh/easywatermark/ui/AndroidEditorScreen.kt",
         ).readText()
         val activity = locateSource(
             "src/main/java/me/rosuh/easywatermark/ui/MainActivity.kt",
@@ -58,11 +58,11 @@ class IconPickerSourceContractTest {
 
         assertTrue(
             "The Android picker edge must pass the transient Uri to the durable import path",
-            iconOption.contains("uri?.let(onIconPicked)"),
+            pickerEdge.contains("uri?.let(onIconPicked)"),
         )
         assertFalse(
-            "IconOption must not persist the transient picker Uri directly",
-            iconOption.contains("toMediaRef"),
+            "The sticker import must not persist the transient picker Uri directly",
+            pickerEdge.contains("toMediaRef"),
         )
         assertTrue(
             "The production Activity must wire picker results to MainViewModel durable import",
@@ -113,8 +113,8 @@ class IconPickerSourceContractTest {
         )
     }
 
-    private fun locateIconOptionSource(): File {
-        return locateSource("src/main/java/me/rosuh/easywatermark/ui/compose/IconOption.kt")
+    private fun locateStickerPickerSource(): File {
+        return locateSource("src/main/java/me/rosuh/easywatermark/ui/AndroidEditorScreen.kt")
     }
 
     private fun locateSource(relative: String): File {
@@ -125,6 +125,6 @@ class IconPickerSourceContractTest {
             File(cwd.parentFile ?: cwd, "app/$relative"),
         )
         return candidates.firstOrNull { it.isFile }
-            ?: error("IconOption.kt not found from user.dir=$cwd candidates=$candidates")
+            ?: error("$relative not found from user.dir=$cwd candidates=$candidates")
     }
 }
