@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
@@ -30,6 +31,11 @@ private const val MAX_THUMB_BITMAP_BYTES: Long = 64L * 1024L * 1024L
  * `loadThumbnail(Size(n, n))` fits the whole image into a square. Extreme aspects
  * collapse the short edge; those slivers are discarded and re-decoded so Crop cells
  * keep a usable short edge ([ProductThumbFit]).
+ *
+ * Below API 29 neither `Thumbnails.getThumbnail` (MINI_KIND) nor a plain `BitmapFactory`
+ * decode applies EXIF orientation, so those bitmaps are turned upright by the MediaStore
+ * `ORIENTATION` column (filled from EXIF by the scanner). API 29+ `loadThumbnail` is
+ * already upright and is left untouched.
  *
  * Lives in :shared androidMain — does not call :app BitmapUtils (module boundary).
  */
@@ -66,6 +72,8 @@ class ProductThumbFetcher(
 }
 
 private fun loadThumbBitmap(context: Context, uri: Uri, sizePx: Int): Bitmap? {
+    // Only set below API 29; 0 keeps the API 29+ result exactly as before.
+    var preQRotation = 0
     if (Build.VERSION.SDK_INT >= 29) {
         try {
             val thumb = context.contentResolver.loadThumbnail(uri, Size(sizePx, sizePx), null)
@@ -79,6 +87,7 @@ private fun loadThumbBitmap(context: Context, uri: Uri, sizePx: Int): Bitmap? {
             // fall through
         }
     } else {
+        preQRotation = ProductThumbFit.uprightRotationDegrees(mediaStoreOrientation(context, uri))
         try {
             @Suppress("DEPRECATION")
             val id = ContentUris.parseId(uri)
@@ -94,7 +103,7 @@ private fun loadThumbBitmap(context: Context, uri: Uri, sizePx: Int): Bitmap? {
             )
             if (thumb != null && !thumb.isRecycled) {
                 if (ProductThumbFit.isUsableSquareThumb(thumb.width, thumb.height, sizePx)) {
-                    return clampThumbBitmapForCanvas(thumb)
+                    return rotateThumbBitmap(clampThumbBitmapForCanvas(thumb), preQRotation)
                 }
                 thumb.recycle()
             }
@@ -118,11 +127,48 @@ private fun loadThumbBitmap(context: Context, uri: Uri, sizePx: Int): Bitmap? {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.RGB_565
             }
-            BitmapFactory.decodeStream(stream, null, opts)?.let(::clampThumbBitmapForCanvas)
+            BitmapFactory.decodeStream(stream, null, opts)
+                ?.let(::clampThumbBitmapForCanvas)
+                ?.let { rotateThumbBitmap(it, preQRotation) }
         }
     } catch (_: Exception) {
         null
     }
+}
+
+/** MediaStore `ORIENTATION` degrees for a MediaStore ref; null for other refs or on failure. */
+private fun mediaStoreOrientation(context: Context, uri: Uri): Int? = try {
+    @Suppress("DEPRECATION")
+    context.contentResolver.query(
+        uri,
+        arrayOf(MediaStore.Images.ImageColumns.ORIENTATION),
+        null,
+        null,
+        null,
+    )?.use { cursor ->
+        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getInt(0) else null
+    }
+} catch (_: Exception) {
+    null
+}
+
+private fun rotateThumbBitmap(bitmap: Bitmap, degrees: Int): Bitmap {
+    if (degrees == 0 || bitmap.isRecycled) return bitmap
+    val rotated = try {
+        Bitmap.createBitmap(
+            bitmap,
+            0,
+            0,
+            bitmap.width,
+            bitmap.height,
+            Matrix().apply { setRotate(degrees.toFloat()) },
+            false,
+        )
+    } catch (_: Throwable) {
+        return bitmap
+    }
+    if (rotated !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+    return rotated
 }
 
 private fun clampThumbBitmapForCanvas(bitmap: Bitmap): Bitmap {

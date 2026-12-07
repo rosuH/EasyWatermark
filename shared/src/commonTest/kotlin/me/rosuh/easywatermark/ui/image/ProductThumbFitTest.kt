@@ -19,6 +19,20 @@ class ProductThumbFitTest {
     }
 
     @Test
+    fun uprightRotationDegrees_normalisesMediaStoreOrientation() {
+        assertEquals(0, ProductThumbFit.uprightRotationDegrees(null))
+        assertEquals(0, ProductThumbFit.uprightRotationDegrees(0))
+        assertEquals(90, ProductThumbFit.uprightRotationDegrees(90))
+        assertEquals(180, ProductThumbFit.uprightRotationDegrees(180))
+        // EXIF 8 (ROTATE_270) scans as ORIENTATION=270 on API < 29.
+        assertEquals(270, ProductThumbFit.uprightRotationDegrees(270))
+        assertEquals(270, ProductThumbFit.uprightRotationDegrees(-90))
+        assertEquals(0, ProductThumbFit.uprightRotationDegrees(360))
+        assertEquals(90, ProductThumbFit.uprightRotationDegrees(450))
+        assertEquals(0, ProductThumbFit.uprightRotationDegrees(45))
+    }
+
+    @Test
     fun inSampleSizeForCrop_keepsShortEdge() {
         assertEquals(8, ProductThumbFit.inSampleSizeForCrop(1080, 8000, 128))
         assertEquals(16, ProductThumbFit.inSampleSizeForCrop(4000, 3000, 128))
