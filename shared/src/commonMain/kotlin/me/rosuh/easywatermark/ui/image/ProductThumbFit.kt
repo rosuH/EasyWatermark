@@ -19,6 +19,16 @@ object ProductThumbFit {
     }
 
     /**
+     * Clockwise rotation (0/90/180/270) that makes a stored-orientation thumb upright, from a
+     * MediaStore `ORIENTATION` value. Null, negative, over-360 and non-right-angle values are
+     * normalised; anything that is not a right angle means "leave as is".
+     */
+    fun uprightRotationDegrees(mediaStoreOrientation: Int?): Int {
+        val degrees = ((mediaStoreOrientation ?: 0) % 360 + 360) % 360
+        return if (degrees % 90 == 0) degrees else 0
+    }
+
+    /**
      * Power-of-two `inSampleSize` that keeps the decoded short edge ≥ [minShortEdgePx]
      * while capping the sampled long edge at [maxLongEdgePx] so extreme panoramas or
      * stitched screenshots cannot decode past Android `RecordingCanvas` bounds.
