@@ -163,4 +163,25 @@ class AndroidShareCacheExportTest {
         assertEquals("image/*", two.type)
         assertTrue(two.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
     }
+
+    /** The host starts the system share sheet, not the bare send intent (no "Just once / Always"). */
+    @Test
+    @Config(sdk = [34], application = Application::class)
+    fun shareChooser_wrapsTheSendIntent_andKeepsTheGrantForEveryUri() {
+        assertNull(ShareIntents.chooser(emptyList()))
+        val a = Uri.parse("content://${BuildConfig.APPLICATION_ID}.fileprovider/share_exports/ewm_1.jpg")
+        val b = Uri.parse("content://${BuildConfig.APPLICATION_ID}.fileprovider/share_exports/ewm_2.jpg")
+        for (uris in listOf(listOf(a), listOf(a, b))) {
+            val chooser = ShareIntents.chooser(uris)!!
+            assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+            assertTrue(chooser.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertTrue(chooser.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+            assertEquals(uris, (0 until chooser.clipData!!.itemCount).map { chooser.clipData!!.getItemAt(it).uri })
+            val target = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+            assertEquals(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE, target.action)
+            assertEquals("image/*", target.type)
+            assertTrue(target.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertEquals(uris, (0 until target.clipData!!.itemCount).map { target.clipData!!.getItemAt(it).uri })
+        }
+    }
 }

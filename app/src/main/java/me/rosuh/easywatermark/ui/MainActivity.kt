@@ -405,7 +405,8 @@ class MainActivity : ComponentActivity() {
                             // Gallery outputs after an export, or the share cache's after share
                             // without saving (ADR-0048): the batch's results either way.
                             val shareExports: () -> Unit = {
-                                val intent = ShareIntents.build(currentOutputUris())
+                                // The system share sheet, not the "Just once / Always" resolver.
+                                val intent = ShareIntents.chooser(currentOutputUris())
                                 if (intent != null) {
                                     try {
                                         context.startActivity(intent)
