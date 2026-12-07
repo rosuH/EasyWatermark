@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- S-i18n-1: product UI catalog for Compose Multiplatform (Weblate path). -->
-<!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
-<resources>
+<!-- S-i18n-1: product UI catalog for Compose Multiplatform (Weblate path). --><!-- Agents: edit default values/strings.xml only; other locales via Weblate. --><resources>
     <string name="app_name">简单水印</string>
     <string name="action_pick">选择图片</string>
     <string name="action_save">保存</string>
@@ -92,7 +90,6 @@
     <string name="title_tile_mode">平铺格式</string>
     <string name="tile_mode_title_repeat">重复</string>
     <string name="tile_mode_title_decal">单个</string>
-
     <!-- S-i18n-0 packaging spike (retained after Phase 1). -->
     <string name="cmp_spike_hello">CMP 探针你好</string>
     <!-- Form inspector section headers (Expanded/Wide DEMO rhythm) -->
@@ -117,7 +114,7 @@
     <string name="desktop_saved_as">已另存为：%1$s</string>
     <string name="desktop_save_as_failed">无法保存图片。请重试。</string>
     <string name="desktop_ready_status">准备就绪。打开/拖放导入图片；保存/导出会写入输出；预览仅限临时。</string>
-    <string name="desktop_drop_busy">正在导出，完成后再拖入</string>
+    <string name="desktop_drop_busy">正在导出，完成后再拖入。</string>
     <string name="desktop_drop_unsupported">没有可以打开的图片</string>
     <string name="about_prefer_in_app_gallery">使用应用内图库</string>
     <string name="tips_gallery_partial_access">只显示你允许的照片。</string>
