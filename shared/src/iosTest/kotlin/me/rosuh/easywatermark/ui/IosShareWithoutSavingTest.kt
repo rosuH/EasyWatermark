@@ -159,6 +159,36 @@ class IosShareWithoutSavingTest {
     }
 
     @Test
+    fun finishShareRun_requested_opensWithWhatRendered_unlessCancelledOrNone() {
+        val files = IosShareExportFiles(dir)
+        val sheet = Sheet()
+        val coordinator = IosShareWithoutSaving(files, setTarget = {}, present = sheet::present)
+        val a = files.newPath("jpg").also(::write)
+        val b = files.newPath("jpg").also(::write)
+        val failed = ImageInfo(MediaRef("src-failed")).apply {
+            jobState = JobState.Failure(Result.failure<MediaRef>(code = "forced"))
+        }
+        val part = listOf(rendered(a), failed, rendered(b))
+
+        assertFalse(
+            coordinator.finishShareRun(part, finished(2, 1, 3), cancelled = false),
+            "the automatic run still opens nothing on a part result",
+        )
+        assertFalse(
+            coordinator.finishShareRun(part, finished(2, 0, 3), cancelled = true, requested = true),
+            "a cancelled request opens nothing",
+        )
+        assertFalse(
+            coordinator.finishShareRun(listOf(failed), finished(0, 1, 1), cancelled = false, requested = true),
+            "nothing rendered, nothing to open",
+        )
+        assertTrue(sheet.shown.isEmpty())
+
+        assertTrue(coordinator.finishShareRun(part, finished(2, 1, 3), cancelled = false, requested = true))
+        assertEquals(listOf(listOf(a, b)), sheet.shown, "the request opens with what rendered")
+    }
+
+    @Test
     fun beginRun_routesTheTarget_resetsOnSwitch_rerendersMissingShareOutputs() {
         val files = IosShareExportFiles(dir)
         val targets = mutableListOf<ExportTarget>()
@@ -348,6 +378,39 @@ class IosShareWithoutSavingTest {
             val paths = edges.sheet.shown.single()
             assertEquals(2, paths.size)
             edges.sheet.completions.single().invoke()
+            assertTrue(paths.none { fm.fileExistsAtPath(it) })
+        } finally {
+            cleanUp(g, host)
+        }
+    }
+
+    @Test
+    fun host_requestedShare_afterPartRun_rendersAgain_andOpensWithWhatRendered() = runTest(mainDispatcher) {
+        // The second photo fails in both runs (calls 1 and 4).
+        val g = graph(RoutingExportPort(failIndices = setOf(1, 4)))
+        val edges = HostEdges()
+        val host = hostWithBatch(g, edges, count = 3)
+        try {
+            host.runShareWithoutSaving("exporting", "error")
+            assertTrue(edges.sheet.shown.isEmpty(), "a part result does not open the sheet by itself")
+
+            // The result's Share: two files go with that sheet.
+            val images = g.services.session.launchScreenUiStateFlow.value.selectedImageList
+            IosShareWithoutSaving(IosShareExportRouting.files, setTarget = {}, present = edges.sheet::present)
+                .share(images)
+            edges.sheet.completions.single().invoke()
+
+            // Share again: the removed files and the failed photo render again; the failure stays,
+            // and the sheet still opens with what rendered.
+            host.runShareWithoutSaving("exporting", "error", requested = true)
+            assertEquals(6, g.port.calls, "the removed outputs and the failed photo render again")
+            assertEquals(1, g.services.session.exportJobState.value.failureCount)
+            assertEquals(2, edges.sheet.shown.size)
+            val paths = edges.sheet.shown.last()
+            assertEquals(2, paths.size)
+            assertTrue(paths.all { IosShareExportRouting.files.owns(it) && fm.fileExistsAtPath(it) })
+            assertEquals(0, edges.photosSaves)
+            edges.sheet.completions.last().invoke()
             assertTrue(paths.none { fm.fileExistsAtPath(it) })
         } finally {
             cleanUp(g, host)

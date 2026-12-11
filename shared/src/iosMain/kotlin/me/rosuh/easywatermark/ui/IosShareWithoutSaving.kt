@@ -19,7 +19,7 @@ import me.rosuh.easywatermark.session.ShareExportPolicy
  * - A run to a target other than the previous run's resets the batch first, as on Android, so
  *   Save to gallery after a share run renders (and saves) every photo.
  * - A share run whose outputs were removed after an earlier sheet completed renders those photos
- *   again; the others are kept.
+ *   again; the others are kept. Share from the result then opens the sheet with what rendered.
  * - [share] hands every rendered output of the batch to one activity sheet; once the sheet reports
  *   completion (done, cancelled or failed) the share-only files among them are deleted. A gallery
  *   export's temp files are not touched.
@@ -73,9 +73,19 @@ internal class IosShareWithoutSaving(
     /**
      * After a share run's render: opens the sheet by itself only when every photo rendered and the
      * run was not cancelled (the same rule as Android). Returns whether it opened.
+     *
+     * [requested] is a run started by the result's Share after its files went with an earlier
+     * sheet: the user asked to share, so the sheet opens with what rendered even when other photos
+     * failed again. A cancel, or nothing rendered, still opens nothing.
      */
-    fun finishShareRun(images: List<ImageInfo>, state: ExportJobState, cancelled: Boolean): Boolean {
-        if (cancelled || !ShareExportPolicy.opensShareSheet(state)) return false
+    fun finishShareRun(
+        images: List<ImageInfo>,
+        state: ExportJobState,
+        cancelled: Boolean,
+        requested: Boolean = false,
+    ): Boolean {
+        if (cancelled) return false
+        if (!requested && !ShareExportPolicy.opensShareSheet(state)) return false
         return share(images)
     }
 

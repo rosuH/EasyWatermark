@@ -1063,6 +1063,10 @@ class IosProductRootHost(
             val runIosShareBatch: () -> Unit = {
                 scope.launch { runShareWithoutSaving(exportingLabel, exportErrorGeneric) }
             }
+            // The result's Share after its files went: render again and share what rendered.
+            val reshareIosBatch: () -> Unit = {
+                scope.launch { runShareWithoutSaving(exportingLabel, exportErrorGeneric, requested = true) }
+            }
             val exportBinding = me.rosuh.easywatermark.ui.export.EditorExportBinding(
                 open = showSaveSheet,
                 running = isSaving,
@@ -1147,12 +1151,12 @@ class IosProductRootHost(
                     },
                     onRetryFailed = { if (shareRun) runIosShareBatch() else runIosExportBatch(true) },
                     // Every exported file of the batch in one sheet. A share run whose files went
-                    // with an earlier sheet renders them again (and opens the sheet when all did).
+                    // with an earlier sheet renders them again, then opens the sheet with what rendered.
                     share = me.rosuh.easywatermark.ui.export.EditorExportAction(
                         recovery.canShare && hasRendered && (shareRun || !sheetExportCancelRequested),
                     ) {
                         if (shareRun && !shareWithoutSaving.outputsPresent(sessionImages)) {
-                            runIosShareBatch()
+                            reshareIosBatch()
                         } else {
                             shareWithoutSaving.share(sessionImages)
                         }
@@ -2970,9 +2974,14 @@ class IosProductRootHost(
      * ADR-0048 share without saving: render the batch through the Session's export into the share
      * folder ([IosShareExportRouting]), never Photos, and open one activity sheet with every file
      * when all rendered (a cancel or a failure stays on the export). Also the retry of a share run:
-     * the Session redoes the failed and never-done photos only.
+     * the Session redoes the failed and never-done photos only. [requested]: the result's Share
+     * started it, so the sheet opens with what rendered even after a part result.
      */
-    internal suspend fun runShareWithoutSaving(exportingLabel: String, errorLabel: String) {
+    internal suspend fun runShareWithoutSaving(
+        exportingLabel: String,
+        errorLabel: String,
+        requested: Boolean = false,
+    ) {
         if (disposed || isSaving || progressiveImport.importInProgress) return
         val images = services.session.launchScreenUiStateFlow.value.selectedImageList
         if (images.isEmpty()) return
@@ -2997,6 +3006,7 @@ class IosProductRootHost(
                 images = images,
                 state = services.session.exportJobState.value,
                 cancelled = sheetExportCancelRequested,
+                requested = requested,
             )
         } catch (_: Throwable) {
             // I0: never surface raw Throwable.message in product chrome.
