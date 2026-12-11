@@ -279,6 +279,8 @@ private object IosAppServicesHolder {
     val instance: IosAppServices by lazy {
         me.rosuh.easywatermark.ui.StartupTrace.mark("app_create_start")
         installKotlinUnhandledExceptionLogging()
+        // ADR-0048: share outputs a killed process left behind.
+        IosShareExportRouting.sweepLeftoversOnce()
         val waterMarkRepo = WaterMarkRepository(
             dataStore = createWaterMarkDataStore(),
             defaultTextProvider = { defaultWatermarkText() },

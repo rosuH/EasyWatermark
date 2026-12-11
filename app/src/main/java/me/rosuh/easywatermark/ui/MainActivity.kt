@@ -71,7 +71,11 @@ import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.shared.generated.resources.store_not_found
 import org.jetbrains.compose.resources.stringResource as cmpStringResource
 import androidx.core.os.BuildCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import me.rosuh.easywatermark.session.ExportTarget
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
@@ -398,23 +402,21 @@ class MainActivity : ComponentActivity() {
                                         uriFromExportResultData(image.result?.data)
                                     } else null
                                 }
+                            // Gallery outputs after an export, or the share cache's after share
+                            // without saving (ADR-0048): the batch's results either way.
                             val shareExports: () -> Unit = {
-                                val outputUris = currentOutputUris()
-                                if (outputUris.isNotEmpty()) {
-                                    val intent = Intent().apply {
-                                        type = "image/*"
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        if (outputUris.size == 1) {
-                                            action = Intent.ACTION_SEND
-                                            putExtra(Intent.EXTRA_STREAM, outputUris.single())
-                                        } else {
-                                            action = Intent.ACTION_SEND_MULTIPLE
-                                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(outputUris))
-                                        }
-                                    }
+                                // The system share sheet, not the "Just once / Always" resolver.
+                                val intent = ShareIntents.chooser(currentOutputUris())
+                                if (intent != null) {
                                     try {
                                         context.startActivity(intent)
+                                    } catch (e: ActivityNotFoundException) {
+                                        Log.w(TAG, "no app to share to", e)
+                                        AndroidToasts.show(
+                                            context,
+                                            sharedString(Res.string.toast_share_failed),
+                                            EwmToastKind.Failure,
+                                        )
                                     } catch (e: SecurityException) {
                                         Log.w(TAG, "share failed", e)
                                         AndroidToasts.show(
@@ -471,6 +473,28 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            // ADR-0048 share without saving: same render into app-private cache; no
+                            // storage permission on any API level.
+                            val startShareWithoutSaving: () -> Unit = {
+                                if (!viewModel.pickerImporting.value) {
+                                    val batch = viewModel.launchScreenUiStateFlow.value.selectedImageList
+                                    if (batch.isNotEmpty()) {
+                                        exportRanOn = batch.map { it.uri }
+                                        viewModel.shareWithoutSaving(batch)
+                                    }
+                                }
+                            }
+                            // A share run that rendered every photo opens the share sheet itself, once,
+                            // and only while the app is in front (else on return).
+                            val currentShareExports by rememberUpdatedState(shareExports)
+                            val lifecycleOwner = LocalLifecycleOwner.current
+                            LaunchedEffect(viewModel, lifecycleOwner) {
+                                lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                    viewModel.saveExportUiState.collect { state ->
+                                        if (viewModel.takeShareSheetOpen(state)) currentShareExports()
+                                    }
+                                }
+                            }
                             val exportBinding = EditorExportBinding(
                                 open = showSaveSheet,
                                 running = exportRunning,
@@ -484,6 +508,8 @@ class MainActivity : ComponentActivity() {
                                 val images = viewModel.launchScreenUiStateFlow.value.selectedImageList
                                 val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJobState(job, images.size)
                                 val hasOutputs = currentOutputUris().isNotEmpty()
+                                val lastTarget by viewModel.lastExportTarget.collectAsStateWithLifecycle()
+                                val shareRun = lastTarget == ExportTarget.ShareCache
                                 EditorExportPanel(
                                     recovery = recovery,
                                     items = editorExportItems(images, running = job.isSaving, finished = job.isFinished),
@@ -494,11 +520,14 @@ class MainActivity : ComponentActivity() {
                                     onQualityChange = { viewModel.updateOutputQuality(it) },
                                     onExport = startExport,
                                     onCancel = { viewModel.cancelExport() },
-                                    onRetryFailed = startExport,
+                                    onRetryFailed = if (shareRun) startShareWithoutSaving else startExport,
                                     share = EditorExportAction(recovery.canShare && hasOutputs, shareExports),
                                     view = EditorExportAction(job.isFinished && hasOutputs, openFirstExport),
                                     startEnabled = !pickerImporting,
                                     ranOn = exportRanOn,
+                                    shareWithoutSaving = EditorExportAction(true, startShareWithoutSaving),
+                                    shareOnly = shareRun,
+                                    saveCopy = EditorExportAction(job.isFinished && !job.isSaving, startExport),
                                 )
                             }
                             val pickMultipleMedia =

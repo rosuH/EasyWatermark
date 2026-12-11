@@ -182,7 +182,7 @@ class IosProductRootHostPreviewIdentityTest {
                 val host = IosProductRootHost(
                     onPickPhoto = {},
                     onPickIcon = {},
-                    onShare = {},
+                    onShare = { _, _ -> },
                     onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
@@ -273,7 +273,7 @@ class IosProductRootHostPreviewIdentityTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
@@ -336,7 +336,7 @@ class IosProductRootHostPreviewIdentityTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
@@ -388,7 +388,7 @@ class IosProductRootHostPreviewIdentityTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
@@ -430,7 +430,7 @@ class IosProductRootHostPreviewIdentityTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
@@ -485,7 +485,7 @@ class IosProductRootHostPreviewIdentityTest {
                 val host = IosProductRootHost(
                     onPickPhoto = {},
                     onPickIcon = {},
-                    onShare = {},
+                    onShare = { _, _ -> },
                     onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
@@ -554,7 +554,7 @@ class IosProductRootHostPreviewIdentityTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
@@ -634,7 +634,7 @@ class IosProductRootHostPreviewIdentityTest {
                 val host = IosProductRootHost(
                     onPickPhoto = {},
                     onPickIcon = {},
-                    onShare = {},
+                    onShare = { _, _ -> },
                     onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
@@ -680,7 +680,7 @@ class IosProductRootHostPreviewIdentityTest {
                 val host = IosProductRootHost(
                     onPickPhoto = {},
                     onPickIcon = {},
-                    onShare = {},
+                    onShare = { _, _ -> },
                     onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
@@ -725,7 +725,7 @@ class IosProductRootHostPreviewIdentityTest {
                 val host = IosProductRootHost(
                     onPickPhoto = {},
                     onPickIcon = {},
-                    onShare = {},
+                    onShare = { _, _ -> },
                     onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
@@ -772,7 +772,7 @@ class IosProductRootHostPreviewIdentityTest {
                 val host = IosProductRootHost(
                     onPickPhoto = {},
                     onPickIcon = {},
-                    onShare = {},
+                    onShare = { _, _ -> },
                     onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
@@ -817,7 +817,7 @@ class IosProductRootHostPreviewIdentityTest {
                 val host = IosProductRootHost(
                     onPickPhoto = {},
                     onPickIcon = {},
-                    onShare = {},
+                    onShare = { _, _ -> },
                     onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )

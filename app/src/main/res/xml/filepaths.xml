@@ -3,6 +3,10 @@
     <cache-path
         name="my_compressor_images"
         path="compressor/"/>
+    <!-- ADR-0048: share without saving; must match ShareCacheStore.DIR_NAME. -->
+    <cache-path
+        name="share_exports"
+        path="share/"/>
     <external-path
         name="my_external_dir"
         path="Pictures/EasyWaterMark/"/>

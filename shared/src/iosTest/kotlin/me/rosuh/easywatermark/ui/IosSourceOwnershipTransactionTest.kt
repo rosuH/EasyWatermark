@@ -134,7 +134,7 @@ class IosSourceOwnershipTransactionTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -173,7 +173,7 @@ class IosSourceOwnershipTransactionTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -280,7 +280,7 @@ class IosSourceOwnershipTransactionTest {
             val hostA = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -300,7 +300,7 @@ class IosSourceOwnershipTransactionTest {
             val hostB = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -350,7 +350,7 @@ class IosSourceOwnershipTransactionTest {
             val hostA = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -369,7 +369,7 @@ class IosSourceOwnershipTransactionTest {
             val hostB = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -420,7 +420,7 @@ class IosSourceOwnershipTransactionTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -494,7 +494,7 @@ class IosSourceOwnershipTransactionTest {
             val hostA = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -510,7 +510,7 @@ class IosSourceOwnershipTransactionTest {
             val hostB = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )

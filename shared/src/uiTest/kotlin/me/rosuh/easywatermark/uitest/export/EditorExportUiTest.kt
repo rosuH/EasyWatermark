@@ -101,6 +101,12 @@ class EditorExportUiTest {
         var retries = 0
         var shares = 0
         var views = 0
+
+        /** ADR-0048: Android's Share beside Export; [shareOnly] marks the job as a share run. */
+        var offersShareWithoutSaving = false
+        var shareOnly by mutableStateOf(false)
+        var shareRuns = 0
+        var saveCopies = 0
         var chooses = 0
         var backEnabled = false
         var onBack: () -> Unit = {}
@@ -160,6 +166,9 @@ class EditorExportUiTest {
             share = if (host.destination is EditorExportDestination.Folder) null else EditorExportAction(host.recovery.hasAnySuccess) { host.shares++ },
             view = if (host.destination == EditorExportDestination.Photos) null else EditorExportAction(host.recovery.hasAnySuccess) { host.views++ },
             thumbnail = { Box(Modifier.fillMaxSize().background(Color.Gray)) },
+            shareWithoutSaving = if (host.offersShareWithoutSaving) EditorExportAction(true) { host.shareRuns++ } else null,
+            shareOnly = host.shareOnly,
+            saveCopy = if (host.offersShareWithoutSaving) EditorExportAction(host.recovery.isFinished) { host.saveCopies++ } else null,
         )
     }
 
@@ -268,6 +277,47 @@ class EditorExportUiTest {
         node(EditorExportTags.Destination).assertExists()
         node(EditorExportTags.Primary).performClick()
         assertEquals(1, host.exports)
+    }
+
+    /**
+     * ADR-0048 share without saving (Android): Share sits beside Export before the export; a share
+     * run names its destination, a cancelled one says what is ready to share, and its result offers
+     * Share and Save to gallery (no View in gallery: nothing is there).
+     */
+    @Test
+    fun sheet_shareWithoutSaving() = runExport(phone, EditorExportDestination.Album) { host ->
+        host.offersShareWithoutSaving = true
+        openExport()
+        node(EditorExportTags.Primary).assertIsEnabled()
+        rowSaying("Destination: Gallery").assertExists()
+        node(EditorExportTags.ShareWithoutSaving).assertIsEnabled().performClick()
+        assertEquals(1, host.shareRuns)
+        assertEquals(0, host.exports)
+        runOnIdle {
+            host.shareOnly = true
+            host.run(processed = 1, jobs = listOf(done, JobState.Ing, JobState.Ready))
+        }
+        waitForIdle()
+        rowSaying("Destination: Share only, not saved").assertExists()
+        node(EditorExportTags.ShareWithoutSaving).assertDoesNotExist()
+        node(EditorExportTags.Cancel).assertExists()
+        runOnIdle { host.finish(listOf(done, failure(ExportErrorCodes.CANCELLED), JobState.Ready), cancelled = true) }
+        waitForIdle()
+        node(EditorExportTags.OutcomeDetail).assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Cancelled (1 of 3 ready to share)")),
+        )
+        node(EditorExportTags.OpenGallery).assertDoesNotExist()
+        node(EditorExportTags.Primary).performClick()
+        assertEquals(1, host.shares)
+        node(EditorExportTags.SaveCopy).assertIsEnabled().performClick()
+        assertEquals(1, host.saveCopies)
+        assertEquals(0, host.views)
+        // A gallery run's result keeps Share and View in gallery.
+        runOnIdle { host.shareOnly = false }
+        waitForIdle()
+        node(EditorExportTags.SaveCopy).assertDoesNotExist()
+        node(EditorExportTags.OpenGallery).assertExists()
+        rowSaying("Destination: Gallery").assertExists()
     }
 
     /** The list: waiting rows read "Waiting to export", the turning one "Exporting", done ones "Exported"; progress counts photos. */

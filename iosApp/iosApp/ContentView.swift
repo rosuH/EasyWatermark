@@ -144,10 +144,24 @@ final class IosProductRootBox: ObservableObject {
         presenter.present(picker, animated: true)
     }
 
-    func presentShare(path: String) {
-        guard let presenter = foregroundPresenter() else { return }
-        let url = URL(fileURLWithPath: path)
-        let shareSheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    /// One activity sheet with every file (ADR-0048). `onComplete` runs exactly once: when the sheet
+    /// is done (completed, cancelled or failed), or at once when it cannot show. Kotlin then removes
+    /// share-only files; a gallery export's temp files are left alone.
+    func presentShare(paths: [String], onComplete: @escaping () -> Void) {
+        var finished = false
+        let finish = {
+            guard !finished else { return }
+            finished = true
+            onComplete()
+        }
+        guard !paths.isEmpty, let presenter = foregroundPresenter() else {
+            finish()
+            return
+        }
+        let urls = paths.map { URL(fileURLWithPath: $0) }
+        let shareSheet = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        // UIKit calls this on the main thread.
+        shareSheet.completionWithItemsHandler = { _, _, _, _ in finish() }
         if let popover = shareSheet.popoverPresentationController {
             popover.sourceView = presenter.view
             popover.sourceRect = presenter.view.bounds
@@ -259,9 +273,13 @@ private struct SharedComposeProductRoot: UIViewControllerRepresentable {
                     box?.presentFontFolderPicker()
                 }
             },
-            onShare: { [weak box] path in
+            onShare: { [weak box] paths, onComplete in
                 Task { @MainActor in
-                    box?.presentShare(path: path as String)
+                    guard let box else {
+                        _ = onComplete()
+                        return
+                    }
+                    box.presentShare(paths: paths) { _ = onComplete() }
                 }
             },
             // D4: completion must run only after PHPhotoLibrary.performChanges finishes.

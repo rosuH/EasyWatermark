@@ -53,6 +53,9 @@ import me.rosuh.easywatermark.session.AndroidMediaLibraryPort
 import me.rosuh.easywatermark.session.AppIntent
 import me.rosuh.easywatermark.session.ExportErrorCodes
 import me.rosuh.easywatermark.session.ExportJobState
+import me.rosuh.easywatermark.session.ExportTarget
+import me.rosuh.easywatermark.session.ShareCacheStore
+import me.rosuh.easywatermark.session.ShareExportPolicy
 import me.rosuh.easywatermark.session.MediaLibraryPort
 import me.rosuh.easywatermark.session.WatermarkSessionViewModel
 import me.rosuh.easywatermark.session.withTestmapExportControl
@@ -146,12 +149,37 @@ class MainViewModel (
         job.invokeOnCompletion { if (pickerImportJob === job) _pickerImporting.value = false }
     }
 
+    /** ADR-0048: app-private outputs of share without saving. */
+    private val shareCache by lazy { ShareCacheStore.inCacheDir(applicationContext.cacheDir) }
+
+    /** Where the next / running export writes; the port reads it per photo. */
+    @Volatile
+    private var exportTarget: ExportTarget = ExportTarget.Gallery
+
+    private val _lastExportTarget = MutableStateFlow<ExportTarget?>(null)
+
+    /**
+     * The target of the last export run started (null before the first). With a job in progress or
+     * finished, [ExportTarget.ShareCache] means the batch's results exist for sharing only.
+     */
+    val lastExportTarget: StateFlow<ExportTarget?> = _lastExportTarget.asStateFlow()
+
+    /** A share run opens the share sheet once it finishes with every photo rendered. */
+    @Volatile
+    private var shareSheetArmed = false
+
     init {
         // Phase 2: shared export loop uses Android port (wrap of legacy generateImage).
         exportPipeline = withTestmapExportControl(
             applicationContext,
-            AndroidExportPipelinePort(appContext = applicationContext),
+            AndroidExportPipelinePort(
+                appContext = applicationContext,
+                target = { exportTarget },
+                shareCache = shareCache,
+            ),
         )
+        // ADR-0048: shared files of an earlier process are past any share sheet after an hour.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { shareCache.prune() } }
         // Media library port for gallery listing / picker enrichment (default app ContentResolver).
         mediaLibrary = AndroidMediaLibraryPort(applicationContext.contentResolver)
         reloadStickers()
@@ -188,7 +216,45 @@ class MainViewModel (
         contentResolver: ContentResolver,
         imageList: List<ImageInfo>,
     ) {
+        startExportRun(ExportTarget.Gallery, imageList)
+    }
+
+    /**
+     * ADR-0048 share without saving: render [imageList] through the same export path into
+     * app-private cache; the host opens the share sheet when [takeShareSheetOpen] says so. Needs no
+     * storage permission on any API level. Also the retry of a share run.
+     */
+    fun shareWithoutSaving(imageList: List<ImageInfo>) {
+        startExportRun(ExportTarget.ShareCache, imageList)
+    }
+
+    private fun startExportRun(target: ExportTarget, imageList: List<ImageInfo>) {
+        if (ShareExportPolicy.needsReset(_lastExportTarget.value, target)) {
+            resetJobStatus()
+        }
+        if (target == ExportTarget.ShareCache) {
+            // Outputs this batch still hands out (kept by a retry) stay; older ones go.
+            val keep = imageList.mapNotNull { info ->
+                (info.jobState as? me.rosuh.easywatermark.data.model.JobState.Success)
+                    ?.let { (info.result?.data as? MediaRef)?.value?.substringAfterLast('/') }
+            }.toSet()
+            viewModelScope.launch(Dispatchers.IO) { runCatching { shareCache.prune(keep) } }
+        }
+        exportTarget = target
+        _lastExportTarget.value = target
+        shareSheetArmed = target == ExportTarget.ShareCache
         requestExport(imageList)
+    }
+
+    /**
+     * Whether the host should open the share sheet now for [state], at most once per share run:
+     * true when an armed share run finished with every photo rendered ([ShareExportPolicy]). Any
+     * finished state disarms, so a cancelled or part run stays on the export.
+     */
+    fun takeShareSheetOpen(state: ExportJobState): Boolean {
+        if (!shareSheetArmed || state.isSaving || !state.isFinished) return false
+        shareSheetArmed = false
+        return ShareExportPolicy.opensShareSheet(state)
     }
 
     /**

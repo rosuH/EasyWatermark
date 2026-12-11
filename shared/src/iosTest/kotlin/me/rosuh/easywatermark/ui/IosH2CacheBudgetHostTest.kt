@@ -58,7 +58,7 @@ class IosH2CacheBudgetHostTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
