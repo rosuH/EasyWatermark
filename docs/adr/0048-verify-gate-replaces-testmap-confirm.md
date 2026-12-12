@@ -14,10 +14,10 @@ The Testmap chain replayed Agent Device scripts that ended at `review_required`:
 ## Decision
 
 - **0048-D1 — One command, one verdict.** `scripts/verify.sh` ends in `PASS`, `FAIL` or `UNCOVERED` (exit 0 / 1 / 2). There is no state that waits for a person. Human Confirm, the page token and `POST /api/confirm` are removed.
-- **0048-D2 — A path counts as covered only when an assertion decides it.** Evidence without an assertion (a screenshot, a video, an “executed” step) is not coverage. Anything the change needs that no assertion covers is listed as `UNCOVERED`; it is never reported as passed.
+- **0048-D2 — A path counts as covered only when an assertion decides it.** Evidence without an assertion (a screenshot, a video, an “executed” step) is not coverage. An in-process test counts only through its passed, non-skipped result in the run's JUnit XML, and a platform shell (Android app, iOS app, desktop app) counts only checks that run its own code. Anything the change needs that no assertion covers is listed as `UNCOVERED`; it is never reported as passed.
 - **0048-D3 — Four layers.**
   - L1 in-process: Gradle tests on `:shared` / `:app`, and Roborazzi screenshot comparison on `desktopTest`.
-  - L2 device journeys: Maestro flows for cross-process paths only (system picker, share, save, permissions), each ending in assertions, with a host-side check of the exported file (decodes, same size, watermark pixels present, source EXIF/GPS gone).
+  - L2 device journeys: Maestro flows for cross-process paths only (system picker, share, save, permissions), each ending in assertions, with a host-side check of the exported file (decodes, same size, watermark pixels present, source EXIF/GPS gone). On desktop, L2 is the `:desktopApp` `--headless` export on the host with the same file check.
   - L3 released-version regression: install the last release built from its tag, create user state, install the current build over it, assert the state survived and export still works.
   - L4 performance tripwire: cold start, export duration, pipeline throughput and package size against recorded baselines with a tolerance. Simulator numbers only catch gross regressions; physical-device evidence is still needed for a performance claim.
 - **0048-D4 — No model at replay time.** Replays are deterministic and local, with no network call. Agents use models only to write or repair flows and tests.

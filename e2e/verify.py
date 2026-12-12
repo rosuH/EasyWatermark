@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-command verification gate. Run through scripts/verify.sh; prints one verdict.
 
-usage: scripts/verify.sh [--tier quick|change|release] [--all] [--platform android,ios] [--skip-device]
+usage: scripts/verify.sh [--tier quick|change|release] [--all] [--platform android,ios,desktop] [--skip-device]
                          [--skip-build] [--reuse-device] [--rerun] [--base REF]
        scripts/verify.sh --status       is the current tree verified? no builds, < 2 s. exit 0 yes, 3 no
        scripts/verify.sh --perf-record [--platform ..] [--metrics a,b]    re-record L4 baselines (explicit only)
@@ -9,7 +9,8 @@ exit:  0 PASS, 1 FAIL, 2 UNCOVERED (3: --status unverified).  VERIFY_DRY_RUN=1 p
 
 Layers (every check in the report names one; build/install steps are "setup"):
   L1 in-process   Gradle unit / desktop tests, Roborazzi compare.
-  L2 device       Maestro journeys from e2e/journeys.json on the gate's own emulator / simulator.
+  L2 device       Maestro journeys from e2e/journeys.json on the gate's own emulator / simulator; on desktop,
+                  the :desktopApp shell's --headless run plus the export check (host, no device).
   L3 released     journeys with "baseline": the released build first, then the current one over it.
   L4 performance  gross-regression tripwire against recorded baselines (e2e/perf/verify_perf.py).
 Tiers:
@@ -17,7 +18,8 @@ Tiers:
   change   (default) L1 + the diff's L2/L3 journeys + the L4 metrics whose PERF_RULES match the diff.
   release  (= --all) every check on every platform, including journeys marked "tier": "release".
 --rerun forces the selected Gradle test tasks to execute (default: up-to-date / from-cache is accepted
-and reported as such per task, with the test counts from build/test-results).
+and reported as such per task, with the test counts from build/test-results; a cached test task that left
+no JUnit XML is executed again, since its XML is the coverage evidence).
 
 Devices: its own only by default (Maestro clearState wipes app data): AVD EWM_API35 on port 5584
 (read-only; booted and killed by verify unless already up) and the simulator EWM-Verify (created,
@@ -58,6 +60,10 @@ Journey manifest e2e/journeys.json: a JSON list of
                                                 optional, instead of flow: an XCUITest run with
                                                 xcodebuild test -only-testing:<target> on the gate's
                                                 simulator (ios only; no maestro needed)
+   "kind": "desktop-headless"                  optional, platforms ["desktop"]: `:desktopApp:run --args='--headless
+                                                <e2e/fixtures/ewm-e2e-fixture.jpg> <out>/export.jpg'` (Main.kt), then
+                                                check_export.py desktop <out> (with exportCheck); runs on the host,
+                                                also under --skip-device; one attempt
    "kind": "instrumented", "target": "me.rosuh.easywatermark.ui.XTest[#method]"
                                                 optional, instead of flow: an Android instrumented
                                                 test (app/src/androidTest) on the gate's emulator:
@@ -73,9 +79,13 @@ when it is the instrumented entry whose test source changed; it runs on its plat
 touches. Other app/src/androidTest changes are UNCOVERED: verify runs only registered classes.
 
 Edges: an edge is affected when a changed path's owners (RULES) meet its map.yaml owners. For
-each such owner it is covered by a passing journey that lists it in covers, or by one of its L0/L1
-refs (Class.method): Class.kt containing `method` in the test dirs of a passed Gradle task that
-compiles that owner's code (OWNER_TASKS). Anything else is UNCOVERED.
+each such owner it is covered by a passing journey that lists it in covers (platform-shell owners app,
+app/session, iosApp, desktopApp: only a journey on their own platform, OWNER_PLATFORM), or by one of its
+L0/L1 refs (Class.method) that has a passed, non-skipped <testcase> in this run's JUnit XML
+(build/test-results/<task>/) of a Gradle test task that compiles that owner's code (OWNER_TASKS, narrowed
+per path by RULES "credit"). The XML is read right after the task ran and counts only when the task
+executed, was up-to-date or came from the build cache (SKIPPED / NO-SOURCE / failed: no evidence).
+Anything else is UNCOVERED, with the refs and what their results said.
 """
 import argparse, fnmatch, glob, json, os, re, shutil, signal, sys, time
 from pathlib import Path
@@ -84,24 +94,31 @@ sys.dont_write_bytecode = True  # no __pycache__ in e2e/
 _HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(_HERE), str(_HERE / "perf")]  # python3 -I does not add the script dir
 from verify_lib import (APP_IDS, ROOT, android_device, install_cmd, ios_device, locked, sh,  # noqa: E402
-                        task_outcomes, test_counts, uninstall_cmd)
+                        task_outcomes, test_counts, test_results, uninstall_cmd)
 import verify_perf as perf  # noqa: E402
 import verify_record as rec  # noqa: E402
 
 MAP, JOURNEYS = ROOT / "docs/testmap/map.yaml", ROOT / "e2e/journeys.json"
-BOTH, SHARED_NON_UI = ["android", "ios"], ["shared/session", "shared/domain", "shared/font"]
+BOTH, SHARED_NON_UI = ["android", "ios"], ["shared/session", "shared/domain", "shared/font"]  # BOTH: device platforms
+PLATFORMS = BOTH + ["desktop"]  # desktop: host-side checks of the :desktopApp shell, no device
 NONE = {}
 # Changed path -> what it needs. First matching glob wins (fnmatch: * also crosses /).
-# gradle: desktop = :shared:desktopTest + Roborazzi, app = :app:testDebugUnitTest, ios = :shared:iosSimulatorArm64Test.
+# gradle: desktop = :shared:desktopTest + Roborazzi, app = :app:testDebugUnitTest, ios = :shared:iosSimulatorArm64Test,
+# desktopApp = :desktopApp:test (compiles the desktop shell). "credit": owner -> the in-process tasks that may
+# cover that owner's edges for this path (default OWNER_TASKS); several paths: only tasks every one allows.
 RULES = [(g, NONE) for g in (
     "*.md", "docs/*", "fastlane/*", "static/*", "captures/*", "skills/*", ".agents/*", ".claude/*", ".argent/*",
     "goldie/*", "goldie-play/*", ".github/*", "scripts/*", ".idea/*", ".impeccable/*", "sample-images/*", "tools/*",
     "LICENSE", "skills-lock.json", ".gitignore")] + [
-    ("e2e/*", {"platforms": BOTH, "journeys": "all"}),
-    ("shared/src/commonMain/*/ui/*", {"gradle": ["desktop", "app", "ios"], "platforms": BOTH, "owners": ["shared/ui"]}),
-    ("shared/src/commonMain/*", {"gradle": ["desktop", "app", "ios"], "platforms": BOTH, "owners": SHARED_NON_UI}),
+    ("e2e/*", {"platforms": PLATFORMS, "journeys": "all"}),
+    ("shared/src/commonMain/*/ui/*", {"gradle": ["desktop", "app", "ios", "desktopApp"], "platforms": PLATFORMS,
+                                      "owners": ["shared/ui"]}),
+    ("shared/src/commonMain/*", {"gradle": ["desktop", "app", "ios", "desktopApp"], "platforms": PLATFORMS,
+                                 "owners": SHARED_NON_UI}),
     ("shared/src/androidMain/*", {"gradle": ["app"], "platforms": ["android"], "owners": ["app", "app/session"]}),
-    ("shared/src/desktopMain/*", {"gradle": ["desktop"], "owners": ["desktopApp"]}),
+    # :shared:desktopTest compiles desktopMain, so its tests may cover desktopApp-owned edges for this path only.
+    ("shared/src/desktopMain/*", {"gradle": ["desktop", "desktopApp"], "platforms": ["desktop"], "owners": ["desktopApp"],
+                                  "credit": {"desktopApp": [":shared:desktopTest", ":desktopApp:test"]}}),
     ("shared/src/iosMain/*", {"gradle": ["ios"], "platforms": ["ios"], "owners": ["iosApp"]}),
     ("shared/src/iosTest/*", {"gradle": ["ios"]}),
     ("shared/src/*Test/*", {"gradle": ["desktop", "app"]}),
@@ -110,26 +127,30 @@ RULES = [(g, NONE) for g in (
     ("app/src/test*", {"gradle": ["app"]}),
     ("app/*", {"gradle": ["app"], "platforms": ["android"], "owners": ["app", "app/session"]}),
     ("cmonet/*", {"gradle": ["app"], "platforms": ["android"], "owners": ["app"]}),
-    ("desktopApp/*", {"gradle": ["desktop"], "owners": ["desktopApp"]}),
+    ("desktopApp/*", {"gradle": ["desktopApp"], "platforms": ["desktop"], "owners": ["desktopApp"]}),
     ("iosApp/*", {"gradle": ["ios"], "platforms": ["ios"], "owners": ["iosApp"]}),
-    ("*", {"gradle": ["desktop", "app", "ios"], "platforms": BOTH, "journeys": "all"}),  # build files etc.
+    ("*", {"gradle": ["desktop", "app", "ios", "desktopApp"], "platforms": PLATFORMS, "journeys": "all"}),  # build files
 ]
 # Changed path -> journey tags it selects (L3 upgrade journeys). Every matching glob applies.
 TAG_RULES = [(g, ["upgrade"]) for g in (
     "shared/src/*/data/*", "shared/schemas/*", "app/schemas/*", "*Migration*", "*DataStore*", "*/db/*",
     "shared/src/commonMain/*/ProductVersion.kt")]
 GRADLE = {"desktop": [":shared:desktopTest", ":shared:verifyRoborazziDesktop"], "app": [":app:testDebugUnitTest"],
-          "ios": [":shared:iosSimulatorArm64Test"]}  # ios: K/N tests on the host, no booted simulator; macOS only
+          "ios": [":shared:iosSimulatorArm64Test"],  # ios: K/N tests on the host, no booted simulator; macOS only
+          "desktopApp": [":desktopApp:test"]}
 GRADLE_PLATFORM = {":shared:iosSimulatorArm64Test": "ios"}  # L1 tasks that need that platform's toolchain
 TEST_TASK = {":shared:verifyRoborazziDesktop": ":shared:desktopTest"}  # whose test results a check reports
 # In-process tests only cover changed code they compile: platform-shell owners need their own task.
-# Anything not listed (shared/*) may be covered by either task.
-IN_PROCESS = [":shared:desktopTest", ":app:testDebugUnitTest", ":shared:iosSimulatorArm64Test"]
+# Anything not listed (shared/*) may be covered by any of them. A ref counts only with a passed, non-skipped
+# <testcase> in that task's JUnit XML from this run (executed, or up-to-date / from-cache with its outputs).
+IN_PROCESS = [":shared:desktopTest", ":app:testDebugUnitTest", ":shared:iosSimulatorArm64Test", ":desktopApp:test"]
 OWNER_TASKS = {"app": [":app:testDebugUnitTest"], "app/session": [":app:testDebugUnitTest"], "iosApp": [],
-               "desktopApp": [":shared:desktopTest"]}
-TEST_DIRS = {":shared:desktopTest": ["shared/src/commonTest", "shared/src/desktopTest", "shared/src/skikoTest",
-                                     "shared/src/uiTest"], ":app:testDebugUnitTest": ["app/src/test", "app/src/testDebug"],
-             ":shared:iosSimulatorArm64Test": ["shared/src/iosTest", "shared/src/commonTest", "shared/src/uiTest"]}
+               "desktopApp": [":desktopApp:test"]}
+# Platform-shell owners are covered only by a journey on their own platform; shared owners by any.
+OWNER_PLATFORM = {"app": "android", "app/session": "android", "iosApp": "ios", "desktopApp": "desktop"}
+EVIDENCE = ("executed", "up-to-date", "from-cache")  # task outcomes whose result XML belongs to this tree
+KINDS = ("xcuitest", "instrumented", "desktop-headless")  # manifest entries that are not Maestro flows
+DESKTOP_FIXTURE = ROOT / "e2e/fixtures/ewm-e2e-fixture.jpg"
 INSTRUMENTED_APK = "app/build/outputs/apk/androidTest/debug/*.apk"
 INSTRUMENTATION = f"{APP_IDS['android']}.test/androidx.test.runner.AndroidJUnitRunner"  # app/build.gradle.kts
 APPS = {"android": "app/build/outputs/apk/debug/*.apk",
@@ -159,7 +180,7 @@ def load_edges():
             if s.startswith("- "):
                 cur["cases"].append({}); s = s[2:]
             k, _, v = s.partition(":")
-            if cur["cases"] and k in ("layer", "ref"):
+            if cur["cases"] and k in ("layer", "ref", "platform"):
                 cur["cases"][-1][k] = v.strip().strip('"')
     return edges
 
@@ -183,7 +204,7 @@ def instrumented_source(j):
 def classify(paths, journeys=()):
     need = {"gradle": set(), "platforms": set(), "owners": set(), "all_j": False, "skipped": {}, "entries": set(),
             "tags": {t for p in paths for g, ts in TAG_RULES if fnmatch.fnmatch(p, g) for t in ts},
-            "perf": perf.selected(paths, fnmatch.fnmatch)}
+            "perf": perf.selected(paths, fnmatch.fnmatch), "credit": {}}
     for p in paths:
         g, eff = next((g, e) for g, e in RULES if fnmatch.fnmatch(p, g))
         own = [j["id"] for j in journeys if j.get("kind") == "instrumented" and instrumented_source(j) == p]
@@ -192,6 +213,9 @@ def classify(paths, journeys=()):
             continue
         need["gradle"].update(eff.get("gradle", [])); need["platforms"].update(eff.get("platforms", []))
         need["owners"].update(eff.get("owners", [])); need["all_j"] |= eff.get("journeys") == "all"
+        for o in eff.get("owners", []):
+            ok = set(eff.get("credit", {}).get(o) or OWNER_TASKS.get(o, IN_PROCESS))
+            need["credit"][o] = need["credit"].get(o, ok) & ok
         if "uncovered" in eff:
             need["skipped"][g] = need["skipped"].get(g, 0) + 1
     return need
@@ -204,9 +228,9 @@ def needs_nothing(paths):
 
 def select(args, edges, journeys):
     plan = {"tier": args.tier, "gradle": [], "edges": {}, "runs": [], "perf": [], "deferred": [], "uncovered": [],
-            "notes": []}
+            "notes": [], "credit": {}}
     if args.tier == "release":
-        need = {"gradle": set(GRADLE), "platforms": set(BOTH), "all_j": True, "tags": set(),
+        need = {"gradle": set(GRADLE), "platforms": set(PLATFORMS), "all_j": True, "tags": set(),
                 "perf": sorted(perf.METRICS)}
         plan["edges"] = {e["id"]: e["owners"] for e in edges}
     else:
@@ -218,6 +242,7 @@ def select(args, edges, journeys):
         plan["uncovered"] = [f"{g} ({n} changed): {dict(RULES)[g]['uncovered']}" for g, n in need["skipped"].items()]
         hit = {e["id"]: sorted(need["owners"] & set(e["owners"])) for e in edges}
         plan["edges"] = {k: v for k, v in hit.items() if v}
+        plan["credit"] = {o: [t for t in IN_PROCESS if t in ts] for o, ts in need["credit"].items()}
         if not plan["paths"]:
             plan["notes"].append("no changes vs base: nothing to verify")
         elif needs_nothing(plan["paths"]):
@@ -227,7 +252,7 @@ def select(args, edges, journeys):
         if not (need["all_j"] or set(j["covers"]) & set(plan["edges"]) or set(j.get("tags", [])) & need["tags"]
                 or j["id"] in need.get("entries", ())):
             continue
-        runs = [(j, p) for p in BOTH if p in j["platforms"] and p in need["platforms"]]
+        runs = [(j, p) for p in PLATFORMS if p in j["platforms"] and p in need["platforms"]]
         if runs and j.get("tier", "change") == "release" and args.tier != "release":
             plan["notes"].append(f"journey {j['id']} runs only in --tier release"); continue
         plan["runs"] += runs
@@ -241,6 +266,7 @@ def select(args, edges, journeys):
 class Run:
     def __init__(self):
         self.checks, self.uncovered, self.coverage, self.test_apk = [], [], {}, None
+        self.results = {}  # in-process test task -> test_results() read right after it ran (later runs overwrite XML)
 
     def check(self, name, cmd, log_name, layer, timeout=None, env=None):
         log, t = LOGS / log_name, time.time()
@@ -269,17 +295,33 @@ def gradle_cmd(tasks, rerun, *extra):
 
 
 def gradle(run, task, rerun):
-    test_task = TEST_TASK.get(task, task)
+    test_task, t0 = TEST_TASK.get(task, task), time.time() - 1
     c = run.check(f"gradle {task}", gradle_cmd(list(dict.fromkeys([task, test_task] if rerun else [task])), rerun),
                   f"gradle{task.replace(':', '-')}.log", "L1")
-    text = (ROOT / c["log"]).read_text(errors="ignore")
+    log = ROOT / c["log"]
+    text = log.read_text(errors="ignore")
     if c["status"] == "fail" and re.search(r"Task '\S+' not found|Cannot locate tasks", text):
         run.checks.pop(); run.skip(f"gradle {task}", "task not found in project (missing)", "L1", "missing")
         return
     outs = task_outcomes(text)
+    if task in IN_PROCESS and c["status"] == "pass" and outs.get(task) in ("up-to-date", "from-cache") \
+            and test_results(task) is None:
+        # A cached outcome is evidence only through the result XML it restores; without it, execute the task.
+        with open(log, "a") as f:
+            f.write(f"verify: {task} was {outs[task]} but left no JUnit XML; executing it with --rerun\n")
+        t0 = time.time() - 1
+        if sh(gradle_cmd([task], True), log)[0]:
+            c["status"] = "fail"
+        outs = task_outcomes(log.read_text(errors="ignore"))  # the last line per task wins: the re-execution
     c["tasks"] = {t: outs[t] for t in dict.fromkeys([task, test_task]) if t in outs}
     c["execution"] = outs.get(test_task) or outs.get(task) or "unknown"
     c["tests"] = test_counts(test_task)
+    if task in IN_PROCESS:
+        ex = outs.get(task)
+        got = test_results(task, t0 if ex == "executed" else None) if c["status"] == "pass" and ex in EVIDENCE else None
+        run.results[task] = got
+        c["evidence"] = f"{len(got)} test results" if got is not None else (
+            f"no JUnit XML from this run ({ex or 'outcome unknown'})" if c["status"] == "pass" else "task failed")
 
 
 def perf_jvm(run, pdata, record):
@@ -327,7 +369,7 @@ def baseline_app(tag, plat):
 
 
 def check_name(j, plat):
-    return f"{j.get('kind') if j.get('kind') in ('xcuitest', 'instrumented') else 'journey'} {j['id']}@{plat}"
+    return f"{j.get('kind') if j.get('kind') in KINDS else 'journey'} {j['id']}@{plat}"
 
 
 def xcuitest(run, j, plat, dev):
@@ -381,6 +423,36 @@ def instrumented(run, j, plat, dev):
                        "attempts": attempt, "journey": j["id"], "kind": "instrumented", "target": j["target"],
                        "tags": j.get("tags", []), "duration_s": round(time.time() - t0, 1),
                        "log": str(log.relative_to(ROOT))})
+
+
+def desktop_headless(run, j):
+    """kind desktop-headless: the real :desktopApp entry point, `:desktopApp:run --args='--headless <fixture> <out>'`
+    (Main.kt runHeadless: its witnesses, then DesktopWatermarkFlow.runSaveFlow writes <out>), then check_export.py
+    on <out>'s folder. One attempt: no device, nothing to be flaky about."""
+    name, t0 = check_name(j, "desktop"), time.time()
+    out = LOGS / f"desktop-{j['id']}"
+    shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True)
+    log = LOGS / f"desktop-{j['id']}.log"; log.write_text("")
+    start = int(time.time())
+    rc = sh(gradle_cmd([":desktopApp:run"], False, f"--args=--headless '{DESKTOP_FIXTURE}' '{out / 'export.jpg'}'"),
+            log, 1800)[0]
+    if rc == 0 and j.get("exportCheck"):
+        rc = sh([sys.executable, "-I", str(ROOT / "e2e/check_export.py"), "desktop", str(out), str(start)]
+                + [str(a) for a in j.get("exportCheckArgs", [])], log, 120)[0]
+    run.checks.append({"name": name, "layer": "L2", "status": "fail" if rc else "pass", "attempts": 1,
+                       "journey": j["id"], "kind": "desktop-headless", "tags": j.get("tags", []),
+                       "duration_s": round(time.time() - t0, 1), "log": str(log.relative_to(ROOT))})
+
+
+def desktop(run, args, plan):
+    """The plan's desktop entries: host processes, so --skip-device does not skip them."""
+    for j in [j for j, p in plan["runs"] if p == "desktop"]:
+        if "desktop" not in args.platforms:
+            run.skip(check_name(j, "desktop"), f"excluded by --platform {args.platform}", "L2")
+        elif j.get("kind") != "desktop-headless":
+            run.skip(check_name(j, "desktop"), "desktop entries need \"kind\": \"desktop-headless\"", "L2")
+        else:
+            desktop_headless(run, j)
 
 
 def journey(run, j, plat, dev, app):
@@ -503,7 +575,7 @@ def main():
     ap.add_argument("--tier", choices=("quick", "change", "release"), default=None)
     ap.add_argument("--all", action="store_true", help="= --tier release")
     ap.add_argument("--skip-device", action="store_true"); ap.add_argument("--skip-build", action="store_true")
-    ap.add_argument("--base", default=None); ap.add_argument("--platform", default="android,ios")
+    ap.add_argument("--base", default=None); ap.add_argument("--platform", default="android,ios,desktop")
     ap.add_argument("--reuse-device", action="store_true"); ap.add_argument("--rerun", action="store_true")
     ap.add_argument("--status", action="store_true"); ap.add_argument("--perf-record", action="store_true")
     ap.add_argument("--metrics", default=None, help="--perf-record only: comma-separated metric ids")
@@ -514,8 +586,8 @@ def main():
     args.base = args.base or ("origin/master" if sh(["git", "rev-parse", "-q", "--verify", "origin/master"])[0] == 0
                               else "master")
     args.platforms = [p for p in args.platform.split(",") if p]
-    if set(args.platforms) - set(BOTH):
-        ap.error("--platform takes android and/or ios")
+    if set(args.platforms) - set(PLATFORMS):
+        ap.error("--platform takes android, ios and/or desktop")
     if args.metrics and not args.perf_record:
         ap.error("--metrics only applies to --perf-record")
     if args.status:
@@ -560,20 +632,33 @@ def main():
                 gradle(run, task, args.rerun)
         if "jvm_pipeline_ms" in plan["perf"]:
             perf_jvm(run, pdata, args.perf_record)
+        desktop(run, args, plan)
         for plat in BOTH:
             platform(run, args, plan, plat, cleanups, journeys, pdata, args.perf_record)
     finally:
         for fn in reversed(cleanups):
             fn()
-    passed = {c["name"][7:] for c in run.checks if c["status"] == "pass" and c["name"].startswith("gradle ")}
-    good_j = {c["journey"] for c in run.checks if c.get("journey") and c["status"] in ("pass", "flaky")}
-    cover = {c: f"{j.get('kind', 'journey')} {j['id']}" for j in journeys if j["id"] in good_j for c in j["covers"]}
+    by_id = {j["id"]: j for j in journeys}
+    cover = {}  # edge -> platform -> the passing journey / entry that asserts it there
+    for c in run.checks:
+        j = by_id.get(c.get("journey"))
+        if j and c["status"] in ("pass", "flaky"):
+            for e in j["covers"]:
+                cover.setdefault(e, {})[c["name"].rpartition("@")[2]] = f"{j.get('kind', 'journey')} {j['id']}"
+    credit = plan.get("credit", {})
     for e in (e for e in edges if e["id"] in plan["edges"]):
-        hows = {o: cover.get(e["id"]) or covered_in_process(e, [t for t in OWNER_TASKS.get(o, IN_PROCESS) if t in passed]) for o in plan["edges"][e["id"]]}
+        hows, why = {}, {}
+        for o in plan["edges"][e["id"]]:
+            plat, on = OWNER_PLATFORM.get(o), cover.get(e["id"], {})
+            hows[o] = on.get(plat) if plat else next(iter(on.values()), None)
+            if not hows[o]:
+                hows[o], why[o] = in_process_credit(e, credit.get(o, OWNER_TASKS.get(o, IN_PROCESS)), run.results, plat)
+                why[o] = ("no passing " + (f"{plat} " if plat else "") + "journey lists it; " + why[o]) if why[o] else None
         run.coverage[e["id"]] = hows
         if not all(hows.values()):
             missing = ", ".join(o for o, h in hows.items() if not h)
-            run.uncovered.append(f"edge {e['id']}: changed {missing} code has no passing journey or in-process test")
+            run.uncovered.append(f"edge {e['id']}: changed {missing} code has no passing journey or in-process test ("
+                                 + "; ".join(f"{o}: {w}" for o, w in why.items() if w) + ")")
     verdict = ("FAIL" if any(c["status"] == "fail" for c in run.checks) else "UNCOVERED" if run.uncovered else "PASS")
     if args.perf_record:
         done = [c for c in run.checks if c["status"] == "recorded"]
@@ -584,16 +669,32 @@ def main():
     return report(args, plan, run, verdict, run_dir, tree, started)
 
 
-def covered_in_process(edge, passed_tasks):
+def in_process_credit(edge, tasks, results, plat=None):
+    """(credit, None) for the first L0/L1 ref (Class.method) with a passed, non-skipped <testcase> in the JUnit XML
+    of one of `tasks` from this run, else (None, why naming the refs and what their results said). For a
+    platform-shell owner (plat) only cases marked `platform: <plat>` in map.yaml count: a shared test with a fake
+    port does not exercise that platform's implementation."""
+    have = [t for t in tasks if results.get(t) is not None]
+    if not tasks:
+        return None, "no in-process task runs this platform shell's code"
+    if not have:
+        return None, f"no JUnit results from {', '.join(tasks)} in this run"
+    seen = []
     for case in edge["cases"]:
         cls, _, method = case.get("ref", "").partition(".")
-        if case.get("layer") not in ("L0", "L1") or not method:
+        if case.get("layer") not in ("L0", "L1") or not method or (plat and case.get("platform") != plat):
             continue
-        for task in passed_tasks:
-            for d in TEST_DIRS.get(task, []):
-                if any(method in f.read_text(errors="ignore") for f in (ROOT / d).rglob(f"{cls}.kt")):
-                    return f"in-process {task} {case['ref']}"
-    return None
+        states = {t: results[t].get((cls, method)) for t in have}
+        hit = next((t for t, s in states.items() if s == "passed"), None)
+        if hit:
+            return f"in-process {hit} {case['ref']}", None
+        found = sorted({s for s in states.values() if s})
+        seen.append((not found, f"{case['ref']} ({'/'.join(found) if found else 'no result'})"))
+    if not seen:
+        return None, "map.yaml lists no L0/L1 ref" + (f" for platform {plat}" if plat else "")
+    seen = [t for _, t in sorted(seen, key=lambda x: x[0])]  # skipped / failed refs first
+    more = f", +{len(seen) - 6} more" if len(seen) > 6 else ""
+    return None, f"no L0/L1 ref passed in {', '.join(have)}: {', '.join(seen[:6])}{more}"
 
 
 def status(args):

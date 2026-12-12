@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Host-side oracle: the journey exported a real, watermarked, metadata-free image.
 
-usage: check_export.py android|ios <serial|udid> <unix-start-time> [--format jpeg|png]
+usage: check_export.py android|ios|desktop <serial|udid|folder> <unix-start-time> [--format jpeg|png]
                        [--count N|android=N,ios=M] [--any-colour]
        check_export.py --stats <image> [<image> ...]   (calibration: print the numbers per image)
 
@@ -9,6 +9,7 @@ Candidates are images created at/after <start> (host clock; emulator and simulat
   android: MediaStore rows in Pictures/EasyWaterMark/ (date_added), pulled with adb.
   ios:     files in the simulator's Photos library DCIM folder (mtime), minus byte copies of the
            fixtures (prepare_media.py / addMedia put those there too).
+  desktop: files in <folder> (mtime), where the :desktopApp --headless run wrote its export.
 Every candidate must pass, and there must be at least one (exactly N with --count):
   0. with --format: the file is that format by its magic bytes (PNG signature / JPEG SOI);
   1. not a byte copy of a fixture, fully decodes (macOS `sips`; elsewhere ImageMagick), same size
@@ -178,6 +179,10 @@ def ios(udid, start, _tmp):
     return [p for p in glob.glob(os.path.join(dcim, "*", "*")) if os.path.isfile(p) and os.path.getmtime(p) >= start]
 
 
+def desktop(folder, start, _tmp):
+    return [p for p in glob.glob(os.path.join(folder, "*")) if os.path.isfile(p) and os.path.getmtime(p) >= start]
+
+
 def judge(path, ref, fmt=None, any_colour=False):
     """Return (ok, one-line description)."""
     name = os.path.basename(path)
@@ -232,7 +237,7 @@ def main():
     fixture_shas = {sha(p) for p in glob.glob(os.path.join(HERE, "fixtures", "*.jpg"))}
     results = []
     with tempfile.TemporaryDirectory() as tmp:
-        for p in (android if platform == "android" else ios)(device, start, tmp):
+        for p in {"android": android, "ios": ios, "desktop": desktop}[platform](device, start, tmp):
             if sha(p) in fixture_shas:
                 continue
             ok, desc = judge(p, ref, fmt, any_colour)

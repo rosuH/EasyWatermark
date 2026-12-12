@@ -38,11 +38,44 @@ def task_outcomes(text):
     return {t: OUTCOMES[o] for t, o in TASK_LINE.findall(text)}
 
 
-def test_counts(task):
-    """Sum <testsuite> tests/failures(+errors)/skipped over <project>/build/test-results/<task>/**/TEST-*.xml."""
+def result_files(task, since=None):
+    """<project>/build/test-results/<task>/**/TEST-*.xml (JUnit XML; Kotlin/Native test tasks write the same
+    format), only files written at/after `since` when given."""
     proj, _, name = task.rpartition(":")
     d = ROOT / proj.strip(":").replace(":", "/") / "build/test-results" / name
     files = sorted(d.rglob("TEST-*.xml")) if d.is_dir() else []
+    return [f for f in files if since is None or f.stat().st_mtime >= since]
+
+
+def test_results(task, since=None):
+    """{(simple class name, method): "passed" | "skipped" | "failed"} from the task's JUnit XML, or None when
+    there is no result file. classname "pkg.Cls" (K/N: "<target>Test.pkg.Cls"; nested "Outer$Inner" also as
+    "Inner"); name "method", "method()" or "method[variant]" (K/N appends "[iosSimulatorArm64]"). A method
+    with several variants is "failed" if any failed, else "skipped" if any was skipped."""
+    files = result_files(task, since)
+    if not files:
+        return None
+    rank, out = {"passed": 0, "skipped": 1, "failed": 2}, {}
+    for f in files:
+        try:
+            root = ET.parse(f).getroot()
+        except (ET.ParseError, OSError):
+            continue
+        for tc in root.iter("testcase"):
+            cls = (tc.get("classname") or "").rpartition(".")[2]
+            method = re.sub(r"(\(\))?(\[[^\]]*\])?$", "", tc.get("name") or "")
+            state = "failed" if tc.find("failure") is not None or tc.find("error") is not None else \
+                "skipped" if tc.find("skipped") is not None else "passed"
+            for c in {cls, cls.rpartition("$")[2]}:
+                key = (c, method)
+                if rank[state] >= rank[out.get(key, "passed")]:
+                    out[key] = state
+    return out
+
+
+def test_counts(task):
+    """Sum <testsuite> tests/failures(+errors)/skipped over <project>/build/test-results/<task>/**/TEST-*.xml."""
+    files = result_files(task)
     if not files:
         return None
     n = {"tests": 0, "failures": 0, "skipped": 0, "suites": len(files)}

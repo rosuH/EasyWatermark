@@ -24,6 +24,36 @@ def stand_in_export(path):
     subprocess.run(["sips", "-s", "format", "jpeg", str(bmp), "--out", str(path)], check=True, capture_output=True)
 
 
+def plain_export(path):
+    """The fixture re-encoded without any watermark or EXIF: check_export.py must reject it."""
+    bmp = Path(path).with_suffix(".bmp")
+    bmp.write_bytes(make_fixture.bmp_bytes(make_fixture.block_of))
+    subprocess.run(["sips", "-s", "format", "jpeg", str(bmp), "--out", str(path)], check=True, capture_output=True)
+
+
+def map_refs(text):
+    """(Class, method) of every L0/L1 ref in a map.yaml text."""
+    import re
+    return sorted(set(re.findall(r"- layer: L[01]\n\s+ref: (\w+)\.(\w+)", text)))
+
+
+def results_xml(refs, flavour="jvm", state=None):
+    """A JUnit XML <testsuite>: every (Class, method) passed unless state[(Class, method)] says "skipped" /
+    "failed" / "missing", plus one skipped S.skippedOne. ios: Kotlin/Native naming (target prefix and suffix)."""
+    state, rows, n = state or {}, [], {"tests": 0, "skipped": 0, "failures": 0}
+    for cls, m in list(refs) + [("S", "skippedOne")]:
+        st = state.get((cls, m), "skipped" if cls == "S" else "passed")
+        if st == "missing":
+            continue
+        cn = ("iosSimulatorArm64Test." if flavour == "ios" else "") + f"me.rosuh.easywatermark.{cls}"
+        name = m + ("[iosSimulatorArm64]" if flavour == "ios" else "")
+        body = {"skipped": "<skipped/>", "failed": "<failure message='x'/>"}.get(st, "")
+        rows.append(f'<testcase classname="{cn}" name="{name}" time="0.0">{body}</testcase>')
+        n["tests"] += 1; n["skipped"] += st == "skipped"; n["failures"] += st == "failed"
+    return (f'<testsuite name="S" tests="{n["tests"]}" failures="{n["failures"]}" errors="0" skipped="{n["skipped"]}">'
+            + "".join(rows) + "</testsuite>\n"), n
+
+
 def stub_apk(path, method_ids=1000):
     dex = bytearray(b"dex\n035\0" + bytes(0x70 - 8))
     dex[0x58:0x5C] = method_ids.to_bytes(4, "little")
@@ -45,22 +75,32 @@ JOURNEYS = [
      "perf": {"metric": "export_ms", "from": {"command": "tapOnElement", "contains": "sharedComposeExportPrimary"},
               "to": {"command": "assertConditionCommand", "contains": "sharedComposeExportCounts"}}},
 ]
+L1_ONLY = "shared/src/desktopTest/kotlin/X.kt"  # a product change that needs in-process checks only
+DESKTOP = {"id": "desktop-export", "kind": "desktop-headless", "platforms": ["desktop"], "exportCheck": True,
+           "exportCheckArgs": ["--count", "1"], "covers": ["export-save-success"]}
 UPGRADE = {"id": "upgrade-keeps-settings", "flow": "e2e/flows/cold-launch.yaml", "platforms": ["android"],
            "exportCheck": False, "covers": [], "tags": ["upgrade"], "baseline": "3.2.1",
            "baselineFlow": "e2e/flows/pick-to-editor.yaml"}
 STUBS = {
-    # gradlew: STUB_GRADLE_MISSING / _FAIL / _CACHED hold space-separated task names. Executed test tasks
-    # write a TEST-*.xml; the perf probe filter writes build/verify/perf/pipeline.json (STUB_PIPELINE_MS).
-    "gradlew": r'''echo "gradlew $*" >> "$STUB_LOG"; tasks=""; probe=""
-for a in "$@"; do case "$a" in :*) tasks="$tasks $a" ;; *PipelinePerfProbeTest) probe=1 ;; esac; done
+    # gradlew: STUB_GRADLE_MISSING / _FAIL / _CACHED / _SKIPPED hold space-separated task names (--rerun
+    # beats _CACHED). Executed test tasks replace their result dir with $STUB_DIR/results-<jvm|ios|desktopApp>.xml
+    # (as Gradle removes previous outputs); the perf probe filter writes a probe-only XML (as the real `--tests`
+    # run does) and build/verify/perf/pipeline.json (STUB_PIPELINE_MS). :desktopApp:run copies
+    # $STUB_DIR/$STUB_DESKTOP_EXPORT (default export.jpg) to the last path in --args.
+    "gradlew": r'''echo "gradlew $*" >> "$STUB_LOG"; tasks=""; probe=""; rerun=""; out=""
+for a in "$@"; do case "$a" in :*) tasks="$tasks $a" ;; *PipelinePerfProbeTest) probe=1 ;; --rerun) rerun=1 ;; --args=*) out="${a##* }"; out="${out//\'/}" ;; esac; done
 for t in $tasks; do for m in $STUB_GRADLE_MISSING; do [ "$m" = "$t" ] && { echo "Task '${t##*:}' not found in project ':shared'."; exit 1; }; done; done
 for t in $tasks; do
-  sfx=""; for m in ${STUB_GRADLE_CACHED:-}; do [ "$m" = "$t" ] && sfx=" FROM-CACHE"; done
+  sfx=""; [ -z "$rerun" ] && for m in ${STUB_GRADLE_CACHED:-}; do [ "$m" = "$t" ] && sfx=" FROM-CACHE"; done
+  for m in ${STUB_GRADLE_SKIPPED:-}; do [ "$m" = "$t" ] && sfx=" SKIPPED"; done
   [ "$t" = ":shared:verifyRoborazziDesktop" ] && echo "> Task :shared:desktopTest$sfx"
-  echo "> Task $t$sfx"; r=""
-  case "$t" in :shared:desktopTest|:shared:verifyRoborazziDesktop) r=shared/build/test-results/desktopTest ;; :app:testDebugUnitTest) r=app/build/test-results/testDebugUnitTest ;; :shared:iosSimulatorArm64Test) r=shared/build/test-results/iosSimulatorArm64Test ;; esac
-  [ -n "$r" ] && [ -z "$sfx" ] && [ -z "$probe" ] && mkdir -p "$r" && echo '<testsuite name="S" tests="5" failures="0" errors="0" skipped="1"/>' > "$r/TEST-S.xml"
+  echo "> Task $t$sfx"; r=""; x=jvm
+  case "$t" in :shared:desktopTest|:shared:verifyRoborazziDesktop) r=shared/build/test-results/desktopTest ;; :app:testDebugUnitTest) r=app/build/test-results/testDebugUnitTest ;; :shared:iosSimulatorArm64Test) r=shared/build/test-results/iosSimulatorArm64Test; x=ios ;; :desktopApp:test) r=desktopApp/build/test-results/test; x=desktopApp ;; esac
+  if [ -n "$r" ] && [ -z "$sfx" ]; then rm -rf "$r"; mkdir -p "$r"
+    if [ -n "$probe" ]; then echo '<testsuite name="P" tests="1" failures="0" errors="0" skipped="0"><testcase classname="me.rosuh.easywatermark.perf.PipelinePerfProbeTest" name="probe"/></testsuite>' > "$r/TEST-P.xml"
+    else cp "$STUB_DIR/results-$x.xml" "$r/TEST-S.xml"; fi; fi
   for m in $STUB_GRADLE_FAIL; do [ "$m" = "$t" ] && { echo "BUILD FAILED"; exit 1; }; done
+  [ "$t" = ":desktopApp:run" ] && cp "$STUB_DIR/${STUB_DESKTOP_EXPORT:-export.jpg}" "$out"
   [ "$t" = ":app:assembleDebug" ] && mkdir -p app/build/outputs/apk/debug && cp "$STUB_DIR/app.apk" app/build/outputs/apk/debug/app-debug.apk
   [ "$t" = ":app:assembleDebugAndroidTest" ] && mkdir -p app/build/outputs/apk/androidTest/debug && cp "$STUB_DIR/app.apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 done
@@ -156,7 +196,9 @@ class VerifyTest(unittest.TestCase):
             ["git", "show", "HEAD:./map.yaml"], cwd=(REPO / "docs/testmap").resolve(), capture_output=True, check=True).stdout)
         (self.repo / ".gitignore").write_text("build/\n__pycache__/\n")
         (self.repo / "build.gradle.kts").write_text("// root\n")
-        stand_in_export(self.stub / "export.jpg"); stub_apk(self.stub / "app.apk")
+        stand_in_export(self.stub / "export.jpg"); plain_export(self.stub / "plain.jpg"); stub_apk(self.stub / "app.apk")
+        self.refs = map_refs((self.repo / "docs/testmap/map.yaml").read_text())
+        self.write_results()
         self.baseline = self.tmp / "baseline.json"
         self.write_baseline()
         self.env = dict(os.environ, PATH=f"{self.stub / 'bin'}:{os.environ['PATH']}", HOME=str(self.tmp / "home"),
@@ -183,6 +225,20 @@ class VerifyTest(unittest.TestCase):
         data = {"tolerance": {"minRelative": 0.25, "spreadFactor": 3.0}, "samples": 7, "metrics": {
             m: {p: {"median": med[m], "spread": 0.02, "samples": 6} for p in ps} for m, ps in PROFILES.items() if m not in skip}}
         self.baseline.write_text(json.dumps(data))
+
+    def write_results(self, state=None):
+        """What the stub test tasks report: every map.yaml ref passed (shared/app/ios) unless `state` says
+        otherwise; :desktopApp:test reports only its own test."""
+        self.counts = {}
+        for flavour in ("jvm", "ios"):
+            xml, self.counts[flavour] = results_xml(self.refs, flavour, state)
+            (self.stub / f"results-{flavour}.xml").write_text(xml)
+        (self.stub / "results-desktopApp.xml").write_text(
+            results_xml([("DesktopWindowMinimumSizeTest", "minimumSize")])[0])
+
+    def edge_gap(self, edge):
+        """The report's UNCOVERED line for an edge, or None."""
+        return next((u for u in self.report["uncovered"] if u.startswith(f"edge {edge}:")), None)
 
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.repo, env=getattr(self, "env", None), check=True)
@@ -293,7 +349,9 @@ class VerifyTest(unittest.TestCase):
         self.change("iosApp/iosApp/ContentView.swift")
         self.assertEqual(self.verify(), 2)
         edges = [u for u in self.report["uncovered"] if u.startswith("edge ")]
-        self.assertIn("edge ios-library-read-upsell: changed iosApp code has no passing journey or in-process test", edges)
+        self.assertTrue(self.edge_gap("ios-library-read-upsell").startswith(
+            "edge ios-library-read-upsell: changed iosApp code has no passing journey or in-process test (iosApp: no "
+            "passing ios journey lists it; no in-process task runs this platform shell's code)"), self.edge_gap("ios-library-read-upsell"))
         self.assertFalse(any(u.startswith("edge pick-to-editor:") for u in edges))
         self.assertEqual(self.report["selected"]["journeys"], ["pick-to-editor@ios", "pick-edit-export@ios"])
         self.assertEqual(self.report["selected"]["perf"], ["ios_cold_launch_ms"])
@@ -318,7 +376,7 @@ class VerifyTest(unittest.TestCase):
         self.verify("--skip-device")
         self.assertEqual(self.report["selected"]["gradle"], [":shared:iosSimulatorArm64Test"])
         c = self.check("gradle :shared:iosSimulatorArm64Test")
-        self.assertEqual((c["layer"], c["status"], c["tests"]["tests"]), ("L1", "pass", 5))
+        self.assertEqual((c["layer"], c["status"], c["tests"]["tests"]), ("L1", "pass", self.counts["ios"]["tests"]))
         self.assertFalse(any(v.startswith("in-process") for e in self.report["edge_coverage"].values()
                              for o, v in e.items() if o == "iosApp" and v))
         self.change("shared/src/iosTest/kotlin/me/rosuh/easywatermark/XTest.kt")
@@ -344,8 +402,7 @@ class VerifyTest(unittest.TestCase):
         self.assertFalse(any(u.startswith("edge ios-library-read-upsell") for u in self.report["uncovered"]))
         self.verify(STUB_XCUITEST_FAILS="5")
         self.assertEqual(self.check("xcuitest upsell-ui@ios")["status"], "fail")
-        self.assertIn("edge ios-library-read-upsell: changed iosApp code has no passing journey or in-process test",
-                      self.report["uncovered"])
+        self.assertIsNotNone(self.edge_gap("ios-library-read-upsell"))
 
     def test_instrumented_entry_runs_on_own_emulator_and_covers_app_shell(self):
         entry = {"id": "gestures-android", "kind": "instrumented", "platforms": ["android"],
@@ -386,7 +443,7 @@ class VerifyTest(unittest.TestCase):
         runs = self.repo / "build/verify/runs"
         for i in range(25):
             (runs / f"20000101T0000{i:02d}Z-old").mkdir(parents=True)
-        self.change("desktopApp/src/x.kt")
+        self.change(L1_ONLY)
         self.assertEqual(self.verify("--skip-device"), 0, self.out); first = self.report["run"]
         self.assertEqual(self.verify("--skip-device"), 0, self.out); second = self.report["run"]
         self.assertNotEqual(first, second)
@@ -402,7 +459,7 @@ class VerifyTest(unittest.TestCase):
     def test_status_follows_tree_content(self):
         t = time.time(); self.assertEqual(self.verify("--status"), 0)  # no changes: nothing to verify
         self.assertLess(time.time() - t, 2.0); self.assertIn("VERIFIED: no changes", self.out)
-        self.change("desktopApp/src/x.kt")
+        self.change(L1_ONLY)
         self.assertEqual(self.verify("--status"), 3); self.assertIn("UNVERIFIED", self.out)
         self.assertTrue(self.out.rstrip().endswith("run: scripts/verify.sh"))
         self.assertEqual(self.verify("--skip-device"), 0, self.out)
@@ -411,7 +468,7 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(self.verify("--status"), 0, self.out); self.assertIn("only docs/assets changed", self.out)
         self.git("add", "-A"); self.git("commit", "-qm", "verified work")  # committing keeps the content stamp
         self.assertEqual(self.verify("--status"), 0, self.out)
-        self.change("desktopApp/src/x.kt", text="// changed again\n")
+        self.change(L1_ONLY, text="// changed again\n")
         self.assertEqual(self.verify("--status"), 3); self.assertIn("product files changed since the last PASS run", self.out)
         before = self.calls().count("gradlew")
         self.verify("--status"); self.assertEqual(self.calls().count("gradlew"), before)  # no builds
@@ -439,7 +496,7 @@ class VerifyTest(unittest.TestCase):
     def test_stop_hook_blocks_only_unverified_product_changes(self):
         self.change("docs/x.md")
         self.assertEqual((self.run_script("scripts/verify-stop-hook.sh"), self.out), (0, ""))
-        self.change("desktopApp/src/x.kt")
+        self.change(L1_ONLY)
         t = time.time(); self.assertEqual(self.run_script("scripts/verify-stop-hook.sh"), 2)
         self.assertLess(time.time() - t, 2.0)
         self.assertEqual(self.out, "product files changed since the last verified run: run scripts/verify.sh\n")
@@ -449,7 +506,7 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual((self.run_script("scripts/verify-stop-hook.sh"), self.out), (0, ""))
 
     def test_pre_push_hook_runs_quick_tier_when_unverified(self):
-        self.change("desktopApp/src/x.kt")
+        self.change(L1_ONLY)
         self.assertEqual(self.run_script("scripts/hooks/pre-push"), 0, self.out)
         self.assertEqual(self.report_tier(), "quick")
         n = self.calls().count("gradlew")
@@ -466,21 +523,140 @@ class VerifyTest(unittest.TestCase):
 
     # --- executed vs cached ---------------------------------------------------------------------------
     def test_gradle_execution_and_test_counts_are_reported(self):
-        self.change("desktopApp/src/x.kt")
+        self.change(L1_ONLY)
+        n = self.counts["jvm"]
+        # Cached with its result XML on disk (restored outputs): accepted as is, no re-execution.
+        (self.repo / "shared/build/test-results/desktopTest").mkdir(parents=True)
+        shutil.copy(self.stub / "results-jvm.xml", self.repo / "shared/build/test-results/desktopTest/TEST-S.xml")
         self.assertEqual(self.verify("--skip-device", STUB_GRADLE_CACHED=":shared:desktopTest"), 0, self.out)
         c = self.check("gradle :shared:desktopTest")
-        self.assertEqual(c["execution"], "from-cache"); self.assertIsNone(c["tests"])
+        self.assertEqual((c["execution"], c["evidence"]), ("from-cache", f"{len(self.refs) + 1} test results"))
+        self.assertEqual(c["tests"], {"tests": n["tests"], "failures": 0, "skipped": 1, "suites": 1})
+        self.assertNotIn(":shared:desktopTest --rerun", self.calls())
         r = self.check("gradle :shared:verifyRoborazziDesktop")
         self.assertEqual(r["execution"], "executed")
         self.assertEqual(r["tasks"], {":shared:verifyRoborazziDesktop": "executed", ":shared:desktopTest": "executed"})
-        self.assertEqual(r["tests"], {"tests": 5, "failures": 0, "skipped": 1, "suites": 1})
-        self.assertIn("from-cache", self.out); self.assertIn("5 (0 failed, 1 skipped)", self.out)
+        self.assertIn("from-cache", self.out); self.assertIn(f"{n['tests']} (0 failed, 1 skipped)", self.out)
         self.assertIn("gradlew --console=plain --max-workers=8 :shared:desktopTest\n", self.calls())
         self.assertEqual(self.verify("--skip-device", "--rerun"), 0, self.out)
         calls = self.calls()
         self.assertIn(":shared:desktopTest --rerun\n", calls)
         self.assertIn(":shared:verifyRoborazziDesktop --rerun :shared:desktopTest --rerun\n", calls)
         self.assertTrue(self.report["selection"]["rerun"])
+
+    # --- in-process evidence: JUnit XML of this run ---------------------------------------------------------
+    def test_in_process_credit_needs_a_passed_testcase_in_this_runs_xml(self):
+        ref = ("L1ProductUiTest", "textEditSheetUpdatesWatermark")  # editor-to-text-edit-sheet's only L0/L1 ref
+        self.change("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorScreen.kt")
+        for state, said in (("skipped", "skipped"), ("failed", "failed"), ("missing", "no result")):
+            self.write_results({ref: state})
+            self.assertEqual(self.verify("--tier", "quick"), 2, self.out)
+            gap = self.edge_gap("editor-to-text-edit-sheet")
+            self.assertIsNotNone(gap, state)
+            self.assertIn("shared/ui: no passing journey lists it; no L0/L1 ref passed in :shared:desktopTest, "
+                          ":app:testDebugUnitTest, :shared:iosSimulatorArm64Test, :desktopApp:test: "
+                          f"L1ProductUiTest.textEditSheetUpdatesWatermark ({said})", gap)
+            self.assertIsNone(self.report["edge_coverage"]["editor-to-text-edit-sheet"]["shared/ui"])
+        self.write_results()
+        self.assertEqual(self.verify("--tier", "quick"), 2, self.out)  # quick still owes device checks
+        self.assertIsNone(self.edge_gap("editor-to-text-edit-sheet"))
+        self.assertEqual(self.report["edge_coverage"]["editor-to-text-edit-sheet"]["shared/ui"],
+                         "in-process :shared:desktopTest L1ProductUiTest.textEditSheetUpdatesWatermark")
+
+    def test_kotlin_native_results_credit_shared_owners(self):
+        self.change("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorScreen.kt")
+        ref = ("L1ProductUiTest", "textEditSheetUpdatesWatermark")
+        jvm, _ = results_xml(self.refs, "jvm", {ref: "missing"})
+        (self.stub / "results-jvm.xml").write_text(jvm)  # only the K/N task has it
+        self.verify("--tier", "quick")
+        self.assertEqual(self.report["edge_coverage"]["editor-to-text-edit-sheet"]["shared/ui"],
+                         "in-process :shared:iosSimulatorArm64Test L1ProductUiTest.textEditSheetUpdatesWatermark")
+
+    def test_skipped_task_with_stale_xml_gives_no_evidence(self):
+        self.change("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorScreen.kt")
+        for d in ("shared/build/test-results/desktopTest", "app/build/test-results/testDebugUnitTest",
+                  "shared/build/test-results/iosSimulatorArm64Test", "desktopApp/build/test-results/test"):
+            (self.repo / d).mkdir(parents=True)
+            shutil.copy(self.stub / "results-jvm.xml", self.repo / d / "TEST-S.xml")  # left by an earlier tree
+        tasks = ":shared:desktopTest :app:testDebugUnitTest :shared:iosSimulatorArm64Test :desktopApp:test"
+        self.assertEqual(self.verify("--tier", "quick", STUB_GRADLE_SKIPPED=tasks), 2, self.out)
+        self.assertEqual(self.check("gradle :shared:desktopTest")["evidence"], "no JUnit XML from this run (skipped)")
+        self.assertIn("shared/ui: no passing journey lists it; no JUnit results from :shared:desktopTest, "
+                      ":app:testDebugUnitTest, :shared:iosSimulatorArm64Test, :desktopApp:test in this run",
+                      self.edge_gap("editor-to-text-edit-sheet"))
+        self.assertFalse([e for e, o in self.report["edge_coverage"].items() if any(o.values())])
+
+    def test_cached_test_task_without_xml_is_executed(self):
+        self.change(L1_ONLY)
+        self.assertEqual(self.verify("--skip-device", STUB_GRADLE_CACHED=":app:testDebugUnitTest"), 0, self.out)
+        c = self.check("gradle :app:testDebugUnitTest")
+        self.assertEqual((c["execution"], c["evidence"]), ("executed", f"{len(self.refs) + 1} test results"))
+        self.assertIn("gradlew --console=plain --max-workers=8 :app:testDebugUnitTest --rerun\n", self.calls())
+        self.assertIn("was from-cache but left no JUnit XML; executing it with --rerun",
+                      (self.repo / c["log"]).read_text())
+
+    def test_evidence_is_read_before_the_perf_probe_rewrites_the_xml(self):
+        self.change("shared/src/commonMain/kotlin/me/rosuh/easywatermark/render/Pipe.kt")  # selects jvm_pipeline_ms
+        self.verify("--skip-device")
+        self.assertIn("PipelinePerfProbeTest --rerun", self.calls())
+        left = (self.repo / "shared/build/test-results/desktopTest/TEST-P.xml").read_text()
+        self.assertIn("PipelinePerfProbeTest", left)  # what is on disk at the end is the probe only
+        self.assertTrue(self.report["edge_coverage"]["editor-filmstrip-switch"]["shared/session"]
+                        .startswith("in-process :shared:desktopTest "), self.report["edge_coverage"]["editor-filmstrip-switch"])
+
+    # --- desktop shell ---------------------------------------------------------------------------------
+    def test_desktop_shell_change_is_covered_only_by_desktop_shell_checks(self):
+        self.journeys(JOURNEYS + [DESKTOP])
+        self.git("add", "-A"); self.git("commit", "-qm", "manifest"); self.git("branch", "-f", "master")  # in the base
+        self.change("desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindow.kt")
+        self.assertEqual(self.verify(), 2, self.out)
+        self.assertEqual(self.report["selected"]["gradle"], [":desktopApp:test"])
+        self.assertEqual(self.report["selected"]["journeys"], ["desktop-export@desktop"])
+        calls = self.calls()
+        self.assertNotIn(":shared:desktopTest", calls); self.assertNotIn("maestro", calls)
+        self.assertRegex(calls, r":desktopApp:run --args=--headless '\S+/e2e/fixtures/ewm-e2e-fixture.jpg' '\S+/export.jpg'")
+        c = self.check("desktop-headless desktop-export@desktop")
+        self.assertEqual((c["layer"], c["status"]), ("L2", "pass"))
+        log = (self.repo / c["log"]).read_text()
+        self.assertRegex(log, r"e2e/check_export.py desktop \S+desktop-desktop-export \d+ --count 1\n")
+        self.assertIn("EXPORT CHECK PASS", log)
+        self.assertEqual(self.report["edge_coverage"]["export-save-success"], {"desktopApp": "desktop-headless desktop-export"})
+        self.assertIn("desktopApp: no passing desktop journey lists it; no L0/L1 ref passed in :desktopApp:test: "
+                      "DesktopImportExportSemanticsTest.commitImport_updatesSessionSelection_withoutCallingExportPort "
+                      "(no result)", self.edge_gap("pick-to-editor"))
+        self.assertIn("map.yaml lists no L0/L1 ref for platform desktop", self.edge_gap("editor-to-icon-picker"))
+        # The shell writes an unwatermarked copy: the check fails, and it covers nothing.
+        self.assertEqual(self.verify(STUB_DESKTOP_EXPORT="plain.jpg"), 1, self.out)
+        c = self.check("desktop-headless desktop-export@desktop")
+        self.assertEqual(c["status"], "fail")
+        self.assertIn("-> no watermark", (self.repo / c["log"]).read_text())
+        self.assertIsNotNone(self.edge_gap("export-save-success"))
+        # Excluded platform: listed, not run.
+        self.assertEqual(self.verify("--platform", "android,ios"), 2)
+        self.assertIn("desktop-headless desktop-export@desktop: excluded by --platform android,ios", self.report["uncovered"])
+
+    def test_shared_desktop_main_counts_only_desktop_tagged_shared_tests_for_the_shell(self):
+        self.change("shared/src/desktopMain/kotlin/me/rosuh/easywatermark/session/DesktopExportPipelinePort.kt")
+        self.verify("--skip-device")
+        self.assertEqual(self.report["selected"]["gradle"],
+                         [":shared:desktopTest", ":shared:verifyRoborazziDesktop", ":desktopApp:test"])
+        # Not L1ProductUiTest.exportViaFakePortShowsSuccess (a fake port), though it is the edge's first ref.
+        self.assertEqual(self.report["edge_coverage"]["export-save-success"]["desktopApp"],
+                         "in-process :shared:desktopTest DesktopExportPipelinePortTest."
+                         "exportOne_happyPath_uniqueDestination_preservesOffset_andMatchesPreviewPixels")
+        self.assertIn("map.yaml lists no L0/L1 ref for platform desktop", self.edge_gap("editor-to-icon-picker"))
+
+    def test_release_tier_device_journeys_do_not_cover_platform_shells_elsewhere(self):
+        self.change("docs/x.md")
+        self.assertEqual(self.verify("--tier", "release"), 2, self.out)
+        cov = self.report["edge_coverage"]["export-save-success"]
+        self.assertEqual((cov["shared/ui"], cov["app/session"], cov["iosApp"]), ("journey pick-edit-export",) * 3)
+        self.assertIsNone(cov["desktopApp"])
+        self.assertIn("desktopApp: no passing desktop journey lists it", self.edge_gap("export-save-success"))
+        self.journeys(JOURNEYS + [DESKTOP])
+        self.assertEqual(self.verify("--tier", "release"), 2, self.out)
+        self.assertEqual(self.report["edge_coverage"]["export-save-success"]["desktopApp"], "desktop-headless desktop-export")
+        self.assertIsNone(self.edge_gap("export-save-success"))
 
     def test_gradle_lock_wraps_gradle_and_xcodebuild(self):
         self.change("build.gradle.kts")
@@ -504,7 +680,7 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual({c["layer"] for c in self.report["checks"]}, {"L1"})
 
     def test_quick_tier_passes_when_the_diff_needs_only_l1(self):
-        self.change("desktopApp/src/x.kt")
+        self.change(L1_ONLY)
         self.assertEqual(self.verify("--tier", "quick"), 0, self.out)
         self.assertEqual(self.verify("--status"), 0, self.out)
 
@@ -625,7 +801,9 @@ class LiveManifestTest(unittest.TestCase):
             for key in ("flow", "baselineFlow", "setup"):
                 if j.get(key):
                     self.assertTrue((REPO / j[key]).is_file(), f"{j['id']}: {key} {j[key]} missing")
-            self.assertTrue(set(j["platforms"]) <= {"android", "ios"}, j["id"])
+            self.assertTrue(set(j["platforms"]) <= {"android", "ios", "desktop"}, j["id"])
+            self.assertEqual(j.get("kind") == "desktop-headless", "desktop" in j["platforms"], j["id"])
+            self.assertTrue(j.get("flow") or j.get("kind") in ("xcuitest", "instrumented", "desktop-headless"), j["id"])
             self.assertFalse(set(j["covers"]) - edges, f"{j['id']}: unknown edges {set(j['covers']) - edges}")
             if j.get("baseline"):
                 self.assertNotIn("clearState: true", (REPO / j["flow"]).read_text(),
@@ -635,6 +813,40 @@ class LiveManifestTest(unittest.TestCase):
 def re_edge_ids(text):
     import re
     return re.findall(r"^  - id: (\S+)", text.split("\nedges:", 1)[1], re.M)
+
+
+class ResultsParseTest(unittest.TestCase):
+    """verify_lib.test_results on JUnit XML as Gradle (JVM) and Kotlin/Native test tasks write it."""
+
+    def setUp(self):
+        sys.path[:0] = [str(REPO / "e2e")]
+        import verify_lib
+        self.lib, self.tmp = verify_lib, Path(tempfile.mkdtemp()).resolve()
+        self.old, verify_lib.ROOT = verify_lib.ROOT, self.tmp
+
+    def tearDown(self):
+        self.lib.ROOT = self.old; shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write(self, task_dir, body):
+        d = self.tmp / task_dir; d.mkdir(parents=True, exist_ok=True)
+        (d / "TEST-x.xml").write_text(f'<testsuite name="x" tests="9">{body}</testsuite>')
+
+    def test_states_names_and_variants(self):
+        self.write("shared/build/test-results/iosSimulatorArm64Test",
+                   '<testcase classname="iosSimulatorArm64Test.me.rosuh.A" name="ok[iosSimulatorArm64]"/>'
+                   '<testcase classname="iosSimulatorArm64Test.me.rosuh.A" name="off[iosSimulatorArm64]"><skipped/></testcase>')
+        self.write("shared/build/test-results/desktopTest",
+                   '<testcase classname="me.rosuh.B" name="ok()"/>'
+                   '<testcase classname="me.rosuh.B" name="bad"><failure message="x"/></testcase>'
+                   '<testcase classname="me.rosuh.B" name="err"><error message="x"/></testcase>'
+                   '<testcase classname="me.rosuh.Outer$C" name="p[0]"/><testcase classname="me.rosuh.Outer$C" name="p[1]"><skipped/></testcase>')
+        ios = self.lib.test_results(":shared:iosSimulatorArm64Test")
+        self.assertEqual(ios, {("A", "ok"): "passed", ("A", "off"): "skipped"})
+        jvm = self.lib.test_results(":shared:desktopTest")
+        self.assertEqual((jvm[("B", "ok")], jvm[("B", "bad")], jvm[("B", "err")]), ("passed", "failed", "failed"))
+        self.assertEqual(jvm[("C", "p")], "skipped")  # one skipped variant: not a pass
+        self.assertIsNone(self.lib.test_results(":app:testDebugUnitTest"))
+        self.assertIsNone(self.lib.test_results(":shared:desktopTest", since=time.time() + 60))  # older than the run
 
 
 class PerfMathTest(unittest.TestCase):

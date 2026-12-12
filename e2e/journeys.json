@@ -14,6 +14,7 @@
   {"id": "ios-first-run", "flow": "e2e/flows/ios-first-run.yaml", "platforms": ["ios"], "setup": "e2e/setup/ios_privacy_reset.py", "exportCheck": true, "covers": ["ios-library-read-upsell"]},
   {"id": "preview-gestures", "kind": "instrumented", "target": "me.rosuh.easywatermark.ui.PreviewGestureDeviceTest", "platforms": ["android"], "covers": ["editor-preview-gestures"]},
   {"id": "preview-gestures-ios", "kind": "xcuitest", "target": "iosAppUITests/PickerFlowUITests/testPreviewPinchAndTwistChangeWatermarkSizeAndAngle", "platforms": ["ios"], "covers": ["editor-preview-gestures"]},
+  {"id": "desktop-headless-export", "kind": "desktop-headless", "platforms": ["desktop"], "exportCheck": true, "exportCheckArgs": ["--any-colour", "--format", "jpeg", "--count", "1"], "covers": ["export-save-success"]},
   {"id": "upgrade-3.2.0", "flow": "e2e/flows/upgrade-after.yaml", "baseline": "3.2.0", "baselineFlow": "e2e/flows/upgrade-before.yaml", "platforms": ["android", "ios"], "tags": ["upgrade"], "setup": "e2e/prepare_media.py", "exportCheck": true, "exportCheckArgs": ["--format", "png"], "covers": []},
   {"id": "export-perf", "flow": "e2e/flows/export-perf.yaml", "platforms": ["android", "ios"], "tier": "release", "setup": "e2e/prepare_media.py", "exportCheck": false, "covers": [], "perf": {"metric": "export_ms", "from": {"command": "tapOnElement", "contains": "sharedComposeExportPrimary"}, "to": {"command": "assertConditionCommand", "contains": "sharedComposeExportCounts"}}}
 ]

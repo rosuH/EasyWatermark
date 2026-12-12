@@ -1,6 +1,7 @@
 # e2e
 
-Device journeys (L2), released-version checks (L3) and performance tripwires (L4) of the verify gate.
+Device journeys (L2), the desktop shell check (L2, host), released-version checks (L3) and performance
+tripwires (L4) of the verify gate.
 Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the decision ADR-0048.
 
 ## Layout
@@ -13,7 +14,7 @@ Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the
 | `flows/` | Maestro flows; `flows/subflows/` shared steps (pick, open editor, export); `flows/scripts/` host JS a flow calls. |
 | `setup/` | Per-journey setup scripts (device state before a flow). |
 | `prepare_media.py` | Puts fixtures A (2099) and B (2098) into the device's photo library; the default setup. |
-| `check_export.py` | Host-side oracle for an exported file: decodes, fixture size, watermark pixels present, EXIF/GPS gone. |
+| `check_export.py` | Host-side oracle for an exported file: decodes, fixture size, watermark pixels present, EXIF/GPS gone. `desktop <folder>` reads a folder instead of a device. |
 | `fixtures/` | The fixture JPEGs and `make_fixture.py`, which regenerates them. |
 | `perf/` | L4: `verify_perf.py` and the recorded `baseline.json`. |
 | `run_journey.py` | Runs one Maestro journey N times without the gate. |
@@ -48,6 +49,11 @@ Gestures Maestro cannot do (two-finger pinch and rotate) use a platform test reg
 `kind`: `xcuitest` (`iosApp/iosAppUITests`, target `iosAppUITests/<Class>/<test>`) or
 `instrumented` (`app/src/androidTest`, target `<package>.<Class>[#method]`; the gate clears the
 app's data before each attempt). Both cover their edges like a journey.
+
+The desktop shell has no device: `"kind": "desktop-headless"` (platforms `["desktop"]`) runs
+`:desktopApp:run --args='--headless <fixture> <out>'` once and then `check_export.py desktop <out>`.
+It covers only the edges its headless save path asserts (`export-save-success`); window, file dialog
+and gesture paths of `desktopApp` stay UNCOVERED until a check runs that code.
 
 ## Setup scripts and export checks
 
