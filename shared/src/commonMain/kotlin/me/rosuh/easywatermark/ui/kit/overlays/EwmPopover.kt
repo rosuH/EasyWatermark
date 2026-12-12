@@ -135,7 +135,7 @@ fun EwmConfirmPopover(
  * [EwmButtonVariant.Primary] for a choice that only replaces something, as `EwmDialog` has it),
  * both end-aligned. [onConfirm] and [onDismiss] run the action and should close the popover;
  * [onDismiss] defaults to [onDismissRequest]. [confirmTestTag] / [dismissTestTag] tag the two
- * buttons (tests and agent scripts match on tags, never on the localised labels).
+ * buttons (tests and the Maestro journeys in `e2e/flows/` match on tags, never on the localised labels).
  */
 @Composable
 fun EwmConfirmPopover(

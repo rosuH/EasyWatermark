@@ -1,0 +1,239 @@
+name: Verify nightly
+
+# Release-tier run of the verify gate (scripts/verify.sh, e2e/verify.py) on CI emulators/simulators.
+# Never a PR required check: no pull_request trigger. A FAIL turns the job red; UNCOVERED is a warning
+# (each job covers one platform, so the other platform's items are always listed as not run).
+# Perf (L4) baselines are per device profile: a CI profile has none until a manual run with
+# perf-record=true stores one in the Actions cache; until then L4 shows UNCOVERED here.
+# UNTESTED until it has run on GitHub (it cannot run before it is pushed).
+
+on:
+  schedule:
+    - cron: '17 19 * * *' # 03:17 Asia/Shanghai
+  workflow_dispatch:
+    inputs:
+      perf-record:
+        description: 'Re-record this runner profile''s L4 perf baselines (stored in the Actions cache) instead of verifying'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx3072m -Dfile.encoding=UTF-8 -XX:+HeapDumpOnOutOfMemoryError -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvm.options="-Xmx2560m"
+  MAESTRO_VERSION: '2.13.0' # what the local P1 runs used
+  MAESTRO_CLI_NO_ANALYTICS: '1'
+  MAESTRO_DISABLE_UPDATE_CHECK: '1'
+  VERIFY_BOOT_TIMEOUT: '900'
+
+jobs:
+  android:
+    name: Verify release tier (Android emulator API 35)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      VERIFY_PERF_BASELINE: ${{ github.workspace }}/build/ci-perf/baseline-android.json
+      VERIFY_EMULATOR_ARGS: -gpu swiftshader_indirect -accel on -no-metrics -camera-back none
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # merge-base, release tags for the L3 baseline build
+          persist-credentials: false
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/wrapper-validation-action@v2
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK (platform-tools, emulator, API 35 image)
+        uses: android-actions/setup-android@v3
+        with:
+          # Not the default `tools` package (no longer served); see pr_pre_check.yml.
+          packages: platform-tools emulator system-images;android-35;google_apis;x86_64
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
+          gradle-home-cache-cleanup: true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Create AVD EWM_API35 (the gate's own emulator name)
+        run: |
+          set -euo pipefail
+          echo no | avdmanager create avd --force -n EWM_API35 \
+            -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+          # The image's default locale is en-US, which the flows need (prepare_media.py checks it).
+
+      - name: Install Maestro ${{ env.MAESTRO_VERSION }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      # check_export.py decodes with macOS `sips`; on Linux its fallback (if present) needs ImageMagick.
+      - name: Image decoder for the export check
+        run: command -v convert >/dev/null || command -v magick >/dev/null || (sudo apt-get update && sudo apt-get install -y imagemagick)
+
+      - name: Build released-version debug apps for L3 journeys
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          for tag in $(python3 -I -c 'import json; print(" ".join(sorted({j["baseline"] for j in json.load(open("e2e/journeys.json")) if j.get("baseline")})))'); do
+            if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then echo "::warning::no tag $tag; its L3 journeys stay UNCOVERED"; continue; fi
+            wt="$RUNNER_TEMP/ewm-$tag"; git worktree add --detach "$wt" "$tag"
+            (cd "$wt" && chmod +x ./gradlew && ./gradlew --max-workers=4 :app:assembleDebug) || { echo "::warning::$tag debug build failed"; continue; }
+            mkdir -p "build/verify/baseline/$tag" && cp "$wt"/app/build/outputs/apk/debug/*.apk "build/verify/baseline/$tag/"
+          done
+
+      - name: Restore CI perf baseline
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ci-perf
+          key: verify-perf-android-${{ github.run_id }}
+          restore-keys: verify-perf-android-
+
+      - name: Verify (release tier, android)
+        id: verify
+        run: |
+          set -uo pipefail
+          if [ "${{ inputs.perf-record }}" = "true" ]; then
+            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform android; rc=$?
+          else
+            scripts/verify.sh --tier release --platform android; rc=$?
+          fi
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Save CI perf baseline
+        if: ${{ inputs.perf-record && steps.verify.outputs.rc == '0' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/ci-perf
+          key: verify-perf-android-${{ github.run_id }}
+
+      - name: Upload run records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-android-${{ github.run_id }}
+          path: |
+            build/verify/runs/**
+            build/verify/latest.*
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Verdict
+        if: always()
+        run: |
+          case "${{ steps.verify.outputs.rc }}" in
+            0) echo "PASS" ;;
+            2) echo "::warning::verify UNCOVERED on android (see the run record artifact)" ;;
+            *) echo "::error::verify FAIL on android (rc=${{ steps.verify.outputs.rc }})"; exit 1 ;;
+          esac
+
+  ios:
+    name: Verify release tier (iOS simulator)
+    runs-on: macos-latest
+    timeout-minutes: 180
+    env:
+      VERIFY_PERF_BASELINE: ${{ github.workspace }}/build/ci-perf/baseline-ios.json
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/wrapper-validation-action@v2
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
+          gradle-home-cache-cleanup: true
+
+      - name: Install Maestro ${{ env.MAESTRO_VERSION }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Build released-version simulator apps for L3 journeys
+        run: |
+          set -euo pipefail
+          for tag in $(python3 -I -c 'import json; print(" ".join(sorted({j["baseline"] for j in json.load(open("e2e/journeys.json")) if j.get("baseline") and "ios" in j["platforms"]})))'); do
+            if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then echo "::warning::no tag $tag"; continue; fi
+            wt="$RUNNER_TEMP/ewm-$tag"; git worktree add --detach "$wt" "$tag"
+            (cd "$wt" && chmod +x ./gradlew && xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+              -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd-$tag" \
+              CODE_SIGNING_ALLOWED=NO build) || { echo "::warning::$tag iOS build failed"; continue; }
+            mkdir -p "build/verify/baseline/$tag" && cp -R "$RUNNER_TEMP/dd-$tag"/Build/Products/Debug-iphonesimulator/*.app "build/verify/baseline/$tag/"
+          done
+
+      - name: Restore CI perf baseline
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ci-perf
+          key: verify-perf-ios-${{ github.run_id }}
+          restore-keys: verify-perf-ios-
+
+      - name: Verify (release tier, ios)
+        id: verify
+        run: |
+          set -uo pipefail
+          chmod +x ./gradlew
+          if [ "${{ inputs.perf-record }}" = "true" ]; then
+            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform ios; rc=$?
+          else
+            scripts/verify.sh --tier release --platform ios; rc=$?
+          fi
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Save CI perf baseline
+        if: ${{ inputs.perf-record && steps.verify.outputs.rc == '0' }}
+        uses: actions/cache/save@v4
+        with:
+          path: build/ci-perf
+          key: verify-perf-ios-${{ github.run_id }}
+
+      - name: Upload run records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-ios-${{ github.run_id }}
+          path: |
+            build/verify/runs/**
+            build/verify/latest.*
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Verdict
+        if: always()
+        run: |
+          case "${{ steps.verify.outputs.rc }}" in
+            0) echo "PASS" ;;
+            2) echo "::warning::verify UNCOVERED on ios (see the run record artifact)" ;;
+            *) echo "::error::verify FAIL on ios (rc=${{ steps.verify.outputs.rc }})"; exit 1 ;;
+          esac

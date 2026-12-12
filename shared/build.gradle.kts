@@ -19,7 +19,7 @@ plugins {
     // the production templates path in :app stays on classic Android Room/KSP, untouched.
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.room)
-    // Spike: Roborazzi screenshot compare on desktopTest (record/verifyRoborazziDesktop).
+    // Roborazzi screenshot goldens on desktopTest (record/verifyRoborazziDesktop).
     alias(libs.plugins.roborazzi)
 }
 
@@ -158,7 +158,7 @@ afterEvaluate {
     }
 }
 
-// Spike: goldens live in source control, not build/.
+// Roborazzi goldens live in source control, not build/.
 roborazzi {
     outputDir.set(file("src/desktopTest/roborazzi"))
 }

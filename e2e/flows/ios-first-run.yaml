@@ -1,0 +1,65 @@
+# iOS first run with nothing granted (setup e2e/setup/ios_privacy_reset.py; Maestro grants nothing):
+#   pick -> the system's Photos read prompt -> Don't Allow -> the app's library-read upsell
+#   ("Faster previews") -> "Choose images anyway" -> PHPicker (needs no library access) -> fixture
+#   -> editor -> Black -> export -> the system's add-only Photos prompt -> Allow -> export succeeds.
+# check_export.py then proves the file in Photos.
+appId: ${APP_ID}
+name: ios-first-run
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: unset
+- extendedWaitUntil:
+    visible:
+      id: launchPickImageButton
+    timeout: 30000
+- tapOn:
+    id: launchPickImageButton
+- extendedWaitUntil:
+    visible: "Allow .* to access your photo library\\?"
+    timeout: 15000
+- assertVisible: "Allow Full Access"
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible:
+      id: iosLibraryReadUpsellContinue
+    timeout: 15000
+- assertVisible:
+    id: iosLibraryReadUpsellConfirm
+- assertVisible: "Faster previews"
+- tapOn:
+    id: iosLibraryReadUpsellContinue
+- extendedWaitUntil:
+    visible: ".*2099.*"
+    timeout: 15000
+- tapOn: ".*2099.*"
+- tapOn:
+    text: Done
+    enabled: true
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeSaveButton
+    timeout: 30000
+- assertVisible:
+    id: previewViewTarget
+- assertVisible: "Photo 1 of 1"
+- runFlow: subflows/set-color-black.yaml
+- tapOn:
+    id: sharedComposeSaveButton
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportPrimary
+    timeout: 15000
+- tapOn:
+    id: sharedComposeExportPrimary
+- extendedWaitUntil:
+    visible: "Allow .* to add photos and videos to your photo library\\?"
+    timeout: 15000
+- tapOn: "Allow"
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportCounts
+      text: "Processed 1 · Succeeded 1 · Failed 0"
+    timeout: 60000
+- assertVisible: "Photo 1 of 1, 1200.×.900, Exported"

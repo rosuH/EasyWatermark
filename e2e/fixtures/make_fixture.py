@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Regenerate e2e/fixtures/ewm-e2e-fixture.jpg (macOS: stdlib + `sips`).
+"""Regenerate the e2e fixtures (macOS: stdlib + `sips`).  usage: make_fixture.py
+
+ewm-e2e-fixture.jpg (A, the export oracle's reference) and ewm-e2e-fixture-b.jpg (B: same size,
+blocks in reverse order, capture date 2098-06-15, so pickers label it "... 2098 ..." and a flow can
+pick it as a second, distinct photo: add-more, sticker import).
 
 1200x900 JPEG of 4x3 flat colour blocks (300x300 each, mid tones so a light or dark watermark
 shows on every block), carrying EXIF that the app must strip (ADR-0009):
@@ -20,7 +24,9 @@ BLOCKS = [
 ]
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "ewm-e2e-fixture.jpg")
+OUT_B = os.path.join(HERE, "ewm-e2e-fixture-b.jpg")
 DATE = b"2099:01:01 00:00:00\0"
+DATE_B = b"2098:06:15 12:00:00\0"
 # Android's media scanner drops DateTimeOriginal without an offset unless it is within a day of the
 # file's mtime, so the offset is what makes MediaStore.datetaken (and the picker label) 2099.
 OFFSET = b"+00:00\0"
@@ -58,9 +64,13 @@ def ifd(entries, base, extra_offset):
     return out + struct.pack(">I", 0), data
 
 
-def exif_app1():
+def block_of_b(x, y):
+    return BLOCKS[len(BLOCKS) - 1 - (y // BLOCK) * (SIZE[0] // BLOCK) - x // BLOCK]
+
+
+def exif_app1(date=DATE):
     rat = lambda *v: b"".join(struct.pack(">II", n, 1) for n in v)
-    exif = [(0x9003, 2, len(DATE), DATE), (0x9004, 2, len(DATE), DATE), (0x9011, 2, len(OFFSET), OFFSET)]
+    exif = [(0x9003, 2, len(date), date), (0x9004, 2, len(date), date), (0x9011, 2, len(OFFSET), OFFSET)]
     gps = [(0x0000, 1, 4, bytes((2, 3, 0, 0))), (0x0001, 2, 2, b"N\0"), (0x0002, 5, 3, rat(1, 0, 0)),
            (0x0003, 2, 2, b"E\0"), (0x0004, 5, 3, rat(1, 0, 0))]
     make, model = b"EWM-E2E\0", b"fixture\0"
@@ -79,10 +89,10 @@ def exif_app1():
     return b"\xff\xe1" + struct.pack(">H", len(body) + 2) + body
 
 
-def main():
+def write(out_path, pixel, date):
     with tempfile.TemporaryDirectory() as d:
         bmp, jpg = os.path.join(d, "f.bmp"), os.path.join(d, "f.jpg")
-        open(bmp, "wb").write(bmp_bytes())
+        open(bmp, "wb").write(bmp_bytes(pixel))
         subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "95", bmp, "--out", jpg],
                        check=True, capture_output=True)
         raw = open(jpg, "rb").read()
@@ -93,9 +103,14 @@ def main():
         n = struct.unpack(">H", raw[pos + 2:pos + 4])[0]
         segs.append(raw[pos:pos + 2 + n]); pos += 2 + n
     keep = [s for s in segs if s[1] != 0xE1]
-    out = raw[:2] + b"".join(keep[:1]) + exif_app1() + b"".join(keep[1:]) + raw[pos:]
-    open(OUT, "wb").write(out)
-    print(f"wrote {OUT} ({len(out)} bytes)")
+    out = raw[:2] + b"".join(keep[:1]) + exif_app1(date) + b"".join(keep[1:]) + raw[pos:]
+    open(out_path, "wb").write(out)
+    print(f"wrote {out_path} ({len(out)} bytes)")
+
+
+def main():
+    write(OUT, block_of, DATE)
+    write(OUT_B, block_of_b, DATE_B)
 
 
 if __name__ == "__main__":

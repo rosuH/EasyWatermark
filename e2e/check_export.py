@@ -1,24 +1,28 @@
 #!/usr/bin/env python3
 """Host-side oracle: the journey exported a real, watermarked, metadata-free image.
 
-usage: check_export.py android|ios <serial|udid> <unix-start-time>
+usage: check_export.py android|ios <serial|udid> <unix-start-time> [--format jpeg|png]
+                       [--count N|android=N,ios=M] [--any-colour]
        check_export.py --stats <image> [<image> ...]   (calibration: print the numbers per image)
 
 Candidates are images created at/after <start> (host clock; emulator and simulator share it):
   android: MediaStore rows in Pictures/EasyWaterMark/ (date_added), pulled with adb.
   ios:     files in the simulator's Photos library DCIM folder (mtime), minus byte copies of the
-           fixture (prepare_media.py / addMedia put those there too).
-Every candidate must pass, and there must be at least one:
-  1. not a byte copy of the fixture, fully decodes (macOS `sips`), same size as the fixture;
+           fixtures (prepare_media.py / addMedia put those there too).
+Every candidate must pass, and there must be at least one (exactly N with --count):
+  0. with --format: the file is that format by its magic bytes (PNG signature / JPEG SOI);
+  1. not a byte copy of a fixture, fully decodes (macOS `sips`; elsewhere ImageMagick), same size
+     as the fixture;
   2. watermark pixels: compared with the decoded fixture inside the 12 flat colour blocks
      (block edges excluded, so JPEG ringing does not count), the share of changed pixels lies in
      [MIN_SHARE, MAX_SHARE], at least MIN_BLOCKS blocks carry watermark (Repeat tiles it), and
-     the changed pixels are darker than the fixture (the journey sets the colour to Black);
+     the changed pixels are darker than the fixture (the journey sets the colour to Black; not
+     with --any-colour, for an image/sticker watermark);
   3. no EXIF / GPS: the fixture carries Make, DateTimeOriginal and GPS; the app strips EXIF
      (ADR-0009), so none of those tags (nor the fixture's values, nor XMP GPS) may survive.
 Prints one line per candidate and one verdict line with the reason; exit 0 pass, 1 fail.
 """
-import glob, hashlib, os, re, struct, subprocess, sys, tempfile
+import glob, hashlib, os, re, shutil, struct, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
@@ -26,6 +30,7 @@ sys.path.insert(0, os.path.join(HERE, "fixtures"))
 from make_fixture import BLOCK, BLOCKS, SIZE  # noqa: E402
 
 FIXTURE = os.path.join(HERE, "fixtures", "ewm-e2e-fixture.jpg")
+MAGIC = {"jpeg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n"}
 MARGIN = 12      # px excluded on each side of every block edge (JPEG 8x8/16x16 ringing)
 PIXEL_DELTA = 40  # a pixel is "changed" when some channel differs from the fixture by more than this
 # Calibration (2026-12-11, 3.2.1, fixture 1200x900 JPEG q95, 12 block interiors of 276x276 px):
@@ -39,6 +44,10 @@ PIXEL_DELTA = 40  # a pixel is "changed" when some channel differs from the fixt
 #   above re-encode noise; MAX_SHARE leaves room for longer text / bigger size before it trips.
 MIN_SHARE = 0.01
 MAX_SHARE = 0.60
+# Sticker journey (--any-colour): fixture B tiled over A at the default size changed 52.86% of the
+# block interiors on Android API 35 (9/12 blocks). A full-image replacement is ~100%, so 90% still
+# tells the two apart.
+MAX_SHARE_STICKER = 0.90
 MIN_BLOCKS = 8
 # The iOS Photos copy of an export carries a minimal Exif block (version, colour space, size) that
 # PhotoKit writes; that is not source metadata. What must not survive is the fixture's own EXIF.
@@ -47,11 +56,22 @@ SOURCE_TAGS = {0x010F: "Make", 0x0110: "Model", 0x8825: "GPS IFD", 0x9003: "Date
 MARKERS = [(b"EWM-E2E", "fixture Make value"), (b"2099:01:01", "fixture capture date"), (b"GPSLatitude", "XMP GPS")]
 
 
+def to_bmp_cmd(src, out):
+    """macOS `sips`; elsewhere ImageMagick (`magick` on IM7, `convert` on IM6) writing plain 24-bit BMP3."""
+    if shutil.which("sips"):
+        return ["sips", "-s", "format", "bmp", src, "--out", out]
+    im = shutil.which("magick") or shutil.which("convert")
+    return [im, src, "-alpha", "off", f"BMP3:{out}"] if im else None
+
+
 def decode(path):
-    """Fully decode via `sips` to BMP; return (w, h, rgb bytes top-down) or None."""
+    """Fully decode to BMP (sips / ImageMagick); return (w, h, rgb bytes top-down) or None."""
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "out.bmp")
-        r = subprocess.run(["sips", "-s", "format", "bmp", path, "--out", out], capture_output=True, text=True)
+        cmd = to_bmp_cmd(path, out)
+        if cmd is None:
+            sys.exit("EXPORT CHECK FAIL: no image decoder (needs macOS sips, or ImageMagick magick/convert)")
+        r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0 or not os.path.exists(out):
             return None
         data = open(out, "rb").read()
@@ -158,9 +178,15 @@ def ios(udid, start, _tmp):
     return [p for p in glob.glob(os.path.join(dcim, "*", "*")) if os.path.isfile(p) and os.path.getmtime(p) >= start]
 
 
-def judge(path, ref):
+def judge(path, ref, fmt=None, any_colour=False):
     """Return (ok, one-line description)."""
     name = os.path.basename(path)
+    if fmt:
+        with open(path, "rb") as f:
+            head = f.read(8)
+        if not head.startswith(MAGIC[fmt]):
+            got = next((k for k, m in MAGIC.items() if head.startswith(m)), head[:4].hex())
+            return False, f"{name}: format {got}, expected {fmt}"
     img = decode(path)
     if img is None:
         return False, f"{name}: does not decode"
@@ -173,11 +199,12 @@ def judge(path, ref):
            f"changed px luma {dluma:+.0f}, metadata {found or 'clean'}"
     if share < MIN_SHARE:
         return False, desc + f" -> no watermark (changed share below {MIN_SHARE:.0%})"
-    if share > MAX_SHARE:
-        return False, desc + f" -> image replaced, not watermarked (changed share above {MAX_SHARE:.0%})"
+    top = MAX_SHARE_STICKER if any_colour else MAX_SHARE
+    if share > top:
+        return False, desc + f" -> image replaced, not watermarked (changed share above {top:.0%})"
     if marked < MIN_BLOCKS:
         return False, desc + f" -> watermark not tiled (fewer than {MIN_BLOCKS} blocks marked)"
-    if dluma >= 0:
+    if dluma >= 0 and not any_colour:
         return False, desc + " -> changed pixels are not darker: the Black colour did not reach the export"
     if found:
         return False, desc + f" -> metadata survived export: {', '.join(found)}"
@@ -194,13 +221,21 @@ def main():
                   f"luma {dluma:+.1f}, metadata {leaks(p) or 'clean'}")
         return 0
     platform, device, start = sys.argv[1], sys.argv[2], int(sys.argv[3])
-    fixture_sha = sha(FIXTURE)
+    rest = sys.argv[4:]
+    any_colour = "--any-colour" in rest
+    rest = [a for a in rest if a != "--any-colour"]
+    opts = dict(zip(rest[::2], rest[1::2]))
+    fmt, count = opts.get("--format"), opts.get("--count")
+    if set(opts) - {"--format", "--count"} or fmt not in (None, *MAGIC) or len(rest) % 2:
+        print(f"EXPORT CHECK FAIL: bad options {sys.argv[4:]}")
+        return 1
+    fixture_shas = {sha(p) for p in glob.glob(os.path.join(HERE, "fixtures", "*.jpg"))}
     results = []
     with tempfile.TemporaryDirectory() as tmp:
         for p in (android if platform == "android" else ios)(device, start, tmp):
-            if sha(p) == fixture_sha:
+            if sha(p) in fixture_shas:
                 continue
-            ok, desc = judge(p, ref)
+            ok, desc = judge(p, ref, fmt, any_colour)
             print(("ok   " if ok else "FAIL ") + desc)
             results.append((ok, desc))
     if not results:
@@ -210,7 +245,13 @@ def main():
     if bad:
         print(f"EXPORT CHECK FAIL: {bad[0]}")
         return 1
-    print(f"EXPORT CHECK PASS: {len(results)} watermarked, metadata-free {SIZE[0]}x{SIZE[1]} export(s)")
+    if count is not None and "=" in count:
+        count = dict(kv.split("=") for kv in count.split(",")).get(platform)
+    if count is not None and len(results) != int(count):
+        print(f"EXPORT CHECK FAIL: {len(results)} new exports since {start}, expected exactly {count}")
+        return 1
+    print(f"EXPORT CHECK PASS: {len(results)} watermarked, metadata-free {SIZE[0]}x{SIZE[1]} "
+          f"{fmt.upper() + ' ' if fmt else ''}export(s)")
     return 0
 
 

@@ -29,8 +29,6 @@ out/
 # Gradle files
 .gradle/
 build/
-# Agent Device replay evidence (also matched by build/ above)
-build/agent-device/
 node_modules/
 __pycache__/
 
@@ -134,8 +132,7 @@ hs_err_pid*
 # Local sample/test image corpus (large binary assets)
 sample-images/
 
-# ADR-0032 local console evidence (machine-local; not repo history)
-docs/testmap/runs/
+# Frames the removed L1 live writer left behind on older checkouts (machine-local)
 docs/testmap/artifacts/
 scripts/__pycache__/
 

@@ -110,7 +110,7 @@ object EwmSwatchPresets {
  * the well is all hue sweep). One Tab stop; arrows move by screen position and select, Home / End go
  * to the ends. Screen readers hear the colour names (and the custom value); the group is "Color".
  * [interactionSources] (one per cell, presets then the custom well) are for the catalog's static states.
- * [itemTestTag] tags each cell (tests, testmap triggers and agent scripts name them).
+ * [itemTestTag] tags each cell (tests, testmap triggers and the Maestro journeys in `e2e/flows/` name them).
  *
  * [includeCustom] false leaves the custom well out (the inspector's colour group, EditorDesktopColor
  * "这里没有自定义格": the hex value's chip is the custom colour there): seven cells, Touch rows of

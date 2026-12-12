@@ -1,0 +1,63 @@
+# Editor -> Content -> Sticker -> Import -> the system picker -> fixture B (labelled 2098) becomes
+# a user sticker ("My sticker 1") and the applied watermark. Afterwards the export carries it:
+# check_export.py --any-colour (an image watermark is not darker everywhere, unlike Black text).
+# Setup: e2e/setup/media_ab.py (fixtures A and B in the library).
+appId: ${APP_ID}
+name: icon-picker
+---
+- runFlow: subflows/open-editor.yaml
+- tapOn:
+    id: editorPanel-content-mode-sticker
+- extendedWaitUntil:
+    visible:
+      id: editorPanel-content-sticker-import
+    timeout: 10000
+# Fresh state: no user sticker yet.
+- assertNotVisible:
+    id: "editorPanel-content-sticker-user-.*"
+- tapOn:
+    id: editorPanel-content-sticker-import
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: com.google.android.providers.media.module:id/icon_thumbnail
+          timeout: 15000
+      - extendedWaitUntil:
+          visible: ".*2098.*"
+          timeout: 10000
+      # Single-select picker: tapping the cell returns it.
+      - tapOn: ".*2098.*"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: ".*2099.*"
+          timeout: 15000
+      - scrollUntilVisible:
+          element: ".*2098.*"
+          direction: DOWN
+          timeout: 20000
+      - tapOn: ".*2098.*"
+      - runFlow:
+          when:
+            visible:
+              text: Done
+              enabled: true
+          commands:
+            - tapOn:
+                text: Done
+                enabled: true
+- extendedWaitUntil:
+    visible:
+      id: "editorPanel-content-sticker-user-.*"
+    timeout: 30000
+- assertVisible: "My sticker 1"
+- assertVisible:
+    id: sharedComposeSaveButton
+    enabled: true
+- assertVisible: "Photo 1 of 1"
+- runFlow: subflows/export-one.yaml

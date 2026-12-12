@@ -1,0 +1,39 @@
+# Android: export into a blocked destination fails, the sheet says so and offers "Retry failed";
+# once the destination is writable again, Retry exports the photo.
+# Setup e2e/setup/export_blocked.py puts a file where MediaStore must create Pictures/EasyWaterMark/
+# and starts a one-shot host helper; scripts/unblock-export.js asks it to undo that mid-flow.
+# check_export.py then proves the retried export (watermarked, Black, metadata-free).
+appId: ${APP_ID}
+name: export-failure-recovery
+---
+- runFlow: subflows/open-editor.yaml
+- runFlow: subflows/set-color-black.yaml
+- tapOn:
+    id: sharedComposeSaveButton
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportPrimary
+    timeout: 15000
+- tapOn:
+    id: sharedComposeExportPrimary
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportCounts
+      text: "Processed 1 · Succeeded 0 · Failed 1"
+    timeout: 60000
+- assertVisible: "Export failed \\(0 of 1\\)"
+- assertVisible: "Photo 1 of 1, .*, Export failed"
+- assertVisible:
+    id: sharedComposeExportRetryFailed
+- runScript: scripts/unblock-export.js
+- assertTrue: ${output.unblock == 'unblocked'}
+- tapOn:
+    id: sharedComposeExportRetryFailed
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportCounts
+      text: "Processed 1 · Succeeded 1 · Failed 0"
+    timeout: 60000
+- assertVisible: "Photo 1 of 1, 1200.×.900, Exported"
+- assertNotVisible:
+    id: sharedComposeExportRetryFailed

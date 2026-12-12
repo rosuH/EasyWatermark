@@ -53,7 +53,7 @@ material3 = "1.5.0-alpha22"
 # Desktop prototype (fix-9f): FlatLaf's macOS native library only, to place the traffic lights on
 # the toolbar's centre line. Not installed as Look and Feel; :desktopApp only.
 flatlaf = "3.6.1"
-# Spike: Roborazzi screenshot compare for shared Compose UI on desktopTest only.
+# Roborazzi screenshot goldens for shared Compose UI on desktopTest only.
 # https://github.com/takahirom/roborazzi (Compose Desktop: docs/topics/compose_multiplatform.md)
 roborazzi = "1.81.0"
 
@@ -77,7 +77,7 @@ androidx-room = { id = "androidx.room", version.ref = "room" }
 # (TraceRecomposition / DEBUG heatmap; apply on :app only).
 # 0.13.0 is Isolated Projects compatible (0.12.0 failed ROS-100 configuration).
 stability-analyzer = { id = "com.github.skydoves.compose.stability.analyzer", version = "0.13.0" }
-# Spike: applied to :shared only; desktop verify/record tasks.
+# Applied to :shared only; desktop verify/record tasks.
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 
 
@@ -109,7 +109,7 @@ kotlin-coroutine-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-co
 kotlin-coroutine-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 # fix-9f: :desktopApp macOS traffic-light placement (FlatNativeMacLibrary), never Android/iOS.
 flatlaf = { group = "com.formdev", name = "flatlaf", version.ref = "flatlaf" }
-# Spike: Roborazzi Compose Desktop capture (desktopTest only).
+# Roborazzi Compose Desktop capture (desktopTest only).
 roborazzi-compose-desktop = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose-desktop", version.ref = "roborazzi" }
 # ADR-0017: Desktop ViewModel.viewModelScope Main dispatcher
 kotlin-coroutine-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version.ref = "coroutines" }

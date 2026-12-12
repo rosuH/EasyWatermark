@@ -1,32 +1,19 @@
 [
-  {
-    "id": "cold-launch",
-    "flow": "e2e/flows/cold-launch.yaml",
-    "platforms": ["android", "ios"],
-    "exportCheck": false,
-    "covers": []
-  },
-  {
-    "id": "pick-to-editor",
-    "flow": "e2e/flows/pick-to-editor.yaml",
-    "platforms": ["android", "ios"],
-    "exportCheck": false,
-    "setup": "e2e/prepare_media.py",
-    "covers": [
-      "pick-to-editor"
-    ]
-  },
-  {
-    "id": "pick-edit-export",
-    "flow": "e2e/flows/pick-edit-export.yaml",
-    "platforms": ["android", "ios"],
-    "exportCheck": true,
-    "setup": "e2e/prepare_media.py",
-    "covers": [
-      "pick-to-editor",
-      "editor-style-then-export",
-      "editor-to-save-export-sheet",
-      "export-save-success"
-    ]
-  }
+  {"id": "cold-launch", "flow": "e2e/flows/cold-launch.yaml", "platforms": ["android", "ios"], "exportCheck": false, "covers": []},
+  {"id": "pick-to-editor", "flow": "e2e/flows/pick-to-editor.yaml", "platforms": ["android", "ios"], "setup": "e2e/prepare_media.py", "exportCheck": false, "covers": ["pick-to-editor"]},
+  {"id": "pick-edit-export", "flow": "e2e/flows/pick-edit-export.yaml", "platforms": ["android", "ios"], "setup": "e2e/prepare_media.py", "exportCheck": true, "covers": ["pick-to-editor", "editor-style-then-export", "editor-to-save-export-sheet", "export-save-success"]},
+  {"id": "in-app-gallery", "flow": "e2e/flows/in-app-gallery.yaml", "platforms": ["android"], "setup": "e2e/prepare_media.py", "exportCheck": false, "covers": ["launch-to-gallery", "about-in-app-gallery"]},
+  {"id": "share-in", "flow": "e2e/flows/share-in.yaml", "platforms": ["android"], "setup": "e2e/setup/share_in.py", "exportCheck": true, "covers": ["share-in-to-editor"]},
+  {"id": "add-more", "flow": "e2e/flows/add-more.yaml", "platforms": ["android", "ios"], "setup": "e2e/setup/media_ab.py", "exportCheck": false, "covers": ["editor-to-add-more-picker"]},
+  {"id": "icon-picker", "flow": "e2e/flows/icon-picker.yaml", "platforms": ["android", "ios"], "setup": "e2e/setup/media_ab.py", "exportCheck": true, "exportCheckArgs": ["--any-colour"], "covers": ["editor-to-icon-picker"]},
+  {"id": "export-png", "flow": "e2e/flows/export-png.yaml", "platforms": ["android", "ios"], "setup": "e2e/prepare_media.py", "exportCheck": true, "exportCheckArgs": ["--format", "png"], "covers": ["export-format-jpeg-png"]},
+  {"id": "export-share", "flow": "e2e/flows/export-share.yaml", "platforms": ["android", "ios"], "setup": "e2e/prepare_media.py", "exportCheck": true, "covers": ["export-system-share"]},
+  {"id": "font-select-export", "flow": "e2e/flows/font-select-export.yaml", "platforms": ["ios"], "setup": "e2e/prepare_media.py", "exportCheck": true, "covers": ["editor-font-system-select-export"]},
+  {"id": "export-failure-recovery", "flow": "e2e/flows/export-failure-recovery.yaml", "platforms": ["android"], "setup": "e2e/setup/export_blocked.py", "exportCheck": true, "covers": ["export-failure-recovery"]},
+  {"id": "crash-recovery", "flow": "e2e/flows/crash-recovery.yaml", "platforms": ["android"], "setup": "e2e/setup/crash_twice.py", "exportCheck": false, "covers": ["android-crash-recovery"]},
+  {"id": "ios-first-run", "flow": "e2e/flows/ios-first-run.yaml", "platforms": ["ios"], "setup": "e2e/setup/ios_privacy_reset.py", "exportCheck": true, "covers": ["ios-library-read-upsell"]},
+  {"id": "preview-gestures", "kind": "instrumented", "target": "me.rosuh.easywatermark.ui.PreviewGestureDeviceTest", "platforms": ["android"], "covers": ["editor-preview-gestures"]},
+  {"id": "preview-gestures-ios", "kind": "xcuitest", "target": "iosAppUITests/PickerFlowUITests/testPreviewPinchAndTwistChangeWatermarkSizeAndAngle", "platforms": ["ios"], "covers": ["editor-preview-gestures"]},
+  {"id": "upgrade-3.2.0", "flow": "e2e/flows/upgrade-after.yaml", "baseline": "3.2.0", "baselineFlow": "e2e/flows/upgrade-before.yaml", "platforms": ["android", "ios"], "tags": ["upgrade"], "setup": "e2e/prepare_media.py", "exportCheck": true, "exportCheckArgs": ["--format", "png"], "covers": []},
+  {"id": "export-perf", "flow": "e2e/flows/export-perf.yaml", "platforms": ["android", "ios"], "tier": "release", "setup": "e2e/prepare_media.py", "exportCheck": false, "covers": [], "perf": {"metric": "export_ms", "from": {"command": "tapOnElement", "contains": "sharedComposeExportPrimary"}, "to": {"command": "assertConditionCommand", "contains": "sharedComposeExportCounts"}}}
 ]

@@ -288,7 +288,7 @@ private object IosAppServicesHolder {
         val session = WatermarkSessionViewModel(
             waterMarkRepo = waterMarkRepo,
             userConfigRepo = userConfigRepo,
-            exportPipeline = withIosTestmapExportControl(IosExportPipelinePort()),
+            exportPipeline = IosExportPipelinePort(),
         )
         IosAppServices(
             waterMarkRepo = waterMarkRepo,

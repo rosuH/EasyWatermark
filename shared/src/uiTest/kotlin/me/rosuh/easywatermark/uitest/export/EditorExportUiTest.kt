@@ -288,7 +288,7 @@ class EditorExportUiTest {
         runOnIdle { host.finish(listOf(done, failure(ExportErrorCodes.CANCELLED), JobState.Ready), cancelled = true) }
         waitForIdle()
         assertEquals(EditorExportStage.Cancelled, editorExportStage(host.recovery))
-        // The heading, and the probe the agent scripts read, say the outcome.
+        // The heading, and the probe the Maestro journeys read, say the outcome.
         node(EditorExportTags.OutcomeDetail).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Export cancelled (1 of 3 saved)")))
         // Cancelled and never-reached photos have no mark.
         rowSaying("fuji-landscape.jpg, 1600 × 1067").assertExists()

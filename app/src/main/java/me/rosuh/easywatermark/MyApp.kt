@@ -62,24 +62,31 @@ class MyApp : Application() {
 
     private fun checkRecoveryMode(): Boolean {
         val crashCount = sp.getInt(SP_KEY_CRASH_COUNT, 0)
-        if (crashCount < CRASH_COUNT) {
-            return false
+        // Read only past the threshold, as before: the recovery version is not looked at below it.
+        val recoveryVersion = if (crashCount < CRASH_COUNT) {
+            0
+        } else {
+            sp.getInt(SP_KEY_RECOVERY_VERSION, BuildConfig.VERSION_CODE - 1)
         }
-        val recoveryVersion = sp.getInt(SP_KEY_RECOVERY_VERSION, BuildConfig.VERSION_CODE - 1)
-        if (recoveryVersion < BuildConfig.VERSION_CODE) {
-            // maybe we fixed in this version
-            recoveryMode = false
-            sp.edit {
-                putInt(SP_KEY_CRASH_COUNT, 0)
-                putInt(SP_KEY_RECOVERY_VERSION, 0)
+        return when (recoveryDecision(crashCount, recoveryVersion, BuildConfig.VERSION_CODE)) {
+            RecoveryDecision.Normal -> false
+            RecoveryDecision.ResetAfterUpgrade -> {
+                // maybe we fixed in this version
+                recoveryMode = false
+                sp.edit {
+                    putInt(SP_KEY_CRASH_COUNT, 0)
+                    putInt(SP_KEY_RECOVERY_VERSION, 0)
+                }
+                false
             }
-            return false
+            RecoveryDecision.Recover -> {
+                recoveryMode = true
+                sp.edit {
+                    putInt(SP_KEY_RECOVERY_VERSION, BuildConfig.VERSION_CODE)
+                }
+                true
+            }
         }
-        recoveryMode = true
-        sp.edit {
-            putInt(SP_KEY_RECOVERY_VERSION, BuildConfig.VERSION_CODE)
-        }
-        return true
     }
 
     fun launchSuccess() {
@@ -144,5 +151,19 @@ class MyApp : Application() {
         const val KEY_STACK_TRACE = SP_NAME + "_key_stack_trace"
         const val SP_KEY_CRASH_COUNT = SP_NAME + "_key_crash_count"
         const val SP_KEY_RECOVERY_VERSION = SP_NAME + "_key_recovery_version"
+
+        /**
+         * The crash-recovery gate's decision, without the storage. Below [CRASH_COUNT] crashes the
+         * app starts normally; past it, crashes recorded by an older build ([recoveryVersion] below
+         * [versionCode]) are forgiven once (the caller resets the counters), and crashes of this
+         * build open recovery mode.
+         */
+        internal fun recoveryDecision(crashCount: Int, recoveryVersion: Int, versionCode: Int): RecoveryDecision = when {
+            crashCount < CRASH_COUNT -> RecoveryDecision.Normal
+            recoveryVersion < versionCode -> RecoveryDecision.ResetAfterUpgrade
+            else -> RecoveryDecision.Recover
+        }
     }
+
+    internal enum class RecoveryDecision { Normal, ResetAfterUpgrade, Recover }
 }
