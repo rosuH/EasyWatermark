@@ -1,0 +1,32 @@
+[
+  {
+    "id": "cold-launch",
+    "flow": "e2e/flows/cold-launch.yaml",
+    "platforms": ["android", "ios"],
+    "exportCheck": false,
+    "covers": []
+  },
+  {
+    "id": "pick-to-editor",
+    "flow": "e2e/flows/pick-to-editor.yaml",
+    "platforms": ["android", "ios"],
+    "exportCheck": false,
+    "setup": "e2e/prepare_media.py",
+    "covers": [
+      "pick-to-editor"
+    ]
+  },
+  {
+    "id": "pick-edit-export",
+    "flow": "e2e/flows/pick-edit-export.yaml",
+    "platforms": ["android", "ios"],
+    "exportCheck": true,
+    "setup": "e2e/prepare_media.py",
+    "covers": [
+      "pick-to-editor",
+      "editor-style-then-export",
+      "editor-to-save-export-sheet",
+      "export-save-success"
+    ]
+  }
+]

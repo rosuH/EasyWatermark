@@ -19,6 +19,8 @@ plugins {
     // the production templates path in :app stays on classic Android Room/KSP, untouched.
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.room)
+    // Spike: Roborazzi screenshot compare on desktopTest (record/verifyRoborazziDesktop).
+    alias(libs.plugins.roborazzi)
 }
 
 /**
@@ -129,6 +131,7 @@ kotlin {
                 @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
                 implementation(compose.uiTest)
                 implementation(libs.kotlin.coroutine.test)
+                implementation(libs.roborazzi.compose.desktop)
             }
         }
         // Issue 26 / C4.4R.S1: iosTest needs coroutines-test Main (setMain/resetMain).
@@ -153,6 +156,11 @@ afterEvaluate {
             srcDir("src/uiTest/kotlin")
         }
     }
+}
+
+// Spike: goldens live in source control, not build/.
+roborazzi {
+    outputDir.set(file("src/desktopTest/roborazzi"))
 }
 
 // S4d-366: named pure common-test gate (platform-neutral commonTest only; no Compose cell raster).

@@ -1,0 +1,30 @@
+# Shared: clean app state -> launch -> system picker -> editor with the fixture loaded.
+# Needs the fixture in the photo library first: e2e/prepare_media.py <platform> <device>
+# (verify.py runs it as the journey's setup).
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: launchPickImageButton
+    timeout: 30000
+- runFlow:
+    when:
+      platform: Android
+    file: pick-android.yaml
+- runFlow:
+    when:
+      platform: iOS
+    file: pick-ios.yaml
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeSaveButton
+    timeout: 30000
+- assertVisible:
+    id: sharedComposeWatermarkPreview
+- assertVisible:
+    id: previewViewTarget
+# The filmstrip names its one photo; a second (stale) pick would read "Photo 1 of 2".
+- assertVisible: "Photo 1 of 1"
+- assertNotVisible: "Photo 1 of 2"
