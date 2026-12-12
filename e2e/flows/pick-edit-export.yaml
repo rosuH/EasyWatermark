@@ -1,0 +1,36 @@
+# Core journey: system picker -> editor -> watermark colour Black -> export -> success counts.
+# Setup: e2e/prepare_media.py <platform> <device>; afterwards e2e/check_export.py proves the file
+# (new, decodes, fixture size, watermark pixels present and dark, no source EXIF/GPS).
+#   MAESTRO_CLI_NO_ANALYTICS=1 maestro --device <id> test -e APP_ID=<package/bundle id> e2e/flows/pick-edit-export.yaml
+appId: ${APP_ID}
+name: pick-edit-export
+---
+- runFlow: subflows/open-editor.yaml
+- runFlow: subflows/set-color-black.yaml
+
+- tapOn:
+    id: sharedComposeSaveButton
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportPrimary
+    timeout: 15000
+- assertVisible:
+    id: sharedComposeExportSheet
+- assertVisible:
+    id: sharedComposeExportFormat-JPEG
+- tapOn:
+    id: sharedComposeExportPrimary
+# iOS add-only Photos access: launchApp grants permissions, so the alert normally never shows.
+- runFlow:
+    when:
+      visible: "Allow Full Access|Allow Access to All Photos|Allow|OK"
+    commands:
+      - tapOn: "Allow Full Access|Allow Access to All Photos|Allow|OK"
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportCounts
+      text: "Processed 1 · Succeeded 1 · Failed 0"
+    timeout: 60000
+# The row reads "Photo 1 of 1, 1200 × 900, Exported" with no-break spaces around the ×.
+- assertVisible: "Photo 1 of 1, 1200.×.900, Exported"
+- assertNotVisible: ".*[Ff]ailed [1-9].*|.*[Ss]ave failed.*|.*[Ee]xport failed.*"

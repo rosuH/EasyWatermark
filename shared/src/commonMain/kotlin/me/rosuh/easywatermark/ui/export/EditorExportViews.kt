@@ -107,7 +107,7 @@ class EditorExportBinding(
     val panel: @Composable () -> EditorExportPanel,
 )
 
-/** Test tags of the export (kept from the old sheet where tests, the testmap and agent scripts name them). */
+/** Test tags of the export (kept from the old sheet where tests, the testmap and the Maestro journeys in `e2e/flows/` name them). */
 object EditorExportTags {
     /** The export's content: the Sheet's body, the inspector page's body. */
     const val Content = "sharedComposeExportSheet"
@@ -125,7 +125,7 @@ object EditorExportTags {
     /** The export list, named with the three counts ("Processed 1 · Succeeded 1 · Failed 0") once it ran. */
     const val Counts = "sharedComposeExportCounts"
 
-    /** Unpainted probes the tests and agent scripts read: the full count sentence and the outcome. */
+    /** Unpainted probes the tests and the Maestro journeys read: the full count sentence and the outcome. */
     const val Status = "sharedComposeExportStatus"
     const val OutcomeDetail = "sharedComposeExportOutcomeDetail"
     const val Format = "sharedComposeExportFormat"
@@ -458,7 +458,7 @@ private fun EditorExportResults(panel: EditorExportPanel, handoff: ExportFocusHa
     }
 }
 
-/** An unpainted node the tests and agent scripts read (the old sheet's 0 dp status nodes). */
+/** An unpainted node the tests and the Maestro journeys read (the old sheet's 0 dp status nodes). */
 @Composable
 private fun Probe(tag: String, text: String) {
     Spacer(Modifier.size(0.dp).testTag(tag).semantics { contentDescription = text })

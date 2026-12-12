@@ -3,8 +3,8 @@ package me.rosuh.easywatermark.ui.editor.tools.font
 import me.rosuh.easywatermark.data.model.WatermarkFontRef
 
 /**
- * The old font panel's test tags, kept on the equivalent new nodes: the iOS agent script
- * `editor-font-system-select-export@ios.ad` and `docs/testmap/map.yaml` (`editorFontEntryRow`) name
+ * The old font panel's test tags, kept on the equivalent new nodes: the Maestro journey
+ * `e2e/flows/font-select-export.yaml` and `docs/testmap/map.yaml` (`editorFontEntryRow`) name
  * them.
  */
 internal object FontTags {
@@ -48,7 +48,7 @@ internal object FontTags {
     /** A source segment: `editorFontSource-system` / `-imported`. */
     /**
      * A font row by its place in the list shown (0 is "System default" in the system list), on a frame
-     * around the row: stable whatever the font's name, for scripts that cannot know the device's
+     * around the row: stable whatever the font's name, for flows that cannot know the device's
      * fonts. The row itself keeps [entry].
      */
     fun row(index: Int): String = "editorFontRow-$index"

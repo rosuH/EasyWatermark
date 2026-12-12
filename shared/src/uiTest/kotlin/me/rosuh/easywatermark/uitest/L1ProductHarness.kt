@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -38,11 +39,16 @@ import me.rosuh.easywatermark.data.model.Sticker
 import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
+import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.data.model.entity.Template
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository
 import me.rosuh.easywatermark.domain.WatermarkConfigEditor
+import me.rosuh.easywatermark.font.FontEntry
+import me.rosuh.easywatermark.font.FontResolution
+import me.rosuh.easywatermark.font.FontStyleCapability
+import me.rosuh.easywatermark.font.WatermarkFontAccess
 import me.rosuh.easywatermark.render.CommonWatermarkPipeline
 import me.rosuh.easywatermark.render.TextRasterEnv
 import me.rosuh.easywatermark.session.ExportFailure
@@ -57,6 +63,7 @@ import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_u
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_title
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.EditorScreen
+import me.rosuh.easywatermark.ui.FontPanelSession
 import me.rosuh.easywatermark.ui.GalleryDialogShell
 import me.rosuh.easywatermark.ui.Image as GalleryImage
 import me.rosuh.easywatermark.ui.LaunchScreen
@@ -145,6 +152,19 @@ internal class L1Session {
         }
     }
 
+    /**
+     * The product's [FontPanelSession] over [L1FontAccess], applying a pick as the hosts do: one
+     * [WatermarkConfigChange.FontSelection] into the real repo.
+     */
+    val fontPanel = FontPanelSession(
+        access = L1FontAccess(),
+        scope = repoScope,
+        applySelection = { _, ref, styles ->
+            applyChange(WatermarkConfigChange.FontSelection(ref, styles))
+            true
+        },
+    )
+
     var images by mutableStateOf(emptyList<ImageInfoUi>())
     var selected by mutableStateOf<ImageInfoUi?>(null)
     var templates by mutableStateOf(emptyList<Template>())
@@ -160,6 +180,7 @@ internal class L1Session {
     var exportCancelled by mutableStateOf(false)
     var libraryReadDenied by mutableStateOf(false)
     var openGalleryClicks by mutableStateOf(0)
+    var shareClicks by mutableStateOf(0)
     var recoveryClosed by mutableStateOf(false)
     var lastOpenSourceLink by mutableStateOf<String?>(null)
     var lastAboutLink by mutableStateOf<String?>(null)
@@ -381,12 +402,23 @@ internal class RecordingExportPort : ExportPipelinePort {
         private set
     var failNext: Boolean = false
 
+    /** What the last [exportOne] call received: the item, the watermark and the output prefs. */
+    var lastItem: ImageInfo? = null
+        private set
+    var lastConfig: WaterMark? = null
+        private set
+    var lastPrefs: UserPreferences? = null
+        private set
+
     override suspend fun exportOne(
         imageInfo: ImageInfo,
         config: WaterMark,
         prefs: UserPreferences,
     ): ExportOutcome {
         calls += 1
+        lastItem = imageInfo
+        lastConfig = config
+        lastPrefs = prefs
         if (failNext) {
             failNext = false
             return ExportOutcome.failure(ExportFailure.Io(message = "L1 injected failure"))
@@ -448,6 +480,33 @@ internal class EmptyMediaLibraryPort : MediaLibraryPort {
     override suspend fun enrichPickerRefs(
         refs: List<MediaRef>,
     ): List<me.rosuh.easywatermark.ui.Image> = emptyList()
+}
+
+/**
+ * Two system fonts the fake platform lists ([L1FontAccess.Serif], [L1FontAccess.Mono]); both resolve
+ * with every weight. No imported fonts.
+ */
+internal class L1FontAccess : WatermarkFontAccess {
+    override suspend fun listSystemFonts(): List<FontEntry> = listOf(
+        FontEntry(Serif, "L1 Serif"),
+        FontEntry(Mono, "L1 Mono"),
+    )
+
+    override suspend fun listImportedFonts(): List<FontEntry> = emptyList()
+
+    override suspend fun resolve(ref: WatermarkFontRef): FontResolution = when (ref) {
+        WatermarkFontRef.Default -> FontResolution.Success(FontFamily.Default, FontStyleCapability.All, "System default")
+        Serif -> FontResolution.Success(FontFamily.Serif, FontStyleCapability.All, "L1 Serif")
+        Mono -> FontResolution.Success(FontFamily.Monospace, FontStyleCapability.All, "L1 Mono")
+        else -> FontResolution.Failure("unavailable", ref)
+    }
+
+    override fun recoverOrphans() = Unit
+
+    companion object {
+        val Serif = WatermarkFontRef.System("l1", "Serif")
+        val Mono = WatermarkFontRef.System("l1", "Mono")
+    }
 }
 
 @Composable
@@ -604,6 +663,8 @@ private fun L1Editor(
         onUpdateTemplate = { session.updateTemplate(it) },
         onDeleteTemplate = { session.deleteTemplate(it) },
         layoutClass = layoutClass,
+        fontPanelState = session.fontPanel.state,
+        onFontPanelEvent = { session.fontPanel.onEvent(it) },
         onClearWatermark = { session.clearIcon() },
         stickers = EditorStickerBinding(
             stickers = session.stickers,
@@ -696,7 +757,7 @@ private fun l1ExportBinding(session: L1Session, previewBitmap: ImageBitmap): Edi
         onExport = start,
         onCancel = { session.cancelHeldExport() },
         onRetryFailed = { session.exportSelected() },
-        share = EditorExportAction(recovery.canShare) {},
+        share = EditorExportAction(recovery.canShare) { session.shareClicks += 1 },
         view = EditorExportAction(recovery.isFinished && recovery.hasAnySuccess) { session.openGalleryClicks += 1 },
         thumbnail = {
             Image(

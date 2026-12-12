@@ -1,0 +1,20 @@
+# L4 export timing (journeys.json "perf"): picker -> editor -> Export sheet -> commit -> success.
+# Nothing conditional between the measured steps (tap sharedComposeExportPrimary .. the counts
+# assertion), so the span is the app's export time plus Maestro's polling.
+appId: ${APP_ID}
+name: export-perf
+---
+- runFlow: subflows/open-editor.yaml
+- tapOn:
+    id: sharedComposeSaveButton
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportPrimary
+    timeout: 15000
+- tapOn:
+    id: sharedComposeExportPrimary
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportCounts
+      text: "Processed 1 · Succeeded 1 · Failed 0"
+    timeout: 60000

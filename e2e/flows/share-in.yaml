@@ -1,0 +1,21 @@
+# Android share-in: another app's Share (ACTION_SEND + read-URI grant) opens the editor on that
+# photo, and the app can still read it at export (it keeps the content URI, holds no media
+# permission). Setup e2e/setup/share_in.py sends the intent; this flow attaches without launching.
+# Afterwards check_export.py proves the export is the shared fixture, watermarked in Black.
+appId: ${APP_ID}
+name: share-in
+---
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeSaveButton
+    timeout: 30000
+- assertVisible:
+    id: sharedComposeEditorScreen
+- assertVisible:
+    id: previewViewTarget
+- assertVisible: "Photo 1 of 1"
+- assertNotVisible: "Photo 1 of 2"
+- assertNotVisible:
+    id: launchPickImageButton
+- runFlow: subflows/set-color-black.yaml
+- runFlow: subflows/export-one.yaml

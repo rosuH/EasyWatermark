@@ -110,34 +110,6 @@ class TestMapGuardTest {
             requireNotNull(row)
             assertTrue(row.string("en").isNotBlank() && row.string("zh").isNotBlank(), "copy.yaml cases.$ref needs en/zh")
         }
-
-        val artemis = File(root, "docs/testing/artemis-cases.json")
-        assertTrue(artemis.isFile, "missing ${artemis.absolutePath}")
-        val artemisText = artemis.readText()
-        assertTrue(
-            artemisText.contains("\"source_path\": \"docs/testmap/map.yaml\""),
-            "artemis-cases.json must point at docs/testmap/map.yaml; it is not a second topology",
-        )
-        for (eid in edgeIds) {
-            assertTrue(
-                artemisText.contains("\"id\": \"$eid\""),
-                "artemis-cases.json missing map edge $eid",
-            )
-        }
-
-        val agentDevice = File(root, "docs/testing/agent-device-cases.json")
-        assertTrue(agentDevice.isFile, "missing ${agentDevice.absolutePath}")
-        val agentText = agentDevice.readText()
-        assertTrue(
-            agentText.contains("\"source_path\": \"docs/testmap/map.yaml\""),
-            "agent-device-cases.json must point at docs/testmap/map.yaml; it is not a second topology",
-        )
-        for (eid in edgeIds) {
-            assertTrue(
-                agentText.contains("\"id\": \"$eid\""),
-                "agent-device-cases.json missing map edge $eid",
-            )
-        }
     }
 
     private fun refToken(ref: String): String {

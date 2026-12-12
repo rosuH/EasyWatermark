@@ -1,0 +1,73 @@
+# L3 released-version upgrade, part 2: the CURRENT build, installed over the released one with its
+# data (see upgrade-before.yaml). No clearState. Asserts the app launches, the template, colour and
+# export format survived, and an export still succeeds; check_export.py --format png then proves
+# the file is PNG with the Black watermark (both settings reached the pixels).
+appId: ${APP_ID}
+name: upgrade-after
+---
+- launchApp:
+    stopApp: true
+- runFlow: subflows/pick-fixture.yaml
+# Colour (watermark config DataStore) kept: Black is the selected swatch, not the default Amber.
+- tapOn:
+    id: editorTool-color
+- extendedWaitUntil:
+    visible:
+      id: editorPanel-color-swatches
+    timeout: 10000
+- assertVisible: "000000"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: colorSwatch-FF000000
+          checked: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: colorSwatch-FF000000
+          selected: true
+# Template (Room) kept.
+- tapOn:
+    id: editorTool-content
+- tapOn:
+    id: editorPanel-content-templateList
+- extendedWaitUntil:
+    visible:
+      id: templateListSheet
+    timeout: 10000
+- assertVisible: ".*E2E-UPGRADE-7"
+- tapOn:
+    id: editorDockLibraryClose
+# Export format (user prefs DataStore) kept: the sheet opens on PNG.
+- tapOn:
+    id: sharedComposeSaveButton
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportPrimary
+    timeout: 15000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: sharedComposeExportFormat-PNG
+          checked: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: sharedComposeExportFormat-PNG
+          selected: true
+- tapOn:
+    id: sharedComposeExportPrimary
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportCounts
+      text: "Processed 1 · Succeeded 1 · Failed 0"
+    timeout: 60000
+- assertVisible: "Photo 1 of 1, 1200.×.900, Exported"

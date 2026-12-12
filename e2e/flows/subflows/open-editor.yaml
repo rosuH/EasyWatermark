@@ -1,0 +1,8 @@
+# Shared: clean app state -> launch -> system picker -> editor with the fixture loaded.
+# Needs the fixture in the photo library first: e2e/prepare_media.py <platform> <device>
+# (verify.py runs it as the journey's setup).
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- runFlow: pick-fixture.yaml

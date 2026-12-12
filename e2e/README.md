@@ -1,0 +1,85 @@
+# e2e
+
+Device journeys (L2), the desktop shell check (L2, host), released-version checks (L3) and performance
+tripwires (L4) of the verify gate.
+Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the decision ADR-0048.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `verify.py`, `verify_lib.py`, `verify_record.py` | The gate: selection from the diff, devices, runs, verdict, records. Schema of `journeys.json` in `verify.py`'s docstring. |
+| `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `maestro` / `xcrun` / `xcodebuild` (macOS). `python3 -I e2e/test_verify.py` |
+| `journeys.json` | One entry per journey: flow, platforms, setup, export check, and the `docs/testmap/map.yaml` edges it `covers`. |
+| `flows/` | Maestro flows; `flows/subflows/` shared steps (pick, open editor, export); `flows/scripts/` host JS a flow calls. |
+| `setup/` | Per-journey setup scripts (device state before a flow). |
+| `prepare_media.py` | Puts fixtures A (2099) and B (2098) into the device's photo library; the default setup. |
+| `check_export.py` | Host-side oracle for an exported file: decodes, fixture size, watermark pixels present, EXIF/GPS gone. `desktop <folder>` reads a folder instead of a device. |
+| `fixtures/` | The fixture JPEGs and `make_fixture.py`, which regenerates them. |
+| `perf/` | L4: `verify_perf.py` and the recorded `baseline.json`. |
+| `run_journey.py` | Runs one Maestro journey N times without the gate. |
+
+## Run one journey
+
+The app must already be built and installed on the device (`scripts/verify.sh` does both; or
+`:app:assembleDebug` + `adb install`, or the gate's iOS build in `build/verify/ios-derived`).
+
+```bash
+python3 -I e2e/run_journey.py pick-edit-export android emulator-5584 --times 3
+python3 -I e2e/run_journey.py pick-edit-export ios <EWM-Verify udid>
+```
+
+It runs setup, the flow and the export check like the gate, with no retry. Logs go to
+`build/verify/logs/local-<id>-<platform>-<n>.log`. Entries with a `kind` are not Maestro journeys:
+run an `xcuitest` with `xcodebuild ... -only-testing:<target> test`, an `instrumented` one with
+`adb shell am instrument -w -e class <target> me.rosuh.easywatermark.debug.test/androidx.test.runner.AndroidJUnitRunner`
+after installing `:app:assembleDebugAndroidTest`.
+
+## Add a journey
+
+1. Only for a cross-process path (system picker, share, save, permission prompts). Anything that stays
+   in the app's process gets an in-process test instead (see the skill).
+2. Write the flow under `flows/`. Use app `testTag` ids, no coordinate taps; select media by its
+   capture-date label (`2099`, `2098`); end with assertions. `maestro hierarchy` shows the screen.
+3. Register it in `journeys.json` with the edges it asserts in `covers`.
+4. Prove it stable: `run_journey.py <id> <platform> <device> --times 3` on each platform.
+5. Break the product code it guards once, see it fail, revert.
+
+Gestures Maestro cannot do (two-finger pinch and rotate) use a platform test registered with a
+`kind`: `xcuitest` (`iosApp/iosAppUITests`, target `iosAppUITests/<Class>/<test>`) or
+`instrumented` (`app/src/androidTest`, target `<package>.<Class>[#method]`; the gate clears the
+app's data before each attempt). Both cover their edges like a journey.
+
+The desktop shell has no device: `"kind": "desktop-headless"` (platforms `["desktop"]`) runs
+`:desktopApp:run --args='--headless <fixture> <out>'` once and then `check_export.py desktop <out>`.
+It covers only the edges its headless save path asserts (`export-save-success`); window, file dialog
+and gesture paths of `desktopApp` stay UNCOVERED until a check runs that code.
+
+## Setup scripts and export checks
+
+- `setup` runs as `python3 -I <setup> <platform> <device>` before every attempt; non-zero fails the
+  attempt. Scripts import `prepare_media.py` for fixtures and `adb` helpers. Examples: `media_ab.py`
+  (fixtures A and B), `share_in.py` (Android ACTION_SEND into the editor), `export_blocked.py`
+  (blocks the export folder; the flow unblocks it through a one-shot host helper on 127.0.0.1),
+  `crash_twice.py`, `ios_privacy_reset.py`.
+- `"exportCheck": true` runs `check_export.py <platform> <device> <start>` after the flow; only files
+  created after the flow started count. `exportCheckArgs` are appended: `--format png`,
+  `--any-colour` (sticker watermark, not Black text), `--count N` or `--count android=N,ios=M`.
+- L3 entries (`baseline`, `baselineFlow`) need the released build cached in
+  `build/verify/baseline/<tag>/` (`*.apk`, `*.app`); the gate never builds or downloads it. Build the
+  tag's debug app in a scratch `git worktree` and copy it there.
+- A `perf` entry (`"metric": "export_ms"`, `from` / `to` Maestro steps) feeds L4 export time; keep
+  nothing conditional between the two steps. `"tier": "release"` keeps an expensive entry out of
+  the default tier.
+
+## Known limits
+
+- Flows match English UI strings; the gate's devices are en-US.
+- System picker and share-sheet ids can change with an OS update and break L2 without a product
+  change; the gate retries once and reports a pass on retry as flaky.
+- Android journeys need macOS `sips` or ImageMagick (`magick` / `convert`) on the host for the
+  export check.
+- Simulator and emulator timings only catch gross regressions; a performance claim needs a
+  physical device.
+- iOS has no share-in or open-in, and no export-failure journey: add-only Photos access, once
+  denied, is only granted again in Settings.

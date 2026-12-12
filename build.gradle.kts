@@ -22,6 +22,8 @@ plugins {
     alias(libs.plugins.android.kotlin.multiplatform.library) apply false
     // Compose stability analyzer 0.13.0 (Kotlin 2.4.10, Isolated Projects) — applied by :app for DEBUG TraceRecomposition.
     alias(libs.plugins.stability.analyzer) apply false
+    // Roborazzi screenshot goldens, applied by :shared (desktopTest only).
+    alias(libs.plugins.roborazzi) apply false
 }
 
 /**

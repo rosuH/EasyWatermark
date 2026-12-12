@@ -8,7 +8,7 @@ Keep this always-on contract limited to durable project constraints. Put task hi
 
 - **Complete the task:** derive completion from the requested outcome, including applicable checks and runtime inspection. Continue through failures caused by the change; a first implementation is not completion. Infer routine details, state material assumptions, and ask only when missing input changes scope, correctness, or authorization. Incorporate mid-task corrections without dropping unfinished work.
 - **Delegate:** the lead splits the task, briefs workers, and accepts results. It does not write product code or tests. Implementation workers write the code: at most four workstreams at once, one worker per workstream, each with its own files. Check runners take mechanical work such as running checks, splitting up CI, and wide searches. With Claude models the lead is Fable, implementation workers are Opus, and check runners are Sonnet. Name the model on every spawn, because an unnamed worker inherits the lead's model, the most expensive tier. A worker starts without the lead's context, so brief it with the goal, files, constraints, and acceptance evidence, and tell it to preserve others' edits. Guidance, docs, and one-step lookups stay with the lead. If delegation is unavailable, report it and honor explicit role restrictions.
-- **Verify:** inspect the current diff and relevant evidence, not worker status alone. Run affected checks and required gates; repeat only after relevant edits, failures, or unresolved concerns. Docs-only changes need static checks. UI/performance claims need applicable visual and physical-device evidence; mark missing evidence pending. Product code before merge or ship: `e2e-testmap` pre-merge mode in [`eval/README.md`](eval/README.md) and a local verify report — not a GitHub required check; do not mint human Confirm.
+- **Verify:** inspect the current diff and relevant evidence, not worker status alone. Run affected checks and required gates; repeat only after relevant edits, failures, or unresolved concerns. Docs-only changes need static checks. UI/performance claims need applicable visual and physical-device evidence; mark missing evidence pending. After any product-code change, run `scripts/verify.sh` yourself, without being asked, and report its verdict: `PASS`, `FAIL`, or `UNCOVERED` (ADR-0048). Fix a `FAIL` caused by the change; list every `UNCOVERED` item instead of calling the change verified. `scripts/verify.sh --status` says whether the current tree is already verified. The gate is local and is not a GitHub required check.
 - **Communicate:** lead with the outcome, relevant changes, checks, and remaining limitations in concise, plain language.
 - **Authorization:** within the requested task, local edits, builds, tests, emulator or simulator runs, and messages between the lead and its workers need no approval. Ask before `git push`, opening or merging a PR, writing to GitHub Issues or PR threads, tagging or releasing, uploading to a store or Weblate, and discarding or deleting work you did not create. Approval already given in the session counts. Preserve unrelated work, and continue independent authorized work while you wait.
 
@@ -55,6 +55,9 @@ Run from the repository root; choose commands for the task rather than running t
 ./gradlew --max-workers=8 :shared:desktopTest
 ./gradlew --max-workers=8 :shared:iosSimulatorArm64Test # macOS only
 ./gradlew --max-workers=8 :app:connectedDebugAndroidTest
+scripts/verify.sh                 # verdict for the current diff
+scripts/verify.sh --tier quick    # in-process only
+scripts/verify.sh --tier release  # everything, before a release
 ./gradlew --max-workers=8 :desktopApp:run
 ./gradlew --max-workers=8 :desktopApp:run --args='--headless'
 ./gradlew --max-workers=8 :desktopApp:run '-PewmAutoOpen=/absolute/path/to/image.jpg'
@@ -83,7 +86,7 @@ Debug `applicationId` is `me.rosuh.easywatermark.debug` (installs beside product
 - **Decisions:** new forks get an ADR (`docs/adr/`, Proposed until the owner signs). Milestone PRs update CONTEXT/ADR, or say “no doc impact”. Change this file only for durable agent rules.
 - **Parity:** Android production v2.10.0 on `master` is the visual/behavior baseline. Verify renders by viewing screenshots, not byte sizes.
 - **Machines:** sustained emulator plus Gradle load has frozen this machine's input devices. Cap Gradle with `--max-workers=8` and run one Gradle build at a time across all workers. Before a long emulator+build run, say so in one line, then continue. Leave running any emulator or simulator you did not boot, because the owner or another session may be using it; shut down the ones you booted when you finish. Run `./gradlew --stop` when you started the daemon.
-- **Human Confirm:** only a click in the testmap page may call `POST /api/confirm` (the page load issues an expiring page token). Agents must not call this endpoint, including via curl, fetch, or scripts. Independent review is not Confirm.
+- **Verify gate:** the verdict comes from `scripts/verify.sh`, never from a person or a model's reading of screenshots. A path counts as covered only when an assertion decides it. Do not edit a flow, a golden, a performance baseline, or `e2e/journeys.json` to turn a `FAIL` into a pass unless the product behaviour changed on purpose; say so when you do. Re-record goldens (`:shared:recordRoborazziDesktop`) and baselines (`scripts/verify.sh --perf-record`) only for an intended change. The gate uses its own devices (`EWM_API35` on port 5584, `EWM-Verify`).
 
 ## Skills
 
@@ -100,7 +103,7 @@ Skills are mirrored under `skills/`, `.claude/skills/`, and `.agents/skills/`; r
 | Predictive Back / `BackHandler` | `navigation-event` |
 | Large-screen / foldable | `adaptive` |
 | Create or change a test harness | `testing-setup` |
-| Run product-path e2e (testmap / Agent Device) | `e2e-testmap` |
+| Verify a change, add or repair a device journey or golden | `verify` |
 | Emulator, screenshot, docs KB | `android-cli` |
 | R8 / keep rules | `r8-analyzer` |
 | Jank / startup / traces | `android-profiler` |

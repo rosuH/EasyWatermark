@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Opt-in pre-push gate (not installed by default). Enable once per clone:
+#   git config core.hooksPath scripts/hooks
+# Verified tree (scripts/verify.sh --status, no builds): push goes through. Otherwise runs
+# scripts/verify.sh --tier quick (L1 in-process checks only): FAIL blocks the push; UNCOVERED
+# (device / perf items still owed) warns and lets the push go. Skip once: git push --no-verify.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if scripts/verify.sh --status; then
+  exit 0
+fi
+echo "pre-push: tree not verified; running scripts/verify.sh --tier quick (L1 only)" >&2
+rc=0
+scripts/verify.sh --tier quick </dev/null || rc=$?
+case "$rc" in
+  0) exit 0 ;;
+  2) echo "pre-push: L1 passed, but device/perf checks are owed: run scripts/verify.sh before merging" >&2; exit 0 ;;
+  *) echo "pre-push: verify FAILED (exit $rc); push blocked. See build/verify/latest.md" >&2; exit 1 ;;
+esac

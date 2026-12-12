@@ -206,7 +206,6 @@ class ScreenColorModeUiTest {
 
     @Test
     fun everyProductScreen_isDarkUnderALightSystem() = runComposeUiTest {
-        L1Live.activeTest = "everyProductScreen_isDarkUnderALightSystem"
         val session = L1Session()
         val controller = SystemChromeController()
         setContent { L1ProductTree(session, systemIsDark = false, chromeController = controller) }
@@ -270,7 +269,6 @@ class ScreenColorModeUiTest {
 
     @Test
     fun gallery_fromLaunch_isDarkUnderALightSystem() = runComposeUiTest {
-        L1Live.activeTest = "gallery_fromLaunch_isDarkUnderALightSystem"
         val session = L1Session()
         val controller = SystemChromeController()
         setContent { L1ProductTree(session, systemIsDark = false, chromeController = controller) }

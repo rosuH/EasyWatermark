@@ -1,0 +1,63 @@
+# L3 released-version upgrade, part 1: runs on the RELEASED build (journeys.json "baseline") with
+# fresh data. Leaves user state in each store the app keeps:
+#   watermark config (DataStore): colour Black;  user prefs (DataStore): export format PNG;
+#   templates (Room): a new template whose text ends with the marker E2E-UPGRADE-7.
+# upgrade-after.yaml then runs on the current build installed over it (data kept).
+appId: ${APP_ID}
+name: upgrade-before
+---
+- runFlow: subflows/open-editor.yaml
+- runFlow: subflows/set-color-black.yaml
+- tapOn:
+    id: editorTool-content
+- tapOn:
+    id: editorPanel-content-templateList
+- extendedWaitUntil:
+    visible:
+      id: editorPanel-content-templateAdd
+    timeout: 10000
+- tapOn:
+    id: editorPanel-content-templateAdd
+- extendedWaitUntil:
+    visible:
+      id: templateEditField
+    timeout: 10000
+# The field opens with the current text; append the marker (no eraseText: it garbles on Android).
+- inputText: " E2E-UPGRADE-7"
+- tapOn:
+    id: editorTypingDone
+- extendedWaitUntil:
+    visible: ".*E2E-UPGRADE-7"
+    timeout: 10000
+- tapOn:
+    id: editorDockLibraryClose
+- tapOn:
+    id: sharedComposeSaveButton
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportFormat-PNG
+    timeout: 15000
+- tapOn:
+    id: sharedComposeExportFormat-PNG
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: sharedComposeExportFormat-PNG
+          checked: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: sharedComposeExportFormat-PNG
+          selected: true
+- tapOn:
+    id: sharedComposeExportClose
+- extendedWaitUntil:
+    notVisible:
+      id: sharedComposeExportSheet
+    timeout: 10000
+# Leave the app the way a user would (process killed later by the install).
+- stopApp

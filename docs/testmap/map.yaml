@@ -1,14 +1,12 @@
 # EasyWatermark e2e map — single source of truth (historical ADR-0032 test-map contract;
 # current docs/adr/0032 is splash fade — see historical-adr-0032-e2e-test-map-and-harness.md).
-# Artemis Android agent payloads live in docs/testing/artemis-cases.json, bound 1:1 by edge id.
-# That file is execution material, not a second topology. Drive labels below are unchanged:
-# an Artemis run that used the system picker does not rewrite pick-to-editor android.drive.
+# Device journeys bind to edge ids from e2e/journeys.json (`covers`); see ADR-0048.
 # Nodes are screens / overlays / sheets / dialogs. Editor tools (Content / Font / Color /
 # Adjust / Tile), the typing state, the expanded list docks and the layout class (compact /
 # medium / expanded / wide) are states of `editor`, not nodes. UI refresh phase 4-Z: the phone
 # editor's text sheet is the typing state, the template and sticker sheets are expanded docks and
-# the custom color is the Color panel's picker; the node ids stay as the stable keys of copy,
-# Artemis and Agent Device bindings.
+# the custom color is the Color panel's picker; node and edge ids stay as the stable keys of
+# copy.yaml, and edge ids as the keys e2e/journeys.json covers.
 # Drive labels: real | seam | none. System picker cells, FileDialog, share sheets, and
 # permission prompts are never claimed as real.
 # screens_ref is a one-way back-link to archived docs/parity/v2.10.0/inventory/screens.md (git dae43630).
@@ -170,8 +168,6 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.seamFeedShowsEditor
-      - layer: L1
-        ref: L1ProductUiTest.editorTabAndTileModeUpdatesConfig
       - layer: L2
         ref: PickerFlowUITests.testPhotosPickerOpens
         platform: ios
@@ -236,23 +232,11 @@ edges:
       - layer: L0
         ref: WatermarkSessionViewModelTest.enterEditor_requiresNonEmptySelection
       - layer: L0
-        ref: PickerBatchGenerationContractTest.g2_finishes_before_g1_only_g2_stages
+        ref: AndroidShareInDirectUriBehaviorTest.systemPicker_replacesOnFresh_appendsDeduplicatedAndPreservesFocus_emptyIsNoOp
+        platform: android
       - layer: L0
-        ref: PickerBatchGenerationContractTest.empty_or_failed_g2_does_not_resurrect_g1
-      - layer: L0
-        ref: PickerBatchGenerationContractTest.single_batch_stages_once_in_order_identity_preserved
-      - layer: L0
-        ref: PickerBatchGenerationContractTest.g1_check_then_g2_commit_then_g1_commit_only_g2_applied
-      - layer: L0
-        ref: PickerBatchGenerationContractTest.serial_commits_g1_then_g2_both_apply_in_order
-      - layer: L0
-        ref: PickerBatchGenerationContractTest.selection_event_order_freezes_generation_independent_of_task_start
-      - layer: L0
-        ref: EditorDockStateTest.catalogOrderAndVisibility
-      - layer: L1
-        ref: AdjustToolPanelUiTest.eachSliderWritesTheOldChange_snappedToWholeSteps
-      - layer: L1
-        ref: TileToolPanelUiTest.gapsWriteWholeNumbersInTheOldRange
+        ref: DesktopImportExportSemanticsTest.commitImport_updatesSessionSelection_withoutCallingExportPort
+        platform: desktop
       - layer: L3
         ref: SampleStartupBenchmark.startupNoCompilation
         platform: android
@@ -325,8 +309,6 @@ edges:
       - shared/session
     priority: core
     cases:
-      - layer: L1
-        ref: L1ProductUiTest.shareInSelectionOpensEditor
       - layer: L2
         ref: ProductJourneys.tryEnterEditorViaShare
         platform: android
@@ -340,8 +322,7 @@ edges:
         ref: AndroidShareInDirectUriBehaviorTest.enterEditorFromShareUris_keepsOriginalContentUris_noShareSourcesDir_andReadable
         platform: android
       - layer: L0
-        ref: AndroidShareInDirectUriTest.productionSources_doNotReferenceShareStagingOrRestoreStore
-        platform: android
+        ref: SessionReducerTest.r3_enterEditor_thenNavigateBack_toLaunch
       - layer: L3
         ref: EditorJourneyBenchmark.editorOpenViaShare_partialBaselineProfile
         platform: android
@@ -396,8 +377,6 @@ edges:
         ref: ProductShellNavTest.overlayBase_notAbout_isIdentity
       - layer: L0
         ref: ProductShellNavTest.productShellTransitions_aboutKinds
-      - layer: L0
-        ref: ProductShellNavTest.productVersion_isNotPlatformLabel
       - layer: L0
         ref: SessionReducerTest.r1_openAboutFromLaunch_thenBack_toLaunch
       - layer: L0
@@ -460,19 +439,8 @@ edges:
       - layer: L0
         ref: SessionReducerTest.navigateBack_fromGallery_clearsPicks
       - layer: L0
-        ref: GalleryDragAutoScrollTest.pointerInMiddle_doesNotScroll
-      - layer: L0
-        ref: GalleryDragAutoScrollTest.pointerInBottomBand_scrollsDownFasterNearerTheEdge
-      - layer: L0
-        ref: GalleryDragAutoScrollTest.pointerInTopBand_scrollsUp
-      - layer: L0
-        ref: GalleryDragAutoScrollTest.pointerDraggedOutsideViewport_clampsToFullSpeed
-      - layer: L0
-        ref: GalleryDragAutoScrollTest.degenerateViewport_neverScrolls
-      - layer: L0
-        ref: GalleryDragAutoScrollTest.speedFractionIsSymmetricAroundTheViewport
-      - layer: L0
-        ref: EditorLayoutClassTest.galleryMinCell_yieldsFourColumnsOnPhoneWidth
+        ref: AndroidShareInDirectUriBehaviorTest.selectGallery_freshReplacesThenAppendPreservesSelection
+        platform: android
 
   # --- Editor sheets (6) ---
   - id: editor-to-template-sheet
@@ -502,15 +470,12 @@ edges:
       - layer: L1
         ref: ContentTextInspectorGroupUiTest.pointer_aRowAsksInAPopover_thenUses
         platform: desktop
+      - layer: L0
+        ref: TemplateRoundtripTest.add_list_delete_roundtrip
+        platform: desktop
       - layer: L2
         ref: PickerFlowUITests.testTemplatesSaveApplyDelete
         platform: ios
-      - layer: L0
-        ref: SessionReducerTest.templateDialogs_updateUiState
-      - layer: L0
-        ref: TemplateEditorTest.isDaoNull_true_when_dao_absent
-      - layer: L0
-        ref: TemplateEditorTest.isDaoNull_false_when_dao_present
 
   - id: editor-to-text-edit-sheet
     from: editor
@@ -636,6 +601,9 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.iconOptionPickUpdatesWatermark
+      - layer: L0
+        ref: AndroidIconSelectionCoordinatorTest.success_commitsNewRef_beforeDeletingOldOwnedFile
+        platform: android
       - layer: L2
         ref: PickerFlowUITests.testSharedComposeIconPickerOpens
         platform: ios
@@ -673,6 +641,12 @@ edges:
       - layer: L0
         ref: IosLibraryReadUpsellTest.editor_add_more_uses_same_dialog
         platform: ios
+      - layer: L0
+        ref: AndroidShareInDirectUriBehaviorTest.selectGallery_appendRetainsFocusAndDeduplicatesUris
+        platform: android
+      - layer: L0
+        ref: DesktopImportExportSemanticsTest.commitImport_append_mergesWithoutExport
+        platform: desktop
 
   # --- Export chain (3) ---
   - id: export-save-success
@@ -708,14 +682,16 @@ edges:
         ref: DesktopWatermarkFlow --headless
         platform: desktop
       - layer: L0
-        ref: ExportOrchestrationTest.successResult_countsTowardCompleted
-      - layer: L0
         ref: ExportRecoveryUiTest.i0_successWhereLine_includesCountAndDestination
-      - layer: L0
-        ref: TypedExportOutcomeTest.exportedMedia_holdsCompleteSuccessFacts
       - layer: L0
         ref: DesktopExportPipelinePortTest.exportOne_happyPath_uniqueDestination_preservesOffset_andMatchesPreviewPixels
         platform: desktop
+      - layer: L0
+        ref: DesktopImportExportSemanticsTest.exportAndAwait_preservesOrder_andWritesResultsOnSessionItems
+        platform: desktop
+      - layer: L0
+        ref: C2ExportPortCommonRasterTest.exportOne_textClamp_nonCenter_pngReadback_currentContract
+        platform: android
 
   - id: export-system-share
     from: save_export_sheet
@@ -757,6 +733,8 @@ edges:
       - layer: L0
         ref: ExportShareUriMappingTest.wrongPayloadType_mapsToNull
         platform: android
+      - layer: L1
+        ref: L1ProductUiTest.exportShareAfterSuccess
 
   - id: export-failure-recovery
     from: save_export_sheet
@@ -792,12 +770,7 @@ edges:
       - layer: L0
         ref: ExportRecoveryUiTest.i0_userFacingFailure_neverUsesRawExceptionMessage
       - layer: L0
-        ref: ExportOrchestrationTest.failureResult_doesNotCountAsSuccess
-      - layer: L0
         ref: TypedExportOutcomeTest.exportFailure_taxonomy_isDistinguishableByType
-      - layer: L0
-        ref: SaveExportRecoveryContractTest.u2_hostsWireRetryFailed
-        platform: desktop
       - layer: L0
         ref: ExportCancellationSessionTest.c4_retryAfterCancel_skipsPriorSuccess_runsRemaining
         platform: desktop
@@ -824,6 +797,15 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.recoveryScreenCloseReturns
+      - layer: L0
+        ref: MyAppRecoveryDecisionTest.belowTwoCrashes_startsNormally_whateverTheRecordedVersion
+        platform: android
+      - layer: L0
+        ref: MyAppRecoveryDecisionTest.atTheThreshold_crashesOfThisBuild_openRecovery
+        platform: android
+      - layer: L0
+        ref: MyAppRecoveryDecisionTest.crashesRecordedByAnOlderBuild_areForgivenOnce
+        platform: android
 
   - id: ios-library-read-upsell
     from: launch
@@ -844,8 +826,6 @@ edges:
       - shared/ui
     priority: edge
     cases:
-      - layer: L1
-        ref: L1ProductUiTest.libraryReadUpsellContinueSeamsPick
       - layer: L0
         ref: IosLibraryReadUpsellTest.launch_idle_has_no_strip
         platform: ios
@@ -912,10 +892,6 @@ edges:
         ref: EditorLayoutClassTest.wideBand_stillClassifiedAt1440_dualPaneChrome
       - layer: L0
         ref: LargeScreenPresentationTest.dual_pane_uses_large_dialog
-      - layer: L1
-        ref: ContentTextInspectorGroupUiTest.theFieldWritesTheTextOnEveryChange_andFollowsTheHost
-      - layer: L1
-        ref: ContentStickerInspectorGroupUiTest.theWholeLibrarySitsInTheContentGroup_fourColumnsAndAFamilyPerRow
 
   # --- In-editor / About / export format (self-loops; not extra nodes) ---
   - id: editor-tile-mode-clamp
@@ -957,6 +933,10 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.editorTypefaceBoldUpdatesConfig
+      - layer: L1
+        ref: L1ProductUiTest.editorPaintStyleStrokeUpdatesConfig
+      - layer: L1
+        ref: FontToolPanelUiTest.fillStrokeAndWeightsWriteTheOldChanges
 
   - id: editor-filmstrip-switch
     from: editor
@@ -1001,6 +981,9 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.aboutInAppGalleryToggle
+      - layer: L0
+        ref: AboutPreferencesAppTest.preferInAppGallery_isStoredAndReachesTheViewModelsPreferences
+        platform: android
 
   - id: export-format-jpeg-png
     from: save_export_sheet
@@ -1022,6 +1005,8 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.exportFormatJpegPngSwitchesPrefs
+      - layer: L1
+        ref: L1ProductUiTest.exportWritesTheChosenFormat
 
   - id: about-to-open-source
     from: about
@@ -1066,6 +1051,9 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.aboutWallpaperToggle
+      - layer: L0
+        ref: AboutPreferencesAppTest.followWallpaper_isStoredInCmonet_andGatesAvailability
+        platform: android
 
   - id: about-bounds
     from: about
@@ -1158,10 +1146,19 @@ edges:
       - desktopApp
     priority: core
     cases:
+      - layer: L1
+        ref: L1ProductUiTest.editorFontSystemSelectThenExport
+      - layer: L1
+        ref: FontToolPanelUiTest.pickingAFontAppliesAndKeepsTheListOpen
       - layer: L0
-        ref: FontPanelSessionImportTest.onOpen_loads_distinct_sample_families
+        ref: FontCommitSnapshotTest.applyConfigIf_returns_full_datastore_snapshot_not_patched_launch_state
+        platform: desktop
       - layer: L0
-        ref: WatermarkFontCodecTest.round_trip_default_system_imported
+        ref: DesktopImportExportSemanticsTest.saveAs_selectedSystemFont_matchesBatchPixels_andDiffersFromDefault
+        platform: desktop
+      - layer: L0
+        ref: AndroidExportIntermediateReleaseTest.exportOne_missingSelectedFont_failsBeforeSourceDecode
+        platform: android
 
   - id: editor-style-then-export
     from: editor
@@ -1211,7 +1208,7 @@ edges:
         via: Setup shares the owned fixture into the real editor
       ios:
         drive: seam
-        via: Simulator seed editor imports host sample photos
+        via: "-uiTestFixtureImage"
       desktop:
         drive: real
     owners:
@@ -1226,3 +1223,9 @@ edges:
         ref: PreviewGestureUiTest.doubleTapWatermarkOpensEditor_butBlankDoubleTapDoesNot
       - layer: L1
         ref: PreviewGestureUiTest.secondFingerDoesNotRetargetWatermark_andCommitsOneSizeRotationPair
+      - layer: L2
+        ref: PreviewGestureDeviceTest.pinchAndTwistOnSelectedWatermark_persistLargerSizeAndNewAngle
+        platform: android
+      - layer: L2
+        ref: PickerFlowUITests.testPreviewPinchAndTwistChangeWatermarkSizeAndAngle
+        platform: ios

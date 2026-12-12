@@ -1,0 +1,19 @@
+# Core journey: clean state -> cold launch -> the launch screen's pick entry is up, no crash.
+#   MAESTRO_CLI_NO_ANALYTICS=1 maestro --device <id> test -e APP_ID=<package/bundle id> e2e/flows/cold-launch.yaml
+appId: ${APP_ID}
+name: cold-launch
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: launchPickImageButton
+    timeout: 30000
+- assertVisible:
+    id: launchPickImageButton
+    enabled: true
+- assertNotVisible:
+    id: sharedComposeEditorScreen
+# Android's crash / ANR dialogs; Maestro also fails the flow if the app process is gone.
+- assertNotVisible: ".*keeps stopping.*|.*isn't responding.*"

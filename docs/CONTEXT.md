@@ -64,11 +64,12 @@ Domain vocabulary and invariants. Agents and humans: use these words with these 
 
 ## Verification
 
-After a product change: [`eval/README.md`](../eval/README.md) (select → scripts → heuristic → optional L3 → local report). Expected effect = the change’s description plus [`docs/testmap/copy.yaml`](testmap/copy.yaml) edge titles — not method names, and not an `expected:` field on `map.yaml`.
+After a product change the agent runs `scripts/verify.sh` (ADR-0048; skill `verify`). It selects checks from the diff, runs them, and ends in one verdict: `PASS`, `FAIL`, or `UNCOVERED`. No step waits for a person; Human Confirm and the Testmap console are removed.
 
-Pre-merge / pre-ship: skill `e2e-testmap` Mode B. Fill `docs/testmap/runs/<ts>-<sha>-verify.md` (gitignored) covering **stability** (script red/green + Agent Device N-repeat), **UI** (frames vs expected + human Confirm), and **performance** only when select suggested L3 (numbers do not own pass/fail). This is not a GitHub required check. Agents must not mint Confirm and must not recommend merge without that report.
-
-The local testmap console keeps project data in `docs/testmap/` and the self-contained web client in `tests/testmap/web/`. The existing Python CLI owns execution and run records; the UI reads the catalog and runtime APIs. Run completion, script checks, independent review, and human confirmation are separate claims. Historical evidence stays attached to its run and package identity. The canonical operating skill is `skills/e2e-testmap/SKILL.md`, with linked discovery entries for agents. Continuous routes (ADR-0038) join only validated compatible device steps in one setup/session/restoration; route execution does not replace independent-case or Human Confirm evidence. The proposed Android model-directed journey (ADR-0039) adds one evidence-gated E2E runner beside the scripted cases and does not grant Human Confirm.
+- **Layers:** L1 in-process Gradle tests and Roborazzi screenshot comparison; L2 Maestro device journeys for cross-process paths, and the desktop shell's `--headless` export, each with a host-side check of the exported file; L3 released-version regression (install the last release, create state, install the current build over it); L4 performance tripwire against recorded baselines.
+- **Coverage:** [`docs/testmap/map.yaml`](testmap/map.yaml) is the inventory of paths with owners and test refs; `e2e/journeys.json` maps device journeys to its edges. A path is covered only when an assertion decides it: a passing journey on the owner's platform, or a referenced test that passed (not skipped) in the run's JUnit results of a task that compiles the changed code. Expected effect of an edge = the change's description plus [`docs/testmap/copy.yaml`](testmap/copy.yaml) titles.
+- **Tiers:** `quick` (L1 only), `change` (default, selected from the diff), `release` (everything). `scripts/verify.sh --status` says whether the current tree is already verified.
+- **Limits:** the gate is local and is not a GitHub required check; a nightly workflow runs the release tier. Simulator timings only catch gross regressions; a performance claim still needs physical-device evidence. Visual judgement beyond the goldens is not covered: attach before/after captures for a visual change.
 
 ## User flows
 

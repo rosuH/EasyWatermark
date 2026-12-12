@@ -45,7 +45,7 @@ import org.jetbrains.compose.resources.stringResource
  * Built from the kit's tiles rather than `EwmStickerGrid(layout = Row)` only because every tile
  * carries two tags, the new `editorPanel-content-sticker-*` and the old editor's (`stickerClear`,
  * `stickerAdd` with `sharedComposeIconWatermarkOption`, `stickerBuiltIn_*`, `stickerUser_*`,
- * `stickerExpand`, which tests, the testmap and agent scripts name); the kit's
+ * `stickerExpand`, which tests, the testmap and the Maestro journeys name); the kit's
  * `itemTestTag` gives one per tile. Order, capacity, sizes and semantics are the kit row's own
  * (`stickerRowWells`, `StickerRowLayout`, the same 无 / 导入 / 全部 tiles and shapes); when the old tags go, this
  * becomes `EwmStickerGrid(layout = Row, itemTestTag = …)`.
