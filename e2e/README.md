@@ -52,8 +52,11 @@ app's data before each attempt). Both cover their edges like a journey.
 
 The desktop shell has no device: `"kind": "desktop-headless"` (platforms `["desktop"]`) runs
 `:desktopApp:run --args='--headless <fixture> <out>'` once and then `check_export.py desktop <out>`.
-It covers only the edges its headless save path asserts (`export-save-success`); window, file dialog
-and gesture paths of `desktopApp` stay UNCOVERED until a check runs that code.
+It covers only the edges its headless save path asserts (`export-save-success`). The window's own
+paths (pick, add more, sticker import, show in folder, font then export, preview gestures) are
+covered in-process by `desktopApp/src/test/.../DesktopWindowShellTest`, which drives the real window
+composition with only its OS edges (`DesktopWindowEdges`: native file dialogs, `Desktop.open`, the
+`SwingWindow`) replaced; those edges themselves never run in a check.
 
 ## Setup scripts and export checks
 

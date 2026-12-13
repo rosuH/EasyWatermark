@@ -48,10 +48,10 @@ flowchart TB
   editor -->|editor-to-text-edit-sheet<br/>a:real i:real d:real| text_edit_sheet
   editor -->|editor-to-custom-color-sheet<br/>a:real i:real d:real| custom_color_sheet
   editor -->|editor-to-save-export-sheet<br/>a:real i:real d:real| save_export_sheet
-  editor -.->|editor-to-icon-picker<br/>a:none i:seam d:none| icon_picker
-  editor -.->|editor-to-add-more-picker<br/>a:none i:none d:none| add_more_picker
+  editor -.->|editor-to-icon-picker<br/>a:none i:seam d:seam| icon_picker
+  editor -.->|editor-to-add-more-picker<br/>a:none i:none d:seam| add_more_picker
   save_export_sheet -.->|export-save-success<br/>a:none i:seam d:seam| save_export_sheet
-  save_export_sheet -.->|export-system-share<br/>a:none i:seam d:none| share_sheet
+  save_export_sheet -.->|export-system-share<br/>a:none i:seam d:seam| share_sheet
   save_export_sheet -->|export-failure-recovery<br/>a:real i:real d:real| save_export_sheet
   system -.->|android-crash-recovery<br/>a:none i:none d:none| crash_recovery
   launch -->|ios-library-read-upsell<br/>a:none i:real d:none| library_read_upsell
@@ -80,7 +80,7 @@ flowchart TB
   linkStyle 7 stroke:#38761d,stroke-width:2px
   linkStyle 8 stroke:#38761d,stroke-width:2px
   linkStyle 9 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
-  linkStyle 10 stroke:#888,stroke-width:1.5px,stroke-dasharray:2 3
+  linkStyle 10 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
   linkStyle 11 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
   linkStyle 12 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
   linkStyle 13 stroke:#38761d,stroke-width:2px
@@ -116,7 +116,7 @@ Empty `cases: []` rows are honest gaps.
 
 | Edge | Priority | Android | iOS | Desktop | Cases |
 |---|---|---|---|---|---|
-| `pick-to-editor` | core | seam (14) | seam (25) | seam (14) | 39 |
+| `pick-to-editor` | core | seam (14) | seam (25) | seam (15) | 40 |
 | `share-in-to-editor` | core | real (8) | none (1) | none (1) | 8 |
 | `launch-to-about` | normal | real (10) | real (10) | real (8) | 12 |
 | `editor-to-about` | normal | real (3) | real (3) | real (3) | 3 |
@@ -125,10 +125,10 @@ Empty `cases: []` rows are honest gaps.
 | `editor-to-text-edit-sheet` | normal | real (1) | real (2) | real (1) | 2 |
 | `editor-to-custom-color-sheet` | edge | real (9) | real (9) | real (9) | 9 |
 | `editor-to-save-export-sheet` | core | real (6) | real (3) | real (2) | 7 |
-| `editor-to-icon-picker` | normal | none (2) | seam (2) | none (1) | 3 |
-| `editor-to-add-more-picker` | normal | none (4) | none (4) | none (4) | 6 |
+| `editor-to-icon-picker` | normal | none (2) | seam (2) | seam (2) | 4 |
+| `editor-to-add-more-picker` | normal | none (4) | none (4) | seam (5) | 7 |
 | `export-save-success` | core | none (3) | seam (3) | seam (5) | 7 |
-| `export-system-share` | normal | none (6) | seam (3) | none (2) | 7 |
+| `export-system-share` | normal | none (6) | seam (3) | seam (3) | 8 |
 | `export-failure-recovery` | normal | real (7) | real (7) | real (8) | 8 |
 | `android-crash-recovery` | edge | none (4) | none (1) | none (1) | 4 |
 | `ios-library-read-upsell` | edge | none (0) | real (9) | none (0) | 9 |
@@ -143,9 +143,9 @@ Empty `cases: []` rows are honest gaps.
 | `about-bounds` | edge | real (1) | real (1) | real (1) | 1 |
 | `editor-clamp-drag` | normal | real (1) | real (1) | real (1) | 1 |
 | `export-cancel` | normal | real (2) | real (2) | real (3) | 3 |
-| `editor-font-system-select-export` | core | real (3) | real (2) | real (4) | 5 |
+| `editor-font-system-select-export` | core | real (3) | real (2) | real (5) | 6 |
 | `editor-style-then-export` | core | real (1) | real (6) | real (1) | 6 |
-| `editor-preview-gestures` | core | seam (3) | seam (3) | real (2) | 4 |
+| `editor-preview-gestures` | core | seam (3) | seam (3) | real (3) | 5 |
 
 ## Gaps
 
@@ -192,7 +192,7 @@ Covered: 28 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
-| `pick-to-editor` | all | 1 |
+| `pick-to-editor` | all | 2 |
 | `launch-to-about` | all | 1 |
 | `editor-to-about` | all | 1 |
 | `launch-to-gallery` | all | 1 |
@@ -200,10 +200,10 @@ Covered: 28 / 30.
 | `editor-to-text-edit-sheet` | all | 1 |
 | `editor-to-custom-color-sheet` | all | 1 |
 | `editor-to-save-export-sheet` | all | 1 |
-| `editor-to-icon-picker` | all | 1 |
-| `editor-to-add-more-picker` | all | 1 |
+| `editor-to-icon-picker` | all | 2 |
+| `editor-to-add-more-picker` | all | 2 |
 | `export-save-success` | all | 1 |
-| `export-system-share` | all | 2 |
+| `export-system-share` | all | 3 |
 | `export-failure-recovery` | all | 1 |
 | `android-crash-recovery` | all | 1 |
 | `editor-dual-pane-morph` | all | 1 |
@@ -217,9 +217,9 @@ Covered: 28 / 30.
 | `about-bounds` | all | 1 |
 | `editor-clamp-drag` | all | 1 |
 | `export-cancel` | all | 1 |
-| `editor-font-system-select-export` | all | 2 |
+| `editor-font-system-select-export` | all | 3 |
 | `editor-style-then-export` | all | 1 |
-| `editor-preview-gestures` | all | 2 |
+| `editor-preview-gestures` | all | 3 |
 
 Lacking L1 (shared-UI `tag` trigger, no L1 case):
 
@@ -248,6 +248,7 @@ Lacking L2 (any `real`/`seam` drive, no L2 case):
 - `editor-to-about`
 - `launch-to-gallery`
 - `editor-to-custom-color-sheet`
+- `editor-to-add-more-picker`
 - `export-failure-recovery`
 - `ios-library-read-upsell`
 - `editor-dual-pane-morph`
@@ -280,7 +281,7 @@ Covered: 3 / 30.
 
 - Path: `launch` → `editor`
 - Trigger: `tag` `launchPickImageButton`
-- Drive: android `seam` via share-in ACTION_SEND (picker cells not automatable); ios `seam` via -uiTestFixtureImage; desktop `seam` via -PewmAutoOpen / ewm.desktop.autoOpen
+- Drive: android `seam` via share-in ACTION_SEND (picker cells not automatable); ios `seam` via -uiTestFixtureImage; desktop `seam` via -PewmAutoOpen / ewm.desktop.autoOpen; DesktopWindowEdges Open dialog fake (AWT FileDialog not run)
 - Owners: `shared/ui`, `shared/session`, `app/session`, `iosApp`, `desktopApp`
 - L0:
   - A fresh pick replaces the album; add-more appends (`ProductShellNavTest.mergePickedSelection_replaceVsAppend`)
@@ -292,6 +293,7 @@ Covered: 3 / 30.
   - Android system picker results replace, append and keep focus; an empty pick changes nothing (`AndroidShareInDirectUriBehaviorTest.systemPicker_replacesOnFresh_appendsDeduplicatedAndPreservesFocus_emptyIsNoOp`) (android)
   - Desktop open puts the photos in the session and exports nothing (`DesktopImportExportSemanticsTest.commitImport_updatesSessionSelection_withoutCallingExportPort`) (desktop)
 - L1:
+  - Desktop window Launch pick puts the chosen images in the session and opens the editor (`DesktopWindowShellTest.launchPick_importsChosenImagesIntoSessionAndEditor`) (desktop)
   - Skipping the picker, an injected photo opens the editor (`L1ProductUiTest.seamFeedShowsEditor`)
 - L2:
   - The iOS photo picker opens (`PickerFlowUITests.testPhotosPickerOpens`) (ios)
@@ -460,11 +462,12 @@ Covered: 3 / 30.
 
 - Path: `editor` → `icon_picker`
 - Trigger: `tag` `sharedComposeIconWatermarkOption`
-- Drive: android `none` via PickVisualMedia cells not automatable; ios `seam` via PhotosPicker opens; grid cells not addressable; desktop `none` via AWT FileDialog
+- Drive: android `none` via PickVisualMedia cells not automatable; ios `seam` via PhotosPicker opens; grid cells not addressable; desktop `seam` via DesktopWindowEdges sticker dialog fake (AWT FileDialog not run)
 - Owners: `shared/ui`, `app/session`, `iosApp`, `desktopApp`
 - L0:
   - Android keeps the picked sticker image and commits it before cleanup (`AndroidIconSelectionCoordinatorTest.success_commitsNewRef_beforeDeletingOldOwnedFile`) (android)
 - L1:
+  - Desktop window sticker import copies the image, applies it and paints it in the preview (`DesktopWindowShellTest.iconPicker_importsStickerIntoConfigAndPreview`) (desktop)
   - Sticker mode's Import tile injects a watermark image (no system picker) (`L1ProductUiTest.iconOptionPickUpdatesWatermark`)
 - L2:
   - Sticker import opens the photo picker on device (`PickerFlowUITests.testSharedComposeIconPickerOpens`) (ios)
@@ -473,7 +476,7 @@ Covered: 3 / 30.
 
 - Path: `editor` → `add_more_picker`
 - Trigger: `tag` `sharedComposeAddMoreButton`
-- Drive: android `none` via same picker / gallery as launch pick; ios `none` via PHPicker cells not addressable; desktop `none` via AWT FileDialog
+- Drive: android `none` via same picker / gallery as launch pick; ios `none` via PHPicker cells not addressable; desktop `seam` via DesktopWindowEdges Open dialog fake (AWT FileDialog not run)
 - Owners: `shared/ui`, `shared/session`, `app/session`, `iosApp`, `desktopApp`
 - L0:
   - A fresh pick replaces the album; add-more appends (`ProductShellNavTest.mergePickedSelection_replaceVsAppend`)
@@ -482,6 +485,7 @@ Covered: 3 / 30.
   - Adding from the gallery appends without duplicates and keeps focus (`AndroidShareInDirectUriBehaviorTest.selectGallery_appendRetainsFocusAndDeduplicatesUris`) (android)
   - Desktop add-more appends photos and exports nothing (`DesktopImportExportSemanticsTest.commitImport_append_mergesWithoutExport`) (desktop)
 - L1:
+  - Desktop window Add more appends to the batch, keeping its photos first and current (`DesktopWindowShellTest.addMore_appendsToTheBatch_keepingExistingAndCurrent`) (desktop)
   - Add-more chrome appends a second photo (`L1ProductUiTest.addMoreAppendsSecondImage`)
 
 ### Export succeeds (`export-save-success`)
@@ -505,7 +509,7 @@ Covered: 3 / 30.
 
 - Path: `save_export_sheet` → `share_sheet`
 - Trigger: `tag` `sharedComposeExportPrimary`
-- Drive: android `none` via system share sheet; ios `seam` via ActivityListView asserted; sheet not operated; desktop `none` via reveal-folder share substitute
+- Drive: android `none` via system share sheet; ios `seam` via ActivityListView asserted; sheet not operated; desktop `seam` via reveal-folder share substitute; DesktopWindowEdges openFolder fake (Desktop.open not run)
 - Owners: `shared/ui`, `app/session`, `iosApp`, `desktopApp`
 - L0:
   - Exported media maps to a non-empty share URI (`ExportShareUriMappingTest.mediaRefExportData_mapsToNonEmptyUri`) (android)
@@ -513,6 +517,7 @@ Covered: 3 / 30.
   - A multi-image share list keeps order and drops empties (`ExportShareUriMappingTest.multiImageList_preservesOrderAndDropsEmpty`) (android)
   - A wrong payload type does not become a share URI (`ExportShareUriMappingTest.wrongPayloadType_mapsToNull`) (android)
 - L1:
+  - Desktop window exports a real file, then shows its folder (`DesktopWindowShellTest.exportThenShowInFolder_opensTheExportedFilesFolder`) (desktop)
   - After export, View in gallery is the desktop share substitute (`L1ProductUiTest.exportOpenGalleryAfterSuccess`)
   - After export, Share appears and hands off once (`L1ProductUiTest.exportShareAfterSuccess`)
 - L2:
@@ -694,6 +699,7 @@ Covered: 3 / 30.
   - The chosen system font changes the exported pixels (`DesktopImportExportSemanticsTest.saveAs_selectedSystemFont_matchesBatchPixels_andDiffersFromDefault`) (desktop)
   - Android export with a missing chosen font fails instead of using the default (`AndroidExportIntermediateReleaseTest.exportOne_missingSelectedFont_failsBeforeSourceDecode`) (android)
 - L1:
+  - Desktop window system font choice changes the exported pixels (`DesktopWindowShellTest.systemFontSelect_reachesExportedPixels`) (desktop)
   - A system font picked in the Font tool is applied and used by the export (`L1ProductUiTest.editorFontSystemSelectThenExport`)
   - Picking a font in the list applies it and keeps the list open (`FontToolPanelUiTest.pickingAFontAppliesAndKeepsTheListOpen`)
 
@@ -719,6 +725,7 @@ Covered: 3 / 30.
 - Drive: android `seam` via Setup shares the owned fixture into the real editor; ios `seam` via -uiTestFixtureImage; desktop `real`
 - Owners: `shared/ui`, `shared/session`, `app`, `iosApp`, `desktopApp`
 - L1:
+  - Desktop window preview drag, pinch and twist commit offset, size and angle (`DesktopWindowShellTest.previewGestures_dragAndPinchTwistCommitOffsetSizeAndAngle`) (desktop)
   - Double-tap text opens the existing editor (`PreviewGestureUiTest.doubleTapWatermarkOpensEditor_butBlankDoubleTapDoesNot`)
   - The first pointer locks the watermark target (`PreviewGestureUiTest.secondFingerDoesNotRetargetWatermark_andCommitsOneSizeRotationPair`)
 - L2:

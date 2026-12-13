@@ -157,7 +157,7 @@ edges:
         via: "-uiTestFixtureImage"
       desktop:
         drive: seam
-        via: "-PewmAutoOpen / ewm.desktop.autoOpen"
+        via: "-PewmAutoOpen / ewm.desktop.autoOpen; DesktopWindowEdges Open dialog fake (AWT FileDialog not run)"
     owners:
       - shared/ui
       - shared/session
@@ -166,6 +166,9 @@ edges:
       - desktopApp
     priority: core
     cases:
+      - layer: L1
+        ref: DesktopWindowShellTest.launchPick_importsChosenImagesIntoSessionAndEditor
+        platform: desktop
       - layer: L1
         ref: L1ProductUiTest.seamFeedShowsEditor
       - layer: L2
@@ -590,8 +593,8 @@ edges:
         drive: seam
         via: PhotosPicker opens; grid cells not addressable
       desktop:
-        drive: none
-        via: AWT FileDialog
+        drive: seam
+        via: DesktopWindowEdges sticker dialog fake (AWT FileDialog not run)
     owners:
       - shared/ui
       - app/session
@@ -599,6 +602,9 @@ edges:
       - desktopApp
     priority: normal
     cases:
+      - layer: L1
+        ref: DesktopWindowShellTest.iconPicker_importsStickerIntoConfigAndPreview
+        platform: desktop
       - layer: L1
         ref: L1ProductUiTest.iconOptionPickUpdatesWatermark
       - layer: L0
@@ -622,8 +628,8 @@ edges:
         drive: none
         via: PHPicker cells not addressable
       desktop:
-        drive: none
-        via: AWT FileDialog
+        drive: seam
+        via: DesktopWindowEdges Open dialog fake (AWT FileDialog not run)
     owners:
       - shared/ui
       - shared/session
@@ -632,6 +638,9 @@ edges:
       - desktopApp
     priority: normal
     cases:
+      - layer: L1
+        ref: DesktopWindowShellTest.addMore_appendsToTheBatch_keepingExistingAndCurrent
+        platform: desktop
       - layer: L1
         ref: L1ProductUiTest.addMoreAppendsSecondImage
       - layer: L0
@@ -707,8 +716,8 @@ edges:
         drive: seam
         via: ActivityListView asserted; sheet not operated
       desktop:
-        drive: none
-        via: reveal-folder share substitute
+        drive: seam
+        via: reveal-folder share substitute; DesktopWindowEdges openFolder fake (Desktop.open not run)
     owners:
       - shared/ui
       - app/session
@@ -716,6 +725,9 @@ edges:
       - desktopApp
     priority: normal
     cases:
+      - layer: L1
+        ref: DesktopWindowShellTest.exportThenShowInFolder_opensTheExportedFilesFolder
+        platform: desktop
       - layer: L1
         ref: L1ProductUiTest.exportOpenGalleryAfterSuccess
       - layer: L2
@@ -1147,6 +1159,9 @@ edges:
     priority: core
     cases:
       - layer: L1
+        ref: DesktopWindowShellTest.systemFontSelect_reachesExportedPixels
+        platform: desktop
+      - layer: L1
         ref: L1ProductUiTest.editorFontSystemSelectThenExport
       - layer: L1
         ref: FontToolPanelUiTest.pickingAFontAppliesAndKeepsTheListOpen
@@ -1219,6 +1234,9 @@ edges:
       - desktopApp
     priority: core
     cases:
+      - layer: L1
+        ref: DesktopWindowShellTest.previewGestures_dragAndPinchTwistCommitOffsetSizeAndAngle
+        platform: desktop
       - layer: L1
         ref: PreviewGestureUiTest.doubleTapWatermarkOpensEditor_butBlankDoubleTapDoesNot
       - layer: L1

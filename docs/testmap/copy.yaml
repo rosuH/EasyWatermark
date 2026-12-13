@@ -681,6 +681,24 @@ cases:
   DesktopImportExportSemanticsTest.saveAs_selectedSystemFont_matchesBatchPixels_andDiffersFromDefault:
     en: The chosen system font changes the exported pixels
     zh: 所选系统字体改变导出图片的像素
+  DesktopWindowShellTest.addMore_appendsToTheBatch_keepingExistingAndCurrent:
+    en: Desktop window Add more appends to the batch, keeping its photos first and current
+    zh: 桌面窗口继续添加照片追加到批次，原有照片仍在前、当前照片不变
+  DesktopWindowShellTest.exportThenShowInFolder_opensTheExportedFilesFolder:
+    en: Desktop window exports a real file, then shows its folder
+    zh: 桌面窗口导出真实文件后打开其所在文件夹
+  DesktopWindowShellTest.iconPicker_importsStickerIntoConfigAndPreview:
+    en: Desktop window sticker import copies the image, applies it and paints it in the preview
+    zh: 桌面窗口导入贴纸：复制图片、应用到水印并在预览中绘出
+  DesktopWindowShellTest.launchPick_importsChosenImagesIntoSessionAndEditor:
+    en: Desktop window Launch pick puts the chosen images in the session and opens the editor
+    zh: 桌面窗口启动页选图：所选图片进入会话并打开编辑器
+  DesktopWindowShellTest.previewGestures_dragAndPinchTwistCommitOffsetSizeAndAngle:
+    en: Desktop window preview drag, pinch and twist commit offset, size and angle
+    zh: 桌面窗口预览拖动、双指缩放和旋转写入位置、大小和角度
+  DesktopWindowShellTest.systemFontSelect_reachesExportedPixels:
+    en: Desktop window system font choice changes the exported pixels
+    zh: 桌面窗口选择系统字体后导出像素随之改变
   FontCommitSnapshotTest.applyConfigIf_returns_full_datastore_snapshot_not_patched_launch_state:
     en: A font pick is stored with the rest of the watermark settings
     zh: 选中字体与其他水印设置一起保存
