@@ -2,7 +2,7 @@ package me.rosuh.easywatermark.ui.editor
 
 /**
  * Test tags of the phone editor shell (UI refresh phase 4). Stable: tests, testmap triggers and
- * agent scripts match on these. What each new tag replaced in the old three-tab editor:
+ * the Maestro journeys in `e2e/flows/` match on these. What each new tag replaced in the old three-tab editor:
  *
  * | Old tag | New tag |
  * |---|---|

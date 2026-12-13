@@ -22,7 +22,7 @@ Keep descriptions short and specific about the trigger. Use the root skill as a 
 
 ### Upstream skills
 
-Google Android skills: refresh with `android update`, then `android skills update --all --project=. --agent=common,claude-code,openclaw`. Those agents are the three project mirrors (`.agents/skills`, `.claude/skills`, `skills/`). `update --all` refreshes installed skills only; install a new catalog id with `android skills add <id> --project=. --agent=common,claude-code,openclaw`. Do not omit `--agent`: a bare update also writes every detected agent, including home directories. Preserve upstream `SKILL.md` / `references/` and mirrors rather than hand-editing them. The CLI overlay does not delete files removed upstream; drop those leftovers after a refresh. Keep project-owned skills such as `e2e-testmap` and Compose / HotSwan skills.
+Google Android skills: refresh with `android update`, then `android skills update --all --project=. --agent=common,claude-code,openclaw`. Those agents are the three project mirrors (`.agents/skills`, `.claude/skills`, `skills/`). `update --all` refreshes installed skills only; install a new catalog id with `android skills add <id> --project=. --agent=common,claude-code,openclaw`. Do not omit `--agent`: a bare update also writes every detected agent, including home directories. Preserve upstream `SKILL.md` / `references/` and mirrors rather than hand-editing them. The CLI overlay does not delete files removed upstream; drop those leftovers after a refresh. Keep project-owned skills such as `verify` and Compose / HotSwan skills.
 
 Local patch, kept on every sync until upstream fixes the inference: remove Play Policy `group` / `groupId` / `GROUP` identity fallbacks in all three `orchestrator.py` mirrors. These are Maven coordinates, not Android application IDs; they can hide the real Manifest package, and `group = project.property(...)` is misread as `project.property`. Run `python3 scripts/test_android_skill_identity.py` after a refresh to verify Manifest fallback and explicit `applicationId` precedence.
 
@@ -81,4 +81,4 @@ Skills: removed 11 catalog skills whose libraries the product does not use (list
 
 Open: `skills-lock.json` has no entries for those three skydoves skills. The owner has not decided on `agp-9-upgrade`, `migrate-xml-views-to-jetpack-compose`, `styles`, and the four HotSwan skills.
 
-Out of scope: the Testmap AI controller prompts target Grok and Jev, not Claude.
+The Testmap AI controller prompts that were out of scope then were removed with the harness (ADR-0048).

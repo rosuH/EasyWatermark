@@ -1,0 +1,124 @@
+{
+  "_doc": "L4 baselines; written only by scripts/verify.sh --perf-record. metrics.<id>.<device profile> = {median, spread (MAD/median), samples (after warm-up), recordedAt, sha, values}. Fail threshold = median * (1 + max(tolerance.minRelative, tolerance.spreadFactor * spread)). See e2e/perf/verify_perf.py.",
+  "tolerance": {
+    "minRelative": 0.25,
+    "spreadFactor": 3.0
+  },
+  "samples": 7,
+  "metrics": {
+    "jvm_pipeline_ms": {
+      "jvm @ Mac17,9 x18": {
+        "median": 30.4,
+        "spread": 0.0213,
+        "samples": 6,
+        "recordedAt": "2026-12-12T04:07:58Z",
+        "sha": "4eb990e5",
+        "values": [
+          387.0,
+          32.5,
+          29.9,
+          32.3,
+          29.7,
+          30.5,
+          30.4
+        ]
+      }
+    },
+    "android_cold_start_ms": {
+      "android sdk_gphone64_arm64 api35 arm64-v8a @ Mac17,9 x18": {
+        "median": 693.0,
+        "spread": 0.0036,
+        "samples": 6,
+        "recordedAt": "2026-12-12T04:07:58Z",
+        "sha": "4eb990e5",
+        "values": [
+          726,
+          693,
+          696,
+          705,
+          693,
+          691,
+          670
+        ]
+      }
+    },
+    "android_export_ms": {
+      "android sdk_gphone64_arm64 api35 arm64-v8a @ Mac17,9 x18": {
+        "median": 2315.0,
+        "spread": 0.0134,
+        "samples": 6,
+        "recordedAt": "2026-12-12T04:07:58Z",
+        "sha": "4eb990e5",
+        "values": [
+          2244,
+          1995,
+          2294,
+          2377,
+          2344,
+          2336,
+          2282
+        ]
+      }
+    },
+    "android_apk_bytes": {
+      "build": {
+        "median": 25841543,
+        "spread": 0.0,
+        "samples": 1,
+        "recordedAt": "2026-12-12T04:07:58Z",
+        "sha": "4eb990e5",
+        "values": [
+          25841543
+        ]
+      }
+    },
+    "android_dex_method_refs": {
+      "build": {
+        "median": 211214,
+        "spread": 0.0,
+        "samples": 1,
+        "recordedAt": "2026-12-12T04:07:58Z",
+        "sha": "4eb990e5",
+        "values": [
+          211214
+        ]
+      }
+    },
+    "ios_cold_launch_ms": {
+      "ios iPhone-17-Pro iOS-27-0 @ Mac17,9 x18": {
+        "median": 1542.5,
+        "spread": 0.0026,
+        "samples": 6,
+        "recordedAt": "2026-12-12T04:07:58Z",
+        "sha": "4eb990e5",
+        "values": [
+          1999,
+          1556,
+          1537,
+          1548,
+          1542,
+          1543,
+          1540
+        ]
+      }
+    },
+    "ios_export_ms": {
+      "ios iPhone-17-Pro iOS-27-0 @ Mac17,9 x18": {
+        "median": 918.5,
+        "spread": 0.0087,
+        "samples": 6,
+        "recordedAt": "2026-12-12T04:07:58Z",
+        "sha": "4eb990e5",
+        "values": [
+          918,
+          927,
+          926,
+          908,
+          914,
+          910,
+          923
+        ]
+      }
+    }
+  }
+}

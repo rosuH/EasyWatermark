@@ -1,0 +1,31 @@
+# Android crash recovery: after two real crashes (setup e2e/setup/crash_twice.py: `am crash`
+# through the app's own uncaught-exception handler) the next launch opens the recovery screen
+# instead of the product; "turn off recovery mode" returns to the product, and a later cold launch
+# is normal again (the crash count was reset).
+appId: ${APP_ID}
+name: crash-recovery
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeRecoveryScreen
+    timeout: 30000
+- assertNotVisible:
+    id: launchPickImageButton
+- tapOn:
+    id: sharedComposeRecoveryClose
+- extendedWaitUntil:
+    visible:
+      id: launchPickImageButton
+    timeout: 30000
+- assertNotVisible:
+    id: sharedComposeRecoveryScreen
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: launchPickImageButton
+    timeout: 30000
+- assertNotVisible:
+    id: sharedComposeRecoveryScreen

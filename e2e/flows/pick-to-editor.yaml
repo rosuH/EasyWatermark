@@ -1,0 +1,12 @@
+# Core journey: system photo picker -> editor shows the preview and one photo.
+# Setup: e2e/prepare_media.py <platform> <device> (puts the fixture in the photo library), then
+#   MAESTRO_CLI_NO_ANALYTICS=1 maestro --device <id> test -e APP_ID=<package/bundle id> e2e/flows/pick-to-editor.yaml
+appId: ${APP_ID}
+name: pick-to-editor
+---
+- runFlow: subflows/open-editor.yaml
+- assertVisible:
+    id: editorDock
+- assertVisible:
+    id: sharedComposeSaveButton
+    enabled: true
