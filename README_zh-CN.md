@@ -15,7 +15,7 @@
 <p align="center">
   <img alt="最新版本" src="https://img.shields.io/github/v/release/rosuh/easywatermark">
   &nbsp;
-  <img alt="许可证" src="https://img.shields.io/github/license/rosuH/EasyWatermark">
+  <a href="LICENSE"><img alt="许可证 MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red.svg"></a>
   &nbsp;
   <a href="https://hosted.weblate.org/engage/easywatermark/zh_Hans/">
     <img src="https://hosted.weblate.org/widgets/easywatermark/zh_Hans/svg-badge.svg" alt="翻译状态">
@@ -75,13 +75,15 @@ Android 10 及以上只需选图，不必再要其他运行时权限。Android 9
 | [App Store](https://apps.apple.com/app/id6806811093?ppid=63758788-fefa-48c2-90c4-945f1db35855) | iOS |
 | [Google Play](https://play.google.com/store/apps/details?id=me.rosuh.easywatermark) | 付费版，代码一致，用于支持后续开发 |
 | [GitHub Releases](https://github.com/rosuH/EasyWatermark/releases) | 最新 APK |
-| [F-Droid](https://f-droid.org/packages/me.rosuh.easywatermark/) | 免费，可复现的 Android 构建 |
+| [F-Droid](https://f-droid.org/packages/me.rosuh.easywatermark/) | 仅限此前按 MIT 发布的版本 |
 
 其他渠道均非开发者维护。Android 安装前请核对包名 `me.rosuh.easywatermark`。
 
-## 开源
+## 许可与贡献
 
-本应用使用 [MIT](LICENSE) 协议。欢迎提交 Issue 与 Pull Request。翻译请走 [Weblate](https://hosted.weblate.org/engage/easywatermark/zh_Hans/)。
+简单水印的源码公开，采用 [MITNC-1.0](LICENSE) 许可，排除 Anthropic 及其关联方。此前按 MIT 发布的版本和其他作者此前提交的贡献仍适用[原 MIT 许可](docs/legacy-MIT.txt)。[第三方素材](THIRD_PARTY_NOTICES.md)和下方署名的设计资源沿用各自的使用条款。
+
+欢迎提交 Issue 与 Pull Request。翻译请走 [Weblate](https://hosted.weblate.org/engage/easywatermark/zh_Hans/)。
 
 应用内没有崩溃上报。如需联系，请发邮件至 [hi@rosuh.me](mailto:hi@rosuh.me)。
 
