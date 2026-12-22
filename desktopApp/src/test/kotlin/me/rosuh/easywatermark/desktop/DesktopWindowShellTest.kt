@@ -6,12 +6,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithTag
@@ -40,7 +40,6 @@ import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.font.DesktopWatermarkFontAccess
 import me.rosuh.easywatermark.session.WatermarkSessionViewModel
 import me.rosuh.easywatermark.shared.generated.resources.Res
-import me.rosuh.easywatermark.shared.generated.resources.cd_back
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_add
 import me.rosuh.easywatermark.shared.generated.resources.sticker_import
 import me.rosuh.easywatermark.shared.generated.resources.tips_pick_image
@@ -215,6 +214,9 @@ class DesktopWindowShellTest {
     private fun ComposeUiTest.previewPixels(): PixelMap =
         onNodeWithTag("sharedComposeWatermarkPreview", useUnmergedTree = true).captureToImage().toPixelMap()
 
+    private fun ComposeUiTest.previewImage(): BufferedImage =
+        onNodeWithTag("sharedComposeWatermarkPreview", useUnmergedTree = true).captureToImage().toAwtImage()
+
     // --- the edges ---
 
     /**
@@ -330,9 +332,9 @@ class DesktopWindowShellTest {
 
     /**
      * Edge `editor-font-system-select-export` (desktop): Font › the font row → search → a system font
-     * from the desktop font access → the Session's config, and the next real export through
-     * [DesktopExportPipelinePort] draws with it: its pixels differ from the default font's export of
-     * the same photo.
+     * from the desktop font access → the Session's config, the live preview repaints with it with no
+     * other input, and the next real export through [DesktopExportPipelinePort] draws with it: its
+     * pixels differ from the default font's export of the same photo.
      */
     @Test
     fun systemFontSelect_reachesExportedPixels() = runComposeUiTest {
@@ -356,6 +358,7 @@ class DesktopWindowShellTest {
         }
 
         openTool(EditorTool.Font)
+        val previewWithDefault = previewImage()
         click("editorFontEntryRow")
         waitForTag("editorFontSearch")
         // The search is enabled once the system list has loaded.
@@ -366,6 +369,10 @@ class DesktopWindowShellTest {
         click("editorFontEntry-${font.ref.fingerprint()}")
         waitUntil(timeoutMillis = 15_000) { edges.launch.waterMark.fontRef == font.ref }
         click(EditorTestTags.LibraryClose)
+        // The live preview repaints with the font on the choice alone (same tool open, same size).
+        waitUntil("the preview shows ${font.displayName}", timeoutMillis = 15_000) {
+            meanAbsDiff(previewWithDefault, previewImage()) > 0.5
+        }
 
         val withFont = exportOnce(edges)
         val diff = meanAbsDiff(ImageIO.read(withDefault), ImageIO.read(withFont))
@@ -377,13 +384,7 @@ class DesktopWindowShellTest {
      * selects the single watermark, a drag commits a new offset through the shell's `onOffsetCommit`
      * into the Session, and a two-finger pinch-and-twist commits a larger size and a new angle, which
      * needs the shell's `renderGestureCellRaster` to render the final cell (a failed render commits
-     * nothing).
-     *
-     * Single mode is reached by Tile › Single, then Back and a new pick of the same photo. Choosing
-     * Single alone was not enough here: the shell's repaint after the change read the Session's
-     * config, which takes the repository's new tile mode a moment later, so the preview kept the
-     * tiled cell and nothing repainted it. Whether a real window (paint one AWT dispatch later) ever
-     * shows that is not established by this test.
+     * nothing). Tile › Single is the only input before that, so its own repaint must show the mark.
      */
     @Test
     fun previewGestures_dragAndPinchTwistCommitOffsetSizeAndAngle() = runComposeUiTest {
@@ -396,17 +397,6 @@ class DesktopWindowShellTest {
         openTool(EditorTool.Tile)
         click(EditorTestTags.panelControl(EditorTool.Tile, "mode") + "-single")
         waitUntil(timeoutMillis = 15_000) { edges.launch.waterMark.tileMode == WatermarkTileMode.CLAMP }
-        // Back to Launch and pick again: the editor opens on the saved Single mode. (Under the test
-        // dispatcher the repaint right after Tile › Single composes the Session's config before the
-        // repository's new tile mode has reached it, and nothing repaints after; see the KDoc.)
-        val back = runBlocking { getString(Res.string.cd_back) }
-        waitUntil(timeoutMillis = 15_000) {
-            onAllNodes(hasContentDescription(back))[0].performClick()
-            waitForIdle()
-            onAllNodes(hasTestTag("sharedComposeLaunchScreen"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-        }
-        pickIntoEditor(edges, photo)
-        assertEquals(WatermarkTileMode.CLAMP, edges.launch.waterMark.tileMode)
         val start = edges.launch.curImageInfo!!
         val startSize = edges.launch.waterMark.textSize
         val startDegree = edges.launch.waterMark.degree
@@ -416,7 +406,7 @@ class DesktopWindowShellTest {
         val surface = onNodeWithTag("previewGestureSurface", useUnmergedTree = true)
         var mark = Offset.Zero
         var photoRect = Rect.Zero
-        waitUntil(timeoutMillis = 15_000) {
+        waitUntil("the preview shows one mark, not the tiled grid", timeoutMillis = 15_000) {
             val found = locate(surface.captureToImage().toPixelMap(), photoRgb)
             if (found != null) {
                 photoRect = found.first

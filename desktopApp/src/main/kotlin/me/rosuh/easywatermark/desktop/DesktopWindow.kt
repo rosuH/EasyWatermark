@@ -787,7 +787,8 @@ internal fun DesktopProductWindow(
         }
     }
     persistHandler.value = { change ->
-        session.dispatchAndAwait(AppIntent.ApplyConfig(change))
+        // Returns with the committed config in the Session, which is what the paint below reads.
+        session.applyConfigIf(stillValid = { true }, change = change)
         // Same-path style ticks keep last LiveLayers until the new cell publishes.
         offsetPreviewGeneration += 1
         paintConflator.submit(
@@ -816,14 +817,15 @@ internal fun DesktopProductWindow(
         )
     }
 
-    // Both font selection entry points commit through the repository. Repaint only after its
-    // fontRef emission so the existing conflator composes the committed font, not a stale snapshot.
-    LaunchedEffect(waterMark.fontRef) {
+    // Both font selection entry points commit through the repository. Repaint only after the Session
+    // holds the committed config (launchUi, not the repository's waterMark, which can emit first):
+    // the paint reads the Session, so the conflator composes the committed font, not a stale snapshot.
+    LaunchedEffect(launchUi.waterMark.fontRef) {
         if (freezeCurrentItemInput().sourcePath != null) {
             submitPreviewPaint(isDraft = false)
         }
     }
-    LaunchedEffect(waterMark.markMode, waterMark.iconUri, waterMark.text.isBlank()) {
+    LaunchedEffect(launchUi.waterMark.markMode, launchUi.waterMark.iconUri, launchUi.waterMark.text.isBlank()) {
         if (freezeCurrentItemInput().sourcePath != null) {
             submitPreviewPaint(isDraft = false)
         }
