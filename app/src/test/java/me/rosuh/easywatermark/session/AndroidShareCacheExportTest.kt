@@ -31,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * ADR-0048 share without saving on the export port: same render and encode, written to the
+ * ADR-0049 share without saving on the export port: same render and encode, written to the
  * app-private share cache, handed out by FileProvider, nothing in MediaStore or under Pictures,
  * no EXIF; failure leaves no file. Plus the share intent for one and several outputs.
  */

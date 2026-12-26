@@ -137,7 +137,7 @@ class IosProductRootHost(
     /**
      * Share edge for Swift: one `UIActivityViewController` with every file in [filePaths]; Swift
      * calls `onComplete` once the sheet is done (completed, cancelled or failed) or could not show.
-     * ADR-0048: share-only files are deleted then.
+     * ADR-0049: share-only files are deleted then.
      */
     private val onShare: (filePaths: List<String>, onComplete: () -> Unit) -> Unit,
     /**
@@ -152,7 +152,7 @@ class IosProductRootHost(
 ) {
     private val photosSaveEdge: IosPhotosSaveEdge =
         IosPhotosSaveEdge { bytes, onComplete -> onSaveToPhotos(bytes, onComplete) }
-    /** ADR-0048: export target routing, the share sheet's files and their removal. */
+    /** ADR-0049: export target routing, the share sheet's files and their removal. */
     private val shareWithoutSaving = IosShareWithoutSaving(
         files = IosShareExportRouting.files,
         setTarget = { IosShareExportRouting.target = it },
@@ -1000,7 +1000,7 @@ class IosProductRootHost(
                 // The fixture's empty batch (one "preview" row) records none.
                 exportRanOn = exportItems.map { it.uri }.ifEmpty { null }
                 scope.launch {
-                    // ADR-0048: back to the gallery target; after a share run the batch renders
+                    // ADR-0049: back to the gallery target; after a share run the batch renders
                     // again (Save to gallery), so the share-only results do not stand in for it.
                     shareWithoutSaving.beginRun(ExportTarget.Gallery, exportItems) {
                         services.session.resetJobStatus()
@@ -1102,7 +1102,7 @@ class IosProductRootHost(
                 val hasRendered = sessionImages.any { info ->
                     info.jobState is JobState.Success && (info.result?.data as? MediaRef)?.value != null
                 }
-                // ADR-0048: the last run was share without saving (its outputs are for sharing only).
+                // ADR-0049: the last run was share without saving (its outputs are for sharing only).
                 val shareRun = shareWithoutSaving.shareRun
                 val persistedResult = sheetPhotosResult
                 val persistedPaths = persistedResult?.persistedPaths
@@ -2971,7 +2971,7 @@ class IosProductRootHost(
     }
 
     /**
-     * ADR-0048 share without saving: render the batch through the Session's export into the share
+     * ADR-0049 share without saving: render the batch through the Session's export into the share
      * folder ([IosShareExportRouting]), never Photos, and open one activity sheet with every file
      * when all rendered (a cancel or a failure stays on the export). Also the retry of a share run:
      * the Session redoes the failed and never-done photos only. [requested]: the result's Share

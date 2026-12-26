@@ -406,6 +406,81 @@ final class PickerFlowUITests: XCTestCase {
         assertSliderPersists("editorPanel-adjust-angle", tool: "adjust", reading: reading, in: app, shot: "09-shared-compose-rotation")
     }
 
+    /// Testmap `editor-preview-gestures` on iOS: two-finger gestures on the selected watermark go
+    /// through the iOS host (its gesture cell raster and config writes) into the editor's state. A
+    /// tap selects a Repeat tile, a pinch-out grows it and a twist turns it; the Adjust panel's Size
+    /// and Angle must then read the new values. Maestro has no two-finger gesture, hence XCUITest.
+    func testPreviewPinchAndTwistChangeWatermarkSizeAndAngle() {
+        let app = launchFixtureApp()
+        XCTAssertTrue(element("sharedComposeWatermarkPreview", in: app).waitForExistence(timeout: 30),
+                      "Editor never appeared with fixture.")
+        ensureTextMode(in: app)
+        openTool("tile", in: app)
+        let repeatMode = element("editorPanel-tile-mode-repeat", in: app)
+        XCTAssertTrue(repeatMode.waitForExistence(timeout: 10), "Repeat tile-mode segment was not reachable.")
+        if !isSelectedWithin(repeatMode) { tapIfPossible(repeatMode) }
+        waitSelected(repeatMode, timeout: 15, "Repeat did not become selected.")
+        // A mid-range size leaves room to grow, whatever an earlier run left persisted.
+        openTool("adjust", in: app)
+        let sizeBefore = number(moveSlider("editorPanel-adjust-size", in: app))
+        let angleBefore = number(sliderReading(element("editorPanel-adjust-angle", in: app)))
+        XCTAssertNotNil(sizeBefore, "Size did not read as a number.")
+        XCTAssertNotNil(angleBefore, "Angle did not read as a number.")
+
+        let target = selectWatermarkTile(in: app)
+        XCTAssertNotNil(target, "No tap on the preview selected a watermark tile.")
+        guard let target, let sizeBefore, let angleBefore else { return }
+        attach(app, "preview-gesture-selected")
+        target.pinch(withScale: 2.0, velocity: 1.0)
+        Thread.sleep(forTimeInterval: 1.5)  // the size commit lands before the next gesture starts
+        target.rotate(CGFloat.pi / 6, withVelocity: CGFloat.pi / 2)
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, "preview-gesture-after")
+
+        openTool("adjust", in: app)
+        let sizeRow = element("editorPanel-adjust-size", in: app)
+        let angleRow = element("editorPanel-adjust-angle", in: app)
+        let deadline = Date().addingTimeInterval(15)
+        var sizeAfter = number(sliderReading(sizeRow)) ?? sizeBefore
+        var angleAfter = number(sliderReading(angleRow)) ?? angleBefore
+        while Date() < deadline, !(sizeAfter > sizeBefore * 1.4 && angleBetween(angleAfter, angleBefore) > 10) {
+            Thread.sleep(forTimeInterval: 0.3)
+            sizeAfter = number(sliderReading(sizeRow)) ?? sizeAfter
+            angleAfter = number(sliderReading(angleRow)) ?? angleAfter
+        }
+        print("preview gestures: size \(sizeBefore) -> \(sizeAfter), angle \(angleBefore) -> \(angleAfter)")
+        XCTAssertGreaterThan(sizeAfter, sizeBefore * 1.4, "Pinch-out did not grow the watermark: \(sizeBefore) -> \(sizeAfter)")
+        XCTAssertGreaterThan(angleBetween(angleAfter, angleBefore), 10,
+                             "Two-finger twist did not turn the watermark: \(angleBefore) -> \(angleAfter)")
+    }
+
+    /// Taps a grid over the preview, each tap well after the last (never a double tap), until a tile
+    /// is selected; returns the selected-state surface (`previewWatermarkTarget`).
+    private func selectWatermarkTile(in app: XCUIApplication) -> XCUIElement? {
+        let surface = element("previewViewTarget", in: app)
+        guard surface.waitForExistence(timeout: 20) else { return nil }
+        let selected = element("previewWatermarkTarget", in: app)
+        for row in 1...7 {
+            for col in 1...7 {
+                surface.coordinate(withNormalizedOffset: CGVector(dx: Double(col) / 8, dy: Double(row) / 8)).tap()
+                if selected.waitForExistence(timeout: 1.2) { return selected }
+            }
+        }
+        return nil
+    }
+
+    /// The first decimal number in a reading ("61", "30.5", "315°").
+    private func number(_ text: String) -> Double? {
+        guard let range = text.range(of: #"-?\d+(\.\d+)?"#, options: .regularExpression) else { return nil }
+        return Double(text[range])
+    }
+
+    /// Smallest angle between two headings, in degrees (0...180).
+    private func angleBetween(_ a: Double, _ b: Double) -> Double {
+        let d = abs((a - b).truncatingRemainder(dividingBy: 360))
+        return min(d, 360 - d)
+    }
+
     /// Opacity is stored as a byte and shown as a percent, so the relaunch reading is the percent the
     /// stored byte rounds back to.
     func testSharedComposeWatermarkAlphaChanges() {

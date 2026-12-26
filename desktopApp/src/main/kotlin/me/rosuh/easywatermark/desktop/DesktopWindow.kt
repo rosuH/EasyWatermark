@@ -242,14 +242,90 @@ private data class FrozenItemInput(
 )
 
 /**
+ * The product window's OS edges: where its files live, the native dialogs, the file manager and the
+ * window itself. Production is [AwtDesktopWindowEdges] (every member's default). In-process tests
+ * (`:desktopApp:test`, headless) replace only these: a native AWT dialog, `Desktop.open` and a
+ * `SwingWindow` cannot run there; everything between them and the Session stays the product's.
+ */
+internal interface DesktopWindowEdges {
+    /** False: the window's content composes without a `SwingWindow`, File menu or key handler (tests). */
+    val osWindow: Boolean get() = true
+    fun appDataDir(): File = resolveDesktopAppDataDir()
+    fun outputDir(): File = resolveDesktopOutputDir()
+    fun fontAccess(): me.rosuh.easywatermark.font.DesktopWatermarkFontAccess =
+        me.rosuh.easywatermark.font.DesktopWatermarkFontAccess()
+
+    /** Called once with the window's Session (tests read what the window committed). */
+    fun onSessionCreated(session: WatermarkSessionViewModel) = Unit
+
+    /** The Open dialog (Launch pick, Add more, ⌘O): the files the user chose, unfiltered. */
+    fun openImagesDialog(
+        owner: java.awt.Frame?,
+        append: Boolean,
+        addImagesDialogTitle: String,
+        chooseImagesDialogTitle: String,
+    ): List<File> {
+        val dialog = FileDialog(owner, if (append) addImagesDialogTitle else chooseImagesDialogTitle, FileDialog.LOAD).apply {
+            isMultipleMode = true
+            setFilenameFilter { _, fileName ->
+                fileName.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
+            }
+            // D3: remember last open directory when available.
+            runCatching {
+                val prefs = Preferences.userRoot().node("me.rosuh.easywatermark.desktop")
+                prefs.get("lastOpenDir", null)?.let { directory = it }
+            }
+            isVisible = true
+            runCatching {
+                directory?.let {
+                    Preferences.userRoot().node("me.rosuh.easywatermark.desktop").put("lastOpenDir", it)
+                }
+            }
+        }
+        return dialog.files.toList()
+    }
+
+    /** The sticker import dialog: the one image chosen, or null on cancel. */
+    fun importStickerDialog(window: java.awt.Frame?, importStickerDialogTitle: String): File? {
+        val dialog = FileDialog(window, importStickerDialogTitle, FileDialog.LOAD).apply {
+            setFilenameFilter { _, fileName ->
+                fileName.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
+            }
+            isVisible = true
+        }
+        val dir = dialog.directory
+        val name = dialog.file
+        return if (dir != null && name != null) File(dir, name) else null
+    }
+
+    /** Shows [folder] in the system file manager; throws when that fails. */
+    fun openFolder(folder: File) {
+        if (Desktop.isDesktopSupported()) {
+            Desktop.getDesktop().open(folder)
+        }
+    }
+}
+
+private object AwtDesktopWindowEdges : DesktopWindowEdges
+
+/**
  * Compose Desktop product window.
  *
  * **Import-only:** Open / Add more / Drop enter or append Session selection — no output files, no export job.
  * **Write:** Save / Export (unique names under [resolveDesktopOutputDir]) and Save As (exact path).
  * **Preview:** app-private temp only; never becomes [lastSavedFile].
  */
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 fun launchDesktopWindow() = application {
+    DesktopProductWindow(exit = ::exitApplication)
+}
+
+/** The product window's composition ([launchDesktopWindow]); [edges] are its OS edges. */
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
+@Composable
+internal fun DesktopProductWindow(
+    exit: () -> Unit,
+    edges: DesktopWindowEdges = AwtDesktopWindowEdges,
+) {
     me.rosuh.easywatermark.ui.StartupTrace.mark("host_create_start")
     if (System.getProperty("ewm.preview.probe") == "true" ||
         System.getenv("EWM_PREVIEW_PROBE") == "1"
@@ -265,10 +341,10 @@ fun launchDesktopWindow() = application {
     me.rosuh.easywatermark.ui.image.installProductImageLoaderFactory()
     // Persist window state under OS-native app-data (J3 DesktopAppPaths; legacy ~/.easywatermark
     // copy-forward when empty). Headless/demo witnesses stay under build/ (Main.kt).
-    val appDataDir = remember { resolveDesktopAppDataDir() }
+    val appDataDir = remember { edges.appDataDir() }
     // Real Save/Export batch destination (unique names). User can change via export-sheet
     // folder chooser. Save As uses the user-chosen file path exactly.
-    val outputDirState = remember { mutableStateOf(resolveDesktopOutputDir()) }
+    val outputDirState = remember { mutableStateOf(edges.outputDir()) }
     var outputDir by outputDirState
     // ONE repository + editor for the window's lifetime (DataStore forbids a second active store per file).
     val repo = remember { DesktopWatermarkFlow.buildRepository(dir = appDataDir) }
@@ -278,7 +354,7 @@ fun launchDesktopWindow() = application {
     // Shared session + Desktop export port (unique destination). Preview uses runSaveFlow temp;
     // Save As uses DesktopSaveAsDestination.renderAndSaveExact.
     // outputDirProvider always reads the latest folder (chooser can change mid-session).
-    val fontAccess = remember { me.rosuh.easywatermark.font.DesktopWatermarkFontAccess() }
+    val fontAccess = remember { edges.fontAccess() }
     val session = remember {
         WatermarkSessionViewModel(
             waterMarkRepo = repo,
@@ -287,7 +363,7 @@ fun launchDesktopWindow() = application {
                 outputDirProvider = { outputDirState.value },
                 fontAccess = fontAccess,
             ),
-        )
+        ).also { edges.onSessionCreated(it) }
     }
     me.rosuh.easywatermark.ui.StartupTrace.markOnce("app_create_end")
     val exportJobState by session.exportJobState.collectAsState()
@@ -711,7 +787,8 @@ fun launchDesktopWindow() = application {
         }
     }
     persistHandler.value = { change ->
-        session.dispatchAndAwait(AppIntent.ApplyConfig(change))
+        // Returns with the committed config in the Session, which is what the paint below reads.
+        session.applyConfigIf(stillValid = { true }, change = change)
         // Same-path style ticks keep last LiveLayers until the new cell publishes.
         offsetPreviewGeneration += 1
         paintConflator.submit(
@@ -740,14 +817,15 @@ fun launchDesktopWindow() = application {
         )
     }
 
-    // Both font selection entry points commit through the repository. Repaint only after its
-    // fontRef emission so the existing conflator composes the committed font, not a stale snapshot.
-    LaunchedEffect(waterMark.fontRef) {
+    // Both font selection entry points commit through the repository. Repaint only after the Session
+    // holds the committed config (launchUi, not the repository's waterMark, which can emit first):
+    // the paint reads the Session, so the conflator composes the committed font, not a stale snapshot.
+    LaunchedEffect(launchUi.waterMark.fontRef) {
         if (freezeCurrentItemInput().sourcePath != null) {
             submitPreviewPaint(isDraft = false)
         }
     }
-    LaunchedEffect(waterMark.markMode, waterMark.iconUri, waterMark.text.isBlank()) {
+    LaunchedEffect(launchUi.waterMark.markMode, launchUi.waterMark.iconUri, launchUi.waterMark.text.isBlank()) {
         if (freezeCurrentItemInput().sourcePath != null) {
             submitPreviewPaint(isDraft = false)
         }
@@ -869,25 +947,9 @@ fun launchDesktopWindow() = application {
     val addImagesDialogTitle = stringResource(Res.string.ewm_content_film_add)
     val chooseImagesDialogTitle = stringResource(Res.string.tips_pick_image)
 
-    fun pickOpenImages(owner: java.awt.Frame, append: Boolean = false) {
-        val dialog = FileDialog(owner, if (append) addImagesDialogTitle else chooseImagesDialogTitle, FileDialog.LOAD).apply {
-            isMultipleMode = true
-            setFilenameFilter { _, fileName ->
-                fileName.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
-            }
-            // D3: remember last open directory when available.
-            runCatching {
-                val prefs = Preferences.userRoot().node("me.rosuh.easywatermark.desktop")
-                prefs.get("lastOpenDir", null)?.let { directory = it }
-            }
-            isVisible = true
-            runCatching {
-                directory?.let {
-                    Preferences.userRoot().node("me.rosuh.easywatermark.desktop").put("lastOpenDir", it)
-                }
-            }
-        }
-        val files = DesktopSaveDecision.supportedImageFiles(dialog.files.toList(), IMAGE_EXTENSIONS)
+    fun pickOpenImages(owner: java.awt.Frame?, append: Boolean = false) {
+        val chosen = edges.openImagesDialog(owner, append, addImagesDialogTitle, chooseImagesDialogTitle)
+        val files = DesktopSaveDecision.supportedImageFiles(chosen, IMAGE_EXTENSIONS)
         if (files.isNotEmpty()) openImageFilesBatch(files, append = append)
     }
 
@@ -1110,7 +1172,7 @@ fun launchDesktopWindow() = application {
     // is not mirrored as a host owner. Editor back uses session.onBackPressed() → Launch + discard batch.
     fun closeDesktopWindow() {
         session.cancelExport()
-        exitApplication()
+        exit()
     }
 
     // ADR-0026 E2E: optional start size via -Dewm.desktop.widthDp / -Dewm.desktop.heightDp (both, or
@@ -1136,110 +1198,19 @@ fun launchDesktopWindow() = application {
             closeDesktopWindow()
         }
     }
-    SwingWindow(
-        onCloseRequest = ::closeDesktopWindow,
-        title = stringResource(Res.string.desktop_window_title),
-        icon = painterResource(Res.drawable.ic_app_icon_window),
-        state = windowState,
-        init = { composeWindow ->
-            // Client properties are ignored after the window is displayable.
-            applyProductWindowChrome(composeWindow, windowChromeColor)
-            // Minimum content 360 dp wide on every OS (the phone shell's width; the macOS title band
-            // clips the editor toolbar below it); the height floor is only the title band.
-            installDesktopMinimumSize(composeWindow)
-        },
-        onPreviewKeyEvent = preview@{ event ->
-            // This handler sees a key before the focused layer does: while an editor layer holds the
-            // keyboard, every key is the layer's.
-            if (productRoute == ProductShellNav.Route.Editor && editorModalLayer) return@preview false
-            // Guide 07 "桌面": ⌘0 / Ctrl+0 restores the stage's full view in the editor (a text field
-            // has no use for the chord). Delete is the editor's own, after the focused control.
-            if (productRoute == ProductShellNav.Route.Editor && isDesktopResetViewChord(event)) {
-                resetViewRequest += 1
-                return@preview true
-            }
-            // H6: the window also answers ⌘O and ⌘S itself (the menu carries the same accelerators).
-            // ⌘⇧S is left to the menu's Save As… accelerator: before, it was swallowed here as ⌘S.
-            when (DesktopFileCommand.of(event)) {
-                DesktopFileCommand.AddImages -> {
-                    // Frame from content SideEffect.
-                    desktopFrame?.let { addImagesFromMenu(it) }
-                    true
-                }
-                DesktopFileCommand.Export -> {
-                    if (productRoute == ProductShellNav.Route.Editor) {
-                        openExportSheet()
-                        true
-                    } else {
-                        false
-                    }
-                }
-                DesktopFileCommand.SaveAs, null -> false
-            }
-        },
-    ) {
-        // H6: MenuBar + KeyShortcut (Cmd/Ctrl) from DesktopFileCommand. Guide 07 "桌面": File holds
-        // Add images… · Export… · Save As…; About is the app menu's (macOS) or Help's (Windows, Linux).
+    // Everything inside the OS window but its File menu and About handler. `window` is null only
+    // without an OS window (DesktopWindowEdges.osWindow false: in-process tests).
+    val windowContent: @Composable (window: androidx.compose.ui.awt.ComposeWindow?) -> Unit = { window ->
         val isMac = isMacOs()
-        val inEditor = productRoute == ProductShellNav.Route.Editor
-        // An editor layer holding the keyboard disables the File menu too (its accelerators with it).
-        val layerOpen = inEditor && editorModalLayer
-        // The open export counts as a layer, yet File › Export… (⌘S) closes it again (ExportDesktop).
-        val exportToggles = inEditor && showSaveSheet
-        val saveAsDialogTitle = stringResource(Res.string.desktop_save_as_dialog_title)
-        MenuBar {
-            Menu(stringResource(Res.string.desktop_menu_file), mnemonic = 'F') {
-                Item(
-                    stringResource(Res.string.desktop_menu_add_images),
-                    enabled = !layerOpen,
-                    shortcut = DesktopFileCommand.AddImages.keyShortcut(isMac),
-                    onClick = { addImagesFromMenu(window) },
-                )
-                // Export and Save As act on the editor's batch: nothing to act on elsewhere.
-                Item(
-                    stringResource(Res.string.desktop_menu_export),
-                    enabled = inEditor && (!layerOpen || exportToggles),
-                    shortcut = DesktopFileCommand.Export.keyShortcut(isMac),
-                    onClick = { openExportSheet() },
-                )
-                Item(
-                    stringResource(Res.string.desktop_save_as),
-                    enabled = inEditor && !layerOpen,
-                    shortcut = DesktopFileCommand.SaveAs.keyShortcut(isMac),
-                    onClick = { saveAsExactPath(window, dialogTitle = saveAsDialogTitle) },
-                )
-            }
-            // ADR-0046-D5: About lives in the application menu; macOS gets it from the about handler below.
-            if (!isMac) {
-                Menu(stringResource(Res.string.desktop_menu_help), mnemonic = 'H') {
-                    Item(stringResource(Res.string.about_title_about), onClick = { openAboutFromMenu() })
-                }
-            }
-        }
-        // macOS: "About EasyWatermark" in the application menu (named after the packaged app; a dev
-        // run shows the JVM's name). The handler is process-wide, so it goes when the window does.
-        val openAboutLatest = rememberUpdatedState(::openAboutFromMenu)
-        DisposableEffect(isMac) {
-            val desktop = if (isMac && Desktop.isDesktopSupported()) Desktop.getDesktop() else null
-            val installed = desktop != null && desktop.isSupported(Desktop.Action.APP_ABOUT) && try {
-                desktop.setAboutHandler { openAboutLatest.value() }
-                true
-            } catch (_: Throwable) {
-                false
-            }
-            onDispose {
-                if (installed) runCatching { desktop?.setAboutHandler(null) }
-            }
-        }
         SideEffect {
             desktopFrame = window
         }
         // AboutDesktop / EditorDesktop: on macOS the page toolbar shares the title band and starts
         // after the traffic lights, wherever AppKit put them (MacWindowButtons); Windows and Linux
-        // have a system title bar and keep none (MacTitleBand.None).
-        val macBand = remember(window) { MacWindowButtons.of(window) }.band
+        // have a system title bar and keep none (MacTitleBand.None). No OS window: none either.
+        val macBand = remember(window) { window?.let { MacWindowButtons.of(it) } }?.band ?: MacTitleBand.None
         LaunchedEffect(window) {
-            realizeMacTitleBarAfterShown(window, chromeController.top.stage)
+            if (window != null) realizeMacTitleBarAfterShown(window, chromeController.top.stage)
         }
         AppTheme(
             density = EwmDensity.Pointer,
@@ -1265,7 +1236,7 @@ fun launchDesktopWindow() = application {
             val chooseFolderTitle = stringResource(Res.string.desktop_choose_folder_dialog_title)
             val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
             val pickExportFolder: () -> Unit = {
-                DesktopExportFolderChooser.choose(
+                if (window != null) DesktopExportFolderChooser.choose(
                     owner = window,
                     title = chooseFolderTitle,
                     current = outputDir,
@@ -1323,12 +1294,10 @@ fun launchDesktopWindow() = application {
             val revealExportFolder: () -> Unit = {
                 // In the file manager: the folder of the last real save, else the export folder.
                 val folder = lastSavedFile?.parentFile ?: outputDir
-                if (Desktop.isDesktopSupported()) {
-                    try {
-                        Desktop.getDesktop().open(folder)
-                    } catch (_: Throwable) {
-                        status = "Open folder failed"
-                    }
+                try {
+                    edges.openFolder(folder)
+                } catch (_: Throwable) {
+                    status = "Open folder failed"
                 }
             }
             val exportBinding = me.rosuh.easywatermark.ui.export.EditorExportBinding(
@@ -1540,16 +1509,8 @@ fun launchDesktopWindow() = application {
                     }
                     val importStickerDialogTitle = stringResource(Res.string.sticker_import)
                     fun importSticker() {
-                        val dialog = FileDialog(window, importStickerDialogTitle, FileDialog.LOAD).apply {
-                            setFilenameFilter { _, fileName ->
-                                fileName.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
-                            }
-                            isVisible = true
-                        }
-                        val dir = dialog.directory
-                        val name = dialog.file
-                        if (dir != null && name != null) {
-                            val selected = File(dir, name)
+                        val selected = edges.importStickerDialog(window, importStickerDialogTitle)
+                        if (selected != null) {
                             val gen = stickerActionGen.incrementAndGet()
                             scope.launch {
                                 try {
@@ -1945,6 +1906,107 @@ fun launchDesktopWindow() = application {
             } // ProvideMotionPolicy
             } // window-root stage Box
         } // AppTheme
+    } // windowContent
+    if (!edges.osWindow) {
+        windowContent(null)
+        return
+    }
+    SwingWindow(
+        onCloseRequest = ::closeDesktopWindow,
+        title = stringResource(Res.string.desktop_window_title),
+        icon = painterResource(Res.drawable.ic_app_icon_window),
+        state = windowState,
+        init = { composeWindow ->
+            // Client properties are ignored after the window is displayable.
+            applyProductWindowChrome(composeWindow, windowChromeColor)
+            // Minimum content 360 dp wide on every OS (the phone shell's width; the macOS title band
+            // clips the editor toolbar below it); the height floor is only the title band.
+            installDesktopMinimumSize(composeWindow)
+        },
+        onPreviewKeyEvent = preview@{ event ->
+            // This handler sees a key before the focused layer does: while an editor layer holds the
+            // keyboard, every key is the layer's.
+            if (productRoute == ProductShellNav.Route.Editor && editorModalLayer) return@preview false
+            // Guide 07 "桌面": ⌘0 / Ctrl+0 restores the stage's full view in the editor (a text field
+            // has no use for the chord). Delete is the editor's own, after the focused control.
+            if (productRoute == ProductShellNav.Route.Editor && isDesktopResetViewChord(event)) {
+                resetViewRequest += 1
+                return@preview true
+            }
+            // H6: the window also answers ⌘O and ⌘S itself (the menu carries the same accelerators).
+            // ⌘⇧S is left to the menu's Save As… accelerator: before, it was swallowed here as ⌘S.
+            when (DesktopFileCommand.of(event)) {
+                DesktopFileCommand.AddImages -> {
+                    // Frame from content SideEffect.
+                    desktopFrame?.let { addImagesFromMenu(it) }
+                    true
+                }
+                DesktopFileCommand.Export -> {
+                    if (productRoute == ProductShellNav.Route.Editor) {
+                        openExportSheet()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                DesktopFileCommand.SaveAs, null -> false
+            }
+        },
+    ) {
+        // H6: MenuBar + KeyShortcut (Cmd/Ctrl) from DesktopFileCommand. Guide 07 "桌面": File holds
+        // Add images… · Export… · Save As…; About is the app menu's (macOS) or Help's (Windows, Linux).
+        val isMac = isMacOs()
+        val inEditor = productRoute == ProductShellNav.Route.Editor
+        // An editor layer holding the keyboard disables the File menu too (its accelerators with it).
+        val layerOpen = inEditor && editorModalLayer
+        // The open export counts as a layer, yet File › Export… (⌘S) closes it again (ExportDesktop).
+        val exportToggles = inEditor && showSaveSheet
+        val saveAsDialogTitle = stringResource(Res.string.desktop_save_as_dialog_title)
+        MenuBar {
+            Menu(stringResource(Res.string.desktop_menu_file), mnemonic = 'F') {
+                Item(
+                    stringResource(Res.string.desktop_menu_add_images),
+                    enabled = !layerOpen,
+                    shortcut = DesktopFileCommand.AddImages.keyShortcut(isMac),
+                    onClick = { addImagesFromMenu(window) },
+                )
+                // Export and Save As act on the editor's batch: nothing to act on elsewhere.
+                Item(
+                    stringResource(Res.string.desktop_menu_export),
+                    enabled = inEditor && (!layerOpen || exportToggles),
+                    shortcut = DesktopFileCommand.Export.keyShortcut(isMac),
+                    onClick = { openExportSheet() },
+                )
+                Item(
+                    stringResource(Res.string.desktop_save_as),
+                    enabled = inEditor && !layerOpen,
+                    shortcut = DesktopFileCommand.SaveAs.keyShortcut(isMac),
+                    onClick = { saveAsExactPath(window, dialogTitle = saveAsDialogTitle) },
+                )
+            }
+            // ADR-0046-D5: About lives in the application menu; macOS gets it from the about handler below.
+            if (!isMac) {
+                Menu(stringResource(Res.string.desktop_menu_help), mnemonic = 'H') {
+                    Item(stringResource(Res.string.about_title_about), onClick = { openAboutFromMenu() })
+                }
+            }
+        }
+        // macOS: "About EasyWatermark" in the application menu (named after the packaged app; a dev
+        // run shows the JVM's name). The handler is process-wide, so it goes when the window does.
+        val openAboutLatest = rememberUpdatedState(::openAboutFromMenu)
+        DisposableEffect(isMac) {
+            val desktop = if (isMac && Desktop.isDesktopSupported()) Desktop.getDesktop() else null
+            val installed = desktop != null && desktop.isSupported(Desktop.Action.APP_ABOUT) && try {
+                desktop.setAboutHandler { openAboutLatest.value() }
+                true
+            } catch (_: Throwable) {
+                false
+            }
+            onDispose {
+                if (installed) runCatching { desktop?.setAboutHandler(null) }
+            }
+        }
+        windowContent(window)
     } // Window
 }
 

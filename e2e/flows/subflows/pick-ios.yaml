@@ -1,0 +1,15 @@
+# iOS PHPicker (out of process, multi-select). Selects the fixture by its label (the cell names
+# its capture date, 2099, from the EXIF that prepare_media.py's simctl addmedia imported), never by
+# grid position, so a previous run's export cannot be picked. Several 2099 copies are fine.
+# Do not start another Maestro session while this sheet is up: the driver hangs ~2 min.
+appId: ${APP_ID}
+---
+- tapOn:
+    id: launchPickImageButton
+- extendedWaitUntil:
+    visible: ".*2099.*"
+    timeout: 15000
+- tapOn: ".*2099.*"
+- tapOn:
+    text: Done
+    enabled: true

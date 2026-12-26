@@ -403,7 +403,7 @@ class MainActivity : ComponentActivity() {
                                     } else null
                                 }
                             // Gallery outputs after an export, or the share cache's after share
-                            // without saving (ADR-0048): the batch's results either way.
+                            // without saving (ADR-0049): the batch's results either way.
                             val shareExports: () -> Unit = {
                                 // The system share sheet, not the "Just once / Always" resolver.
                                 val intent = ShareIntents.chooser(currentOutputUris())
@@ -473,7 +473,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            // ADR-0048 share without saving: same render into app-private cache; no
+                            // ADR-0049 share without saving: same render into app-private cache; no
                             // storage permission on any API level.
                             val startShareWithoutSaving: () -> Unit = {
                                 if (!viewModel.pickerImporting.value) {

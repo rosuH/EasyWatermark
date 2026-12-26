@@ -12,7 +12,7 @@ import me.rosuh.easywatermark.session.IosShareExportFiles
 import me.rosuh.easywatermark.session.ShareExportPolicy
 
 /**
- * iOS share without saving (ADR-0048): which target each export run writes to, which files the
+ * iOS share without saving (ADR-0049): which target each export run writes to, which files the
  * share sheet gets, and when they are removed. The host runs the Session's export; this class never
  * sees Photos, so a share run cannot save one.
  *

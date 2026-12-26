@@ -110,7 +110,7 @@ class EditorExportBinding(
     val panel: @Composable () -> EditorExportPanel,
 )
 
-/** Test tags of the export (kept from the old sheet where tests, the testmap and agent scripts name them). */
+/** Test tags of the export (kept from the old sheet where tests, the testmap and the Maestro journeys in `e2e/flows/` name them). */
 object EditorExportTags {
     /** The export's content: the Sheet's body, the inspector page's body. */
     const val Content = "sharedComposeExportSheet"
@@ -123,10 +123,10 @@ object EditorExportTags {
     /** Android's 在相册中查看 beside 分享. */
     const val OpenGallery = "sharedComposeExportOpenGallery"
 
-    /** Android's 分享 beside 导出 before the export: share without saving (ADR-0048). */
+    /** Android's 分享 beside 导出 before the export: share without saving (ADR-0049). */
     const val ShareWithoutSaving = "sharedComposeExportShareWithoutSaving"
 
-    /** After a share-without-saving run, 保存到相册 beside 分享 (ADR-0048). */
+    /** After a share-without-saving run, 保存到相册 beside 分享 (ADR-0049). */
     const val SaveCopy = "sharedComposeExportSaveCopy"
     const val Destination = "sharedComposeExportDestination"
     const val ChooseFolder = "sharedComposeExportChooseDestination"
@@ -134,7 +134,7 @@ object EditorExportTags {
     /** The export list, named with the three counts ("Processed 1 · Succeeded 1 · Failed 0") once it ran. */
     const val Counts = "sharedComposeExportCounts"
 
-    /** Unpainted probes the tests and agent scripts read: the full count sentence and the outcome. */
+    /** Unpainted probes the tests and the Maestro journeys read: the full count sentence and the outcome. */
     const val Status = "sharedComposeExportStatus"
     const val OutcomeDetail = "sharedComposeExportOutcomeDetail"
     const val Format = "sharedComposeExportFormat"
@@ -477,7 +477,7 @@ private fun EditorExportResults(panel: EditorExportPanel, handoff: ExportFocusHa
     }
 }
 
-/** An unpainted node the tests and agent scripts read (the old sheet's 0 dp status nodes). */
+/** An unpainted node the tests and the Maestro journeys read (the old sheet's 0 dp status nodes). */
 @Composable
 private fun Probe(tag: String, text: String) {
     Spacer(Modifier.size(0.dp).testTag(tag).semantics { contentDescription = text })
@@ -521,7 +521,7 @@ private fun failureText(kind: ExportFailureUserKind): String = stringResource(
  * (primary) before, 取消导出 (secondary) while running, then the next steps as secondary buttons
  * (Android 分享 · 在相册中查看 side by side or stacked; iOS 分享; Desktop 在文件夹中查看). On Android
  * 导出 has 分享 beside it before the export, and a share-without-saving result offers 分享 · 保存到相册
- * (ADR-0048).
+ * (ADR-0049).
  */
 @Composable
 private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHandoff) {
@@ -555,7 +555,7 @@ private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHa
             if (shareAction == null) {
                 exportButton(Modifier)
             } else {
-                // ADR-0048: Export stays the primary; Share (render for sharing only) is its secondary.
+                // ADR-0049: Export stays the primary; Share (render for sharing only) is its secondary.
                 val (shareFocus, share) = handoff.ending(shareAction.onClick)
                 val shareText = stringResource(Res.string.share)
                 ActionPair(exportButton) { m ->
@@ -599,7 +599,7 @@ private fun ResultActions(panel: EditorExportPanel, first: Modifier) {
         val saveCopy = panel.saveCopy
         val view = panel.view
         if (panel.showsShareOnly) {
-            // ADR-0048: nothing is in the gallery to view; offer to put a copy there instead.
+            // ADR-0049: nothing is in the gallery to view; offer to put a copy there instead.
             if (saveCopy != null) {
                 val text = stringResource(Res.string.export_save_to_gallery)
                 add { m -> ResultButton(text, EwmIcons.Album, saveCopy, m.testTag(EditorExportTags.SaveCopy)) }

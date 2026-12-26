@@ -42,7 +42,7 @@ import java.io.OutputStream
  * Android [ExportPipelinePort]: decode → commonMain raster ([AndroidCommonRaster]) → MediaStore /
  * Pre-Q file path. ADR-0018 production path (always common; no rollout flag).
  *
- * ADR-0048: when [target] says [ExportTarget.ShareCache] the same render and encode write to
+ * ADR-0049: when [target] says [ExportTarget.ShareCache] the same render and encode write to
  * app-private cache ([shareCache]) instead, and the result is a FileProvider URI for sharing only.
  *
  * D1: typed [ExportOutcome] with [ExportedMedia] facts.
@@ -393,7 +393,7 @@ class AndroidExportPipelinePort(
     }
 
     /**
-     * ADR-0048 share without saving: encode into a reserved file of [shareCache] (app-private, never
+     * ADR-0049 share without saving: encode into a reserved file of [shareCache] (app-private, never
      * scanned) and return its FileProvider URI. Same encoder as the gallery paths, so the output has
      * no EXIF either (ADR-0009). Any failure deletes the file: a part-written output is never handed out.
      */

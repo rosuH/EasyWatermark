@@ -8,7 +8,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-/** ADR-0048: share-without-saving run rules and the share cache's naming and pruning (plain JVM). */
+/** ADR-0049: share-without-saving run rules and the share cache's naming and pruning (plain JVM). */
 class ShareExportPolicyTest {
 
     @get:Rule

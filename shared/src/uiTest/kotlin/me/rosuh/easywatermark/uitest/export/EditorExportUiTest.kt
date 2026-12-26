@@ -102,7 +102,7 @@ class EditorExportUiTest {
         var shares = 0
         var views = 0
 
-        /** ADR-0048: Android's Share beside Export; [shareOnly] marks the job as a share run. */
+        /** ADR-0049: Android's Share beside Export; [shareOnly] marks the job as a share run. */
         var offersShareWithoutSaving = false
         var shareOnly by mutableStateOf(false)
         var shareRuns = 0
@@ -280,7 +280,7 @@ class EditorExportUiTest {
     }
 
     /**
-     * ADR-0048 share without saving (Android): Share sits beside Export before the export; a share
+     * ADR-0049 share without saving (Android): Share sits beside Export before the export; a share
      * run names its destination, a cancelled one says what is ready to share, and its result offers
      * Share and Save to gallery (no View in gallery: nothing is there).
      */
@@ -338,7 +338,7 @@ class EditorExportUiTest {
         runOnIdle { host.finish(listOf(done, failure(ExportErrorCodes.CANCELLED), JobState.Ready), cancelled = true) }
         waitForIdle()
         assertEquals(EditorExportStage.Cancelled, editorExportStage(host.recovery))
-        // The heading, and the probe the agent scripts read, say the outcome.
+        // The heading, and the probe the Maestro journeys read, say the outcome.
         node(EditorExportTags.OutcomeDetail).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Export cancelled (1 of 3 saved)")))
         // Cancelled and never-reached photos have no mark.
         rowSaying("fuji-landscape.jpg, 1600 × 1067").assertExists()

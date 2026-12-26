@@ -1,0 +1,151 @@
+[
+  {
+    "command": "open",
+    "input": {
+      "app": "me.rosuh.easywatermark.debug"
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-1.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "press",
+    "input": {
+      "target": {
+        "kind": "selector",
+        "selector": "id=\"sharedComposeSaveButton\""
+      }
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-2.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"sharedComposeExportPrimary\"",
+      "timeoutMs": 15000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-3.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "press",
+    "input": {
+      "target": {
+        "kind": "selector",
+        "selector": "id=\"sharedComposeExportPrimary\""
+      }
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-4.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"sharedComposeExportCounts\" label=\"Processed 1 \u00b7 Succeeded 0 \u00b7 Failed 1\"",
+      "timeoutMs": 30000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-5.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"sharedComposeExportPrimary\" enabled=false",
+      "timeoutMs": 5000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-6.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"sharedComposeExportRetryFailed\"",
+      "timeoutMs": 15000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-7.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "press",
+    "input": {
+      "target": {
+        "kind": "selector",
+        "selector": "id=\"sharedComposeExportRetryFailed\""
+      }
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-8.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"sharedComposeExportCounts\" label=\"Processed 1 \u00b7 Succeeded 1 \u00b7 Failed 0\"",
+      "timeoutMs": 90000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-9.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"sharedComposeExportPrimary\" enabled=true",
+      "timeoutMs": 15000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-failure-recovery-android-r2-10.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "close",
+    "input": {}
+  }
+]

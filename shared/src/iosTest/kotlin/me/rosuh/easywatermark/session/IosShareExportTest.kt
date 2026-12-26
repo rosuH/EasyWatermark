@@ -37,7 +37,7 @@ import kotlin.test.assertTrue
 import org.jetbrains.skia.Image as SkiaImage
 
 /**
- * ADR-0048 iOS share without saving, session side: the share folder ([IosShareExportFiles]) and the
+ * ADR-0049 iOS share without saving, session side: the share folder ([IosShareExportFiles]) and the
  * export port's routing of a share run into it (no `ewm_out_*` gallery temp, no EXIF, nothing left
  * by a failed write).
  */

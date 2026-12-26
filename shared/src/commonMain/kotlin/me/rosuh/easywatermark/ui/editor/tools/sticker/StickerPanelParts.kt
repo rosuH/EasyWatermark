@@ -118,7 +118,7 @@ internal object StickerTags {
     val ManageDone = control("stickers-manageDone")
     val Delete = control("stickers-delete")
 
-    // Old tags kept on the equivalent new nodes (tests, docs/testmap, iOS UI tests and agent scripts name them).
+    // Old tags kept on the equivalent new nodes (tests, docs/testmap, iOS UI tests and the Maestro journeys in `e2e/flows/` name them).
     const val OldRail = "stickerInlineRail"
     const val OldNone = "stickerClear"
     const val OldImport = "stickerAdd"

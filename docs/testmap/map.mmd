@@ -35,10 +35,10 @@ flowchart TB
   editor -->|editor-to-text-edit-sheet<br/>a:real i:real d:real| text_edit_sheet
   editor -->|editor-to-custom-color-sheet<br/>a:real i:real d:real| custom_color_sheet
   editor -->|editor-to-save-export-sheet<br/>a:real i:real d:real| save_export_sheet
-  editor -.->|editor-to-icon-picker<br/>a:none i:seam d:none| icon_picker
-  editor -.->|editor-to-add-more-picker<br/>a:none i:none d:none| add_more_picker
+  editor -.->|editor-to-icon-picker<br/>a:none i:seam d:seam| icon_picker
+  editor -.->|editor-to-add-more-picker<br/>a:none i:none d:seam| add_more_picker
   save_export_sheet -.->|export-save-success<br/>a:none i:seam d:seam| save_export_sheet
-  save_export_sheet -.->|export-system-share<br/>a:none i:seam d:none| share_sheet
+  save_export_sheet -.->|export-system-share<br/>a:none i:seam d:seam| share_sheet
   save_export_sheet -->|export-failure-recovery<br/>a:real i:real d:real| save_export_sheet
   system -.->|android-crash-recovery<br/>a:none i:none d:none| crash_recovery
   launch -->|ios-library-read-upsell<br/>a:none i:real d:none| library_read_upsell
@@ -67,7 +67,7 @@ flowchart TB
   linkStyle 7 stroke:#38761d,stroke-width:2px
   linkStyle 8 stroke:#38761d,stroke-width:2px
   linkStyle 9 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
-  linkStyle 10 stroke:#888,stroke-width:1.5px,stroke-dasharray:2 3
+  linkStyle 10 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
   linkStyle 11 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
   linkStyle 12 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
   linkStyle 13 stroke:#38761d,stroke-width:2px

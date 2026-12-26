@@ -1,0 +1,62 @@
+[
+  {
+    "command": "press",
+    "input": {
+      "target": {
+        "kind": "selector",
+        "selector": "id=\"sharedComposeSaveButton\""
+      }
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-save-success-android-r2-10.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"sharedComposeExportSheet\"",
+      "timeoutMs": 10000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-save-success-android-r2-11.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "press",
+    "input": {
+      "target": {
+        "kind": "selector",
+        "selector": "id=\"sharedComposeExportFormat-PNG\""
+      }
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-save-success-android-r2-12.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"sharedComposeExportPrimary\"",
+      "timeoutMs": 10000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-save-success-android-r2-13.png",
+      "stabilize": false
+    }
+  }
+]

@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "method": "agent-device-inline",
+  "source": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/scripts/export-save-success-android-r1-0-export-file/format.input.json",
+  "source_sha256": "57f845e46ea5ff54655ae447a897f0339189bc004f0e656ab78457c1affda708",
+  "script": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/scripts/export-save-success-android-r1-0-export-file/format.json",
+  "script_sha256": "b358f70e163a5eb1f4b16d2edf1e7fe9f22ca1559e9214ba872f42b18bf1a270",
+  "timing": "after-step-before-next-action",
+  "mapping": [
+    {
+      "replay_step": 1,
+      "step": 10,
+      "kind": "action",
+      "command": "press",
+      "phase_step": 1,
+      "source_step": 10
+    },
+    {
+      "replay_step": 2,
+      "step": 10,
+      "kind": "screenshot",
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-save-success-android-r1-10.png",
+      "phase_step": 1,
+      "source_step": 10
+    },
+    {
+      "replay_step": 3,
+      "step": 11,
+      "kind": "action",
+      "command": "wait",
+      "phase_step": 2,
+      "source_step": 11
+    },
+    {
+      "replay_step": 4,
+      "step": 11,
+      "kind": "screenshot",
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-save-success-android-r1-11.png",
+      "phase_step": 2,
+      "source_step": 11
+    },
+    {
+      "replay_step": 5,
+      "step": 12,
+      "kind": "action",
+      "command": "press",
+      "phase_step": 3,
+      "source_step": 12
+    },
+    {
+      "replay_step": 6,
+      "step": 12,
+      "kind": "screenshot",
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-save-success-android-r1-12.png",
+      "phase_step": 3,
+      "source_step": 12
+    },
+    {
+      "replay_step": 7,
+      "step": 13,
+      "kind": "action",
+      "command": "wait",
+      "phase_step": 4,
+      "source_step": 13
+    },
+    {
+      "replay_step": 8,
+      "step": 13,
+      "kind": "screenshot",
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/export-save-success-android-r1-13.png",
+      "phase_step": 4,
+      "source_step": 13
+    }
+  ],
+  "resume": "Existing serial SDK batch dispatch; no replay planDigest exists for this mode.",
+  "canonical_source": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testing/agent-device/scripts/export-save-success@android.json",
+  "canonical_source_sha256": "364be1c2d0a72bea182c1ea358cf2b9303af4ee40f12c13a96e5569cb7134262",
+  "phase": "format"
+}

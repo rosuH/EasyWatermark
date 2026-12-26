@@ -60,7 +60,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * ADR-0048 iOS share without saving: a share run never reaches Photos, hands every rendered file to
+ * ADR-0049 iOS share without saving: a share run never reaches Photos, hands every rendered file to
  * one activity sheet, and its files are removed when the sheet completes (also after a part
  * failure); Save to gallery after a share run renders again for Photos.
  */

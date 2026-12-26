@@ -15,7 +15,7 @@
 <p align="center">
   <img alt="Latest release" src="https://img.shields.io/github/v/release/rosuh/easywatermark">
   &nbsp;
-  <img alt="License" src="https://img.shields.io/github/license/rosuH/EasyWatermark">
+  <a href="LICENSE"><img alt="License MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red.svg"></a>
   &nbsp;
   <a href="https://hosted.weblate.org/engage/easywatermark/en/">
     <img src="https://hosted.weblate.org/widgets/easywatermark/en/svg-badge.svg" alt="Translation status">
@@ -73,13 +73,15 @@ Use a developer-run channel:
 | [App Store](https://apps.apple.com/app/id6806811093?ppid=63758788-fefa-48c2-90c4-945f1db35855) | iOS |
 | [Google Play](https://play.google.com/store/apps/details?id=me.rosuh.easywatermark) | Paid edition, same code — supports ongoing development |
 | [GitHub Releases](https://github.com/rosuH/EasyWatermark/releases) | Latest APK + unsigned Desktop (Linux / Windows / macOS arm64) |
-| [F-Droid](https://f-droid.org/packages/me.rosuh.easywatermark/) | Free, reproducible Android build |
+| [F-Droid](https://f-droid.org/packages/me.rosuh.easywatermark/) | Earlier MIT releases only |
 
 Listings elsewhere are unofficial. On Android, check the package name `me.rosuh.easywatermark` before you install.
 
-## Open source
+## License and contributions
 
-The app is [MIT](LICENSE) licensed. Issues and pull requests are welcome. Translations go through [Weblate](https://hosted.weblate.org/engage/easywatermark/).
+Easy Watermark is source-available under [MITNC-1.0](LICENSE), which excludes Anthropic and related parties. Earlier MIT releases and pre-existing contributions from other authors retain their [MIT terms](docs/legacy-MIT.txt). [Third-party materials](THIRD_PARTY_NOTICES.md) and the design assets credited below keep their own terms.
+
+Issues and pull requests are welcome. Translations go through [Weblate](https://hosted.weblate.org/engage/easywatermark/).
 
 Bugs that cannot be reported in-app (there is no crash reporter) can be mailed to [hi@rosuh.me](mailto:hi@rosuh.me).
 

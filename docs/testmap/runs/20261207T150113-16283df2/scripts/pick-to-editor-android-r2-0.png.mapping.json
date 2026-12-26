@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "method": "agent-device-inline",
+  "source": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testing/agent-device/scripts/pick-to-editor@android.json",
+  "source_sha256": "0962313a87e662bb6d20cbcbd7e0a07a0d76b396ee897031c6d70f9db6174849",
+  "script": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/scripts/pick-to-editor-android-r2-0.png.json",
+  "script_sha256": "f28293da3c0704defb13d132409d059064dd634ddc3581164703da6d61969862",
+  "timing": "after-step-before-next-action",
+  "mapping": [
+    {
+      "replay_step": 1,
+      "step": 1,
+      "kind": "action",
+      "command": "open"
+    },
+    {
+      "replay_step": 2,
+      "step": 1,
+      "kind": "screenshot",
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/pick-to-editor-android-r2-1.png"
+    },
+    {
+      "replay_step": 3,
+      "step": 2,
+      "kind": "action",
+      "command": "wait"
+    },
+    {
+      "replay_step": 4,
+      "step": 2,
+      "kind": "screenshot",
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/pick-to-editor-android-r2-2.png"
+    },
+    {
+      "replay_step": 5,
+      "step": 3,
+      "kind": "action",
+      "command": "close"
+    }
+  ],
+  "resume": "Existing serial SDK batch dispatch; no replay planDigest exists for this mode."
+}

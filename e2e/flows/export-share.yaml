@@ -1,0 +1,71 @@
+# Export -> Share -> the system share UI opens on the exported image.
+#   Android: the system resolver titled "Share..." lists image/* receivers (this app's own share-in
+#            target is one, so the shared item is an image); Back returns to the export sheet with
+#            the outcome intact. No target is launched (none is deterministic on the emulator).
+#   iOS:     the share sheet's link-preview caption names the app's export file (ewm_out_*) and a
+#            JPEG; dismissing it returns to the app. Its "Save Image" action was tried as a payload
+#            round trip and saved nothing on the iOS 27 simulator, so the payload pixels are not
+#            asserted beyond that caption; check_export.py proves the exported file itself.
+appId: ${APP_ID}
+name: export-share
+---
+- runFlow: subflows/open-editor.yaml
+- runFlow: subflows/set-color-black.yaml
+- runFlow: subflows/export-one.yaml
+# After a successful export the commit slot becomes Share.
+- assertVisible: "Share"
+- tapOn:
+    id: sharedComposeExportPrimary
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: android:id/resolver_list
+          timeout: 10000
+      # "Share", or "Share with <app>" once the resolver remembers a last choice (system state
+      # that pm clear does not reset).
+      - assertVisible:
+          id: android:id/title
+          text: "Share( with .*)?"
+      - assertVisible: ".*Easy WaterMark-Debug.*"
+      - back
+      - extendedWaitUntil:
+          notVisible:
+            id: android:id/resolver_list
+          timeout: 10000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: ActivityListView
+          timeout: 10000
+      - assertVisible:
+          id: LP.CaptionBar.TopCaption
+          text: "ewm_out_.*"
+      - assertVisible:
+          id: LP.CaptionBar.BottomCaption
+          text: "JPEG Image.*"
+      - tapOn:
+          id: PopoverDismissRegion
+      - extendedWaitUntil:
+          notVisible:
+            id: ActivityListView
+          timeout: 10000
+      - extendedWaitUntil:
+          visible:
+            id: sharedComposeSaveButton
+          timeout: 10000
+      - assertVisible:
+          id: previewViewTarget
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: sharedComposeExportCounts
+          text: "Processed 1 · Succeeded 1 · Failed 0"
+      - assertVisible: "Photo 1 of 1, 1200.×.900, Exported"

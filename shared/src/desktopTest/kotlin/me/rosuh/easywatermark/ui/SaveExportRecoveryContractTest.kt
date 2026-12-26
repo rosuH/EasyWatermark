@@ -78,7 +78,7 @@ class SaveExportRecoveryContractTest {
         val ios = read("shared/src/iosMain/kotlin/me/rosuh/easywatermark/ui/IosProductRootHost.kt")
         val panel = read("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/export/EditorExportViews.kt")
         assertTrue(panel.contains("sharedComposeExportRetryFailed"))
-        // ADR-0048: a share-without-saving run retries as a share run, a gallery run as an export.
+        // ADR-0049: a share-without-saving run retries as a share run, a gallery run as an export.
         assertTrue(android.contains("onRetryFailed = if (shareRun) startShareWithoutSaving else startExport"))
         assertTrue(desktop.contains("onRetryFailed = runBatchExport"))
         assertTrue(ios.contains("onRetryFailed = { if (shareRun) runIosShareBatch() else runIosExportBatch(true) }"))

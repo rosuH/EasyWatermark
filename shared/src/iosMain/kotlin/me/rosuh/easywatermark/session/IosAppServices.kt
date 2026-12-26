@@ -279,7 +279,7 @@ private object IosAppServicesHolder {
     val instance: IosAppServices by lazy {
         me.rosuh.easywatermark.ui.StartupTrace.mark("app_create_start")
         installKotlinUnhandledExceptionLogging()
-        // ADR-0048: share outputs a killed process left behind.
+        // ADR-0049: share outputs a killed process left behind.
         IosShareExportRouting.sweepLeftoversOnce()
         val waterMarkRepo = WaterMarkRepository(
             dataStore = createWaterMarkDataStore(),
@@ -290,7 +290,7 @@ private object IosAppServicesHolder {
         val session = WatermarkSessionViewModel(
             waterMarkRepo = waterMarkRepo,
             userConfigRepo = userConfigRepo,
-            exportPipeline = withIosTestmapExportControl(IosExportPipelinePort()),
+            exportPipeline = IosExportPipelinePort(),
         )
         IosAppServices(
             waterMarkRepo = waterMarkRepo,

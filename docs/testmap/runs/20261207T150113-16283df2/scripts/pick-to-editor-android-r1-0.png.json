@@ -1,0 +1,33 @@
+[
+  {
+    "command": "open",
+    "input": {
+      "app": "me.rosuh.easywatermark.debug"
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/pick-to-editor-android-r1-1.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"sharedComposeSaveButton\" visible",
+      "timeoutMs": 15000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/pick-to-editor-android-r1-2.png",
+      "stabilize": false
+    }
+  },
+  {
+    "command": "close",
+    "input": {}
+  }
+]

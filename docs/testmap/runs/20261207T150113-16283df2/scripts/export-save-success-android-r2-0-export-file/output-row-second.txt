@@ -1,0 +1,1 @@
+Row: 0 _id=1000001762, _display_name=ewm_1796655838794.png, relative_path=Pictures/EasyWaterMark/, owner_package_name=me.rosuh.easywatermark.debug, mime_type=image/png, is_pending=0, _size=37493, width=960, height=640

@@ -1,0 +1,1 @@
+../../../skills/verify/SKILL.md
