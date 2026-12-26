@@ -1,6 +1,0 @@
-context platform=android
-open me.rosuh.easywatermark.debug
-screenshot "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/share-in-to-editor-android-r2-1.png" --no-stabilize
-wait "label=\"Watermark preview\""
-screenshot "/Users/rosu/Coding/EasyWatermark/.claude/worktrees/share-passthrough-280-bd1704/docs/testmap/runs/20261207T150113-16283df2/steps/share-in-to-editor-android-r2-2.png" --no-stabilize
-close
