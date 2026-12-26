@@ -14,7 +14,7 @@ enum class EditorShellKind {
     /** Toolbar, stage + filmstrip on the start side, the five-group inspector on the end side (`EditorInspectorScreen`). */
     Inspector,
 
-    /** Short windows from 600 wide: start-edge rail, full-height stage, tabbed inspector (`EditorInspectorScreen`, ADR-0026-A2). */
+    /** Short windows from 600 wide: start-edge rail, full-height stage, tabbed inspector (`EditorInspectorScreen`). */
     Rail,
 }
 
@@ -26,7 +26,7 @@ enum class EditorFilmstripPlacement {
     /** A vertical strip in the start-edge rail (short windows from 600 wide). */
     VerticalRail,
 
-    /** Folded into the top bar as `‹ n / m ›` (compact short windows, ADR-0026-A3). */
+    /** Folded into the top bar as `‹ n / m ›` (compact short windows). */
     TopBarCounter,
 }
 
@@ -41,8 +41,8 @@ enum class EditorDockPlacement {
 
 /**
  * The editor's layout decisions for one window, as one value both shells read (design system guide
- * 04 "窗口尺寸", Inspector, EditorDesktop, EditorWide, EditorLandscape, EditorPhoneShort; ADR-0026
- * and its amendment as the lead ruled). Pure: built from the window's size in Dp only, never from
+ * 04 "窗口尺寸", Inspector, EditorDesktop, EditorWide, EditorLandscape, EditorPhoneShort;
+ * as the lead ruled). Pure: built from the window's size in Dp only, never from
  * the platform; density (Touch / Pointer) is not here, it comes from `LocalEwmDensity`.
  *
  * | Window (Dp) | Class | Shell | Inspector | Collapsible | Filmstrip | Dock |
@@ -57,7 +57,7 @@ enum class EditorDockPlacement {
  * | 1440–1919 | Wide | Inspector | M 360 | no | under the stage | – |
  * | ≥ 1920 | Wide | Inspector | L 400 | no | under the stage | – |
  *
- * With ADR-0026-A1 signed ([me.rosuh.easywatermark.ui.EDITOR_A1_MEDIUM_USES_INSPECTOR]) Medium
+ * With A1 signed ([me.rosuh.easywatermark.ui.EDITOR_A1_MEDIUM_USES_INSPECTOR]) Medium
  * becomes Inspector with S 320, collapsible.
  */
 @Immutable

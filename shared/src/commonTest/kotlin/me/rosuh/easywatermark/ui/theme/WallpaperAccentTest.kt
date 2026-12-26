@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * ADR-0027-A2 wallpaper accent rule (lead's ruling). Pairs checked: `on-accent` on `accent`
+ * Wallpaper accent rule (lead's ruling). Pairs checked: `on-accent` on `accent`
  * (the higher of black / white), `accent-text` on `surface` (≥ 4.5:1, reached in fixed lightness
  * steps). `accent-hover` / `accent-pressed` follow the base set's lightness shift and
  * `text-selection` the base alpha. Everything outside the accent group stays the dark set's value.

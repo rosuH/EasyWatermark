@@ -19,7 +19,7 @@
     <string name="tips_confirm_dialog">Confirm</string>
     <string name="tips_cancel_dialog">Cancel</string>
     <string name="tips_error">Error</string>
-    <!-- ADR-0022: pre-compress dialog removed; EN stubs keep resource default rows for Weblate locales. -->
+    <!-- Pre-compress dialog removed; EN stubs keep resource default rows for Weblate locales. -->
     <string name="tips_need_compress_img">Insufficient storage or the image is too large</string>
     <string name="tips_compressing">Compressing…</string>
     <string name="tips_compress_images">Compress picture</string>
@@ -212,7 +212,7 @@
     <string name="recovery_send_email">Send email</string>
     <string name="recovery_send_telegram">Send via Telegram</string>
     <string name="recovery_jump_to_store">Go to the app store</string>
-    <!-- ADR-0027: honest About labels (wallpaper Android-only; photo all platforms). -->
+    <!-- Honest About labels (wallpaper Android-only; photo all platforms). -->
     <string name="about_follow_wallpaper">Follow wallpaper colors</string>
     <string name="about_follow_photo">Theme editor from photo</string>
     <!-- Legacy key kept for Weblate until retarget; product UI uses about_follow_*. -->
@@ -222,7 +222,7 @@
     <!-- Android 14+ partial photo access (READ_MEDIA_VISUAL_USER_SELECTED without full library). -->
     <string name="tips_gallery_partial_access">Only photos you allowed are shown.</string>
     <string name="tips_gallery_partial_access_settings">Settings</string>
-    <!-- ADR-0029 P5: iOS Library Read upsell. Qualitative; no unmeasured N%. -->
+    <!-- iOS Library Read upsell. Qualitative; no unmeasured N%. -->
     <string name="tips_ios_library_read_upsell_title">Faster previews</string>
     <string name="tips_ios_library_read_upsell_limited">Allow access to all photos for a quicker first preview. You can still pick, edit, and export.</string>
     <string name="tips_ios_library_read_upsell_denied">Allow access to all photos in Settings for a quicker first preview. You can still pick, edit, and export.</string>
@@ -367,7 +367,7 @@
     <string name="sticker_label_user">My sticker %1$d</string>
     <!-- ui-refresh phase 4-Z (Z1): the stage notice after a font pick reset the style; %1$s is the style applied (text_typeface_*). -->
     <string name="font_style_reset_to">This font does not support the previous style. Style was set to %1$s.</string>
-    <!-- ui-refresh phase 5-0: the editor stage's selected Single watermark for screen readers (ADR-0040-A4, guide 11). -->
+    <!-- ui-refresh phase 5-0: the editor stage's selected Single watermark for screen readers (guide 11). -->
     <string name="editor_watermark_selected">Watermark, selected</string>
     <string name="editor_watermark_move_up">Move up</string>
     <string name="editor_watermark_move_down">Move down</string>

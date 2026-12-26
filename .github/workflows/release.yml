@@ -1,6 +1,6 @@
 name: Ship release
 
-# One-button GitHub + Play ship (ADR-0034). Not master push / PR / schedule.
+# One-button GitHub + Play ship. Not master push / PR / schedule.
 # - Trigger: workflow_dispatch + confirm=CREATE or confirm=PLAY.
 # - CREATE: preflight fails closed unless tag/release lookups return explicit
 #   HTTP 404. Build/sign Android + unsigned Desktop (3 OS) in parallel, then a
@@ -16,7 +16,7 @@ name: Ship release
 # - `publish.yml` still covers a human Publish in the GitHub UI.
 # - CREATE AAB is taken only from sign_bundle.outputs.signedReleaseFile
 #   (no unsigned fallback). PLAY AAB is the existing Release asset only.
-# - Desktop assets are UNSIGNED (ADR-0031); filenames keep the UNSIGNED marker.
+# - Desktop assets are UNSIGNED; filenames keep the UNSIGNED marker.
 # - New CREATE tags bind to target_commitish=${{ github.sha }} (selected ref).
 # - `release` GitHub Environment may require approval (owner-configured).
 
@@ -213,7 +213,7 @@ jobs:
         run: |
           set -euo pipefail
           # S4d-362: CopyRenamedApkTask output (assembleRelease finalizedBy copyRenamedReleaseApk)
-          # ADR-0036: pin R8 pg-map-id on the unsigned APK (no signing secrets).
+          # Pin R8 pg-map-id on the unsigned APK (no signing secrets).
           bash .github/scripts/pin-release-pg-map-id.sh app/build/outputs/apk/release/renamed
 
       - name: Sign apk release
@@ -226,7 +226,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          # ADR-0036: sign the already-pinned APK with alignment preserved.
+          # Sign the already-pinned APK with alignment preserved.
           bash .github/scripts/sign-release-apk.sh app/build/outputs/apk/release/renamed
 
       - name: Sign bundle release

@@ -67,7 +67,7 @@ Once a watermarked PNG exists (`workflow.resultPNG`), `ContentView` shows an exp
 dependency** and no Frameworks-phase edit. S4d-58 proved both buttons at runtime through XCUITest:
 Save reaches "Saved to Photos" and Share presents the system share sheet.
 
-## Privacy / Photos access (ADR-0029)
+## Privacy / Photos access
 
 Library Read is **optional**. PHPicker does not need it; save stays **add-only**
 (`NSPhotoLibraryAddUsageDescription`). Granting Allow All lets an already-picked
@@ -87,10 +87,10 @@ NotDetermined, runs on pick.
 PhotoKit pixels never enter `CommonWatermarkPipeline` or the SourcePlaceholder /
 Watermarked caches. `localIdentifier` is not persisted.
 
-## Watermark fonts (ADR-0025)
+## Watermark fonts
 
 Production Text watermarks use the **system default** face (`FontFamily.Default` / platform resolver).
-Multi-MB Noto Latin+CJK files are **not** packaged in the iOS app bundle (removed with ADR-0025).
+Multi-MB Noto Latin+CJK files are **not** packaged in the iOS app bundle (removed when Text watermarks moved to system fonts).
 Test-only Noto may still exist under `shared`/`app` **test** source sets for goldens — not in release.
 
 ## How `:shared` is wired in

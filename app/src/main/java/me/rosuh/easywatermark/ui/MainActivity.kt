@@ -112,11 +112,11 @@ class MainActivity : ComponentActivity() {
 
     private val aboutViewModel: AboutViewModel by viewModel()
 
-    // (ADR-0007): live dynamic-color reads route through the platform capability (Android
+    // Live dynamic-color reads route through the platform capability (Android
     // delegates to the :cmonet module). Replaces the prior direct isDynamicColorAvailable() calls.
     private val dynamicColorCapability: DynamicColorCapability by inject()
 
-    // ACTION_SEND share-in bridge (ADR-0016): set from intent, observed in setContent → navigate.
+    // ACTION_SEND share-in bridge: set from intent, observed in setContent → navigate.
     private var pendingShareUris by mutableStateOf<List<Uri>?>(null)
 
     /** Emulator store-capture: `--es storeSeedScene photo`. Null in production launches. */
@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // A stable launch resets the crash counter. Ported from the View-era onResume,
-    // which became dead once the Compose launcher took over (ADR-0016).
+    // which became dead once the Compose launcher took over.
     //
     // Delay is intentionally long: the previous 1s window wiped the crash streak as soon as
     // the launch screen appeared, so mid-session crashes (e.g. pick → editor) never reached
@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
         handleStoreSeedIntent(intent)
 
         // Crash-recovery self-heal: MyApp.recoveryMode is computed in MyApp.onCreate.
-        // Port of the legacy MainActivity activity_recovery branch (ADR-0016).
+        // Port of the legacy MainActivity activity_recovery branch.
         if (MyApp.recoveryMode) {
             setContent {
                 // ADR-0042-D4: bars follow the recovery screen like every other screen.
@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
                     remember(view) { me.rosuh.easywatermark.platform.AndroidEwmHaptics(view) }
                 },
             ) {
-                // ADR-0027: wallpaper accent = system available ∧ follow-wallpaper pref (reactive).
+                // Wallpaper accent = system available ∧ follow-wallpaper pref (reactive).
                 var wallpaperDynamicOn by remember {
                     mutableStateOf(dynamicColorCapability.isAvailable())
                 }
@@ -739,7 +739,7 @@ class MainActivity : ComponentActivity() {
                                                 version = BuildConfig.VERSION_NAME,
                                                 rateUrl = ABOUT_URL_MARKET,
                                                 showBounds = wm?.enableBounds ?: false,
-                                                // ADR-0027-A3: the row shows only where the system offers dynamic colour.
+                                                // The row shows only where the system offers dynamic colour.
                                                 followWallpaper = followWallpaper.takeIf {
                                                     dynamicColorCapability.isSystemSupported()
                                                 },

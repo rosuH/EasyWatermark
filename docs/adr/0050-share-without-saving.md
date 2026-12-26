@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-07
 **Issue:** rosuH/EasyWatermark#280 (also the open part of #193)
-**Related:** ADR-0009 (export strips EXIF), ADR-0018 (common raster export on Android), ADR-0021 (path-first session and export), ADR-0042 / ADR-0043 / ADR-0046 (export surface and button vocabulary)
+**Related:** export strips all EXIF, Android exports through the common raster, and session and export are path-first (their ADRs were removed in the 2026-12 docs cleanup); ADR-0042 / ADR-0043 / ADR-0046 (export surface and button vocabulary)
 
 ## Context
 
@@ -20,7 +20,7 @@ Constraints: the receiving app reads a shared URI whenever it likes (a messenger
 ## Decision
 
 - **0050-D1 — One action, beside Export.** On Android the export's commit slot before the export holds Export (primary) and Share (secondary, `EwmIcons.ShareAndroid`, the existing `share` string) side by side through the commit slot's existing pair layout (stacked when the labels do not fit). Share runs the batch as a share run. No setting, no new panel.
-- **0050-D2 — Same export path, other target.** A share run is the Session's normal export loop (progress, per-photo rows, Cancel export, Retry failed, part results) with `ExportTarget.ShareCache`: `AndroidExportPipelinePort` renders through `CommonWatermarkPipeline` / `AndroidCommonRaster` and encodes with the same `Bitmap.compress`, so outputs carry no EXIF (ADR-0009), then writes `cacheDir/share/ewm_<millis>[_n].<ext>` and returns its FileProvider URI (`share_exports` in `filepaths.xml`). Nothing is inserted into MediaStore or written under `Pictures/`; no storage permission is asked on any API level. A failed write deletes its file.
+- **0050-D2 — Same export path, other target.** A share run is the Session's normal export loop (progress, per-photo rows, Cancel export, Retry failed, part results) with `ExportTarget.ShareCache`: `AndroidExportPipelinePort` renders through `CommonWatermarkPipeline` / `AndroidCommonRaster` and encodes with the same `Bitmap.compress`, so outputs carry no EXIF, then writes `cacheDir/share/ewm_<millis>[_n].<ext>` and returns its FileProvider URI (`share_exports` in `filepaths.xml`). Nothing is inserted into MediaStore or written under `Pictures/`; no storage permission is asked on any API level. A failed write deletes its file.
 - **0050-D3 — Share sheet.** A share run that rendered every photo opens the system share sheet by itself, once, and only while the app is in front (otherwise on return). One photo goes as `ACTION_SEND`, several as `ACTION_SEND_MULTIPLE`, every URI also in the intent's `ClipData` so the read grant covers all of them. A cancelled, failed or part run does not open it: the export shows the result, and its Share sends what rendered.
 - **0050-D4 — Result of a share run.** The Destination line reads "Destination: Share only, not saved" from the run on; a cancelled run's heading reads "Cancelled (n of m ready to share)". The result actions are Share and **Save to gallery** (an export of the same batch to the gallery) instead of View in gallery, since nothing is in the gallery. Retry failed of a share run stays a share run.
 - **0050-D5 — Switching target re-renders.** The Session skips photos that already succeeded (so Retry failed does not redo them); when a run's target differs from the previous run's, the host first resets the batch's job states, so Save to gallery after a share run (and Share after a gallery export's reset) renders every photo for its own target.

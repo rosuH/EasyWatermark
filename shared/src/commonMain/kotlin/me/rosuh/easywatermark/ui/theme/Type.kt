@@ -73,7 +73,7 @@ fun ewmType(numFamily: FontFamily): EwmType {
 /**
  * Geist Mono 400 / 500, the Latin subsets the design system ships (`composeResources/font/`).
  *
- * ADR-0042-D7: UI digits only. This family must stay out of the watermark font list (ADR-0035)
+ * ADR-0042-D7: UI digits only. This family must stay out of the watermark font list
  * and out of `CommonWatermarkPipeline`; it is reachable only through [EwmType.value] and
  * [EwmType.valueSm]. Glyphs outside the subset fall back to the platform font.
  */

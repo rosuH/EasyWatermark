@@ -477,7 +477,7 @@ open class PreviewImageRepository<T : Any>(
         const val DEFAULT_SOURCE_PLACEHOLDER_ENTRIES_MAX: Int = 12
         const val DEFAULT_FILMSTRIP_ENTRIES_MAX: Int = 48
         const val DEFAULT_EXPORT_THUMBNAIL_ENTRIES_MAX: Int = 48
-        /** Focus ±1 chrome only (ADR-0029). */
+        /** Focus ±1 chrome only. */
         const val DEFAULT_SOURCE_FAST_PATH_ENTRIES_MAX: Int = 3
         const val DEFAULT_WATERMARKED_BYTES_MAX: Long = 48L * 1024 * 1024
         const val DEFAULT_SOURCE_PLACEHOLDER_BYTES_MAX: Long = 12L * 1024 * 1024

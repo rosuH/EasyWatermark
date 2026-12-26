@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Structural contracts for ADR-0018 pipeline mapping (all targets, no pixel backend).
+ * Structural contracts for the pipeline mapping (all targets, no pixel backend).
  *
  * Full [CommonWatermarkPipeline.compose] pixel path is gated in
  * `shared/desktopTest/.../CommonWatermarkPipelineComposeTest` (Skiko fonts) and

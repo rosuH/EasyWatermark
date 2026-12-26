@@ -237,7 +237,7 @@ internal object IosDevicePerfBench {
     }
 
     /**
-     * ADR-0029 P2 measurement arm. Does **not** paint the editor or write preview caches.
+     * Measurement arm. Does **not** paint the editor or write preview caches.
      * Redacted: no paths, no localIdentifiers.
      */
     suspend fun runPhotoKit(host: IosProductRootHost) {

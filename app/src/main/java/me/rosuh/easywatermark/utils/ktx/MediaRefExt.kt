@@ -4,7 +4,7 @@ import android.net.Uri
 import me.rosuh.easywatermark.data.model.MediaRef
 
 /**
- * Android render/edge bridge for the platform-neutral [MediaRef] (CMP plan D7 / ADR-0007). The
+ * Android render/edge bridge for the platform-neutral [MediaRef] (CMP plan D7). The
  * Neutral model is API-agnostic; the Android framework [Uri] appears only HERE at the Android edge, * exactly as `ImageFormat.toCompressFormat()` / `WatermarkTileMode.toShaderTileMode()` do.
  *
  * Behavior-preservation guarantee (storage-identical, no migration): for any string `s` a prior app

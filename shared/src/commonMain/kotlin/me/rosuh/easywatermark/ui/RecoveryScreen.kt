@@ -58,7 +58,7 @@ import me.rosuh.easywatermark.ui.theme.EwmTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Android crash-recovery page (ADR-0016; design system v21, Recovery): what happened and what to
+ * Android crash-recovery page (design system v21, Recovery): what happened and what to
  * do, the details exactly as they would be sent, copy, three ways to send them (each leaves the
  * app), and the way back at the bottom. No primary button: sending helps, closing goes back to the
  * app, both the user's choice. Always the dark set, whatever the system setting (amends

@@ -35,7 +35,7 @@ import me.rosuh.easywatermark.ui.theme.EwmDensity
 // `EditorInspectorToolSet`. Implementations live in `ui/editor/tools/<tool>/` and are `object`s
 // whose names the tool sets refer to: replace the file, keep the object name.
 //
-// Where the two meet: the short window's tabbed inspector (ADR-0026-A2) shows the dock panels
+// Where the two meet: the short window's tabbed inspector shows the dock panels
 // ([EditorToolPanel]) one at a time and every expanded list as an inspector page; the five-group
 // inspector shows [EditorInspectorGroup]s and the lists as [EditorInspectorGroup.listPresentation]
 // says. Typing ([EditorDockActions.enterTyping]) is an inspector page on both inspectors.
@@ -286,7 +286,7 @@ interface EditorDockLibraryPanel<S> {
 
     /**
      * An optional foot under the body that never scrolls with it, or null (the default): the font
-     * list's "Import from folder" with its progress (ADR-0035-A2). The phone dock draws it under the
+     * list's "Import from folder" with its progress. The phone dock draws it under the
      * body (`space-16` above it); the inspector's drill-in page puts it in the page frame's footer
      * (`line` above, `space-12` top, gutter around: EditorTablet "底部"). Called by the shell after
      * [rememberState], on every recomposition of the opened list.
@@ -320,7 +320,7 @@ interface EditorTypingPanel {
 
 /**
  * How the five-group inspector shows an expanded list ([EditorDockActions.expand]) of a group
- * (design system Inspector, EditorDesktopFonts, EditorTablet, ADR-0026-A7, ADR-0035-A1/A2). The
+ * (design system Inspector, EditorDesktopFonts, EditorTablet). The
  * tabbed inspector of short windows ignores it: there every list is a page.
  */
 enum class EditorInspectorListPresentation {
@@ -328,13 +328,13 @@ enum class EditorInspectorListPresentation {
      * A drill-in page over the groups, drawn by the shell from the dock's [EditorDockLibraryPanel]
      * for the list (bar with ‹ and the panel's title and header actions, the panel's body). ‹,
      * system Back and Esc close it; the groups come back at the scroll position they had. The
-     * default, and the touch font list (ADR-0035-A2).
+     * default, and the touch font list.
      */
     Page,
 
     /**
      * The group always shows the list itself, inline in its rows (the template list under the
-     * text field, ADR-0026-A7; the whole sticker library, ADR-0041). The shell never keeps the
+     * text field; the whole sticker library, ADR-0041). The shell never keeps the
      * dock expanded into it: when a list arrives expanded (a phone window grew into an inspector
      * window), it collapses at once and scrolls the group into view.
      */
@@ -344,7 +344,7 @@ enum class EditorInspectorListPresentation {
      * The group draws the list as its own `EwmPopover` anchored to the row that opened it, open
      * while [EditorDockActions.expandedList] is the list, closed through
      * [EditorDockActions.collapse] (the Popover's `onDismissRequest`). The pointer font list
-     * (ADR-0035-A1, EditorDesktopFonts). The shell draws nothing for it.
+     * (EditorDesktopFonts). The shell draws nothing for it.
      */
     Popover,
 }
@@ -365,7 +365,7 @@ interface EditorInspectorActions {
     /**
      * Attach it to the Content group's watermark text field (`Modifier.focusRequester(it)`). The
      * shell requests focus when a second tap on the selected text watermark asks to edit the text
-     * (ADR-0040-A5 on inspector windows), after unfolding the Content group and scrolling it into
+     * (on inspector windows), after unfolding the Content group and scrolling it into
      * view. Without a field attached the shell falls back to the typing page.
      */
     val textFieldFocus: FocusRequester
@@ -412,7 +412,7 @@ interface EditorInspectorActions {
 
 /**
  * A tool's group in the five-group inspector (design system Inspector, EditorDesktop,
- * EditorDesktopInspector, EditorTablet, EditorFold, EditorWide; ADR-0026-A4). The shell draws the
+ * EditorDesktopInspector, EditorTablet, EditorFold, EditorWide). The shell draws the
  * group's title row (the tool's glyph and name as on its tab, the fold caret below 1440, and for
  * Content the Text / Sticker segmented control at its end), the `line` between groups, the gutter
  * (`space-12` pointer, `space-16` touch) and the `space-4` row gap; the group fills the rows under

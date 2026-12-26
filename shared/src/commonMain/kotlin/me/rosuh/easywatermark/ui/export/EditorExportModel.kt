@@ -52,7 +52,7 @@ class EditorExportPanel(
     val view: EditorExportAction? = null,
     /** False while the host cannot start an export (a running import): Export is disabled. */
     val startEnabled: Boolean = true,
-    /** The row's photo, filling the box the row gives it; the default loads the product thumb (ADR-0028). */
+    /** The row's photo, filling the box the row gives it; the default loads the product thumb. */
     val thumbnail: (@Composable (EditorExportItem) -> Unit)? = null,
     /**
      * The photos the job in [recovery] ran on (the batch when Export or Retry failed started); null

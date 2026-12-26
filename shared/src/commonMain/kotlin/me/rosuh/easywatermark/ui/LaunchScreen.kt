@@ -74,7 +74,7 @@ import org.jetbrains.compose.resources.stringResource
  *
  * - [watermark]: the last saved watermark, null until the host has read it; the backdrop appears
  *   only once it (and its font or sticker, through [markAccess]) is resolved, so the first frame
- *   is the plain stage (ADR-0032) and the default watermark never stands in for the saved one.
+ *   is the plain stage and the default watermark never stands in for the saved one.
  * - [dropTarget]: the window accepts dropped images (Desktop): the drop area says so. Touch
  *   windows keep the app name; nothing here handles a drop.
  * - [dragOver]: files are being dragged over the window: `hover` ground and the `focus` ring

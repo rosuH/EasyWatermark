@@ -62,13 +62,13 @@ internal object IosWatermarkRenderer {
 
     /**
  * Render ONE watermark **icon** cell via the shared [WatermarkCellComposer.composeIconCell] * on iOS — the icon analogue of [renderTextCell], and the iOS/Skiko icon renderer (the accepted
- * Desktop/iOS icon path per / the ADR-0004 addendum). Takes an **already-decoded** [icon]; image
+ * Desktop/iOS icon path). Takes an **already-decoded** [icon]; image
  * **decode stays the [IosImageDecoder] boundary** and commonMain stays decode-free.
  *
  * **Perceptual, NOT byte-parity** with native `WatermarkRenderer.buildIconShader`: commonMain has no
  * float-placement + nearest-filter draw overload, so rotated non-uniform icons are not
  * byte-identical to native `Canvas.drawBitmap`. Production Android/Desktop/iOS share this common
- * icon path (ADR-0018); native remains dual-path/golden only.
+ * icon path; native remains dual-path/golden only.
  *
  * @param scaleRatio icon scale; production passes
  * `WaterMark.textSize / WatermarkCellComposer.ICON_SCALE_REFERENCE_TEXT_SIZE` (14f ⇒ 1×)

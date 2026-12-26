@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// Main-photo picker host (ADR-0029 P1 / owner A).
+/// Main-photo picker host.
 ///
 /// SwiftUI `.photosPicker` has no `preselectedAssetIdentifiers` on the current SDK.
 /// UIKit `PHPickerConfiguration` does — only when created with `photoLibrary`.
