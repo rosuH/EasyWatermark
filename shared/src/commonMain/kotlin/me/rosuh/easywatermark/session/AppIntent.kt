@@ -10,7 +10,7 @@ import me.rosuh.easywatermark.ui.Image
 import me.rosuh.easywatermark.ui.LaunchScreenUiState
 
 /**
- * Platform-neutral product-session intents (ADR-0017).
+ * Platform-neutral product-session intents.
  *
  * No Android `Uri`/Bitmap/resource ids — hosts map system callbacks at the edge.
  */

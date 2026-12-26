@@ -118,14 +118,14 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The editor shell for windows that use the inspector (design system EditorDesktop,
  * EditorDesktopInspector, EditorTablet, EditorFold, EditorWide, EditorLandscape, Inspector, TopBar
- * `--toolbar`, Stage, Filmstrip; ADR-0026 amendment as the lead ruled), beside the phone dock shell
+ * `--toolbar`, Stage, Filmstrip; as the lead ruled), beside the phone dock shell
  * ([EditorPhoneScreen]) and reading the same [EditorLayoutSpec]:
  *
  * - [EditorShellKind.Inspector] (Expanded, Wide): the toolbar (back, add images, About on touch
  *   hosts, the photo's file name and pixel size, Export), then the stage and the horizontal
  *   filmstrip on the start side and the five-group inspector on the end side (S / M / L by the
  *   window's width; groups fold below 1440 and keep that for the session in [memory]).
- * - [EditorShellKind.Rail] (Short: from 600 wide and under 560 high, ADR-0026-A2): the start-edge
+ * - [EditorShellKind.Rail] (Short: from 600 wide and under 560 high): the start-edge
  *   rail (back, the vertical filmstrip with its add cell, About on touch hosts), the full-height
  *   stage, and the tabbed inspector (the dock panels one at a time, Export in its foot).
  *
@@ -139,7 +139,7 @@ import org.jetbrains.compose.resources.stringResource
  * Back (Android system Back through [overlayBackHandler]) and Esc close the top layer: a panel's
  * back layer, a page or an expanded list; with nothing to close Back falls through to the host
  * (the exit confirm) and Esc does nothing. Reset view / Done stay above the photo in the preview
- * (ADR-0040-A1 is not implemented). The toolbar's and the rail's ‹ take the same export-first path:
+ * (moving them is not implemented). The toolbar's and the rail's ‹ take the same export-first path:
  * an idle export page closes, a running one stays.
  *
  * While an export runs the batch belongs to it (the old sheet was modal): the stage takes no
@@ -258,7 +258,7 @@ internal fun EditorInspectorScreen(
         scope.launch { groupsScroll.scrollTo(target) }
     }
 
-    // The second tap on a selected text watermark (ADR-0040-A5): the five-group inspector focuses
+    // The second tap on a selected text watermark: the five-group inspector focuses
     // the Content group's field; without one (and in the rail layout) it opens the typing page.
     fun editText() {
         if (rail) {

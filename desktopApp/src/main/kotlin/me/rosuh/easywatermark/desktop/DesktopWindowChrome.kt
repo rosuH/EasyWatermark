@@ -34,7 +34,7 @@ import me.rosuh.easywatermark.ui.theme.SystemChromeHost
 /**
  * The window's fill before any screen has composed (AWT pre-paint, the shell's letterbox): Launch's
  * dark `stage`, the colour Launch paints first, whatever the system setting (Launch is always
- * dark; ADR-0042-D3 as amended, ADR-0032-A3). Pinned by NativeLaunchFillTest.
+ * dark; ADR-0042-D3 as amended). Pinned by NativeLaunchFillTest.
  */
 internal fun launchWindowFill(): ComposeColor = EwmDarkColors.stage
 
@@ -152,7 +152,7 @@ internal fun desktopWindowMinimumSize(insets: Insets?): Dimension = Dimension(
 
 /**
  * The optional start size the E2E and capture launchers ask for (`-Dewm.desktop.widthDp` /
- * `-Dewm.desktop.heightDp`, ADR-0026): null unless both are positive, finite numbers (the default
+ * `-Dewm.desktop.heightDp`): null unless both are positive, finite numbers (the default
  * size then), else each clamped up to the content minimum ([DesktopMinContentWidth],
  * [DesktopMinContentHeight]) so a request below it opens at the minimum instead of below it. The
  * size is the window's, insets included; AWT then grows it by the frame's insets where there are

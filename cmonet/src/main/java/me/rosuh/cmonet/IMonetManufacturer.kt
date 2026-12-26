@@ -3,7 +3,7 @@ package me.rosuh.cmonet
 interface IMonetManufacturer {
     /**
      * True when system dynamic colors are available **and** the user follows wallpaper
-     * (ADR-0027). Not OEM-gated.
+     * Not OEM-gated.
      */
     fun isDynamicColorAvailable(): Boolean
 

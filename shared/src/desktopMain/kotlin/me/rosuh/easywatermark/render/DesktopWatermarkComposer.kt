@@ -136,7 +136,7 @@ object DesktopWatermarkComposer {
     /**
      * Production Desktop real-image composition (C2): decode → [CommonWatermarkPipeline.compose] →
      * encode. Paint policy (tile, alpha-once, geometry, Text/Image) is owned by the common pipeline.
-     * Desktop supplies EXIF-baked decode, system-default [FontFamily] (ADR-0025), icon file bytes
+     * Desktop supplies EXIF-baked decode, system-default [FontFamily], icon file bytes
      * (caller), and encode format/quality from [DesktopRenderRequest.prefs].
      *
      * [iconBytes] is required when [DesktopRenderRequest.config] is Image mode; ignored for Text.

@@ -5,7 +5,7 @@ import android.net.Uri
 import me.rosuh.easywatermark.data.model.ImageInfo
 
 /**
- * Android UI edge actions (ADR-0017 Phase 5).
+ * Android UI edge actions.
  *
  * Carries [Uri]/[ContentResolver] and is mapped once in
  * [MainViewModel.process] → shared [me.rosuh.easywatermark.session.AppIntent].

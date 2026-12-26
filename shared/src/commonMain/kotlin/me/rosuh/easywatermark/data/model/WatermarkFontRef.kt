@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Durable watermark font identity (ADR-0035). Display names live on [me.rosuh.easywatermark.font.FontEntry],
+ * Durable watermark font identity. Display names live on [me.rosuh.easywatermark.font.FontEntry],
  * not here. [Unavailable] is a read-error sentinel and must never be written as a user selection.
  */
 @Serializable

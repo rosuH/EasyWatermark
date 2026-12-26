@@ -2,7 +2,7 @@ package me.rosuh.easywatermark.font
 
 /**
  * Presentation sanitizer for import failures. User-visible text must not include
- * original directory paths or SAF/content URIs (ADR-0035 / font-panel UI plan).
+ * original directory paths or SAF/content URIs.
  */
 object FontImportFailureText {
     const val GENERIC_SOURCE: String = "import"

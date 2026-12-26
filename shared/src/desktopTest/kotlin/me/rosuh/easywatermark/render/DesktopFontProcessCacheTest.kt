@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertSame
 
 /**
- * H2: Desktop process-wide FontFamily.Resolver identity (ADR-0025: no production bundled family cache).
+ * H2: Desktop process-wide FontFamily.Resolver identity (no production bundled family cache).
  */
 class DesktopFontProcessCacheTest {
 
