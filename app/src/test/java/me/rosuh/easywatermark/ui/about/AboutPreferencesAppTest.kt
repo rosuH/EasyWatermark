@@ -74,8 +74,10 @@ class AboutPreferencesAppTest {
         val userRepo = UserConfigRepository(
             PreferenceDataStoreFactory.create(produceFile = { File(dir, "user.preferences_pb") }),
         )
-        val vm = MainViewModel(userRepo, waterMarkRepo(dir), TemplateRepository(templateDao = null, ioContext = Dispatchers.IO))
+        // Read the store before the ViewModel exists: its collector would otherwise hold DataStore's init
+        // lock while waiting for the main looper, which this runBlocking is blocking.
         assertFalse(userRepo.userPreferences.first().preferInAppGallery)
+        val vm = MainViewModel(userRepo, waterMarkRepo(dir), TemplateRepository(templateDao = null, ioContext = Dispatchers.IO))
 
         vm.setPreferInAppGallery(true)
         awaitTrue("the switch on is stored") { userRepo.userPreferences.first().preferInAppGallery }
