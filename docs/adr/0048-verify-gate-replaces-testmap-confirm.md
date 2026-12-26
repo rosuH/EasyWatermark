@@ -1,6 +1,6 @@
 # ADR-0048: One verification gate with a machine verdict replaces Testmap replay and Human Confirm
 
-**Status:** Proposed (owner direction 2026-12-11 / 2026-12-12; awaiting sign-off)
+**Status:** Accepted (owner 2026-12-26; proposed 2026-12-12)
 **Date:** 2026-12-12
 **Owner direction:** “现在的技术方案和思路已经完全过时，并且使用起来非常复杂/还需要我手工确认” and “每个改动都能够自动走到测试流程，而不是需要我手动去推进”
 **Supersedes:** ADR-0037 (Agent Device testmap adapter), ADR-0038 (continuous routes), ADR-0039 (model-directed journey), and the Testmap contract in `docs/testmap/historical-adr-0032-e2e-test-map-and-harness.md`
