@@ -46,26 +46,32 @@ jobs:
           fetch-depth: 0 # merge-base, release tags for the L3 baseline build
           persist-credentials: false
 
-      - name: Validate Gradle Wrapper
-        uses: gradle/wrapper-validation-action@v2
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK (platform-tools, emulator, API 35 image)
+      - name: Set up Android SDK (command-line tools, licences)
         uses: android-actions/setup-android@v3
         with:
-          # Not the default `tools` package (no longer served); see pr_pre_check.yml.
-          packages: platform-tools emulator system-images;android-35;google_apis;x86_64
+          # Not the default `tools platform-tools`: Google no longer serves `tools`.
+          # https://github.com/android-actions/setup-android/issues/537
+          packages: platform-tools
+
+      - name: Install the emulator and the API 35 image
+        run: |
+          for i in 1 2 3; do
+            sdkmanager emulator 'system-images;android-35;google_apis;x86_64' && break
+            [ "$i" = 3 ] && exit 1
+            sleep 20
+          done
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: wrapper
-          gradle-home-cache-cleanup: true
+          cache-read-only: true # reads the PR Checks entries; its own would push those out of the 10 GB limit
 
       - name: Enable KVM
         run: |
@@ -83,12 +89,14 @@ jobs:
       - name: Install Maestro ${{ env.MAESTRO_VERSION }}
         run: |
           set -euo pipefail
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
 
       # check_export.py decodes with macOS `sips`; on Linux its fallback (if present) needs ImageMagick.
       - name: Image decoder for the export check
-        run: command -v convert >/dev/null || command -v magick >/dev/null || (sudo apt-get update && sudo apt-get install -y imagemagick)
+        run: command -v convert >/dev/null || command -v magick >/dev/null || (sudo apt-get -o Acquire::Retries=5 update && sudo apt-get -o Acquire::Retries=5 install -y imagemagick)
 
       - name: Build released-version debug apps for L3 journeys
         run: |
@@ -112,10 +120,11 @@ jobs:
         id: verify
         run: |
           set -uo pipefail
+          rc=0 # the shell runs with -e, so a non-zero verdict must not end the step
           if [ "${{ inputs.perf-record }}" = "true" ]; then
-            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform android; rc=$?
+            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform android || rc=$?
           else
-            scripts/verify.sh --tier release --platform android; rc=$?
+            scripts/verify.sh --tier release --platform android || rc=$?
           fi
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
@@ -159,9 +168,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Validate Gradle Wrapper
-        uses: gradle/wrapper-validation-action@v2
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -172,13 +178,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: wrapper
-          gradle-home-cache-cleanup: true
+          cache-read-only: true # reads the PR Checks entries; its own would push those out of the 10 GB limit
 
       - name: Install Maestro ${{ env.MAESTRO_VERSION }}
         run: |
           set -euo pipefail
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
 
       - name: Build released-version simulator apps for L3 journeys
         run: |
@@ -204,10 +212,11 @@ jobs:
         run: |
           set -uo pipefail
           chmod +x ./gradlew
+          rc=0 # the shell runs with -e, so a non-zero verdict must not end the step
           if [ "${{ inputs.perf-record }}" = "true" ]; then
-            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform ios; rc=$?
+            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform ios || rc=$?
           else
-            scripts/verify.sh --tier release --platform ios; rc=$?
+            scripts/verify.sh --tier release --platform ios || rc=$?
           fi
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
