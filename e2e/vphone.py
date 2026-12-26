@@ -40,6 +40,7 @@ MACHINE, SNAPSHOT = "ewm-verify", "photos"
 PREFIX = "vphone:"
 APP = APP_IDS["ios"]
 GUEST_IPA, DCIM = "/private/var/mobile/ewm-verify/EasyWatermark.ipa", "/private/var/mobile/Media/DCIM"
+CRASHES = "/private/var/mobile/Library/Logs/CrashReporter"
 DERIVED, IPA = "build/verify/ios-device-derived", ROOT / "build/verify/vphone/EasyWatermark.ipa"
 NEVER = "the gate never downloads it"
 
@@ -489,7 +490,13 @@ class Runner:
         # that is being disposed (AccessibilityElement.isAlive, compose-multiplatform issue 5543).
         limit = 0.3 if self.picker else READ_REST  # the app is at rest behind the picker, whose image never is
         self.settle(limit, limit + 1, self.rest)
-        nested = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000)
+        try:
+            nested = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000)
+        except FlowError as e:
+            if "Foreground application changed" not in str(e):
+                raise
+            self.settle()  # the app has gone, or something came up over it: the next read says which
+            nested = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000)
         t = Tree(nested, self.g.rpc("ui.tree", max_elements=2000))
         self.picker = bool(t.cells())
         if t.app != self.env["APP_ID"]:
@@ -661,7 +668,14 @@ class Runner:
             self.log("condition not met, skipped")
 
     def evidence(self):
-        """Screen, tree and recognised text at the point of failure."""
+        """Screen, tree and recognised text at the point of failure, and the app's crash reports from this flow."""
+        try:
+            for f in self.g.rpc("files.list", path=CRASHES, limit=1000)["entries"]:
+                if f["name"].startswith("iosApp") and f["mtime"] >= self.t0:
+                    self.g.ask({"t": "pull", "path": f["path"], "local": str(self.out / f["name"])})
+                    self.log(f"THE APP CRASHED: saved {self.out / f['name']}")
+        except (FlowError, OSError, KeyError) as e:
+            self.log(f"no crash reports: {e}")
         for name, get in (("failure.png", lambda p: self.g.screenshot(p)),
                           ("tree.json", lambda p: p.write_text(json.dumps(
                               {"nested": self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000),

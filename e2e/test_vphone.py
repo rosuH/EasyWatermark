@@ -255,6 +255,26 @@ class MatchingTest(GuestCase):
         self.g.pid, self.g.app = 100, "com.apple.springboard"
         self.fails("- assertNotVisible:\n    id: b\n", "not in front")
 
+    def test_the_tree_is_not_read_while_the_screen_changes(self):
+        self.g.elements, frames = [el("a")], iter(range(5))
+        answer = self.g.answer
+        self.g.answer = lambda r: {"image": str(next(frames, "still"))} if r["t"] == "screenshot" and answer(r) else answer(r)
+        self.run_flow("- assertVisible:\n    id: a\n")
+        names = [r.get("method", r["t"]) for r in self.g.requests]
+        self.assertGreaterEqual(names.index("ui.tree"), 7, names)  # five changing images, then two equal ones
+
+    def test_a_crash_is_named_and_its_report_saved(self):
+        def crash():
+            self.g.app = "com.apple.springboard"
+            (self.tmp / "r").write_text("report")
+            self.g.files = [{"name": n, "path": f"/{n}", "mtime": t, "local": str(self.tmp / "r")}
+                            for n, t in (("iosApp-now.ips", time.time() + 1), ("iosApp-old.ips", 1), ("other.ips", time.time() + 1))]
+        self.g.elements, self.g.launched = [el("a")], crash
+        flow = self.tmp / "f.yaml"
+        flow.write_text("appId: ${APP_ID}\nname: x\n---\n- launchApp:\n    stopApp: true\n- assertVisible:\n    id: a\n")
+        self.assertEqual(vphone.test("vphone:m", flow, ENV, self.tmp / "out"), 1)
+        self.assertEqual([p.name for p in (self.tmp / "out").glob("*.ips")], ["iosApp-now.ips"])
+
     def test_a_guest_that_is_not_connected_yet_is_asked_again(self):
         self.g.elements, self.g.down = [el("a")], 2
         self.run_flow("- assertVisible:\n    id: a\n")
