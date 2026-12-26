@@ -48,10 +48,10 @@ flowchart TB
   editor -->|editor-to-text-edit-sheet<br/>a:real i:real d:real| text_edit_sheet
   editor -->|editor-to-custom-color-sheet<br/>a:real i:real d:real| custom_color_sheet
   editor -->|editor-to-save-export-sheet<br/>a:real i:real d:real| save_export_sheet
-  editor -.->|editor-to-icon-picker<br/>a:none i:seam d:none| icon_picker
-  editor -.->|editor-to-add-more-picker<br/>a:none i:none d:none| add_more_picker
+  editor -.->|editor-to-icon-picker<br/>a:none i:seam d:seam| icon_picker
+  editor -.->|editor-to-add-more-picker<br/>a:none i:none d:seam| add_more_picker
   save_export_sheet -.->|export-save-success<br/>a:none i:seam d:seam| save_export_sheet
-  save_export_sheet -.->|export-system-share<br/>a:none i:seam d:none| share_sheet
+  save_export_sheet -.->|export-system-share<br/>a:none i:seam d:seam| share_sheet
   save_export_sheet -->|export-failure-recovery<br/>a:real i:real d:real| save_export_sheet
   system -.->|android-crash-recovery<br/>a:none i:none d:none| crash_recovery
   launch -->|ios-library-read-upsell<br/>a:none i:real d:none| library_read_upsell
@@ -80,7 +80,7 @@ flowchart TB
   linkStyle 7 stroke:#38761d,stroke-width:2px
   linkStyle 8 stroke:#38761d,stroke-width:2px
   linkStyle 9 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
-  linkStyle 10 stroke:#888,stroke-width:1.5px,stroke-dasharray:2 3
+  linkStyle 10 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
   linkStyle 11 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
   linkStyle 12 stroke:#bf9000,stroke-width:2px,stroke-dasharray:6 4
   linkStyle 13 stroke:#38761d,stroke-width:2px
@@ -116,36 +116,36 @@ Empty `cases: []` rows are honest gaps.
 
 | Edge | Priority | Android | iOS | Desktop | Cases |
 |---|---|---|---|---|---|
-| `pick-to-editor` | core | seam (23) | seam (35) | seam (23) | 47 |
-| `share-in-to-editor` | core | real (9) | none (1) | none (1) | 9 |
-| `launch-to-about` | normal | real (11) | real (11) | real (9) | 13 |
+| `pick-to-editor` | core | seam (14) | seam (25) | seam (15) | 40 |
+| `share-in-to-editor` | core | real (8) | none (1) | none (1) | 8 |
+| `launch-to-about` | normal | real (10) | real (10) | real (8) | 12 |
 | `editor-to-about` | normal | real (3) | real (3) | real (3) | 3 |
-| `launch-to-gallery` | normal | real (13) | none (13) | none (13) | 13 |
-| `editor-to-template-sheet` | normal | real (4) | real (5) | real (6) | 7 |
+| `launch-to-gallery` | normal | real (7) | none (6) | none (6) | 7 |
+| `editor-to-template-sheet` | normal | real (1) | real (2) | real (4) | 5 |
 | `editor-to-text-edit-sheet` | normal | real (1) | real (2) | real (1) | 2 |
 | `editor-to-custom-color-sheet` | edge | real (9) | real (9) | real (9) | 9 |
 | `editor-to-save-export-sheet` | core | real (6) | real (3) | real (2) | 7 |
-| `editor-to-icon-picker` | normal | none (1) | seam (2) | none (1) | 2 |
-| `editor-to-add-more-picker` | normal | none (3) | none (4) | none (3) | 4 |
-| `export-save-success` | core | none (4) | seam (5) | seam (6) | 7 |
-| `export-system-share` | normal | none (5) | seam (2) | none (1) | 6 |
-| `export-failure-recovery` | normal | real (8) | real (8) | real (10) | 10 |
-| `android-crash-recovery` | edge | none (1) | none (1) | none (1) | 1 |
-| `ios-library-read-upsell` | edge | none (1) | real (10) | none (1) | 10 |
-| `editor-dual-pane-morph` | normal | real (11) | real (11) | real (11) | 11 |
-| `editor-tile-mode-clamp` | normal | real (1) | real (1) | real (1) | 1 |
-| `editor-typeface-style` | normal | real (1) | real (1) | real (1) | 1 |
+| `editor-to-icon-picker` | normal | none (2) | seam (2) | seam (2) | 4 |
+| `editor-to-add-more-picker` | normal | none (4) | none (4) | seam (5) | 7 |
+| `export-save-success` | core | none (3) | seam (3) | seam (5) | 7 |
+| `export-system-share` | normal | none (6) | seam (3) | seam (3) | 8 |
+| `export-failure-recovery` | normal | real (7) | real (7) | real (8) | 8 |
+| `android-crash-recovery` | edge | none (4) | none (1) | none (1) | 4 |
+| `ios-library-read-upsell` | edge | none (0) | real (9) | none (0) | 9 |
+| `editor-dual-pane-morph` | normal | real (9) | real (9) | real (9) | 9 |
+| `editor-tile-mode-clamp` | normal | real (2) | real (1) | real (1) | 2 |
+| `editor-typeface-style` | normal | real (3) | real (3) | real (3) | 3 |
 | `editor-filmstrip-switch` | normal | real (1) | real (1) | real (1) | 1 |
-| `about-in-app-gallery` | edge | real (1) | none (1) | none (1) | 1 |
-| `export-format-jpeg-png` | normal | real (1) | real (1) | real (1) | 1 |
+| `about-in-app-gallery` | edge | real (2) | none (1) | none (1) | 2 |
+| `export-format-jpeg-png` | normal | real (2) | real (2) | real (2) | 2 |
 | `about-to-open-source` | edge | real (1) | real (1) | real (1) | 1 |
-| `about-wallpaper` | edge | real (1) | none (1) | none (1) | 1 |
+| `about-wallpaper` | edge | real (2) | none (1) | none (1) | 2 |
 | `about-bounds` | edge | real (1) | real (1) | real (1) | 1 |
 | `editor-clamp-drag` | normal | real (1) | real (1) | real (1) | 1 |
 | `export-cancel` | normal | real (2) | real (2) | real (3) | 3 |
-| `editor-font-system-select-export` | core | real (2) | real (2) | real (2) | 2 |
+| `editor-font-system-select-export` | core | real (3) | real (2) | real (5) | 6 |
 | `editor-style-then-export` | core | real (1) | real (6) | real (1) | 6 |
-| `editor-preview-gestures` | core | seam (2) | seam (2) | real (2) | 2 |
+| `editor-preview-gestures` | core | seam (3) | seam (3) | real (3) | 5 |
 
 ## Gaps
 
@@ -153,44 +153,46 @@ No edges have an empty `cases` list.
 
 Edges with no L1/L2 driver (contract or perf only, or empty):
 
-- `editor-font-system-select-export`
+- `ios-library-read-upsell`
 
 ## Coverage by layer
 
 Covered = edges with at least one case at that layer.
-Browsable view: [`map.html`](map.html).
 
 ### L0
 
-Covered: 16 / 30.
+Covered: 20 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
-| `pick-to-editor` | all | 13 |
-| `share-in-to-editor` | android | 2 |
-| `launch-to-about` | all | 8 |
+| `pick-to-editor` | all | 8 |
+| `share-in-to-editor` | all | 2 |
+| `launch-to-about` | all | 7 |
 | `editor-to-about` | all | 2 |
-| `launch-to-gallery` | all | 12 |
-| `editor-to-template-sheet` | all | 3 |
+| `launch-to-gallery` | all | 6 |
+| `editor-to-template-sheet` | desktop | 1 |
 | `editor-to-custom-color-sheet` | all | 8 |
 | `editor-to-save-export-sheet` | all | 1 |
-| `editor-to-add-more-picker` | all | 3 |
+| `editor-to-icon-picker` | android | 1 |
+| `editor-to-add-more-picker` | all | 5 |
 | `export-save-success` | all | 4 |
 | `export-system-share` | android | 4 |
-| `export-failure-recovery` | all | 9 |
+| `export-failure-recovery` | all | 7 |
+| `android-crash-recovery` | android | 3 |
 | `ios-library-read-upsell` | ios | 9 |
 | `editor-dual-pane-morph` | all | 8 |
+| `about-in-app-gallery` | android | 1 |
+| `about-wallpaper` | android | 1 |
 | `export-cancel` | all | 2 |
-| `editor-font-system-select-export` | all | 2 |
+| `editor-font-system-select-export` | android, desktop | 3 |
 
 ### L1
 
-Covered: 29 / 30.
+Covered: 28 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
-| `pick-to-editor` | all | 4 |
-| `share-in-to-editor` | all | 1 |
+| `pick-to-editor` | all | 2 |
 | `launch-to-about` | all | 1 |
 | `editor-to-about` | all | 1 |
 | `launch-to-gallery` | all | 1 |
@@ -198,34 +200,34 @@ Covered: 29 / 30.
 | `editor-to-text-edit-sheet` | all | 1 |
 | `editor-to-custom-color-sheet` | all | 1 |
 | `editor-to-save-export-sheet` | all | 1 |
-| `editor-to-icon-picker` | all | 1 |
-| `editor-to-add-more-picker` | all | 1 |
+| `editor-to-icon-picker` | all | 2 |
+| `editor-to-add-more-picker` | all | 2 |
 | `export-save-success` | all | 1 |
-| `export-system-share` | all | 1 |
+| `export-system-share` | all | 3 |
 | `export-failure-recovery` | all | 1 |
 | `android-crash-recovery` | all | 1 |
-| `ios-library-read-upsell` | all | 1 |
-| `editor-dual-pane-morph` | all | 3 |
+| `editor-dual-pane-morph` | all | 1 |
 | `editor-tile-mode-clamp` | all | 1 |
-| `editor-typeface-style` | all | 1 |
+| `editor-typeface-style` | all | 3 |
 | `editor-filmstrip-switch` | all | 1 |
 | `about-in-app-gallery` | all | 1 |
-| `export-format-jpeg-png` | all | 1 |
+| `export-format-jpeg-png` | all | 2 |
 | `about-to-open-source` | all | 1 |
 | `about-wallpaper` | all | 1 |
 | `about-bounds` | all | 1 |
 | `editor-clamp-drag` | all | 1 |
 | `export-cancel` | all | 1 |
+| `editor-font-system-select-export` | all | 3 |
 | `editor-style-then-export` | all | 1 |
-| `editor-preview-gestures` | all | 2 |
+| `editor-preview-gestures` | all | 3 |
 
 Lacking L1 (shared-UI `tag` trigger, no L1 case):
 
-- `editor-font-system-select-export`
+- `ios-library-read-upsell`
 
 ### L2
 
-Covered: 10 / 30.
+Covered: 12 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
@@ -238,17 +240,19 @@ Covered: 10 / 30.
 | `editor-to-icon-picker` | ios | 1 |
 | `export-save-success` | ios, desktop | 2 |
 | `export-system-share` | ios | 1 |
+| `editor-tile-mode-clamp` | android | 1 |
 | `editor-style-then-export` | ios | 5 |
+| `editor-preview-gestures` | android, ios | 2 |
 
 Lacking L2 (any `real`/`seam` drive, no L2 case):
 
 - `editor-to-about`
 - `launch-to-gallery`
 - `editor-to-custom-color-sheet`
+- `editor-to-add-more-picker`
 - `export-failure-recovery`
 - `ios-library-read-upsell`
 - `editor-dual-pane-morph`
-- `editor-tile-mode-clamp`
 - `editor-typeface-style`
 - `editor-filmstrip-switch`
 - `about-in-app-gallery`
@@ -259,7 +263,6 @@ Lacking L2 (any `real`/`seam` drive, no L2 case):
 - `editor-clamp-drag`
 - `export-cancel`
 - `editor-font-system-select-export`
-- `editor-preview-gestures`
 
 ### L3
 
@@ -278,7 +281,7 @@ Covered: 3 / 30.
 
 - Path: `launch` → `editor`
 - Trigger: `tag` `launchPickImageButton`
-- Drive: android `seam` via share-in ACTION_SEND (picker cells not automatable); ios `seam` via -uiTestFixtureImage; desktop `seam` via -PewmAutoOpen / ewm.desktop.autoOpen
+- Drive: android `seam` via share-in ACTION_SEND (picker cells not automatable); ios `seam` via -uiTestFixtureImage; desktop `seam` via -PewmAutoOpen / ewm.desktop.autoOpen; DesktopWindowEdges Open dialog fake (AWT FileDialog not run)
 - Owners: `shared/ui`, `shared/session`, `app/session`, `iosApp`, `desktopApp`
 - L0:
   - A fresh pick replaces the album; add-more appends (`ProductShellNavTest.mergePickedSelection_replaceVsAppend`)
@@ -287,18 +290,11 @@ Covered: 3 / 30.
   - Back from the editor returns to Launch (`SessionReducerTest.navigateBack_fromEditor_toLaunch`)
   - Every session state maps to a Launch or Editor route (`SessionRouteOwnerTest.routeFromLaunchUi_mapsAllSessionStates`)
   - The editor cannot open with an empty selection (`WatermarkSessionViewModelTest.enterEditor_requiresNonEmptySelection`)
-  - If a later pick finishes first, only that later pick is staged (`PickerBatchGenerationContractTest.g2_finishes_before_g1_only_g2_stages`)
-  - An empty or failed later pick does not revive the earlier one (`PickerBatchGenerationContractTest.empty_or_failed_g2_does_not_resurrect_g1`)
-  - A single pick stages once, in order, keeping photo identity (`PickerBatchGenerationContractTest.single_batch_stages_once_in_order_identity_preserved`)
-  - An older pick that commits after a newer one is ignored (`PickerBatchGenerationContractTest.g1_check_then_g2_commit_then_g1_commit_only_g2_applied`)
-  - Two picks committed in order both apply, newer last (`PickerBatchGenerationContractTest.serial_commits_g1_then_g2_both_apply_in_order`)
-  - Pick generation is frozen by event order, not by which task started first (`PickerBatchGenerationContractTest.selection_event_order_freezes_generation_independent_of_task_start`)
-  - The five tools in order: Content, Font, Color, Adjust, Tile; sticker mode hides Font and Color (`EditorDockStateTest.catalogOrderAndVisibility`)
+  - Android system picker results replace, append and keep focus; an empty pick changes nothing (`AndroidShareInDirectUriBehaviorTest.systemPicker_replacesOnFresh_appendsDeduplicatedAndPreservesFocus_emptyIsNoOp`) (android)
+  - Desktop open puts the photos in the session and exports nothing (`DesktopImportExportSemanticsTest.commitImport_updatesSessionSelection_withoutCallingExportPort`) (desktop)
 - L1:
+  - Desktop window Launch pick puts the chosen images in the session and opens the editor (`DesktopWindowShellTest.launchPick_importsChosenImagesIntoSessionAndEditor`) (desktop)
   - Skipping the picker, an injected photo opens the editor (`L1ProductUiTest.seamFeedShowsEditor`)
-  - The Tile tool's Single mode updates the live watermark (`L1ProductUiTest.editorTabAndTileModeUpdatesConfig`)
-  - Adjust sliders write size, opacity and angle in their config ranges (`AdjustToolPanelUiTest.eachSliderWritesTheOldChange_snappedToWholeSteps`)
-  - Tile gap sliders write whole numbers in the config range (`TileToolPanelUiTest.gapsWriteWholeNumbersInTheOldRange`)
 - L2:
   - The iOS photo picker opens (`PickerFlowUITests.testPhotosPickerOpens`) (ios)
   - Fixture image renders in preview and can export (`PickerFlowUITests.testFixtureRenderPreviewAndExport`) (ios)
@@ -340,9 +336,7 @@ Covered: 3 / 30.
 - Owners: `app/session`, `shared/session`
 - L0:
   - Share-in keeps the original content URIs and does not stage a copy (`AndroidShareInDirectUriBehaviorTest.enterEditorFromShareUris_keepsOriginalContentUris_noShareSourcesDir_andReadable`) (android)
-  - Production sources do not mention a share staging directory (`AndroidShareInDirectUriTest.productionSources_doNotReferenceShareStagingOrRestoreStore`) (android)
-- L1:
-  - A share-in preload opens the editor (not a picker tap) (`L1ProductUiTest.shareInSelectionOpensEditor`)
+  - Enter the editor then go back to Launch (`SessionReducerTest.r3_enterEditor_thenNavigateBack_toLaunch`)
 - L2:
   - Android journey tries editor entry via share (`ProductJourneys.tryEnterEditorViaShare`) (android)
   - Android journey tries editor entry via multi-share (`ProductJourneys.tryEnterEditorMultiShare`) (android)
@@ -364,7 +358,6 @@ Covered: 3 / 30.
   - About overlays Launch or Editor without replacing them (`ProductShellNavTest.overlayBase_about_keepsLaunchOrEditor`)
   - Non-About overlays leave the base route unchanged (`ProductShellNavTest.overlayBase_notAbout_isIdentity`)
   - About transitions only accept the documented kinds (`ProductShellNavTest.productShellTransitions_aboutKinds`)
-  - The product version string is not a platform name (`ProductShellNavTest.productVersion_isNotPlatformLabel`)
   - About from Launch then back stays on Launch (`SessionReducerTest.r1_openAboutFromLaunch_thenBack_toLaunch`)
   - About return route normalizes anything that is not Launch or Editor (`SessionRouteOwnerTest.aboutReturnUi_normalizesNonLaunchEditor`)
 - L1:
@@ -399,13 +392,7 @@ Covered: 3 / 30.
   - Confirming gallery picks commits them and opens the editor (`SessionReducerTest.dismissGallery_selected_commitsAndEntersEditor`)
   - Cancel in the gallery returns to Launch (`SessionReducerTest.dismissGallery_cancel_returnsLaunch`)
   - Backing out of the gallery clears the in-progress picks (`SessionReducerTest.navigateBack_fromGallery_clearsPicks`)
-  - Pointer in the middle of the gallery does not auto-scroll (`GalleryDragAutoScrollTest.pointerInMiddle_doesNotScroll`)
-  - Pointer in the bottom band scrolls down, faster nearer the edge (`GalleryDragAutoScrollTest.pointerInBottomBand_scrollsDownFasterNearerTheEdge`)
-  - Pointer in the top band scrolls up (`GalleryDragAutoScrollTest.pointerInTopBand_scrollsUp`)
-  - Dragging past the gallery edge scrolls at full speed (`GalleryDragAutoScrollTest.pointerDraggedOutsideViewport_clampsToFullSpeed`)
-  - A degenerate gallery viewport never auto-scrolls (`GalleryDragAutoScrollTest.degenerateViewport_neverScrolls`)
-  - Auto-scroll speed is symmetric around the viewport (`GalleryDragAutoScrollTest.speedFractionIsSymmetricAroundTheViewport`)
-  - Gallery min cell size yields four columns on a phone (`EditorLayoutClassTest.galleryMinCell_yieldsFourColumnsOnPhoneWidth`)
+  - A fresh gallery pick replaces the photos, a later add appends (`AndroidShareInDirectUriBehaviorTest.selectGallery_freshReplacesThenAppendPreservesSelection`) (android)
 - L1:
   - In-app gallery pick enters the editor (`L1ProductUiTest.inAppGalleryPickEntersEditor`)
 
@@ -416,9 +403,7 @@ Covered: 3 / 30.
 - Drive: android `real`; ios `real`; desktop `real` via inspector windows (>= 800 wide, every Desktop window by default): no trigger, the template list stands inline in the Content group (templateListSheet, ADR-0026-A7); narrow windows use the phone dock's watermarkTextTemplateIcon
 - Owners: `shared/ui`, `shared/domain`
 - L0:
-  - Template dialogs update editor UI state (`SessionReducerTest.templateDialogs_updateUiState`)
-  - Template editor sees a missing DAO as unavailable (`TemplateEditorTest.isDaoNull_true_when_dao_absent`)
-  - Template editor sees a present DAO as available (`TemplateEditorTest.isDaoNull_false_when_dao_present`)
+  - Templates are stored, listed and deleted (`TemplateRoundtripTest.add_list_delete_roundtrip`) (desktop)
 - L1:
   - Save, apply, then delete a template (`L1ProductUiTest.templateSaveApplyDelete`)
   - Inspector window: the template list stands inline in the Content group (`ContentTextInspectorGroupUiTest.templatesAreInline_anExpandedListCollapsesIntoTheGroup`) (desktop)
@@ -477,9 +462,12 @@ Covered: 3 / 30.
 
 - Path: `editor` → `icon_picker`
 - Trigger: `tag` `sharedComposeIconWatermarkOption`
-- Drive: android `none` via PickVisualMedia cells not automatable; ios `seam` via PhotosPicker opens; grid cells not addressable; desktop `none` via AWT FileDialog
+- Drive: android `none` via PickVisualMedia cells not automatable; ios `seam` via PhotosPicker opens; grid cells not addressable; desktop `seam` via DesktopWindowEdges sticker dialog fake (AWT FileDialog not run)
 - Owners: `shared/ui`, `app/session`, `iosApp`, `desktopApp`
+- L0:
+  - Android keeps the picked sticker image and commits it before cleanup (`AndroidIconSelectionCoordinatorTest.success_commitsNewRef_beforeDeletingOldOwnedFile`) (android)
 - L1:
+  - Desktop window sticker import copies the image, applies it and paints it in the preview (`DesktopWindowShellTest.iconPicker_importsStickerIntoConfigAndPreview`) (desktop)
   - Sticker mode's Import tile injects a watermark image (no system picker) (`L1ProductUiTest.iconOptionPickUpdatesWatermark`)
 - L2:
   - Sticker import opens the photo picker on device (`PickerFlowUITests.testSharedComposeIconPickerOpens`) (ios)
@@ -488,13 +476,16 @@ Covered: 3 / 30.
 
 - Path: `editor` → `add_more_picker`
 - Trigger: `tag` `sharedComposeAddMoreButton`
-- Drive: android `none` via same picker / gallery as launch pick; ios `none` via PHPicker cells not addressable; desktop `none` via AWT FileDialog
+- Drive: android `none` via same picker / gallery as launch pick; ios `none` via PHPicker cells not addressable; desktop `seam` via DesktopWindowEdges Open dialog fake (AWT FileDialog not run)
 - Owners: `shared/ui`, `shared/session`, `app/session`, `iosApp`, `desktopApp`
 - L0:
   - A fresh pick replaces the album; add-more appends (`ProductShellNavTest.mergePickedSelection_replaceVsAppend`)
   - Add-more keeps the previous focus if that photo is still there (`ProductShellNavTest.focusAfterPick_append_keeps_previous_when_still_present`)
   - Add-more in the editor uses the same upsell dialog (`IosLibraryReadUpsellTest.editor_add_more_uses_same_dialog`) (ios)
+  - Adding from the gallery appends without duplicates and keeps focus (`AndroidShareInDirectUriBehaviorTest.selectGallery_appendRetainsFocusAndDeduplicatesUris`) (android)
+  - Desktop add-more appends photos and exports nothing (`DesktopImportExportSemanticsTest.commitImport_append_mergesWithoutExport`) (desktop)
 - L1:
+  - Desktop window Add more appends to the batch, keeping its photos first and current (`DesktopWindowShellTest.addMore_appendsToTheBatch_keepingExistingAndCurrent`) (desktop)
   - Add-more chrome appends a second photo (`L1ProductUiTest.addMoreAppendsSecondImage`)
 
 ### Export succeeds (`export-save-success`)
@@ -504,10 +495,10 @@ Covered: 3 / 30.
 - Drive: android `none` via no scripted save-completion journey; ios `seam` via Photos permission dialog labels; desktop `seam` via DesktopWatermarkFlow --headless
 - Owners: `shared/ui`, `shared/session`, `app/session`, `iosApp`, `desktopApp`
 - L0:
-  - A success result counts toward completed (`ExportOrchestrationTest.successResult_countsTowardCompleted`)
   - Success line names how many and where they went (`ExportRecoveryUiTest.i0_successWhereLine_includesCountAndDestination`)
-  - A successful export carries complete output facts (`TypedExportOutcomeTest.exportedMedia_holdsCompleteSuccessFacts`)
   - Desktop export writes a unique file, keeps offset, matches preview (`DesktopExportPipelinePortTest.exportOne_happyPath_uniqueDestination_preservesOffset_andMatchesPreviewPixels`) (desktop)
+  - A session export saves every photo in order and records each result (`DesktopImportExportSemanticsTest.exportAndAwait_preservesOrder_andWritesResultsOnSessionItems`) (desktop)
+  - Android export writes a decodable PNG of the original size (`C2ExportPortCommonRasterTest.exportOne_textClamp_nonCenter_pngReadback_currentContract`) (android)
 - L1:
   - Export through the fake port reports success (`L1ProductUiTest.exportViaFakePortShowsSuccess`)
 - L2:
@@ -518,7 +509,7 @@ Covered: 3 / 30.
 
 - Path: `save_export_sheet` → `share_sheet`
 - Trigger: `tag` `sharedComposeExportPrimary`
-- Drive: android `none` via system share sheet; ios `seam` via ActivityListView asserted; sheet not operated; desktop `none` via reveal-folder share substitute
+- Drive: android `none` via system share sheet; ios `seam` via ActivityListView asserted; sheet not operated; desktop `seam` via reveal-folder share substitute; DesktopWindowEdges openFolder fake (Desktop.open not run)
 - Owners: `shared/ui`, `app/session`, `iosApp`, `desktopApp`
 - L0:
   - Exported media maps to a non-empty share URI (`ExportShareUriMappingTest.mediaRefExportData_mapsToNonEmptyUri`) (android)
@@ -526,7 +517,9 @@ Covered: 3 / 30.
   - A multi-image share list keeps order and drops empties (`ExportShareUriMappingTest.multiImageList_preservesOrderAndDropsEmpty`) (android)
   - A wrong payload type does not become a share URI (`ExportShareUriMappingTest.wrongPayloadType_mapsToNull`) (android)
 - L1:
+  - Desktop window exports a real file, then shows its folder (`DesktopWindowShellTest.exportThenShowInFolder_opensTheExportedFilesFolder`) (desktop)
   - After export, View in gallery is the desktop share substitute (`L1ProductUiTest.exportOpenGalleryAfterSuccess`)
+  - After export, Share appears and hands off once (`L1ProductUiTest.exportShareAfterSuccess`)
 - L2:
   - Fixture image renders in preview and can export (`PickerFlowUITests.testFixtureRenderPreviewAndExport`) (ios)
 
@@ -542,9 +535,7 @@ Covered: 3 / 30.
   - The counts line always has three numbers (`ExportRecoveryUiTest.i0_distinctCountsLine_alwaysHasThreeNumbers`)
   - All-failed summary includes the failed count (`ExportRecoveryUiTest.i0_allFailedSummary_includesFailedCount`)
   - User-facing failure text never dumps a raw exception (`ExportRecoveryUiTest.i0_userFacingFailure_neverUsesRawExceptionMessage`)
-  - A failure result is not counted as success (`ExportOrchestrationTest.failureResult_doesNotCountAsSuccess`)
   - Export failures are distinguishable by type (`TypedExportOutcomeTest.exportFailure_taxonomy_isDistinguishableByType`)
-  - Hosts wire the retry-failed control (`SaveExportRecoveryContractTest.u2_hostsWireRetryFailed`) (desktop)
   - Retry after cancel skips already-saved photos and runs the rest (`ExportCancellationSessionTest.c4_retryAfterCancel_skipsPriorSuccess_runsRemaining`) (desktop)
 - L1:
   - A failed export shows retry and can recover (`L1ProductUiTest.exportFailureRecovery`)
@@ -555,6 +546,10 @@ Covered: 3 / 30.
 - Trigger: `system` `MyApp.recoveryMode`
 - Drive: android `none` via CRASH_COUNT gate in MyApp.onCreate; no fixture; ios `none`; desktop `none`
 - Owners: `app`, `shared/ui`
+- L0:
+  - Fewer than two crashes never opens crash recovery (`MyAppRecoveryDecisionTest.belowTwoCrashes_startsNormally_whateverTheRecordedVersion`) (android)
+  - Two crashes of this version open crash recovery (`MyAppRecoveryDecisionTest.atTheThreshold_crashesOfThisBuild_openRecovery`) (android)
+  - Crashes from an older version are cleared once after an upgrade (`MyAppRecoveryDecisionTest.crashesRecordedByAnOlderBuild_areForgivenOnce`) (android)
 - L1:
   - Closing crash recovery returns to Launch (`L1ProductUiTest.recoveryScreenCloseReturns`)
 
@@ -574,8 +569,6 @@ Covered: 3 / 30.
   - Add-more in the editor uses the same upsell dialog (`IosLibraryReadUpsellTest.editor_add_more_uses_same_dialog`) (ios)
   - Allowing all photos after Settings closes the dialog (`IosLibraryReadUpsellTest.allow_all_after_settings_closes_dialog`) (ios)
   - Restricted access uses the Settings kind of dialog (`IosLibraryReadUpsellTest.restricted_uses_settings_kind`) (ios)
-- L1:
-  - After Library Read Continue, the editor still opens with an injected photo (`L1ProductUiTest.libraryReadUpsellContinueSeamsPick`)
 
 ### Dual-pane layout at wide width (`editor-dual-pane-morph`)
 
@@ -594,8 +587,6 @@ Covered: 3 / 30.
   - Dual-pane uses the large-screen dialog (`LargeScreenPresentationTest.dual_pane_uses_large_dialog`)
 - L1:
   - Editor becomes dual-pane when the window is wide (`L1ProductUiTest.editorDualPaneMorph`)
-  - Inspector window: the Content group's text field writes the watermark text (`ContentTextInspectorGroupUiTest.theFieldWritesTheTextOnEveryChange_andFollowsTheHost`)
-  - Inspector window: in sticker mode the Content group holds the sticker library (`ContentStickerInspectorGroupUiTest.theWholeLibrarySitsInTheContentGroup_fourColumnsAndAFamilyPerRow`)
 
 ### Switch tile mode to Single (CLAMP) (`editor-tile-mode-clamp`)
 
@@ -605,6 +596,8 @@ Covered: 3 / 30.
 - Owners: `shared/ui`
 - L1:
   - The Tile tool's Single mode updates the live watermark (`L1ProductUiTest.editorTabAndTileModeUpdatesConfig`)
+- L2:
+  - On an Android device, Tile > Single leaves one watermark in the preview (`EditorSmokeDeviceTest.tileSingle_leavesOneWatermarkInThePreview`) (android)
 
 ### Change weight / fill-stroke in Font (`editor-typeface-style`)
 
@@ -614,6 +607,8 @@ Covered: 3 / 30.
 - Owners: `shared/ui`
 - L1:
   - The Font tool's Bold weight updates the live watermark (`L1ProductUiTest.editorTypefaceBoldUpdatesConfig`)
+  - Fill / stroke in the Font tool changes the watermark style (`L1ProductUiTest.editorPaintStyleStrokeUpdatesConfig`)
+  - Fill / stroke and the weights write their settings (`FontToolPanelUiTest.fillStrokeAndWeightsWriteTheOldChanges`)
 
 ### Switch the focused photo on the filmstrip (`editor-filmstrip-switch`)
 
@@ -630,6 +625,8 @@ Covered: 3 / 30.
 - Trigger: `tag` `aboutSwitchRow`
 - Drive: android `real`; ios `none` via Android-only preference; desktop `none` via Android-only preference
 - Owners: `shared/ui`, `app`
+- L0:
+  - The in-app gallery switch is stored in the user preferences (`AboutPreferencesAppTest.preferInAppGallery_isStoredAndReachesTheViewModelsPreferences`) (android)
 - L1:
   - About toggle Use in-app gallery flips the preference (`L1ProductUiTest.aboutInAppGalleryToggle`)
 
@@ -641,6 +638,7 @@ Covered: 3 / 30.
 - Owners: `shared/ui`, `shared/session`
 - L1:
   - Export sheet JPEG / PNG chips update the output format (`L1ProductUiTest.exportFormatJpegPngSwitchesPrefs`)
+  - The export uses the format chosen in the sheet (`L1ProductUiTest.exportWritesTheChosenFormat`)
 
 ### Open the licenses list from About (`about-to-open-source`)
 
@@ -657,6 +655,8 @@ Covered: 3 / 30.
 - Trigger: `tag` `aboutSwitchRow`
 - Drive: android `real` via Follow wallpaper colors (Android Material You only); ios `none` via no public wallpaper seed; desktop `none` via no wallpaper Material You
 - Owners: `shared/ui`, `app`
+- L0:
+  - The wallpaper switch is stored in cmonet and off never applies the accent (`AboutPreferencesAppTest.followWallpaper_isStoredInCmonet_andGatesAvailability`) (android)
 - L1:
   - About toggle Follow wallpaper colors flips the preference (`L1ProductUiTest.aboutWallpaperToggle`)
 
@@ -697,8 +697,13 @@ Covered: 3 / 30.
 - Drive: android `real`; ios `real`; desktop `real`
 - Owners: `shared/ui`, `shared/font`, `app`, `iosApp`, `desktopApp`
 - L0:
-  - Font panel loads distinct system font samples (`FontPanelSessionImportTest.onOpen_loads_distinct_sample_families`)
-  - Font identity survives configuration encoding (`WatermarkFontCodecTest.round_trip_default_system_imported`)
+  - A font pick is stored with the rest of the watermark settings (`FontCommitSnapshotTest.applyConfigIf_returns_full_datastore_snapshot_not_patched_launch_state`) (desktop)
+  - The chosen system font changes the exported pixels (`DesktopImportExportSemanticsTest.saveAs_selectedSystemFont_matchesBatchPixels_andDiffersFromDefault`) (desktop)
+  - Android export with a missing chosen font fails instead of using the default (`AndroidExportIntermediateReleaseTest.exportOne_missingSelectedFont_failsBeforeSourceDecode`) (android)
+- L1:
+  - Desktop window system font choice changes the exported pixels (`DesktopWindowShellTest.systemFontSelect_reachesExportedPixels`) (desktop)
+  - A system font picked in the Font tool is applied and used by the export (`L1ProductUiTest.editorFontSystemSelectThenExport`)
+  - Picking a font in the list applies it and keeps the list open (`FontToolPanelUiTest.pickingAFontAppliesAndKeepsTheListOpen`)
 
 ### Edit text, size, color, opacity, then export (`editor-style-then-export`)
 
@@ -719,11 +724,15 @@ Covered: 3 / 30.
 
 - Path: `editor` → `save_export_sheet`
 - Trigger: `tag` `previewWatermarkTarget`
-- Drive: android `seam` via Setup shares the owned fixture into the real editor; ios `seam` via Simulator seed editor imports host sample photos; desktop `real`
+- Drive: android `seam` via Setup shares the owned fixture into the real editor; ios `seam` via -uiTestFixtureImage; desktop `real`
 - Owners: `shared/ui`, `shared/session`, `app`, `iosApp`, `desktopApp`
 - L1:
+  - Desktop window preview drag, pinch and twist commit offset, size and angle (`DesktopWindowShellTest.previewGestures_dragAndPinchTwistCommitOffsetSizeAndAngle`) (desktop)
   - Double-tap text opens the existing editor (`PreviewGestureUiTest.doubleTapWatermarkOpensEditor_butBlankDoubleTapDoesNot`)
   - The first pointer locks the watermark target (`PreviewGestureUiTest.secondFingerDoesNotRetargetWatermark_andCommitsOneSizeRotationPair`)
+- L2:
+  - On an Android device, pinch and twist on a selected tile grow and turn the watermark (`PreviewGestureDeviceTest.pinchAndTwistOnSelectedWatermark_persistLargerSizeAndNewAngle`) (android)
+  - On iOS, pinch and twist on a selected tile grow and turn the watermark (`PickerFlowUITests.testPreviewPinchAndTwistChangeWatermarkSizeAndAngle`) (ios)
 
 ## Nodes
 

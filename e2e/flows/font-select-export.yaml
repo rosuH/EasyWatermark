@@ -1,0 +1,57 @@
+# Editor -> Font tool -> pick a named system font (Georgia, from the platform's real font list) ->
+# export. iOS only: the edge's iosApp owner is the platform font enumeration; Android's `app` owner
+# is covered in-process. The font row must read as selected, stay the Font tool's choice after the
+# export, and the export must succeed with a watermarked file (exportCheck).
+appId: ${APP_ID}
+name: font-select-export
+---
+- runFlow: subflows/open-editor.yaml
+- runFlow: subflows/set-color-black.yaml
+- tapOn:
+    id: editorTool-font
+- extendedWaitUntil:
+    visible:
+      id: editorFontEntryRow
+    timeout: 10000
+- tapOn:
+    id: editorFontEntryRow
+- extendedWaitUntil:
+    visible:
+      id: editorFontPanel
+    timeout: 10000
+- assertVisible:
+    id: editorFontDefault
+    selected: true
+- tapOn:
+    id: editorFontSearch
+- inputText: Georgia
+- extendedWaitUntil:
+    visible:
+      id: "editorFontEntry-system:ios:Georgia"
+    timeout: 10000
+- tapOn:
+    id: "editorFontEntry-system:ios:Georgia"
+- extendedWaitUntil:
+    visible:
+      id: "editorFontEntry-system:ios:Georgia"
+      selected: true
+    timeout: 10000
+- tapOn:
+    id: editorDockLibraryClose
+- extendedWaitUntil:
+    visible:
+      id: editorFontEntryRow
+      text: ".*Georgia.*"
+    timeout: 10000
+- runFlow: subflows/export-one.yaml
+- tapOn:
+    id: sharedComposeExportClose
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeSaveButton
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: editorFontEntryRow
+      text: ".*Georgia.*"
+    timeout: 10000

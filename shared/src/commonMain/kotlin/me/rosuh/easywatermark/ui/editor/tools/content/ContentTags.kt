@@ -2,7 +2,7 @@ package me.rosuh.easywatermark.ui.editor.tools.content
 
 /**
  * Test tags of the text and template nodes, the same strings the old text option and template sheet
- * carried: the iOS XCUITests, the agent scripts and `docs/testmap/map.yaml` name them.
+ * carried: the iOS XCUITests, the Maestro journeys in `e2e/flows/` and `docs/testmap/map.yaml` name them.
  */
 const val TEMPLATE_LIST_SHEET_TAG = "templateListSheet"
 const val TEMPLATE_ADD_BUTTON_TAG = "templateAddButton"

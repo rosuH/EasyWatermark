@@ -1,0 +1,38 @@
+# Shared editor step: Color tool -> Black swatch (default is Amber FFB800), then assert the UI
+# shows it. check_export.py then requires the exported watermark pixels to be darker than the
+# fixture, so the setting must reach the export too. The swatch's selection state is `checked`
+# on Android and `selected` on iOS (same Compose selectable, different accessibility mapping).
+appId: ${APP_ID}
+---
+- tapOn:
+    id: editorTool-color
+- extendedWaitUntil:
+    visible:
+      id: editorPanel-color-swatches
+    timeout: 10000
+- tapOn:
+    id: colorSwatch-FF000000
+- assertVisible:
+    id: editorPanel-color-hex
+- assertVisible: "000000"
+- assertNotVisible: "FFB800"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: colorSwatch-FF000000
+          checked: true
+      - assertVisible:
+          id: colorSwatch-FFFFB800
+          checked: false
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: colorSwatch-FF000000
+          selected: true
+      - assertVisible:
+          id: colorSwatch-FFFFB800
+          selected: false

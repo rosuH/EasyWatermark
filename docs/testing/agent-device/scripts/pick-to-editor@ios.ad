@@ -1,7 +1,0 @@
-context platform=ios
-open me.rosuh.easywatermark.ios
-press id="store-seed-editor"
-wait "id=\"sharedComposeSaveButton\" visible" 90000
-wait absent id="aboutBack" 5000
-wait absent id="openSourceBack" 5000
-close

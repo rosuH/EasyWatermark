@@ -1,0 +1,32 @@
+# Android Photo Picker (com.google.android.providers.media.module, API 33+ / backported).
+# Selects the fixture by its label ("Photo taken on Jan 1, 2099 ..."; prepare_media.py scanned it
+# so MediaStore carries the EXIF capture date), never by grid position.
+# The picker syncs MediaStore lazily: if it opened before the sync picked the row up, the
+# fixture is missing from the grid, so close and reopen it until it shows (at most 3 times).
+appId: ${APP_ID}
+---
+- tapOn:
+    id: launchPickImageButton
+- extendedWaitUntil:
+    visible:
+      id: com.google.android.providers.media.module:id/icon_thumbnail
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*2099.*"
+    timeout: 5000
+    optional: true
+- repeat:
+    times: 3
+    while:
+      notVisible: ".*2099.*"
+    commands:
+      - back
+      - tapOn:
+          id: launchPickImageButton
+      - extendedWaitUntil:
+          visible: ".*2099.*"
+          timeout: 5000
+          optional: true
+- tapOn: ".*2099.*"
+- tapOn:
+    id: com.google.android.providers.media.module:id/button_add
