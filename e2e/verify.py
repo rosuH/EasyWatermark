@@ -728,6 +728,8 @@ def main():
                 run.skip(f"gradle {task}", f"excluded by --platform {args.platform}", "L1")
             elif need == "ios" and sys.platform != "darwin":
                 run.skip(f"gradle {task}", "needs a macOS host (Kotlin/Native iOS)", "L1")
+            elif task == ":shared:verifyRoborazziDesktop" and sys.platform != "darwin":
+                run.skip(f"gradle {task}", "goldens are recorded on macOS (host fonts)", "L1")
             else:
                 gradle(run, task, args.rerun)
         if "jvm_pipeline_ms" in plan["perf"]:

@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.targets.jvm.tasks.KotlinJvmTest
+import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
 
 plugins {
     id(libs.plugins.kotlin.multiplatform.get().pluginId)
@@ -156,6 +158,15 @@ afterEvaluate {
             srcDir("src/uiTest/kotlin")
         }
     }
+}
+
+// UI tests assert English copy; do not let the host or simulator language change it.
+tasks.withType<KotlinJvmTest>().configureEach {
+    systemProperty("user.language", "en")
+    systemProperty("user.country", "US")
+}
+tasks.withType<KotlinNativeSimulatorTest>().configureEach {
+    args = listOf("-AppleLanguages", "(en)", "-AppleLocale", "en_US")
 }
 
 // Roborazzi goldens live in source control, not build/.
