@@ -1,0 +1,63 @@
+name: Re-run unassigned jobs
+
+# GitHub cancels a hosted-runner job after 15 minutes when it finds no machine for it, which happens to
+# the macOS job of PR Checks when arm64 capacity is short. No step has run by then, but the required
+# check is red until someone re-runs it. This asks for that job again, at most 3 times per run. Jobs
+# that did get a runner are left alone, so a real failure stays red.
+#
+# workflow_run uses this file from master and a token that can write Actions, also for fork PRs: do not
+# check out or run PR code here.
+
+on:
+  workflow_run:
+    workflows: ['PR Checks']
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: Re-run a job that never got a runner
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt <= 3 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Find the job and re-run it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_REPO_ID: ${{ github.event.workflow_run.head_repository.id }}
+        run: |
+          set -euo pipefail
+          cancelled="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "cancelled" and (.runner_id // 0) == 0) | .id')"
+          job=''
+          for id in $cancelled; do
+            # A job cancelled by a newer push has no runner either; only this annotation tells them apart.
+            unassigned="$(gh api "repos/$REPO/check-runs/$id/annotations" \
+              --jq 'any(.[]; .message | contains("was not acquired by Runner"))')"
+            if [ "$unassigned" = true ]; then job="$id"; break; fi
+          done
+          if [ -z "$job" ]; then
+            echo "No job was cancelled for lack of a runner."
+            exit 0
+          fi
+
+          # A re-run joins the concurrency group of PR Checks again and would cancel a newer run in it.
+          newest="$(gh api --method GET "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" \
+            -f branch="$HEAD_BRANCH" -F per_page=50 \
+            | jq --argjson repo "$HEAD_REPO_ID" '[.workflow_runs[] | select(.head_repository.id == $repo) | .id] | max')"
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "Run $newest is newer on this branch; leaving run $RUN_ID alone."
+            exit 0
+          fi
+
+          gh api --method POST "repos/$REPO/actions/jobs/$job/rerun"
+          echo "::notice::Job $job never got a runner; re-run requested after attempt $ATTEMPT."
