@@ -1,15 +1,16 @@
 # e2e
 
-Device journeys (L2), the desktop shell check (L2, host), released-version checks (L3) and performance
+Device journeys and Android instrumented tests (L2), the desktop shell check (L2, host), released-version checks (L3) and performance
 tripwires (L4) of the verify gate.
-Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the decision ADR-0048.
+Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the decisions ADR-0048
+and ADR-0049 (droidsim).
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `verify.py`, `verify_lib.py`, `verify_record.py` | The gate: selection from the diff, devices, runs, verdict, records. Schema of `journeys.json` in `verify.py`'s docstring. |
-| `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `maestro` / `xcrun` / `xcodebuild` (macOS). `python3 -I e2e/test_verify.py` |
+| `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `android` / `maestro` / `xcrun` / `xcodebuild` (macOS). `python3 -I e2e/test_verify.py` |
 | `journeys.json` | One entry per journey: flow, platforms, setup, export check, and the `docs/testmap/map.yaml` edges it `covers`. |
 | `flows/` | Maestro flows; `flows/subflows/` shared steps (pick, open editor, export); `flows/scripts/` host JS a flow calls. |
 | `setup/` | Per-journey setup scripts (device state before a flow). |
@@ -33,7 +34,9 @@ It runs setup, the flow and the export check like the gate, with no retry. Logs 
 `build/verify/logs/local-<id>-<platform>-<n>.log`. Entries with a `kind` are not Maestro journeys:
 run an `xcuitest` with `xcodebuild ... -only-testing:<target> test`, an `instrumented` one with
 `adb shell am instrument -w -e class <target> me.rosuh.easywatermark.debug.test/androidx.test.runner.AndroidJUnitRunner`
-after installing `:app:assembleDebugAndroidTest`.
+after installing `:app:assembleDebugAndroidTest` (several classes: separate them with commas). It works the same
+on the emulator and on a droidsim started with `ANDROID_CLI_APKSIM=1 android apksim -- adbd --port <port>
+--headless --instance <name>`; use another port and name than the gate's 5611 and `ewm-verify`.
 
 ## Add a journey
 
@@ -47,8 +50,32 @@ after installing `:app:assembleDebugAndroidTest`.
 
 Gestures Maestro cannot do (two-finger pinch and rotate) use a platform test registered with a
 `kind`: `xcuitest` (`iosApp/iosAppUITests`, target `iosAppUITests/<Class>/<test>`) or
-`instrumented` (`app/src/androidTest`, target `<package>.<Class>[#method]`; the gate clears the
-app's data before each attempt). Both cover their edges like a journey.
+`instrumented` (`app/src/androidTest`, target `<package>.<Class>[#method]` or a list of them; every
+attempt starts on empty app data). Both cover their edges like a journey.
+
+## Instrumented tests and droidsim
+
+An instrumented entry with `"device": "droidsim"` runs on droidsim, the `android apksim` subcommand of
+Google's Android CLI: our app on the Android 17 framework as a host process, ready in 1 to 2 seconds.
+
+| Tier | Where these entries run |
+|---|---|
+| `quick` | droidsim. Not available: `UNCOVERED` |
+| `change` | droidsim, before the emulator boots. Not available: the emulator |
+| `release` | droidsim and the emulator |
+
+- "Not available" means that the pack `~/.android/cli/packs/<android --version>/apksim` is missing, port
+  5611 is taken, or two starts failed. The report gives the reason. The gate never downloads the pack;
+  the first manual `ANDROID_CLI_APKSIM=1 android apksim -- version` does (about 277 MB).
+- A test that fails on droidsim is retried once there, then it is a `FAIL`. It is not tried on the emulator.
+- The gate starts a new instance `ewm-verify` for each attempt and removes it afterwards.
+- Only for tests that stay in our app's process. droidsim has no MediaStore and no Photo Picker, Maestro
+  does not start there, and `pm clear` / `am force-stop` hang while the app runs. Get a photo from
+  `DevicePhoto` (`ui/DeviceUi.kt`): it shares a file through the app's own FileProvider.
+- The test must pass on the emulator too, or the fallback loses coverage.
+- `"paths"` lists the changed paths, besides the test's own source, that select the entry: the code it
+  checks and its helpers.
+- Timings on droidsim are not performance numbers.
 
 The desktop shell has no device: `"kind": "desktop-headless"` (platforms `["desktop"]`) runs
 `:desktopApp:run --args='--headless <fixture> <out>'` once and then `check_export.py desktop <out>`.

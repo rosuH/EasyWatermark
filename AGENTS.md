@@ -56,7 +56,7 @@ Run from the repository root; choose commands for the task rather than running t
 ./gradlew --max-workers=8 :shared:iosSimulatorArm64Test # macOS only
 ./gradlew --max-workers=8 :app:connectedDebugAndroidTest
 scripts/verify.sh                 # verdict for the current diff
-scripts/verify.sh --tier quick    # in-process only
+scripts/verify.sh --tier quick    # in-process, plus the droidsim checks when it is installed
 scripts/verify.sh --tier release  # everything, before a release
 ./gradlew --max-workers=8 :desktopApp:run
 ./gradlew --max-workers=8 :desktopApp:run --args='--headless'
@@ -86,7 +86,7 @@ Debug `applicationId` is `me.rosuh.easywatermark.debug` (installs beside product
 - **Decisions:** new forks get an ADR (`docs/adr/`, Proposed until the owner signs). Milestone PRs update CONTEXT/ADR, or say “no doc impact”. Change this file only for durable agent rules.
 - **Parity:** Android production v2.10.0 on `master` is the visual/behavior baseline. Verify renders by viewing screenshots, not byte sizes.
 - **Machines:** sustained emulator plus Gradle load has frozen this machine's input devices. Cap Gradle with `--max-workers=8` and run one Gradle build at a time across all workers. Before a long emulator+build run, say so in one line, then continue. Leave running any emulator or simulator you did not boot, because the owner or another session may be using it; shut down the ones you booted when you finish. Run `./gradlew --stop` when you started the daemon.
-- **Verify gate:** the verdict comes from `scripts/verify.sh`, never from a person or a model's reading of screenshots. A path counts as covered only when an assertion decides it. Do not edit a flow, a golden, a performance baseline, or `e2e/journeys.json` to turn a `FAIL` into a pass unless the product behaviour changed on purpose; say so when you do. Re-record goldens (`:shared:recordRoborazziDesktop`) and baselines (`scripts/verify.sh --perf-record`) only for an intended change. The gate uses its own devices (`EWM_API35` on port 5584, `EWM-Verify`).
+- **Verify gate:** the verdict comes from `scripts/verify.sh`, never from a person or a model's reading of screenshots. A path counts as covered only when an assertion decides it. Do not edit a flow, a golden, a performance baseline, or `e2e/journeys.json` to turn a `FAIL` into a pass unless the product behaviour changed on purpose; say so when you do. Re-record goldens (`:shared:recordRoborazziDesktop`) and baselines (`scripts/verify.sh --perf-record`) only for an intended change. The gate uses its own devices (`EWM_API35` on port 5584, `EWM-Verify`, and droidsim instance `ewm-verify` on port 5611, ADR-0049).
 
 ## Skills
 

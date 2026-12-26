@@ -9,14 +9,17 @@ exit:  0 PASS, 1 FAIL, 2 UNCOVERED (3: --status unverified).  VERIFY_DRY_RUN=1 p
 
 Layers (every check in the report names one; build/install steps are "setup"):
   L1 in-process   Gradle unit / desktop tests, Roborazzi compare.
-  L2 device       Maestro journeys from e2e/journeys.json on the gate's own emulator / simulator; on desktop,
-                  the :desktopApp shell's --headless run plus the export check (host, no device).
+  L2 device       Maestro journeys and platform tests from e2e/journeys.json on the gate's own devices; on
+                  desktop, the :desktopApp shell's --headless run plus the export check (host, no device).
   L3 released     journeys with "baseline": the released build first, then the current one over it.
   L4 performance  gross-regression tripwire against recorded baselines (e2e/perf/verify_perf.py).
 Tiers:
-  quick    L1 for the diff only. Whatever else the diff needs is listed UNCOVERED, so never a PASS then.
-  change   (default) L1 + the diff's L2/L3 journeys + the L4 metrics whose PERF_RULES match the diff.
-  release  (= --all) every check on every platform, including journeys marked "tier": "release".
+  quick    L1 + the diff's droidsim entries, no emulator or simulator. Whatever else the diff needs is listed
+           UNCOVERED, so never a PASS then.
+  change   (default) L1 + the diff's L2/L3 journeys (droidsim entries first, before the emulator boots) + the
+           L4 metrics whose PERF_RULES match the diff.
+  release  (= --all) every check on every platform, including journeys marked "tier": "release"; droidsim
+           entries run on droidsim and on the emulator.
 --rerun forces the selected Gradle test tasks to execute (default: up-to-date / from-cache is accepted
 and reported as such per task, with the test counts from build/test-results; a cached test task that left
 no JUnit XML is executed again, since its XML is the coverage evidence).
@@ -25,10 +28,16 @@ Devices: its own only by default (Maestro clearState wipes app data): AVD EWM_AP
 (read-only; booted and killed by verify unless already up) and the simulator EWM-Verify (created,
 booted and shut down unless already booted). --reuse-device runs on the first already-booted
 emulator / simulator instead, whoever owns it.
+droidsim (ADR-0049; `android apksim`, Android 17, runs only our own app): its own port 5611 and instance
+ewm-verify, a new instance per attempt, stopped and removed at the end. Entries opt in with "device":
+"droidsim". When it is not installed (never downloaded) or does not start (one retry), they run on the
+emulator and the report gives the reason; in quick they are UNCOVERED. A test that fails there (after the
+one retry, on droidsim) is a FAIL and is not run on the emulator to get a pass. --skip-device skips it too.
 Changed files = commits since merge-base(REF, HEAD) + index + working tree + untracked. Default REF:
 origin/master if that ref exists locally, else master (never fetched; no network).
 Env: VERIFY_GRADLEW (wrapper path), VERIFY_BOOT_TIMEOUT (s, default 300), VERIFY_GRADLE_LOCK (file:
 serialise Gradle / xcodebuild with lockf/flock), VERIFY_EMULATOR_ARGS (extra emulator flags, CI),
+VERIFY_DROIDSIM_PORT (default 5611), VERIFY_DROIDSIM_TIMEOUT (s per start, default 30),
 VERIFY_PERF_SAMPLES / VERIFY_PERF_BASELINE / VERIFY_PERF_HOST (see e2e/perf/verify_perf.py).
 
   PASS       everything the diff needs ran and passed (flaky = passed on the one retry; listed).
@@ -68,15 +77,19 @@ Journey manifest e2e/journeys.json: a JSON list of
                                                 optional, instead of flow: an Android instrumented
                                                 test (app/src/androidTest) on the gate's emulator:
                                                 :app:assembleDebugAndroidTest, install, pm clear, then
-                                                am instrument -e class <target> (android only; no maestro)
+                                                am instrument -e class <target> (android only; no maestro).
+                                                A list of targets runs in one go; each class must run a test
+   "device": "droidsim",                        optional, instrumented only: run on droidsim (see Devices)
+   "paths": ["app/src/main/*/render/*"],        optional, instrumented only: changed paths (globs as in RULES)
+                                                that also select the entry: the code it checks, test helpers
    "perf": {"metric": "export_ms",              optional; L4 export_ms samples come from this journey:
             "from": {"command": "tapOnElement", "contains": "sharedComposeExportPrimary"},
             "to": {"command": "assertConditionCommand", "contains": "sharedComposeExportCounts"}}}
                                                 start of `from` to end of `to` in Maestro's commands.json
 A journey is selected (tier permitting) when release, when a changed path selects all journeys (e2e/,
 build files), when its covers intersect the affected edges or its tags meet the diff's TAG_RULES, or
-when it is the instrumented entry whose test source changed; it runs on its platforms that the diff
-touches. Other app/src/androidTest changes are UNCOVERED: verify runs only registered classes.
+when it is an instrumented entry and one of its test sources or "paths" changed; it runs on its platforms
+that the diff touches. Other app/src/androidTest changes are UNCOVERED: verify runs only registered classes.
 
 Edges: an edge is affected when a changed path's owners (RULES) meet its map.yaml owners. For
 each such owner it is covered by a passing journey that lists it in covers (platform-shell owners app,
@@ -93,8 +106,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
 _HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(_HERE), str(_HERE / "perf")]  # python3 -I does not add the script dir
-from verify_lib import (APP_IDS, ROOT, android_device, install_cmd, ios_device, locked, sh,  # noqa: E402
-                        task_outcomes, test_counts, test_results, uninstall_cmd)
+from verify_lib import (APP_IDS, ROOT, Droidsim, android_device, install_cmd, ios_device, locked,  # noqa: E402
+                        sh, task_outcomes, test_counts, test_results, uninstall_cmd)
 import verify_perf as perf  # noqa: E402
 import verify_record as rec  # noqa: E402
 
@@ -195,10 +208,21 @@ def changed_paths(base):
     return mb.strip(), sorted({p for p in (diff + new).splitlines() if p.strip()})
 
 
-def instrumented_source(j):
-    """The androidTest source of an instrumented entry's target class."""
-    cls = j.get("target", "").partition("#")[0]
-    return f"app/src/androidTest/java/{cls.replace('.', '/')}.kt" if cls else None
+def targets(j):
+    """The entry's targets as a list ("target" is one, or a list of them)."""
+    t = j.get("target") or []
+    return [t] if isinstance(t, str) else t
+
+
+def instrumented_match(j, path):
+    """Does this changed path select the instrumented entry: one of its test sources, or its "paths"?"""
+    return j.get("kind") == "instrumented" and (
+        any(path == f"app/src/androidTest/java/{t.partition('#')[0].replace('.', '/')}.kt" for t in targets(j))
+        or any(fnmatch.fnmatch(path, g) for g in j.get("paths", [])))
+
+
+def on_droidsim(j, plat="android"):
+    return plat == "android" and j.get("kind") == "instrumented" and j.get("device") == "droidsim"
 
 
 def classify(paths, journeys=()):
@@ -207,10 +231,11 @@ def classify(paths, journeys=()):
             "perf": perf.selected(paths, fnmatch.fnmatch), "credit": {}}
     for p in paths:
         g, eff = next((g, e) for g, e in RULES if fnmatch.fnmatch(p, g))
-        own = [j["id"] for j in journeys if j.get("kind") == "instrumented" and instrumented_source(j) == p]
-        if own:  # a registered instrumented class: run that entry
+        own = [j["id"] for j in journeys if instrumented_match(j, p)]
+        if own:
             need["platforms"].add("android"); need["entries"].update(own)
-            continue
+            if p.startswith("app/src/androidTest/"):  # only its entries need it; product paths also follow RULES
+                continue
         need["gradle"].update(eff.get("gradle", [])); need["platforms"].update(eff.get("platforms", []))
         need["owners"].update(eff.get("owners", [])); need["all_j"] |= eff.get("journeys") == "all"
         for o in eff.get("owners", []):
@@ -258,14 +283,17 @@ def select(args, edges, journeys):
         plan["runs"] += runs
     plan["perf"] = list(need["perf"])
     if args.tier == "quick":
-        plan["deferred"] = [f"journey {j['id']}@{p}" for j, p in plan["runs"]] + [f"perf {m}" for m in plan["perf"]]
-        plan["runs"], plan["perf"] = [], []
+        plan["deferred"] = [f"journey {j['id']}@{p}" for j, p in plan["runs"] if not on_droidsim(j, p)] \
+            + [f"perf {m}" for m in plan["perf"]]
+        plan["runs"], plan["perf"] = [(j, p) for j, p in plan["runs"] if on_droidsim(j, p)], []
     return plan
 
 
 class Run:
     def __init__(self):
-        self.checks, self.uncovered, self.coverage, self.test_apk = [], [], {}, None
+        self.checks, self.uncovered, self.coverage = [], [], {}
+        self.apps, self.test_apk, self.test_apk_on = {}, None, set()  # built once; devices that have the test APK
+        self.done, self.fallback = set(), None  # droidsim entries that need no emulator; why droidsim was not used
         self.results = {}  # in-process test task -> test_results() read right after it ran (later runs overwrite XML)
 
     def check(self, name, cmd, log_name, layer, timeout=None, env=None):
@@ -337,6 +365,13 @@ def perf_jvm(run, pdata, record):
 
 
 def build(run, plat, dev, skip_build):
+    """build_app, once per run and platform."""
+    if plat not in run.apps:
+        run.apps[plat] = build_app(run, plat, dev, skip_build)
+    return run.apps[plat]
+
+
+def build_app(run, plat, dev, skip_build):
     """Build the debug app (unless --skip-build) and return the newest artifact path, or None."""
     if plat == "android":
         cmd = gradle_cmd([":app:assembleDebug"], False)
@@ -386,43 +421,103 @@ def xcuitest(run, j, plat, dev):
         if rc == 0 or attempt == 2:
             break
     run.checks.append({"name": name, "layer": "L2", "status": "fail" if rc else ("flaky" if attempt == 2 else "pass"),
-                       "attempts": attempt, "journey": j["id"], "kind": "xcuitest", "target": j["target"],
+                       "attempts": attempt, "journey": j["id"], "kind": "xcuitest", "target": j["target"], "device": dev,
                        "tags": j.get("tags", []), "duration_s": round(time.time() - t0, 1),
                        "log": str(log.relative_to(ROOT))})
+
+
+def build_test_apk(run, log):
+    """The androidTest APK, built once per run, or None."""
+    if run.test_apk is None:
+        built = sh(gradle_cmd([":app:assembleDebugAndroidTest"], False), log)[0] == 0
+        run.test_apk = max(glob.glob(str(ROOT / INSTRUMENTED_APK)) if built else [], key=os.path.getmtime, default="")
+    return run.test_apk or None
+
+
+def am_instrument(j, dev, log, timeout):
+    """`am instrument -w -e class <targets>`. It exits 0 on test failures, so the verdict is its output: the summary
+    "OK (n tests)" with n >= 1, and with several targets a "<class>:." line for each (a class whose tests were all
+    filtered out must not hide behind the others)."""
+    sh(["adb", "-s", dev, "shell", "am", "instrument", "-w", "-e", "class", ",".join(targets(j)), INSTRUMENTATION],
+       log, timeout)
+    text, classes = log.read_text(errors="ignore"), {t.partition("#")[0] for t in targets(j)}
+    return bool(re.search(r"^OK \([1-9]\d* tests?\)", text, re.M)) and "FAILURES!!!" not in text and (
+        len(classes) == 1 or all(re.search(rf"^{re.escape(c)}:\.", text, re.M) for c in classes))
+
+
+def instrumented_result(run, j, name, dev, ok, attempt, t0, log, **extra):
+    run.checks.append({"name": name, "layer": "L2", "status": "fail" if not ok else ("flaky" if attempt == 2 else "pass"),
+                       "attempts": attempt, "journey": j["id"], "kind": "instrumented", "target": j["target"],
+                       "device": dev, "tags": j.get("tags", []), "duration_s": round(time.time() - t0, 1),
+                       "log": str(log.relative_to(ROOT))} | extra)
 
 
 def instrumented(run, j, plat, dev):
-    """kind instrumented: build + install the androidTest APK (once per run), then per attempt clear the
-    app's data (like a flow's clearState) and `am instrument -w -e class <target>`; one retry like journeys.
-    am instrument exits 0 on test failures, so the verdict is its summary: "OK (n tests)" with n >= 1."""
+    """kind instrumented on the emulator: build + install the androidTest APK (once per run), then per attempt clear
+    the app's data (like a flow's clearState) and run the targets; one retry like journeys."""
     name, t0 = check_name(j, plat), time.time()
     if plat != "android" or not j.get("target"):
         return run.skip(name, "instrumented entries need \"target\" and run on android only", "L2")
-    log = LOGS / f"instrumented-{j['id']}-build.log"
-    if not run.test_apk:
-        log.write_text("")
-        found = [] if sh(gradle_cmd([":app:assembleDebugAndroidTest"], False), log)[0] else \
-            sorted(glob.glob(str(ROOT / INSTRUMENTED_APK)), key=os.path.getmtime)
-        if not found or sh(["adb", "-s", dev, "install", "-r", "-t", found[-1]], log, 300)[0]:
-            return run.checks.append({"name": name, "layer": "L2", "status": "fail", "attempts": 0, "journey": j["id"],
-                                      "kind": "instrumented", "target": j["target"], "tags": j.get("tags", []),
-                                      "reason": "androidTest APK build or install failed",
-                                      "duration_s": round(time.time() - t0, 1), "log": str(log.relative_to(ROOT))})
-        run.test_apk = found[-1]
-    cls, _, method = j["target"].partition("#")
+    why = {"fallback": fallback(run, j)} if fallback(run, j) else {}
+    log = LOGS / "instrumented-build.log"
+    apk = build_test_apk(run, log)
+    if not apk or dev not in run.test_apk_on and sh(["adb", "-s", dev, "install", "-r", "-t", apk], log, 300)[0]:
+        return instrumented_result(run, j, name, dev, False, 0, t0, log,
+                                   reason="androidTest APK build or install failed", **why)
+    run.test_apk_on.add(dev)
     for attempt in (1, 2):
         log = LOGS / f"instrumented-{j['id']}-{attempt}.log"; log.write_text("")
         sh(["adb", "-s", dev, "shell", "pm", "clear", APP_IDS["android"]], log, 60)
-        sh(["adb", "-s", dev, "shell", "am", "instrument", "-w", "-e", "class", cls + (f"#{method}" if method else ""),
-            INSTRUMENTATION], log, 900)
-        text = log.read_text(errors="ignore")
-        ok = re.search(r"^OK \([1-9]\d* tests?\)", text, re.M) and "FAILURES!!!" not in text
+        ok = am_instrument(j, dev, log, 900)
         if ok or attempt == 2:
             break
-    run.checks.append({"name": name, "layer": "L2", "status": "fail" if not ok else ("flaky" if attempt == 2 else "pass"),
-                       "attempts": attempt, "journey": j["id"], "kind": "instrumented", "target": j["target"],
-                       "tags": j.get("tags", []), "duration_s": round(time.time() - t0, 1),
-                       "log": str(log.relative_to(ROOT))})
+    instrumented_result(run, j, name, dev, ok, attempt, t0, log, **why)
+
+
+def fallback(run, j):
+    """Why this droidsim entry did not run on droidsim, or None (also when it did: --tier release runs it twice)."""
+    ran = any(c["name"] == check_name(j, "droidsim") for c in run.checks)
+    return run.fallback if on_droidsim(j) and not ran else None
+
+
+def droidsim_entry(run, j, sim, app):
+    """One instrumented entry on droidsim, a new instance per attempt (its `pm clear` hangs). Returns why droidsim
+    could not be used, before any test ran; else records the result, which is final."""
+    name, t0, extra, ok = check_name(j, "droidsim"), time.time(), {}, False
+    build_log = LOGS / "instrumented-build.log"
+    apk = build_test_apk(run, build_log)
+    if not apk:
+        return instrumented_result(run, j, name, "droidsim", False, 0, t0, build_log, reason="androidTest APK build failed")
+    for attempt in (1, 2):
+        why = sim.start()
+        if why and attempt == 1:
+            return why
+        if why:
+            attempt, extra = 1, {"reason": f"failed, and no retry: {why}"}
+            break
+        log = LOGS / f"droidsim-{j['id']}-{attempt}.log"; log.write_text("")
+        ok = not any(sh(["adb", "-s", sim.serial, "install", "-r", "-t", a], log, 120)[0] for a in (app, apk)) \
+            and am_instrument(j, sim.serial, log, 300)
+        if ok:
+            break
+    instrumented_result(run, j, name, "droidsim", ok, attempt, t0, log, **extra)
+
+
+def droidsim(run, args, plan, sim):
+    """The plan's droidsim entries, before the emulator boots. What is not in run.done afterwards is platform()'s: on
+    the emulator, or listed UNCOVERED."""
+    todo = [j for j, p in plan["runs"] if on_droidsim(j, p)]
+    if not todo or "android" not in args.platforms or args.skip_device:
+        return
+    run.fallback = sim.check()
+    app = None if run.fallback else build(run, "android", None, args.skip_build)
+    for j in todo if app else []:
+        run.fallback = droidsim_entry(run, j, sim, app)
+        if run.fallback:
+            break
+        if args.tier != "release":  # release runs them on the emulator too
+            run.done.add(j["id"])
+    sim.stop()
 
 
 def desktop_headless(run, j):
@@ -489,7 +584,7 @@ def journey(run, j, plat, dev, app):
         sh(install_cmd(plat, dev, app), log, 300)  # leave the current build for the checks that follow
     status = "fail" if rc else ("flaky" if attempt == 2 else "pass")
     run.checks.append({"name": name, "layer": layer, "status": status, "attempts": attempt, "journey": j["id"],
-                       "tags": j.get("tags", []), "duration_s": round(time.time() - t0, 1),
+                       "device": dev, "tags": j.get("tags", []), "duration_s": round(time.time() - t0, 1),
                        "log": str(log.relative_to(ROOT))} | ({"baseline": j["baseline"]} if old else {}))
 
 
@@ -526,7 +621,7 @@ def perf_device(run, m, plat, dev, journeys, pdata, record):
 
 
 def platform(run, args, plan, plat, cleanups, journeys, pdata, record):
-    todo = [j for j, p in plan["runs"] if p == plat]
+    todo = [j for j, p in plan["runs"] if p == plat and j["id"] not in run.done]
     metrics = [m for m in plan["perf"] if perf.METRICS[m]["platform"] == plat]
     on_dev = [m for m in metrics if perf.METRICS[m]["needs"] == "device"]
     on_build = [m for m in metrics if perf.METRICS[m]["needs"] == "build"]
@@ -535,7 +630,9 @@ def platform(run, args, plan, plat, cleanups, journeys, pdata, record):
     if plat not in args.platforms:
         reason, on_build = f"excluded by --platform {args.platform}", []
     else:
-        reason = "--skip-device" if args.skip_device else None
+        reason = "--skip-device" if args.skip_device else \
+            "app build failed or missing" if plat in run.apps and not run.apps[plat] else \
+            "no emulator in --tier quick" if args.tier == "quick" else None
     no_maestro = None if shutil.which("maestro") else "maestro not installed"
     j_why = {j["id"]: None if j.get("kind") in ("xcuitest", "instrumented") else no_maestro for j in todo}
     m_why = {m: no_maestro if perf.METRICS[m].get("journey_metric") else None for m in on_dev}
@@ -554,7 +651,8 @@ def platform(run, args, plan, plat, cleanups, journeys, pdata, record):
             reason = "app install failed"
     for j in todo:
         if reason or j_why[j["id"]]:
-            run.skip(check_name(j, plat), reason or j_why[j["id"]], "L3" if j.get("baseline") else "L2")
+            why = f"{fallback(run, j)}; " if fallback(run, j) else ""
+            run.skip(check_name(j, plat), why + (reason or j_why[j["id"]]), "L3" if j.get("baseline") else "L2")
         else:
             journey(run, j, plat, dev, app)
     for m in on_dev:
@@ -612,14 +710,16 @@ def main():
     if DRY:
         print(json.dumps({k: plan[k] for k in ("tier", "gradle", "edges", "perf", "deferred", "uncovered", "notes")},
                          indent=1))
-        print("journeys:", [f"{j['id']}@{p}" for j, p in plan["runs"]], "\nDRY RUN: nothing executed, no verdict")
+        print("journeys:", [f"{j['id']}@{p}" + (" (droidsim)" if on_droidsim(j, p) else "") for j, p in plan["runs"]],
+              "\nDRY RUN: nothing executed, no verdict")
         return 0
     global LOGS
     started, tree = time.time(), rec.git_tree()
     run_dir = rec.new_run_dir(rec.head_short(), rec.is_dirty())
     LOGS = run_dir / "logs"
     run, cleanups, pdata = Run(), [], perf.load()
-    run.uncovered += plan["uncovered"] + [f"{d}: not run in --tier quick (L1 only)" for d in plan["deferred"]]
+    sim = Droidsim(cleanups, LOGS / "device-droidsim.log")
+    run.uncovered += plan["uncovered"] + [f"{d}: not run in --tier quick (L1 and droidsim only)" for d in plan["deferred"]]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         for task in plan["gradle"]:
@@ -633,9 +733,11 @@ def main():
         if "jvm_pipeline_ms" in plan["perf"]:
             perf_jvm(run, pdata, args.perf_record)
         desktop(run, args, plan)
+        droidsim(run, args, plan, sim)
         for plat in BOTH:
             platform(run, args, plan, plat, cleanups, journeys, pdata, args.perf_record)
     finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a second one must not cut the cleanup short
         for fn in reversed(cleanups):
             fn()
     by_id = {j["id"]: j for j in journeys}
@@ -644,7 +746,8 @@ def main():
         j = by_id.get(c.get("journey"))
         if j and c["status"] in ("pass", "flaky"):
             for e in j["covers"]:
-                cover.setdefault(e, {})[c["name"].rpartition("@")[2]] = f"{j.get('kind', 'journey')} {j['id']}"
+                plat = c["name"].rpartition("@")[2]
+                cover.setdefault(e, {})["android" if plat == "droidsim" else plat] = f"{j.get('kind', 'journey')} {j['id']}"
     credit = plan.get("credit", {})
     for e in (e for e in edges if e["id"] in plan["edges"]):
         hows, why = {}, {}
@@ -666,7 +769,7 @@ def main():
             perf.record(pdata, c, rec.head_short())
         if done:
             perf.save(pdata)
-    return report(args, plan, run, verdict, run_dir, tree, started)
+    return report(args, plan, run, verdict, run_dir, tree, started, sim)
 
 
 def in_process_credit(edge, tasks, results, plat=None):
@@ -716,7 +819,7 @@ def fmt_tests(t):
     return f"{t['tests']} ({t['failures']} failed, {t['skipped']} skipped)" if t else ""
 
 
-def report(args, plan, run, verdict, run_dir, tree, started):
+def report(args, plan, run, verdict, run_dir, tree, started, sim):
     sha, dirty, tree_end = rec.head_short(), rec.is_dirty(), rec.git_tree()
     flaky = [c["name"] for c in run.checks if c["status"] == "flaky"]
     layers = {}
@@ -739,6 +842,8 @@ def report(args, plan, run, verdict, run_dir, tree, started):
                          "journeys": [f"{j['id']}@{p}" for j, p in plan["runs"]], "deferred": plan["deferred"]},
             "layers": layers, "checks": run.checks, "edge_coverage": run.coverage, "flaky": flaky,
             "uncovered": run.uncovered, "notes": plan["notes"]}
+    data["droidsim"] = {"version": sim.version, "cli": sim.cli, "unavailable": run.fallback} \
+        if sim.cli or run.fallback else None
     rel = run_dir.relative_to(ROOT)
     md = [f"# verify {run_dir.name}: {verdict}", "",
           f"tier: {plan['tier']} · base: {data['base']} · changed files: {data['changed_files']} · "
@@ -746,10 +851,14 @@ def report(args, plan, run, verdict, run_dir, tree, started):
           + ("" if tree == tree_end else " (changed during the run)"),
           "layers: " + (" · ".join(f"{k} " + ", ".join(f"{v} {s}" for s, v in sorted(n.items()))
                                    for k, n in sorted(layers.items())) or "nothing ran"), ""]
+    md += [f"- droidsim: {sim.version} (Android CLI {sim.cli})"] if sim.cli else []
+    md += [f"- droidsim unavailable: {run.fallback}"] if run.fallback else []
     md += [f"- note: {n}" for n in plan["notes"]]
-    md += ["", "| layer | check | status | executed | tests | time | log / reason |", "|---|---|---|---|---|---|---|"]
-    md += [f"| {c['layer']} | {c['name']} | {c['status']} | {c.get('execution', '')} | {fmt_tests(c.get('tests'))} | "
-           f"{c.get('duration_s', '')} | {c.get('reason') or c.get('log', '')} |" for c in run.checks]
+    md += ["", "| layer | check | device | status | executed | tests | time | log / reason |", "|---|---|---|---|---|---|---|---|"]
+    md += [f"| {c['layer']} | {c['name']} | {c.get('device', '')} | {c['status']} | {c.get('execution', '')} | "
+           f"{fmt_tests(c.get('tests'))} | {c.get('duration_s', '')} | "
+           + (f"instead of droidsim: {c['fallback']}; " if c.get("fallback") else "")
+           + f"{c.get('reason') or c.get('log', '')} |" for c in run.checks]
     pc = [c for c in run.checks if c["layer"] == "L4" and "median" in c]
     if pc:
         md += ["", "| metric | profile | median | spread | baseline | threshold | status |", "|---|---|---|---|---|---|---|"]
