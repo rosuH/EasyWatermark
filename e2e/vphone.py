@@ -54,7 +54,7 @@ class Unsupported(Exception):
 
 # --- Flow files -------------------------------------------------------------------------------------------------------
 # PyYAML is not part of Python and the gate runs whatever `python3` is first on PATH, so this reads the YAML subset that
-# the flows are written in and refuses the rest. test_verify.py compares it with PyYAML on every flow, where installed.
+# the flows are written in and refuses the rest. test_vphone.py compares it with PyYAML on every flow, where installed.
 
 ESCAPES = {'"': '"', "\\": "\\", "/": "/", "n": "\n", "t": "\t"}
 
@@ -772,10 +772,10 @@ def photos(guest):
             for f in guest.rpc("files.list", path=d["path"], limit=1000)["entries"] if f["type"] == "file"]
 
 
-def reset(device):
-    """Setup of the first-run journeys: the snapshot's state. Returns why it failed, or None."""
+def reset(device, log=None):
+    """The snapshot's state: setup of the first-run journeys, and before a retry. Returns why it failed, or None."""
     machine = machine_of(device)
-    why = fresh(machine, None)
+    why = fresh(machine, log)
     try:
         return why or push_ipa(Guest(machine))  # the snapshot is older than the pushed app
     except FlowError as e:

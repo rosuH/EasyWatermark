@@ -1040,7 +1040,9 @@ class LiveManifestTest(unittest.TestCase):
             self.assertTrue(j.get("flow") or j.get("kind") in ("xcuitest", "instrumented", "desktop-headless"), j["id"])
             self.assertFalse(set(j["covers"]) - edges, f"{j['id']}: unknown edges {set(j['covers']) - edges}")
             if "device" in j or "paths" in j:
-                self.assertEqual((j.get("kind"), j.get("device", "droidsim")), ("instrumented", "droidsim"), j["id"])
+                kind = (None, "vphone") if j.get("device") == "vphone" else ("instrumented", "droidsim")
+                self.assertEqual((j.get("kind"), j.get("device", "droidsim")), kind, j["id"])
+                self.assertFalse(j.get("device") == "vphone" and ("ios" not in j["platforms"] or j.get("baseline")), j["id"])
             if j.get("kind") == "instrumented":
                 for t in [j["target"]] if isinstance(j["target"], str) else j["target"]:
                     src = REPO / "app/src/androidTest/java" / (t.partition("#")[0].replace(".", "/") + ".kt")

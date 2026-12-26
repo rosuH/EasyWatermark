@@ -16,10 +16,10 @@ Layers (every check in the report names one; build/install steps are "setup"):
 Tiers:
   quick    L1 + the diff's droidsim entries, no emulator or simulator. Whatever else the diff needs is listed
            UNCOVERED, so never a PASS then.
-  change   (default) L1 + the diff's L2/L3 journeys (droidsim entries first, before the emulator boots) + the
-           L4 metrics whose PERF_RULES match the diff.
+  change   (default) L1 + the diff's L2/L3 journeys (droidsim and vphone entries first, before the emulator and
+           the simulator boot) + the L4 metrics whose PERF_RULES match the diff.
   release  (= --all) every check on every platform, including journeys marked "tier": "release"; droidsim
-           entries run on droidsim and on the emulator.
+           entries run on droidsim and on the emulator, vphone entries on vphone and on the simulator.
 --rerun forces the selected Gradle test tasks to execute (default: up-to-date / from-cache is accepted
 and reported as such per task, with the test counts from build/test-results; a cached test task that left
 no JUnit XML is executed again, since its XML is the coverage evidence).
@@ -33,11 +33,18 @@ ewm-verify, a new instance per attempt, stopped and removed at the end. Entries 
 "droidsim". When it is not installed (never downloaded) or does not start (one retry), they run on the
 emulator and the report gives the reason; in quick they are UNCOVERED. A test that fails there (after the
 one retry, on droidsim) is a FAIL and is not run on the emulator to get a pass. --skip-device skips it too.
+vphone (ADR-0053; a virtual iPhone with real iOS, runs the device build): its own machine ewm-verify, reverted to
+its snapshot (both fixtures in Photos, app never opened) and stopped at the end; cloned from a machine template on
+disk when it is missing. iOS journeys opt in with "device": "vphone"; e2e/vphone.py runs their flow files there.
+When vphone or the template is not on disk (never downloaded), the machine is in use or does not start (one retry),
+they run on the simulator and the report gives the reason. A journey that fails there (after the one retry, on the
+machine as in its snapshot) is a FAIL and is not run on the simulator to get a pass. quick does not use it.
 Changed files = commits since merge-base(REF, HEAD) + index + working tree + untracked. Default REF:
 origin/master if that ref exists locally, else master (never fetched; no network).
 Env: VERIFY_GRADLEW (wrapper path), VERIFY_BOOT_TIMEOUT (s, default 300), VERIFY_GRADLE_LOCK (file:
 serialise Gradle / xcodebuild with lockf/flock), VERIFY_EMULATOR_ARGS (extra emulator flags, CI),
 VERIFY_DROIDSIM_PORT (default 5611), VERIFY_DROIDSIM_TIMEOUT (s per start, default 30),
+VERIFY_VPHONE_MACHINE (default ewm-verify), VERIFY_VPHONE_TIMEOUT (s per start, default 60),
 VERIFY_PERF_SAMPLES / VERIFY_PERF_BASELINE / VERIFY_PERF_HOST (see e2e/perf/verify_perf.py).
 
   PASS       everything the diff needs ran and passed (flaky = passed on the one retry; listed).
@@ -80,6 +87,8 @@ Journey manifest e2e/journeys.json: a JSON list of
                                                 am instrument -e class <target> (android only; no maestro).
                                                 A list of targets runs in one go; each class must run a test
    "device": "droidsim",                        optional, instrumented only: run on droidsim (see Devices)
+   "device": "vphone",                          optional, Maestro flows without "baseline": the iOS run is on vphone
+                                                (see Devices), entered after five passes in a row there (ADR-0053-D9)
    "paths": ["app/src/main/*/render/*"],        optional, instrumented only: changed paths (globs as in RULES)
                                                 that also select the entry: the code it checks, test helpers
    "perf": {"metric": "export_ms",              optional; L4 export_ms samples come from this journey:
@@ -110,6 +119,7 @@ from verify_lib import (APP_IDS, ROOT, Droidsim, android_device, install_cmd, io
                         sh, task_outcomes, test_counts, test_results, uninstall_cmd)
 import verify_perf as perf  # noqa: E402
 import verify_record as rec  # noqa: E402
+import vphone  # noqa: E402
 
 MAP, JOURNEYS = ROOT / "docs/testmap/map.yaml", ROOT / "e2e/journeys.json"
 BOTH, SHARED_NON_UI = ["android", "ios"], ["shared/session", "shared/domain", "shared/font"]  # BOTH: device platforms
@@ -225,6 +235,10 @@ def on_droidsim(j, plat="android"):
     return plat == "android" and j.get("kind") == "instrumented" and j.get("device") == "droidsim"
 
 
+def on_vphone(j, plat):
+    return plat == "ios" and j.get("device") == "vphone" and not j.get("kind") and not j.get("baseline")
+
+
 def classify(paths, journeys=()):
     need = {"gradle": set(), "platforms": set(), "owners": set(), "all_j": False, "skipped": {}, "entries": set(),
             "tags": {t for p in paths for g, ts in TAG_RULES if fnmatch.fnmatch(p, g) for t in ts},
@@ -294,6 +308,7 @@ class Run:
         self.checks, self.uncovered, self.coverage = [], [], {}
         self.apps, self.test_apk, self.test_apk_on = {}, None, set()  # built once; devices that have the test APK
         self.done, self.fallback = set(), None  # droidsim entries that need no emulator; why droidsim was not used
+        self.ios_done, self.no_vphone = set(), None  # the same for vphone and the simulator
         self.results = {}  # in-process test task -> test_results() read right after it ran (later runs overwrite XML)
 
     def check(self, name, cmd, log_name, layer, timeout=None, env=None):
@@ -375,6 +390,8 @@ def build_app(run, plat, dev, skip_build):
     """Build the debug app (unless --skip-build) and return the newest artifact path, or None."""
     if plat == "android":
         cmd = gradle_cmd([":app:assembleDebug"], False)
+    elif plat == "vphone":
+        cmd = vphone.build_cmd()
     else:
         cmd = locked(["xcodebuild", "-project", "iosApp/iosApp.xcodeproj", "-scheme", "iosApp", "-configuration",
                       "Debug", "-sdk", "iphonesimulator", "-destination", f"platform=iOS Simulator,id={dev}",
@@ -382,6 +399,9 @@ def build_app(run, plat, dev, skip_build):
                       "GRADLE_OPTS=-Dorg.gradle.workers.max=8", "build"])  # the Kotlin/Native phase runs Gradle
     if not skip_build and run.check(f"build {plat}", cmd, f"build-{plat}.log", "setup")["status"] == "fail":
         return None
+    if plat == "vphone":
+        ipa = vphone.package(LOGS / "build-vphone.log")
+        return ipa or run.skip("build vphone", f"no signed device app from {vphone.DERIVED}", "setup")
     found = sorted((p for p in glob.glob(str(ROOT / APPS[plat])) if "UITests" not in p), key=os.path.getmtime)
     if not found:
         run.skip(f"build {plat}", f"no built app at {APPS[plat]}" + (" (--skip-build)" if skip_build else ""), "setup")
@@ -390,7 +410,7 @@ def build_app(run, plat, dev, skip_build):
 
 
 def maestro(flow, plat, dev, out, log):
-    return sh(["maestro", "--device", dev, "test", "-e", f"APP_ID={APP_IDS[plat]}", "--test-output-dir", str(out),
+    return sh([*vphone.runner(dev), "-e", f"APP_ID={APP_IDS[plat]}", "--test-output-dir", str(out),
                str(ROOT / flow)], log, 900)[0]
 
 
@@ -520,6 +540,38 @@ def droidsim(run, args, plan, sim):
     sim.stop()
 
 
+def vphone_fallback(run, j, plat):
+    """Why this vphone entry did not run on vphone, or None (also when it did: --tier release runs it twice)."""
+    return run.no_vphone if on_vphone(j, plat) else None
+
+
+def on_phone(run, args, plan, phone):
+    """The plan's vphone entries, before the simulator boots. What is not in run.ios_done afterwards is platform()'s:
+    on the simulator. A device build that fails or does not install is no reason for that: the app is at fault."""
+    todo = [j for j, p in plan["runs"] if on_vphone(j, p)]
+    if not todo or "ios" not in args.platforms or args.skip_device:
+        return
+    run.no_vphone = phone.check()
+    if run.no_vphone:
+        return
+    if args.tier != "release":  # release runs them on the simulator too
+        run.ios_done.update(j["id"] for j in todo)
+    app, bad = build(run, "vphone", None, args.skip_build), None
+    if app:
+        run.no_vphone = phone.start()
+        if run.no_vphone:
+            return run.ios_done.clear()
+        t0, bad = time.time(), phone.install(app)
+        run.checks.append({"name": "install vphone", "layer": "setup", "status": "fail" if bad else "pass",
+                           "duration_s": round(time.time() - t0, 1), "device": phone.device} | ({"reason": bad} if bad else {}))
+    for j in todo:
+        if app and not bad:
+            journey(run, j, "ios", phone.device, app)
+        else:
+            run.skip(check_name(j, "vphone"), f"device app {'install' if app else 'build'} failed or missing", "L2")
+    phone.stop()
+
+
 def desktop_headless(run, j):
     """kind desktop-headless: the real :desktopApp entry point, `:desktopApp:run --args='--headless <fixture> <out>'`
     (Main.kt runHeadless: its witnesses, then DesktopWatermarkFlow.runSaveFlow writes <out>), then check_export.py
@@ -555,7 +607,9 @@ def journey(run, j, plat, dev, app):
         return xcuitest(run, j, plat, dev)
     if j.get("kind") == "instrumented":
         return instrumented(run, j, plat, dev)
-    name, layer, t0 = check_name(j, plat), "L3" if j.get("baseline") else "L2", time.time()
+    on = "vphone" if vphone.is_vphone(dev) else plat
+    name, layer, t0 = check_name(j, on), "L3" if j.get("baseline") else "L2", time.time()
+    why = on == plat and vphone_fallback(run, j, plat)
     old = j.get("baseline") and baseline_app(j["baseline"], plat)
     if layer == "L3" and not j.get("baselineFlow"):
         return run.skip(name, "has \"baseline\" but no \"baselineFlow\" in e2e/journeys.json", layer)
@@ -563,9 +617,11 @@ def journey(run, j, plat, dev, app):
         return run.skip(name, f"released build missing: no {BASELINE_APPS[plat]} in build/verify/baseline/"
                         f"{j['baseline']}/ (the gate never downloads; build the tag's debug app and copy it there)", layer)
     for attempt in (1, 2):
-        log = LOGS / f"journey-{j['id']}-{plat}-{attempt}.log"; log.write_text("")
-        out = LOGS / f"maestro-{j['id']}-{plat}-{attempt}"
+        log = LOGS / f"journey-{j['id']}-{on}-{attempt}.log"; log.write_text("")
+        out = LOGS / f"maestro-{j['id']}-{on}-{attempt}"
         rc = 0
+        if on == "vphone" and attempt == 2:  # the machine itself may be what failed: start it again
+            rc = bool(vphone.reset(dev, log))
         if old:  # L3: released build with fresh data, its flow, then the current build over it (data kept)
             sh(uninstall_cmd(plat, dev), log, 120)
             rc = sh(install_cmd(plat, dev, old, replace=False), log, 300)[0]
@@ -585,7 +641,8 @@ def journey(run, j, plat, dev, app):
     status = "fail" if rc else ("flaky" if attempt == 2 else "pass")
     run.checks.append({"name": name, "layer": layer, "status": status, "attempts": attempt, "journey": j["id"],
                        "device": dev, "tags": j.get("tags", []), "duration_s": round(time.time() - t0, 1),
-                       "log": str(log.relative_to(ROOT))} | ({"baseline": j["baseline"]} if old else {}))
+                       "log": str(log.relative_to(ROOT))} | ({"baseline": j["baseline"]} if old else {})
+                      | ({"fallback": why} if why else {}))
 
 
 def export_samples(pj, plat, dev, n, log):
@@ -621,7 +678,7 @@ def perf_device(run, m, plat, dev, journeys, pdata, record):
 
 
 def platform(run, args, plan, plat, cleanups, journeys, pdata, record):
-    todo = [j for j, p in plan["runs"] if p == plat and j["id"] not in run.done]
+    todo = [j for j, p in plan["runs"] if p == plat and j["id"] not in (run.ios_done if plat == "ios" else run.done)]
     metrics = [m for m in plan["perf"] if perf.METRICS[m]["platform"] == plat]
     on_dev = [m for m in metrics if perf.METRICS[m]["needs"] == "device"]
     on_build = [m for m in metrics if perf.METRICS[m]["needs"] == "build"]
@@ -651,8 +708,9 @@ def platform(run, args, plan, plat, cleanups, journeys, pdata, record):
             reason = "app install failed"
     for j in todo:
         if reason or j_why[j["id"]]:
-            why = f"{fallback(run, j)}; " if fallback(run, j) else ""
-            run.skip(check_name(j, plat), why + (reason or j_why[j["id"]]), "L3" if j.get("baseline") else "L2")
+            why = fallback(run, j) or vphone_fallback(run, j, plat)
+            run.skip(check_name(j, plat), (f"{why}; " if why else "") + (reason or j_why[j["id"]]),
+                     "L3" if j.get("baseline") else "L2")
         else:
             journey(run, j, plat, dev, app)
     for m in on_dev:
@@ -710,7 +768,8 @@ def main():
     if DRY:
         print(json.dumps({k: plan[k] for k in ("tier", "gradle", "edges", "perf", "deferred", "uncovered", "notes")},
                          indent=1))
-        print("journeys:", [f"{j['id']}@{p}" + (" (droidsim)" if on_droidsim(j, p) else "") for j, p in plan["runs"]],
+        print("journeys:", [f"{j['id']}@{p}" + (" (droidsim)" if on_droidsim(j, p) else " (vphone)" if on_vphone(j, p) else "")
+                            for j, p in plan["runs"]],
               "\nDRY RUN: nothing executed, no verdict")
         return 0
     global LOGS
@@ -718,7 +777,7 @@ def main():
     run_dir = rec.new_run_dir(rec.head_short(), rec.is_dirty())
     LOGS = run_dir / "logs"
     run, cleanups, pdata = Run(), [], perf.load()
-    sim = Droidsim(cleanups, LOGS / "device-droidsim.log")
+    sim, phone = Droidsim(cleanups, LOGS / "device-droidsim.log"), vphone.Vphone(cleanups, LOGS / "device-vphone.log")
     run.uncovered += plan["uncovered"] + [f"{d}: not run in --tier quick (L1 and droidsim only)" for d in plan["deferred"]]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
@@ -734,6 +793,7 @@ def main():
             perf_jvm(run, pdata, args.perf_record)
         desktop(run, args, plan)
         droidsim(run, args, plan, sim)
+        on_phone(run, args, plan, phone)
         for plat in BOTH:
             platform(run, args, plan, plat, cleanups, journeys, pdata, args.perf_record)
     finally:
@@ -747,7 +807,8 @@ def main():
         if j and c["status"] in ("pass", "flaky"):
             for e in j["covers"]:
                 plat = c["name"].rpartition("@")[2]
-                cover.setdefault(e, {})["android" if plat == "droidsim" else plat] = f"{j.get('kind', 'journey')} {j['id']}"
+                plat = {"droidsim": "android", "vphone": "ios"}.get(plat, plat)
+                cover.setdefault(e, {})[plat] = f"{j.get('kind', 'journey')} {j['id']}"
     credit = plan.get("credit", {})
     for e in (e for e in edges if e["id"] in plan["edges"]):
         hows, why = {}, {}
@@ -769,7 +830,7 @@ def main():
             perf.record(pdata, c, rec.head_short())
         if done:
             perf.save(pdata)
-    return report(args, plan, run, verdict, run_dir, tree, started, sim)
+    return report(args, plan, run, verdict, run_dir, tree, started, sim, phone)
 
 
 def in_process_credit(edge, tasks, results, plat=None):
@@ -819,7 +880,7 @@ def fmt_tests(t):
     return f"{t['tests']} ({t['failures']} failed, {t['skipped']} skipped)" if t else ""
 
 
-def report(args, plan, run, verdict, run_dir, tree, started, sim):
+def report(args, plan, run, verdict, run_dir, tree, started, sim, phone):
     sha, dirty, tree_end = rec.head_short(), rec.is_dirty(), rec.git_tree()
     flaky = [c["name"] for c in run.checks if c["status"] == "flaky"]
     layers = {}
@@ -844,6 +905,8 @@ def report(args, plan, run, verdict, run_dir, tree, started, sim):
             "uncovered": run.uncovered, "notes": plan["notes"]}
     data["droidsim"] = {"version": sim.version, "cli": sim.cli, "unavailable": run.fallback} \
         if sim.cli or run.fallback else None
+    data["vphone"] = {"version": phone.version, "ios": phone.ios, "unavailable": run.no_vphone} \
+        if phone.version or run.no_vphone else None
     rel = run_dir.relative_to(ROOT)
     md = [f"# verify {run_dir.name}: {verdict}", "",
           f"tier: {plan['tier']} · base: {data['base']} · changed files: {data['changed_files']} · "
@@ -853,11 +916,14 @@ def report(args, plan, run, verdict, run_dir, tree, started, sim):
                                    for k, n in sorted(layers.items())) or "nothing ran"), ""]
     md += [f"- droidsim: {sim.version} (Android CLI {sim.cli})"] if sim.cli else []
     md += [f"- droidsim unavailable: {run.fallback}"] if run.fallback else []
+    md += [f"- vphone: {phone.version}, iOS {phone.ios}"] if phone.ios else []
+    md += [f"- vphone unavailable: {run.no_vphone}"] if run.no_vphone else []
     md += [f"- note: {n}" for n in plan["notes"]]
     md += ["", "| layer | check | device | status | executed | tests | time | log / reason |", "|---|---|---|---|---|---|---|---|"]
     md += [f"| {c['layer']} | {c['name']} | {c.get('device', '')} | {c['status']} | {c.get('execution', '')} | "
            f"{fmt_tests(c.get('tests'))} | {c.get('duration_s', '')} | "
-           + (f"instead of droidsim: {c['fallback']}; " if c.get("fallback") else "")
+           + (f"instead of {'vphone' if c['name'].endswith('@ios') else 'droidsim'}: {c['fallback']}; "
+              if c.get("fallback") else "")
            + f"{c.get('reason') or c.get('log', '')} |" for c in run.checks]
     pc = [c for c in run.checks if c["layer"] == "L4" and "median" in c]
     if pc:
