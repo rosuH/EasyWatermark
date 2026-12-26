@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Orchestration tests for scripts/verify.sh with stub gradlew/adb/emulator/maestro/xcrun/xcodebuild/lockf.
+"""Orchestration tests for scripts/verify.sh with stub gradlew/adb/emulator/android/maestro/xcrun/xcodebuild/lockf.
 
 Runs in a throwaway git repo (copy of the files verify needs, plus a fixed test journey manifest and
 perf baseline); no real device, build or network. macOS (the export stand-in is encoded with sips).
 usage: python3 -I e2e/test_verify.py [-v]
 """
-import json, os, shutil, subprocess, sys, tempfile, time, unittest, zipfile
+import fnmatch, json, os, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -35,6 +35,19 @@ def map_refs(text):
     """(Class, method) of every L0/L1 ref in a map.yaml text."""
     import re
     return sorted(set(re.findall(r"- layer: L[01]\n\s+ref: (\w+)\.(\w+)", text)))
+
+
+NO_DESKTOP_REF = "export-system-share"  # every real desktopApp edge has a desktop ref; setUp takes this one's away
+
+
+def without_desktop_ref(text, edge):
+    """A map.yaml text in which `edge` has lost its one `platform: desktop` case."""
+    import re
+    head, start, rest = text.partition(f"  - id: {edge}\n")
+    body, end, tail = rest.partition("\n  - id: ")
+    body, n = re.subn(r"      - layer: L[01]\n        ref: .+\n        platform: desktop\n", "", body)
+    assert start and n == 1, f"{edge}: {n} desktop refs removed from map.yaml, expected 1"
+    return head + start + body + end + tail
 
 
 def results_xml(refs, flavour="jvm", state=None):
@@ -78,6 +91,13 @@ JOURNEYS = [
 L1_ONLY = "shared/src/desktopTest/kotlin/X.kt"  # a product change that needs in-process checks only
 DESKTOP = {"id": "desktop-export", "kind": "desktop-headless", "platforms": ["desktop"], "exportCheck": True,
            "exportCheckArgs": ["--count", "1"], "covers": ["export-save-success"]}
+RENDER = {"id": "render", "kind": "instrumented", "device": "droidsim", "platforms": ["android"], "covers": [],
+          "target": ["me.rosuh.easywatermark.render.CellTest", "me.rosuh.easywatermark.render.ExportTest"],
+          "paths": ["shared/src/commonMain/*/render/*", "app/src/main/*/render/*"]}
+GESTURES = {"id": "gestures", "kind": "instrumented", "device": "droidsim", "platforms": ["android"],
+            "target": "me.rosuh.easywatermark.ui.PreviewGestureDeviceTest", "covers": ["editor-preview-gestures"],
+            "paths": ["app/src/androidTest/java/me/rosuh/easywatermark/ui/DeviceUi.kt"]}
+GESTURE_TEST = "app/src/androidTest/java/me/rosuh/easywatermark/ui/PreviewGestureDeviceTest.kt"  # needs that entry only
 UPGRADE = {"id": "upgrade-keeps-settings", "flow": "e2e/flows/cold-launch.yaml", "platforms": ["android"],
            "exportCheck": False, "covers": [], "tags": ["upgrade"], "baseline": "3.2.1",
            "baselineFlow": "e2e/flows/pick-to-editor.yaml"}
@@ -111,8 +131,16 @@ exit 0''',
     # emulator runs (or from the start with STUB_OWN_UP). prepare_media.py's query sees the scanned fixtures.
     # am start -W: TotalTime STUB_COLD_MS, but STUB_COLD_SLOW for the first STUB_COLD_SLOW_N calls.
     # am instrument: exits 0 like the real one; reports FAILURES!!! for the first $STUB_INSTRUMENT_FAILS calls.
+    # The droidsim serial answers while the android stub's adbd is up; there the count is $STUB_DROIDSIM_TEST_FAILS,
+    # $STUB_SILENT_CLASS runs no test, and STUB_DROIDSIM_HANG makes the test run forever.
     "adb": r'''echo "adb $*" >> "$STUB_LOG"
 case "$*" in
+  *"getprop ro.droidsim.instance"*) cat "$STUB_DIR/droidsim-up" 2>/dev/null; exit 0 ;;
+  "-s 127.0.0.1:"*"am instrument"*) n=$(cat "$STUB_DIR/ds-n" 2>/dev/null || echo 0); echo $((n+1)) > "$STUB_DIR/ds-n"
+    [ -n "${STUB_DROIDSIM_HANG:-}" ] && exec sleep 300
+    [ "$n" -lt "${STUB_DROIDSIM_TEST_FAILS:-0}" ] && { printf 'FAILURES!!!\nTests run: 1,  Failures: 1\n'; exit 0; }
+    a="$*"; a="${a#*-e class }"; for c in $(echo "${a%% *}" | tr , ' '); do [ "$c" = "${STUB_SILENT_CLASS:-}" ] && echo "$c:" || echo "$c:."; done
+    printf '\nOK (2 tests)\n'; exit 0 ;;
   devices) echo "List of devices attached"
     [ -z "${STUB_NO_EMULATOR:-}" ] && printf 'emulator-5554\tdevice\n'
     [ -f "$STUB_DIR/emu-up" ] || [ -n "${STUB_OWN_UP:-}" ] && printf 'emulator-5584\tdevice\n'; exit 0 ;;
@@ -123,13 +151,30 @@ case "$*" in
     printf 'Status: ok\nTotalTime: %s\n' "$ms" ;;
   *"am instrument"*) n=$(cat "$STUB_DIR/instr-n" 2>/dev/null || echo 0); echo $((n+1)) > "$STUB_DIR/instr-n"
     if [ "$n" -lt "${STUB_INSTRUMENT_FAILS:-0}" ]; then printf 'There was 1 failure:\nFAILURES!!!\nTests run: 1,  Failures: 1\n'
-    else printf 'Time: 7.1\n\nOK (1 test)\n'; fi ;;
+    else a="$*"; a="${a#*-e class }"; for c in $(echo "${a%% *}" | tr , ' '); do echo "$c:."; done
+      printf 'Time: 7.1\n\nOK (1 test)\n'; fi ;;
   *"emu kill"*) touch "$STUB_DIR/emu-killed" ;;
   *getprop*) echo 1 ;;
   *"settings get"*) echo 1.0 ;;
   *"content query"*) echo "Row: 0 _display_name=out.jpg, relative_path=Pictures/EasyWaterMark/, date_added=$(date +%s)" ;;
   *"exec-out cat"*) cat "$STUB_DIR/export.jpg" ;;
 esac; exit 0''',
+    # android: `--version`, and `apksim -- version | adbd ...`. adbd fails the first $STUB_DROIDSIM_START_FAILS
+    # starts; else it creates the instance, starts an "app" in a process group of its own, and ends it on SIGTERM.
+    "android": r'''echo "android $*" >> "$STUB_LOG"
+case "$*" in
+  --version) echo 1.2.3; exit 0 ;;
+  *"apksim -- version") echo "droidsim 0.1.0-x (commit x; framework y, Android 17 API 37; packaged, /p)"; exit 0 ;;
+  *"apksim -- adbd"*) [ "$ANDROID_CLI_APKSIM" = 1 ] || exit 9 ;;
+  *) exit 9 ;;
+esac
+n=$(cat "$STUB_DIR/start-n" 2>/dev/null || echo 0); echo $((n+1)) > "$STUB_DIR/start-n"
+[ "$n" -lt "${STUB_DROIDSIM_START_FAILS:-0}" ] && exit 1
+name="${@: -1}"; mkdir -p "$HOME/.apksim/run/$name" "$HOME/.apksim/logs"
+echo log > "$HOME/.apksim/logs/adbd-instr-$name-2026-$n.log"
+set -m; sleep 300 & app=$!; echo "$app" >> "$STUB_DIR/apps"; echo "$name" > "$STUB_DIR/droidsim-up"
+trap 'rm -f "$STUB_DIR/droidsim-up"; kill $app; exit 0' TERM
+wait $app''',
     "emulator": r'''echo "emulator $*" >> "$STUB_LOG"; touch "$STUB_DIR/emu-up"
 while [ ! -f "$STUB_DIR/emu-killed" ]; do sleep 0.2; done''',
     # maestro: fails the first $STUB_MAESTRO_FAILS calls; on iOS success drops an export into the sim DCIM;
@@ -192,8 +237,9 @@ class VerifyTest(unittest.TestCase):
         self.journeys(JOURNEYS)
         # The committed testmap, not edits in progress: edge expectations below are written against it.
         (self.repo / "docs/testmap").mkdir(parents=True)
-        (self.repo / "docs/testmap/map.yaml").write_bytes(subprocess.run(
-            ["git", "show", "HEAD:./map.yaml"], cwd=(REPO / "docs/testmap").resolve(), capture_output=True, check=True).stdout)
+        committed = subprocess.run(["git", "show", "HEAD:./map.yaml"], cwd=(REPO / "docs/testmap").resolve(),
+                                   capture_output=True, check=True).stdout.decode()
+        (self.repo / "docs/testmap/map.yaml").write_text(without_desktop_ref(committed, NO_DESKTOP_REF))
         (self.repo / ".gitignore").write_text("build/\n__pycache__/\n")
         (self.repo / "build.gradle.kts").write_text("// root\n")
         stand_in_export(self.stub / "export.jpg"); plain_export(self.stub / "plain.jpg"); stub_apk(self.stub / "app.apk")
@@ -207,7 +253,10 @@ class VerifyTest(unittest.TestCase):
                         VERIFY_PERF_BASELINE=str(self.baseline), VERIFY_PERF_HOST=HOST, VERIFY_PERF_SAMPLES="3",
                         VERIFY_PERF_SETTLE_S="0",
                         GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        for k in ("VERIFY_GRADLE_LOCK", "VERIFY_DRY_RUN"):
+        with socket.socket() as free:  # not the real gate's port, which may be busy
+            free.bind(("127.0.0.1", 0)); self.port = free.getsockname()[1]
+        self.env["VERIFY_DROIDSIM_PORT"] = str(self.port)
+        for k in ("VERIFY_GRADLE_LOCK", "VERIFY_DRY_RUN", "ANDROID_USER_HOME"):
             self.env.pop(k, None)
         for cmd in (["init", "-q", "-b", "master"], ["add", "-A"], ["commit", "-qm", "base"], ["checkout", "-qb", "work"]):
             self.git(*cmd)
@@ -438,6 +487,185 @@ class VerifyTest(unittest.TestCase):
         self.assertTrue(any(u.startswith("app/src/androidTest/* (1 changed)") for u in self.report["uncovered"]),
                         self.report["uncovered"])
 
+    # --- droidsim (ADR-0049) ---------------------------------------------------------------------------
+    def droidsim(self, *entries, pack="1.2.3"):
+        """These entries on top of JOURNEYS, in the base commit; droidsim's pack for CLI version `pack` (None: absent)."""
+        self.journeys(JOURNEYS + list(entries))
+        self.git("add", "-A"); self.git("commit", "-qm", "manifest"); self.git("branch", "-f", "master")
+        if pack:
+            exe = self.tmp / f"home/.android/cli/packs/{pack}/apksim/bin/apksim"
+            exe.parent.mkdir(parents=True); exe.write_text("")
+
+    def selected(self, *paths):
+        """The journeys a diff of just these paths selects."""
+        self.git("checkout", "-q", "-B", "work", "master"); self.git("clean", "-fdq")
+        for p in paths:
+            self.change(p)
+        self.assertEqual(self.verify(VERIFY_DRY_RUN="1"), 0, self.out)
+        return [j for j in self.out.split("journeys: ", 1)[1].splitlines()[0].strip("[] ").replace("'", "").split(", ") if j]
+
+    def assert_droidsim_gone(self, starts):
+        apps = (self.stub / "apps").read_text().split()
+        self.assertEqual(len(apps), starts)
+        for pid in map(int, apps):
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
+        self.assertFalse((self.tmp / "home/.apksim/run/ewm-verify").exists())
+        self.assertIn(f"adb disconnect 127.0.0.1:{self.port}", self.calls())
+
+    def test_droidsim_selection_follows_the_diff(self):
+        self.droidsim(RENDER, GESTURES)
+        java = "java/me/rosuh/easywatermark"
+        for p in (f"shared/src/commonMain/kotlin/me/rosuh/easywatermark/render/Pipe.kt", f"app/src/main/{java}/render/R.kt",
+                  f"app/src/androidTest/{java}/render/CellTest.kt", f"app/src/androidTest/{java}/render/ExportTest.kt"):
+            self.assertIn("render@android (droidsim)", self.selected(p), p)
+        self.assertEqual(self.selected(f"app/src/androidTest/{java}/render/ExportTest.kt"), ["render@android (droidsim)"])
+        self.assertEqual(self.selected(f"app/src/androidTest/{java}/ui/DeviceUi.kt"), ["gestures@android (droidsim)"])
+        got = self.selected("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorScreen.kt")
+        self.assertIn("gestures@android (droidsim)", got); self.assertNotIn("render@android (droidsim)", got)
+        self.assertIn("pick-edit-export@android", got)  # a path that selects an entry still follows RULES
+        self.assertEqual(self.selected("iosApp/iosApp/ContentView.swift", "docs/x.md"), ["pick-to-editor@ios", "pick-edit-export@ios"])
+        self.assertEqual(self.selected(f"app/src/androidTest/{java}/render/OtherTest.kt"), [])
+        self.assertIn("this class is not one", self.out)
+
+    def test_quick_tier_runs_droidsim_entries_and_can_pass(self):
+        self.droidsim(RENDER, GESTURES)
+        self.change(GESTURE_TEST); self.change("app/src/androidTest/java/me/rosuh/easywatermark/render/CellTest.kt")
+        self.assertEqual(self.verify("--tier", "quick"), 0, self.out)
+        for name in ("render", "gestures"):
+            c = self.check(f"instrumented {name}@droidsim")
+            self.assertEqual((c["layer"], c["status"], c["device"], c["attempts"]), ("L2", "pass", "droidsim", 1))
+        self.assertEqual(self.report["droidsim"], {"version": "droidsim 0.1.0-x", "cli": "1.2.3", "unavailable": None})
+        self.assertIn("- droidsim: droidsim 0.1.0-x (Android CLI 1.2.3)", self.out)
+        calls, dev = self.calls(), f"127.0.0.1:{self.port}"
+        self.assertIn(f"apksim -- adbd --port {self.port} --headless --instance ewm-verify", calls)
+        self.assertIn(f"adb -s {dev} shell am instrument -w -e class {','.join(RENDER['target'])} ", calls)
+        for never in ("emulator -avd", "maestro", "pm clear", "-s emulator-", "xcrun"):
+            self.assertNotIn(never, calls)
+        self.assert_droidsim_gone(starts=2)  # a new instance per entry: empty app data
+        self.assertEqual(len(list((self.repo / self.check("instrumented render@droidsim")["log"]).parent.glob("droidsim-adbd-*"))), 2)
+        self.assertEqual(self.verify("--status"), 0, self.out)
+
+    def test_quick_tier_still_owes_the_other_device_checks(self):
+        self.droidsim(GESTURES)
+        self.change("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/EditorScreen.kt")
+        self.assertEqual(self.verify("--tier", "quick"), 2, self.out)
+        self.assertEqual(self.check("instrumented gestures@droidsim")["status"], "pass")
+        self.assertIn("journey pick-edit-export@android: not run in --tier quick (L1 and droidsim only)", self.report["uncovered"])
+        self.assertEqual(self.report["edge_coverage"]["editor-preview-gestures"]["shared/ui"], "instrumented gestures")
+
+    def test_change_tier_runs_droidsim_before_the_emulator_boots(self):
+        self.droidsim(GESTURES)
+        self.change(GESTURE_TEST)
+        self.assertEqual(self.verify(), 0, self.out)
+        self.assertNotIn("emulator -avd", self.calls())  # nothing else needs one
+        self.change("app/src/main/java/me/rosuh/easywatermark/ui/AndroidEditorScreen.kt"); (self.stub / "calls.log").unlink()
+        self.verify()
+        calls = self.calls()
+        self.assertLess(calls.index(f"adb -s 127.0.0.1:{self.port} shell am instrument"), calls.index("emulator -avd"))
+        self.assertLess(calls.index("adb disconnect"), calls.index("emulator -avd"))  # and is stopped by then
+        self.assertNotIn("adb -s emulator-5584 shell am instrument", calls)
+        self.assertEqual(calls.count(":app:assembleDebug\n"), 1)
+        self.assertEqual(self.report["edge_coverage"]["editor-preview-gestures"]["app"], "instrumented gestures")
+
+    def test_release_tier_runs_droidsim_entries_on_both_devices(self):
+        self.droidsim(GESTURES)
+        self.verify("--tier", "release", "--platform", "android")
+        self.assertEqual([(c["device"], c["status"]) for c in self.report["checks"] if c.get("kind") == "instrumented"],
+                         [("droidsim", "pass"), ("emulator-5584", "pass")])
+        self.assertEqual(self.verify("--tier", "release", "--platform", "android", STUB_INSTRUMENT_FAILS="9"), 1)
+        self.assertEqual(self.check("instrumented gestures@droidsim")["status"], "pass")
+        self.assertEqual(self.check("instrumented gestures@android")["status"], "fail")
+        self.assertNotIn("fallback", self.check("instrumented gestures@android"))
+
+    def test_droidsim_not_installed_falls_back_and_never_calls_the_cli(self):
+        self.droidsim(GESTURES, pack=None)
+        self.change(GESTURE_TEST)
+        self.assertEqual(self.verify(), 0, self.out)
+        c = self.check("instrumented gestures@android")
+        self.assertEqual((c["status"], c["device"]), ("pass", "emulator-5584"))
+        self.assertIn("droidsim is not installed", c["fallback"]); self.assertIn("instead of droidsim: droidsim is not", self.out)
+        self.assertEqual(self.verify("--tier", "quick"), 2, self.out)
+        self.assertTrue(any(u.startswith("instrumented gestures@android: droidsim is not installed") and
+                            u.endswith("no emulator in --tier quick") for u in self.report["uncovered"]), self.report["uncovered"])
+        self.assertNotIn("android -", self.calls())  # even `android --version` can download the CLI
+
+    def test_droidsim_pack_of_another_cli_version_is_not_used(self):
+        self.droidsim(GESTURES, pack="1.2.2")  # `android apksim` of CLI 1.2.3 would download its own
+        self.change(GESTURE_TEST)
+        self.assertEqual(self.verify(), 0, self.out)
+        self.assertIn("no droidsim pack for Android CLI 1.2.3", self.check("instrumented gestures@android")["fallback"])
+        self.assertNotIn("apksim", self.calls())
+
+    def test_droidsim_start_is_retried_once_then_falls_back(self):
+        self.droidsim(RENDER, GESTURES)
+        self.change(GESTURE_TEST); self.change("app/src/androidTest/java/me/rosuh/easywatermark/render/CellTest.kt")
+        self.assertEqual(self.verify("--tier", "quick", STUB_DROIDSIM_START_FAILS="1"), 0, self.out)
+        self.assertEqual(self.check("instrumented render@droidsim")["status"], "pass")  # not a test retry: no flaky
+        (self.stub / "start-n").unlink(); (self.stub / "calls.log").unlink()
+        self.assertEqual(self.verify(STUB_DROIDSIM_START_FAILS="9"), 0, self.out)
+        self.assertEqual(self.calls().count("apksim -- adbd"), 2)  # once for the run, not per entry
+        for name in ("render", "gestures"):
+            self.assertIn("droidsim did not start, twice", self.check(f"instrumented {name}@android")["fallback"])
+
+    def test_droidsim_port_in_use_falls_back_and_leaves_the_owner_alone(self):
+        self.droidsim(GESTURES)
+        self.change(GESTURE_TEST)
+        theirs = self.tmp / "home/.apksim/run/ewm-verify"; theirs.mkdir(parents=True)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", self.port)); s.listen(5)
+            self.assertEqual(self.verify(), 0, self.out)
+        self.assertIn(f"droidsim port {self.port} is in use", self.check("instrumented gestures@android")["fallback"])
+        self.assertNotIn("adbd", self.calls()); self.assertTrue(theirs.exists())
+
+    def test_droidsim_test_failure_is_final(self):
+        self.droidsim(GESTURES)
+        self.change(GESTURE_TEST)
+        self.assertEqual(self.verify(STUB_DROIDSIM_TEST_FAILS="1"), 0, self.out)
+        self.assertEqual(self.report["flaky"], ["instrumented gestures@droidsim"])
+        (self.stub / "ds-n").unlink()
+        self.assertEqual(self.verify(STUB_DROIDSIM_TEST_FAILS="9"), 1, self.out)
+        c = self.check("instrumented gestures@droidsim")
+        self.assertEqual((c["status"], c["attempts"]), ("fail", 2))
+        self.assertNotIn("emulator -avd", self.calls()); self.assertNotIn("instrumented gestures@android", self.out)
+        # The retry cannot start: still the test's failure, not a reason to try the emulator.
+        (self.stub / "ds-n").unlink(); (self.stub / "start-n").write_text("0")
+        stop = self.stub / "bin/android"
+        stop.write_text(stop.read_text().replace('[ "$n" -lt "${STUB_DROIDSIM_START_FAILS:-0}" ]', '[ "$n" -ge 1 ]'))
+        self.assertEqual(self.verify(STUB_DROIDSIM_TEST_FAILS="9"), 1, self.out)
+        c = self.check("instrumented gestures@droidsim")
+        self.assertEqual((c["status"], c["attempts"]), ("fail", 1)); self.assertIn("no retry: droidsim did not start", c["reason"])
+        self.assertNotIn("emulator -avd", self.calls())
+
+    def test_every_class_of_an_entry_must_run_a_test(self):
+        self.droidsim(RENDER)
+        self.change("app/src/androidTest/java/me/rosuh/easywatermark/render/CellTest.kt")
+        self.assertEqual(self.verify("--tier", "quick", STUB_SILENT_CLASS=RENDER["target"][1]), 1, self.out)
+        self.assertEqual(self.check("instrumented render@droidsim")["status"], "fail")
+
+    def test_skip_device_skips_droidsim(self):
+        self.droidsim(GESTURES)
+        self.change(GESTURE_TEST)
+        for tier in ("quick", "change"):
+            self.assertEqual(self.verify("--skip-device", "--tier", tier), 2, self.out)
+            self.assertIn("instrumented gestures@android: --skip-device", self.report["uncovered"])
+        self.assertNotIn("android -", self.calls())
+
+    def test_sigterm_stops_droidsim_and_removes_only_its_instance(self):
+        self.droidsim(GESTURES)
+        self.change(GESTURE_TEST)
+        other = self.tmp / "home/.apksim/run/someone-else"; other.mkdir(parents=True)
+        p = subprocess.Popen([str(self.repo / "scripts/verify.sh"), "--tier", "quick"], cwd=self.repo, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, env=dict(self.env, STUB_DROIDSIM_HANG="1"))
+        deadline = time.time() + 60
+        while "am instrument" not in self.calls() and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertTrue((self.tmp / "home/.apksim/run/ewm-verify").exists())
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(30), 143)
+        self.assert_droidsim_gone(starts=1)
+        self.assertTrue(other.exists())
+
     # --- run records ----------------------------------------------------------------------------------
     def test_runs_get_their_own_directory_latest_copy_and_pruning(self):
         runs = self.repo / "build/verify/runs"
@@ -622,9 +850,13 @@ class VerifyTest(unittest.TestCase):
         self.assertIn("EXPORT CHECK PASS", log)
         self.assertEqual(self.report["edge_coverage"]["export-save-success"], {"desktopApp": "desktop-headless desktop-export"})
         self.assertIn("desktopApp: no passing desktop journey lists it; no L0/L1 ref passed in :desktopApp:test: "
+                      "DesktopWindowShellTest.launchPick_importsChosenImagesIntoSessionAndEditor (no result), "
                       "DesktopImportExportSemanticsTest.commitImport_updatesSessionSelection_withoutCallingExportPort "
                       "(no result)", self.edge_gap("pick-to-editor"))
-        self.assertIn("map.yaml lists no L0/L1 ref for platform desktop", self.edge_gap("editor-to-icon-picker"))
+        self.assertIn("desktopApp: no passing desktop journey lists it; no L0/L1 ref passed in :desktopApp:test: "
+                      "DesktopWindowShellTest.iconPicker_importsStickerIntoConfigAndPreview (no result)",
+                      self.edge_gap("editor-to-icon-picker"))
+        self.assertIn("map.yaml lists no L0/L1 ref for platform desktop", self.edge_gap(NO_DESKTOP_REF))
         # The shell writes an unwatermarked copy: the check fails, and it covers nothing.
         self.assertEqual(self.verify(STUB_DESKTOP_EXPORT="plain.jpg"), 1, self.out)
         c = self.check("desktop-headless desktop-export@desktop")
@@ -644,7 +876,7 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(self.report["edge_coverage"]["export-save-success"]["desktopApp"],
                          "in-process :shared:desktopTest DesktopExportPipelinePortTest."
                          "exportOne_happyPath_uniqueDestination_preservesOffset_andMatchesPreviewPixels")
-        self.assertIn("map.yaml lists no L0/L1 ref for platform desktop", self.edge_gap("editor-to-icon-picker"))
+        self.assertIn("map.yaml lists no L0/L1 ref for platform desktop", self.edge_gap(NO_DESKTOP_REF))
 
     def test_release_tier_device_journeys_do_not_cover_platform_shells_elsewhere(self):
         self.change("docs/x.md")
@@ -674,8 +906,8 @@ class VerifyTest(unittest.TestCase):
         calls = self.calls()
         for never in ("maestro", "emulator ", "xcrun", "assembleDebug", "PipelinePerfProbeTest"):
             self.assertNotIn(never, calls)
-        self.assertIn("journey pick-edit-export@ios: not run in --tier quick (L1 only)", self.report["uncovered"])
-        self.assertIn("perf jvm_pipeline_ms: not run in --tier quick (L1 only)", self.report["uncovered"])
+        self.assertIn("journey pick-edit-export@ios: not run in --tier quick (L1 and droidsim only)", self.report["uncovered"])
+        self.assertIn("perf jvm_pipeline_ms: not run in --tier quick (L1 and droidsim only)", self.report["uncovered"])
         self.assertEqual(self.report["selection"]["tier"], "quick")
         self.assertEqual({c["layer"] for c in self.report["checks"]}, {"L1"})
 
@@ -796,6 +1028,8 @@ class LiveManifestTest(unittest.TestCase):
         js = json.loads((REPO / "e2e/journeys.json").read_text())
         edges = set(re_edge_ids((REPO / "docs/testmap/map.yaml").read_text()))
         ids = [j["id"] for j in js]
+        files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=REPO,
+                               capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertEqual(len(ids), len(set(ids)), "duplicate journey ids")
         for j in js:
             for key in ("flow", "baselineFlow", "setup"):
@@ -805,6 +1039,14 @@ class LiveManifestTest(unittest.TestCase):
             self.assertEqual(j.get("kind") == "desktop-headless", "desktop" in j["platforms"], j["id"])
             self.assertTrue(j.get("flow") or j.get("kind") in ("xcuitest", "instrumented", "desktop-headless"), j["id"])
             self.assertFalse(set(j["covers"]) - edges, f"{j['id']}: unknown edges {set(j['covers']) - edges}")
+            if "device" in j or "paths" in j:
+                self.assertEqual((j.get("kind"), j.get("device", "droidsim")), ("instrumented", "droidsim"), j["id"])
+            if j.get("kind") == "instrumented":
+                for t in [j["target"]] if isinstance(j["target"], str) else j["target"]:
+                    src = REPO / "app/src/androidTest/java" / (t.partition("#")[0].replace(".", "/") + ".kt")
+                    self.assertTrue(src.is_file(), f"{j['id']}: no test source {src}")
+            for g in j.get("paths", []):
+                self.assertTrue(any(fnmatch.fnmatch(f, g) for f in files), f"{j['id']}: paths {g} matches no file")
             if j.get("baseline"):
                 self.assertNotIn("clearState: true", (REPO / j["flow"]).read_text(),
                                  f"{j['id']}: an L3 flow must keep the released build's data")

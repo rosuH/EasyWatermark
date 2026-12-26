@@ -44,7 +44,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * ADR-0029 P4 — daemon-side focus±2 PhotoKit cache pairing.
+ * Daemon-side focus±2 PhotoKit cache pairing.
  * Fake only; no PHAsset pixels and no repository puts.
  */
 class IosPhotoKitNeighborCacheTest {

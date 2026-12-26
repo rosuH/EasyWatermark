@@ -24,7 +24,7 @@ import org.w3c.dom.Element
  * Compose resources match the region exactly, then a folder without a region, then the default. They
  * never try a sibling region the way Android `R.string` does, so with only `values-de-rDE` present
  * `de-AT` renders in English. Weblate owns the source folder names, so the missing folders are
- * generated here instead of being renamed or copied by hand (ADR-0019).
+ * generated here instead of being renamed or copied by hand.
  */
 @CacheableTask
 abstract class GenerateLocaleFallbacksTask : DefaultTask() {

@@ -97,7 +97,7 @@ internal class InspectorTemplatesState {
 }
 
 /**
- * 模板列表 inline in the Content group (EditorDesktop, TemplateRow, ADR-0026-A7): the subhead with
+ * 模板列表 inline in the Content group (EditorDesktop, TemplateRow): the subhead with
  * its + (IconButton, 添加模板), then the TemplateRows in an `EwmInspectorList` (five rows show, the
  * rest scroll inside). Two lines per row, then "…" (the row's own pointer Tooltip has the full text
  * when it is cut); edit and

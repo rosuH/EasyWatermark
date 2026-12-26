@@ -891,7 +891,7 @@ edges:
       - layer: L0
         ref: EditorLayoutClassTest.fixtures_requiredBreakpoints
       - layer: L0
-        ref: EditorLayoutClassTest.thresholds_widthPrimary_adr0026
+        ref: EditorLayoutClassTest.thresholds_widthPrimary
       - layer: L0
         ref: EditorLayoutClassTest.ipadPortraitWidths_reachDualPane
       - layer: L0
@@ -925,6 +925,9 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.editorTabAndTileModeUpdatesConfig
+      - layer: L2
+        ref: EditorSmokeDeviceTest.tileSingle_leavesOneWatermarkInThePreview
+        platform: android
 
   - id: editor-typeface-style
     from: editor

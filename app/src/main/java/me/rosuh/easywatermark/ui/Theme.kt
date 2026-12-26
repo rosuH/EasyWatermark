@@ -23,7 +23,7 @@ import me.rosuh.easywatermark.ui.theme.SystemChromeHost
  * Android root theme entry: the shared root theme at Touch density.
  *
  * With [dynamicColor] on (follow-wallpaper preference and system dynamic colour, API 31+) the
- * system's dark- and light-scheme primaries are the wallpaper seed (ADR-0027-A2): only the accent
+ * system's dark- and light-scheme primaries are the wallpaper seed: only the accent
  * group of each screen's colour set follows the wallpaper; surfaces, text and status colours stay
  * the tokens, on every screen including the editor. [chromeHost] receives the screen on top
  * (ADR-0042-D4); the main product root passes [ActivitySystemBars].

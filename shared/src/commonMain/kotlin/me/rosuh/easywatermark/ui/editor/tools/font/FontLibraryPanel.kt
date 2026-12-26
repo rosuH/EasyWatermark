@@ -107,8 +107,8 @@ class FontLibraryState internal constructor() {
 }
 
 /**
- * The font list as the expanded dock (EditorPhoneLists "字体列表", ADR-0035-A3) and the touch
- * inspector's drill-in page (ADR-0035-A2, EditorTablet): search, System / Imported, font rows (System
+ * The font list as the expanded dock (EditorPhoneLists "字体列表") and the touch
+ * inspector's drill-in page (EditorTablet): search, System / Imported, font rows (System
  * default first, each sampling the watermark text in its own face), then "Import from folder" with
  * the import progress as the list's [foot] (under the body in the dock, in the page's footer on the
  * inspector). Picking applies at once and the list stays open; a font

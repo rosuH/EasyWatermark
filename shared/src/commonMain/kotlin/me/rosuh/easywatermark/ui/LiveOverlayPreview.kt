@@ -32,7 +32,7 @@ import me.rosuh.easywatermark.render.drawWatermarkTiles
 import kotlin.math.min
 
 /**
- * One watermark cell plus REPEAT/CLAMP placement for the editor overlay (ADR-0033).
+ * One watermark cell plus REPEAT/CLAMP placement for the editor overlay.
  * [builtForWidth] is the preview-resolution photo width the cell was rastered for.
  * [logicalWidth] / [logicalHeight] track the un-capped cell pitch when [cell] omits gap margins
  * or is downscaled; [drawWidth] / [drawHeight] track the centered content box represented by [cell].

@@ -1,11 +1,13 @@
 """Helpers for e2e/verify.py: process runner, build lock, Gradle output parsing, device bring-up."""
-import json, os, re, shutil, subprocess, time
+import json, os, re, shutil, signal, socket, subprocess, time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APP_IDS = {"android": "me.rosuh.easywatermark.debug", "ios": "me.rosuh.easywatermark.ios"}
 AVD, AVD_PORT, SIM_NAME = "EWM_API35", "5584", "EWM-Verify"
+# The gate's own droidsim (ADR-0049-D7); other instances are never touched.
+DROIDSIM_PORT, DROIDSIM_INSTANCE = int(os.environ.get("VERIFY_DROIDSIM_PORT", "5611")), "ewm-verify"
 ANIM_KEYS = ("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
 
 
@@ -98,11 +100,18 @@ def sdk_tool(name, sub):
     return shutil.which(name) or (str(cand) if cand.is_file() else None)
 
 
+def use_adb():
+    """adb's path, also put on PATH (verify.py and check_export.py call plain adb), or None."""
+    adb = sdk_tool("adb", "platform-tools")
+    if adb and not shutil.which("adb"):
+        os.environ["PATH"] = os.path.dirname(adb) + os.pathsep + os.environ["PATH"]
+    return adb
+
+
 def android_device(cleanups, log, reuse=False):
-    adb, emu = sdk_tool("adb", "platform-tools"), sdk_tool("emulator", "emulator")
+    adb, emu = use_adb(), sdk_tool("emulator", "emulator")
     if not adb:
         return None, "adb not found"
-    os.environ["PATH"] = os.path.dirname(adb) + os.pathsep + os.environ["PATH"]  # check_export.py calls adb
 
     def emulators():
         return [l.split()[0] for l in sh([adb, "devices"])[1].splitlines()[1:]
@@ -139,6 +148,113 @@ def android_device(cleanups, log, reuse=False):
     for k in ANIM_KEYS:
         sh([adb, "-s", serial, "shell", "settings", "put", "global", k, "0"])
     return serial, None
+
+
+def process_tree(pid):
+    """pid and its descendants (droidsim runs the app in a process group of its own)."""
+    kids = {}
+    for line in sh(["ps", "-axo", "pid=,ppid="])[1].splitlines():
+        child, parent = map(int, line.split())
+        kids.setdefault(parent, []).append(child)
+    out = [pid]
+    for p in out:
+        out += kids.get(p, [])
+    return out
+
+
+class Droidsim:
+    """The gate's own droidsim device (ADR-0049): `android apksim -- adbd` on DROIDSIM_PORT, instance
+    DROIDSIM_INSTANCE. check() and start() return why it cannot be used, or None; that reason is final for the
+    run. Nothing is downloaded: calling `android apksim` without its pack would fetch it, and the `android`
+    launcher fetches the CLI itself when that is missing, so the pack directory is looked at before either runs."""
+
+    def __init__(self, cleanups, log):
+        self.serial, self.log = f"127.0.0.1:{DROIDSIM_PORT}", log
+        self.home = Path(os.environ.get("ANDROID_USER_HOME") or Path.home() / ".android")
+        self.data = Path.home() / ".apksim"
+        self.proc = self.why = self.cli = self.version = None
+        cleanups.append(self.stop)
+
+    def apksim(self, *args):
+        return ["android", "--no-metrics", "apksim", "--", *map(str, args)], dict(os.environ, ANDROID_CLI_APKSIM="1")
+
+    def check(self):
+        if self.why or self.cli:
+            return self.why
+        packs, never = self.home / "cli/packs", "the gate never downloads it"
+        if not use_adb():
+            self.why = "adb not found"
+        elif not any(packs.glob("*/apksim/bin/apksim")):
+            self.why = f"droidsim is not installed (no pack in {packs}; {never})"
+        elif not shutil.which("android"):
+            self.why = "Android CLI (android) not found"
+        else:
+            cli = sh(["android", "--version"], timeout=30)[1].strip()
+            if not cli or not (packs / cli / "apksim/bin/apksim").is_file():
+                self.why = f"no droidsim pack for Android CLI {cli or '(version unknown)'} ({never})"
+            else:
+                cmd, env = self.apksim("version")
+                self.version = sh(cmd, timeout=30, env=env)[1].partition("; packaged")[0].partition("(commit")[0].strip()
+                self.cli = cli
+        return self.why
+
+    def start(self):
+        """Start a new instance, so the app has no data; a start that does not come up is retried once."""
+        if self.check():
+            return self.why
+        for _ in (1, 2):
+            self.stop()
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", DROIDSIM_PORT)) == 0:
+                    self.why = f"droidsim port {DROIDSIM_PORT} is in use (another gate run, or one that was killed)"
+                    return self.why
+            shutil.rmtree(self.data / "run" / DROIDSIM_INSTANCE, ignore_errors=True)  # left by a killed run
+            cmd, env = self.apksim("adbd", "--port", DROIDSIM_PORT, "--headless", "--instance", DROIDSIM_INSTANCE)
+            with open(self.log, "a") as f:
+                f.write(f"$ {' '.join(cmd)}\n"); f.flush()
+                self.proc = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+            deadline = time.time() + int(os.environ.get("VERIFY_DROIDSIM_TIMEOUT", "30"))
+            while self.proc.poll() is None and time.time() < deadline:
+                sh(["adb", "connect", self.serial], timeout=10)
+                if sh(["adb", "-s", self.serial, "shell", "getprop", "ro.droidsim.instance"],
+                      timeout=10)[1].strip() == DROIDSIM_INSTANCE:
+                    return None
+                time.sleep(0.2)
+        self.stop()
+        self.why = f"droidsim did not start, twice (see {Path(self.log).name})"
+        return self.why
+
+    def stop(self):
+        """Stop only what start() started, and remove its instance."""
+        if self.proc is None:
+            return
+        tree = process_tree(self.proc.pid)
+
+        def alive(pid):
+            if pid == self.proc.pid:
+                return self.proc.poll() is None
+            try:
+                os.kill(pid, 0); return True
+            except OSError:
+                return False
+        try:
+            os.killpg(self.proc.pid, signal.SIGTERM)  # start_new_session: its own group; adbd then ends the app
+        except OSError:
+            pass
+        deadline = time.time() + 10
+        while any(map(alive, tree)) and time.time() < deadline:
+            time.sleep(0.1)
+        for pid in filter(alive, tree):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        self.proc.wait()
+        sh(["adb", "disconnect", self.serial], timeout=15)
+        shutil.rmtree(self.data / "run" / DROIDSIM_INSTANCE, ignore_errors=True)
+        for f in (self.data / "logs").glob(f"adbd-instr-{DROIDSIM_INSTANCE}-[0-9]*.log"):  # kept with the run's logs
+            shutil.move(f, Path(self.log).parent / f"droidsim-{f.name}")
+        self.proc = None  # last: a SIGTERM in between makes the final cleanup finish the job
 
 
 def sim_devices():

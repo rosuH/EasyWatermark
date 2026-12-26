@@ -37,7 +37,7 @@ private fun defaultWatermarkText(): String = sharedString(Res.string.config_defa
 const val IOS_STAGING_MAX_CONCURRENCY: Int = 3
 
 /**
- * Single-process iOS graph (ADR-0017 Phase 4): **one** watermark DataStore + user prefs store,
+ * Single-process iOS graph: **one** watermark DataStore + user prefs store,
  * Shared by config bridges and [WatermarkSessionViewModel] (DataStore forbids dual stores per file).
  */
 @OptIn(ExperimentalObjCName::class)

@@ -21,11 +21,11 @@ import javax.imageio.ImageWriteParam
 /**
  * The **Desktop (JVM/Skiko) production watermark text renderer** — platform half of the
  * commonMain text path ([WatermarkCellComposer.composeTextCell]). Android production also uses
- * commonMain text via `AndroidCommonRaster` (ADR-0018); native `WatermarkRenderer` / `StaticLayout`
+ * commonMain text via `AndroidCommonRaster`; native `WatermarkRenderer` / `StaticLayout`
  * is measurement/golden oracle only (not byte-identical, especially CJK).
  *
  * Owns the irreducibly-platform **font resolver** — desktop Skiko's `createFontFamilyResolver()`
- * (no `Context`). Production Text mode uses [FontFamily.Default] (ADR-0025); multi-MB Noto faces
+ * (no `Context`). Production Text mode uses [FontFamily.Default]; multi-MB Noto faces
  * are test-only under `desktopTest/resources/fonts/`. **No compose-resources / CMP-9547.**
  *
  * Everything else (measure, size, rotate, paint) is shared [WatermarkCellComposer.composeTextCell].
@@ -50,7 +50,7 @@ object DesktopWatermarkTextRenderer {
 
     /**
      * Render ONE watermark text cell through [WatermarkCellComposer.composeTextCell] with the
-     * system-default family (ADR-0025).
+     * system-default family.
      *
      * @param text watermark text (may contain `\n` for multiline and CJK)
      * @param textSize the `WaterMark.textSize` value (image-space fraction of [imageWidth])

@@ -16,7 +16,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Which translation each system locale gets. The extra folders come from `generateLocaleFallbacks`
- * in `shared/build.gradle.kts` (ADR-0019).
+ * in `shared/build.gradle.kts`.
  */
 @OptIn(ExperimentalResourceApi::class)
 class LocaleFallbackTest {

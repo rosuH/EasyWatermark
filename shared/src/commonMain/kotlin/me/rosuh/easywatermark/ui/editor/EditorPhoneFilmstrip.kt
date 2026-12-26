@@ -109,7 +109,7 @@ internal fun editorFilmstripHeight() =
  * settled fling picks the centred photo; false (Pointer, and the rail on both densities) lets only
  * a tap or click pick: horizontally the cells are centred while they fit and scroll from the start
  * when they do not; the rail lists them from the top. [keysEnabled] false lets the arrow keys
- * pass on (a selected Single watermark takes them, ADR-0040-A3).
+ * pass on (a selected Single watermark takes them).
  */
 @Composable
 internal fun EditorPhoneFilmstrip(

@@ -60,7 +60,7 @@ data class RasteredWatermarkCell(
  *
  * Builds one text or icon cell ([composeTextCell] / [composeIconCell]) sized with [WatermarkGeometry]
  * (rotated AABB + gaps), then tiles it over a background ([composeOverBackground]). Production
- * Android (`AndroidCommonRaster`), Desktop, and iOS share this path (ADR-0018). Image decode stays
+ * Android (`AndroidCommonRaster`), Desktop, and iOS share this path. Image decode stays
  * On the platform edge — pass an already-decoded [ImageBitmap] for icons. *
  * Native Android `WatermarkRenderer` is measurement/golden oracle only (no byte-parity claim).
  */
@@ -259,7 +259,7 @@ object WatermarkCellComposer {
  * stay byte-identical. The vertical offset stays full-box centred and is NOT changed to
  * Android's line-0-based offset/clip (root cause #2, deferred to an owner decision — /).
  *
- * Production (ADR-0018): used on Android (via [AndroidCommonRaster]) and Desktop/iOS. Cross-
+ * Production: used on Android (via [AndroidCommonRaster]) and Desktop/iOS. Cross-
  * platform / native-oracle pixel parity vs `StaticLayout` is **not** asserted (CJK/engine delta
  * expected). Unit coverage: `WatermarkCellComposerTest` on `:shared:desktopTest`.
  *
@@ -463,12 +463,12 @@ object WatermarkCellComposer {
  * commonMain `drawImage` overload offers float placement AND nearest filtering together (the
  * `dstSize` overload is nearest but rect-maps with a half-texel offset; only the platform
  * `nativeCanvas.drawBitmap` has both). Production icons still go through this common path on
- * Android (ADR-0018); residual vs native oracle is accepted — **not** byte-identical for
+ * Android; residual vs native oracle is accepted — **not** byte-identical for
  * rotated non-uniform icons (historical → measurement).
  *
  * Scaling: Android native oracle pre-scales with `Bitmap.createScaledBitmap(..., filter=false)`
  * (nearest-neighbor). The commonMain path mirrors the *intent* — pre-scale via
- * `drawImage(dstSize = …, filterQuality = FilterQuality.None)` (ADR-0014 "icon filter=false") —
+ * `drawImage(dstSize = …, filterQuality = FilterQuality.None)` (icon filter=false) —
  * but is NOT asserted byte-identical to the native oracle for rotated non-uniform icons.
  *
  * Opacity: native oracle draws with `Paint.alpha = WaterMark.alpha` (0..255). commonMain takes
@@ -480,7 +480,7 @@ object WatermarkCellComposer {
  * min and would crash on a 0-size bitmap; this commonMain bootstrap coerces target/scaled dims to
  * ≥ 1 (documented delta — it only affects degenerate `scaleRatio→0` / 0-size inputs).
  *
- * Production (ADR-0018): Android preview/export use this via [AndroidCommonRaster] as well as
+ * Production: Android preview/export use this via [AndroidCommonRaster] as well as
  * Desktop/iOS. Byte-exact parity with native `buildIconShader` is **not** claimed (placement
  * note above). Unit coverage: `:shared:desktopTest` (`WatermarkIconCellRasterTest`).
  * Recycled-bitmap rejection is not observable in commonMain — input validity is the
@@ -721,7 +721,7 @@ object WatermarkCellComposer {
  *
  * Cell pixels are drawn with [alpha] (native oracle draws the shader paint with `WaterMark.alpha`;
  * the normalized `0f..1f` equivalent is passed here, default opaque). Tiles are clipped to the
- * background bounds by the surface. Production (ADR-0018): Android uses this via
+ * background bounds by the surface. Production: Android uses this via
  * [AndroidCommonRaster]; Desktop/iOS likewise. Native `WatermarkRenderer.compose` remains the
  * dual-path / golden oracle only — no legacy byte-parity claim.
  *

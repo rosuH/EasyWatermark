@@ -215,7 +215,7 @@ internal fun EditorPhoneScreen(
         // Cancel; the remove target would clear the real watermark while a template is typed).
         // Photo pan and zoom stay.
         watermarkGestures = dock.state.typing == null,
-        // ADR-0040-A5 with 0043-D7 (lead's ruling): the second tap on a selected text watermark types.
+        // With ADR-0043-D7 (lead's ruling): the second tap on a selected text watermark types.
         onEditText = { dock.enterTyping(EditorTypingKind.EditWatermark, waterMark.text) },
         onClear = {
             when {
@@ -374,7 +374,7 @@ internal fun EditorPhoneScreen(
                                     progressiveSlots,
                                     thumbnail,
                                     onImageSelected,
-                                    // A selected Single watermark takes the arrows on Pointer (ADR-0040-A3).
+                                    // A selected Single watermark takes the arrows on Pointer.
                                     keysEnabled = { !(pointer && stageSelection?.single == true) },
                                     remove = filmstripRemove?.takeIf { pointer && !exportOpen && imageList.size > 1 },
                                 )

@@ -12,7 +12,7 @@ import kotlin.test.fail
  * [IosAppServices] / `defaultIosAppServices()` owns one process-wide Session. Advertising
  * multi-scene support without a scene-scoped Session design is false capability declaration.
  *
- * See ADR-0020. An authorized future multi-window slice must deliberately replace this guard
+ * An authorized future multi-window slice must deliberately replace this guard
  * with real two-scene isolation tests — do not delete it just to re-enable
  * `UIApplicationSupportsMultipleScenes=true`.
  */
@@ -58,7 +58,7 @@ class IosSingleSceneManifestTest {
             true,
             requiresFullScreen,
             "Portrait-only iPad must set UIRequiresFullScreen=true. Do not add landscape " +
-                "orientations — CMP keeps the pre-rotation scene width (ADR-0026).",
+                "orientations — CMP keeps the pre-rotation scene width.",
         )
         val ipadOrientations = extractArrayStringsAfterKey(
             root,

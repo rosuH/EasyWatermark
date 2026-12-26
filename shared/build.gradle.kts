@@ -79,7 +79,7 @@ kotlin {
             // compose.material3 accessor (resolved material3:1.9.0 → foundation:1.9.1 skew).
             // See build/s4d359-foundation-skew.md.
             implementation("org.jetbrains.compose.material3:material3:1.12.0-alpha03")
-            // ADR-0028: Coil 3 Compose for product UI thumbs (no coil-network).
+            // Coil 3 Compose for product UI thumbs (no coil-network).
             // api so :app / desktop hosts can share ImageLoader / AsyncImage types if needed.
             api(libs.coil.kt.compose)
             // S4d-74: KMP DataStore Preferences.
@@ -87,7 +87,7 @@ kotlin {
             implementation(libs.datastore.preference)
             // S4d-92: production templates Room path in commonMain.
             implementation(libs.room.runtime)
-            // ADR-0017 Phase 0: multiplatform ViewModel for shared product session.
+            // Phase 0: multiplatform ViewModel for shared product session.
             // `api` so CMP hosts / (optional) Swift can see ViewModel types if needed; product UI is CMP-first.
             api(libs.lifecycle.viewmodel)
             // viewModelScope needs Main; coroutines-core already transitively available via DataStore/Room.
@@ -105,7 +105,7 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 // S4d-142: bundled SQLite driver for Desktop Room (must NOT reach :app).
                 implementation(libs.sqlite.bundled)
-                // ADR-0017: ViewModel.viewModelScope uses Dispatchers.Main.immediate — needs swing Main on JVM.
+                // ViewModel.viewModelScope uses Dispatchers.Main.immediate — needs swing Main on JVM.
                 implementation(libs.kotlin.coroutine.swing)
             }
         }
@@ -122,7 +122,7 @@ kotlin {
         }
         // S4d-2 / S4d-366: Desktop tests include Compose cell-raster suite (Skiko backend).
         // Sources live under src/skikoTest (not a KMP intermediate — avoids hierarchy-template ban).
-        // L1 Compose UI tests (ADR-0032): src/uiTest on desktopTest + iOS only — not Android host.
+        // L1 Compose UI tests: src/uiTest on desktopTest + iOS only — not Android host.
         val desktopTest by getting {
             kotlin.srcDir("src/skikoTest/kotlin")
             kotlin.srcDir("src/uiTest/kotlin")
@@ -185,8 +185,10 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
-// ADR-0019 amendment: locale folders that only exist per region need a fallback for other regions.
-// Weblate owns the folders on the left; the ones on the right are generated, never committed.
+// Locale folders that only exist per region need a fallback for other regions. Weblate owns the
+// folders on the left; the ones on the right are generated, never committed. Do not override the
+// locale at the app root instead: dates and numbers follow it, and on iOS it means writing
+// AppleLanguages, which replaces the user's per-app language.
 // Script folders matter because iOS and Android report zh-Hans-HK or zh-Hant-SG, where the script
 // must win over the region. `no` is what the JVM reports for nb on Windows.
 val composeResourcesWithFallbacks = tasks.register<GenerateLocaleFallbacksTask>("generateLocaleFallbacks") {

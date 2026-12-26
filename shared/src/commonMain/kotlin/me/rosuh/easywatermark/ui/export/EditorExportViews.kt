@@ -172,7 +172,7 @@ internal fun EditorExportSheet(binding: EditorExportBinding) {
 }
 
 /**
- * Export on inspector windows (ADR-0026-A6, ExportDesktop, ExportDesktopStates): the same content as
+ * Export on inspector windows (ExportDesktop, ExportDesktopStates): the same content as
  * an inspector page that takes the inspector over, no sheet. The shell's toggle (toolbar 导出) asks
  * the host through [onOpen] (its open path) and [EditorExportBinding.onDismiss].
  */
@@ -195,7 +195,7 @@ internal fun editorInspectorExportPage(binding: EditorExportBinding, onOpen: () 
 }
 
 /**
- * Keyboard focus across the export's moments (Desktop, ADR-0026-A6): 导出, 取消导出 and 重试失败
+ * Keyboard focus across the export's moments (Desktop): 导出, 取消导出 and 重试失败
  * leave the composition as soon as they have done their work, and focus that had been on one of
  * them is gone with it, so the page's Esc (cancel) and Tab stop reaching it. A button of those that
  * runs while it has focus arms the hand-off; the commit slot's first button of the next moment
@@ -470,7 +470,7 @@ private fun ExportThumbnail(panel: EditorExportPanel, item: EditorExportItem) {
     if (custom != null) {
         custom(item)
     } else {
-        // ADR-0028: the product thumb by source path, decoded off the main thread; the box has the
+        // The product thumb by source path, decoded off the main thread; the box has the
         // photo's own aspect, so the whole photo shows. Each change of the row's state is an
         // export that read the photo again: a thumb that could not load then (an unreadable source
         // that Retry failed now exports) loads again instead of staying blank.

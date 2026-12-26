@@ -18,7 +18,7 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarFile
 
 /**
  * The layout description both editor shells read (UI refresh phase 5; guide 04, Inspector,
- * EditorDesktop, EditorWide, EditorLandscape, EditorPhoneShort; ADR-0026 amendment as ruled:
+ * EditorDesktop, EditorWide, EditorLandscape, EditorPhoneShort; as ruled:
  * A1 off, A2 / A3 / A4 / A5 on), on real device and window sizes.
  */
 class EditorLayoutSpecTest {
@@ -76,7 +76,7 @@ class EditorLayoutSpecTest {
         assertFalse(editorLayoutSpec(1440f, 900f).inspectorCollapsible)
     }
 
-    /** ADR-0026-A1 is one constant: today Medium keeps the dock; signed, it gets the narrow, folding inspector. */
+    /** A1 is one constant: today Medium keeps the dock; signed, it gets the narrow, folding inspector. */
     @Test
     fun a1IsOneConstant() {
         val medium = EditorLayoutSpec.of(EditorLayoutClass.Medium, 700f)
@@ -125,7 +125,7 @@ class EditorLayoutSpecTest {
         assertEquals(EditorTool.Font, inspectorToolInView(emptyMap(), order, scroll = 0, viewport = 300, current = EditorTool.Font))
     }
 
-    /** ADR-0040-A3: 1% per press, ⇧ 10%; other keys are not the stage's. */
+    /** 1% per press, ⇧ 10%; other keys are not the stage's. */
     @Test
     fun arrowStep() {
         assertEquals(Offset(-0.01f, 0f), stageNudgeFor(Key.DirectionLeft, shift = false))
