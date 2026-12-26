@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- S-i18n-1: product UI catalog for Compose Multiplatform (Weblate path). -->
-<!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
-<resources>
+<!-- S-i18n-1: product UI catalog for Compose Multiplatform (Weblate path). --><!-- Agents: edit default values/strings.xml only; other locales via Weblate. --><resources>
     <string name="app_name">Easy WaterMark</string>
     <string name="action_pick">Escolher imagens</string>
     <string name="action_save">Salvar</string>
@@ -70,7 +68,7 @@
     <string name="pick_via_system">Usar o seletor do sistema</string>
     <string name="tips_input_text_can_not_be_empty">O conteúdo não pode estar vazio</string>
     <string name="dialog_title_template_edit">Editar modelo</string>
-    <string name="dialog_title_edit_watermark">\"Editar Marca D\'água\"</string>
+    <string name="dialog_title_edit_watermark">"Editar Marca D'água"</string>
     <string name="dialog_title_template_title">Lista de modelos</string>
     <string name="tips_list_empty">Parece bem vazio, né?</string>
     <string name="dialog_button_add_template">Adicionar</string>
@@ -89,7 +87,6 @@
     <string name="title_tile_mode">Modo tile</string>
     <string name="tile_mode_title_repeat">Repetir</string>
     <string name="tile_mode_title_decal">Único</string>
-
     <!-- Form inspector section headers (Expanded/Wide DEMO rhythm) -->
     <string name="inspector_section_mode">Modo</string>
     <string name="inspector_section_tile">Mosaico</string>
