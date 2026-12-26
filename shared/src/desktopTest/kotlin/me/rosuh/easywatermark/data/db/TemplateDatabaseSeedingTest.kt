@@ -60,7 +60,7 @@ class TemplateDatabaseSeedingTest {
 
             val first = templates.first()
             assertEquals(
-                "Only for someone to apply something\nNot vaild for other use",
+                "Only for someone to apply something\nNot valid for other use",
                 first.content,
                 "seeded template content matches the English seed asset"
             )
@@ -86,7 +86,7 @@ class TemplateDatabaseSeedingTest {
 
             val first = templates.first()
             assertNotEquals(
-                "Only for someone to apply something\nNot vaild for other use",
+                "Only for someone to apply something\nNot valid for other use",
                 first.content,
                 "Chinese seed content differs from the English seed asset"
             )

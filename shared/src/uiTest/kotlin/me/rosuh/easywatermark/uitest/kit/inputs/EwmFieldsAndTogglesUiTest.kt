@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -20,10 +21,12 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import kotlin.test.Test
@@ -35,6 +38,8 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmSwitch
 import me.rosuh.easywatermark.ui.kit.inputs.EwmTextField
 import me.rosuh.easywatermark.ui.kit.inputs.EwmTextFieldDisplay
 import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.MotionPolicy
+import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertClickFires
 import me.rosuh.easywatermark.uitest.kit.assertClickIgnored
 import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
@@ -71,6 +76,23 @@ class EwmFieldsAndTogglesUiTest {
         }) { theme ->
             onNodeWithTag("d").assertRole(Role.Button).assertMinimumTarget(theme.density).assertClickFires { opens }
         }
+    }
+
+    /** It opens the typing state, so it answers the finger as the buttons beside it do. */
+    @Test
+    fun textFieldDisplay_heldTouch_showsThePressedGround() = runKitTest(KitTheme.DarkTouch, motion = MotionPolicy.Off, content = {
+        EwmTextFieldDisplay("a", {}, "水印文字", Modifier.testTag("d").width(EwmTheme.size.inspectorS))
+    }) {
+        // The field's own ground, clear of the text at its start.
+        fun ground() = onNodeWithTag("d").captureToImage().toPixelMap().let { it[it.width / 2, it.height / 2] }
+        waitForIdle()
+        assertEquals(KitTheme.DarkTouch.colors.field, ground())
+        onNodeWithTag("d").performTouchInput { down(center) }
+        waitForIdle()
+        assertEquals(KitTheme.DarkTouch.colors.pressed, ground())
+        onNodeWithTag("d").performTouchInput { up() }
+        waitForIdle()
+        assertEquals(KitTheme.DarkTouch.colors.field, ground())
     }
 
     @Test

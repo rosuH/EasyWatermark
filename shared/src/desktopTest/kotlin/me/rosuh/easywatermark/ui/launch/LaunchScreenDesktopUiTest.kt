@@ -57,6 +57,7 @@ class LaunchScreenDesktopUiTest {
         dropTarget: Boolean = false,
         dragOver: Boolean = false,
         obscured: Boolean = false,
+        topBarTopInset: Dp = 0.dp,
         onPick: () -> Unit = {},
         onAbout: () -> Unit = {},
         chromeController: SystemChromeController = remember { SystemChromeController() },
@@ -71,6 +72,7 @@ class LaunchScreenDesktopUiTest {
                         dropTarget = dropTarget,
                         dragOver = dragOver,
                         obscured = obscured,
+                        topBarTopInset = topBarTopInset,
                     )
                 }
             }
@@ -125,6 +127,22 @@ class LaunchScreenDesktopUiTest {
         onNodeWithText("Drop images into the window").assertIsDisplayed()
         onNodeWithTag("launchPickImageButton", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithTag("launchAboutButton", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** macOS: About comes down to the window controls' line; the drop area stays in the window's middle. */
+    @Test
+    fun desktop_topBarInsetLowersAbout_andKeepsTheContentCentred() = runDesktopComposeUiTest(1280, 800) {
+        var inset by mutableStateOf(0.dp)
+        setContent { Host(1280.dp, 800.dp, density = EwmDensity.Pointer, dropTarget = true, topBarTopInset = inset) }
+        fun bounds(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        waitForIdle()
+        val about = bounds("launchAboutButton")
+        val pick = bounds("launchPickImageButton")
+        inset = 2.dp
+        waitForIdle()
+        val d = density.density
+        assertEquals(2f, (bounds("launchAboutButton").center.y - about.center.y) / d, 0.5f)
+        assertEquals(pick.center.y, bounds("launchPickImageButton").center.y, d, "still centred")
     }
 
     @Test

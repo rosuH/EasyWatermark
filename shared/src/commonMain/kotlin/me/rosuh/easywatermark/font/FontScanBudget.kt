@@ -14,7 +14,7 @@ class FontScanBudget(
         private set
     var truncated: Boolean = false
         private set
-    var truncateReason: String? = null
+    var truncateReason: FontImportStopReason? = null
         private set
     var cancelledOut: Boolean = false
         private set
@@ -33,7 +33,7 @@ class FontScanBudget(
         visited += 1
         if (visited > limits.maxVisits) {
             truncated = true
-            truncateReason = "Stopped after ${limits.maxVisits} directory entries"
+            truncateReason = FontImportStopReason.TooManyEntries
             return false
         }
         return true
@@ -43,7 +43,7 @@ class FontScanBudget(
         if (!canContinue()) return false
         if (collected.size >= limits.maxCandidates) {
             truncated = true
-            truncateReason = "Stopped after ${limits.maxCandidates} candidate files"
+            truncateReason = FontImportStopReason.TooManyFiles
             return false
         }
         collected += candidate
@@ -62,7 +62,7 @@ class FontScanBudget(
 data class FontEnumerationResult(
     val candidates: List<FontImportCandidate>,
     val truncated: Boolean = false,
-    val truncateReason: String? = null,
+    val truncateReason: FontImportStopReason? = null,
     val cancelled: Boolean = false,
     val visited: Int = 0,
 )

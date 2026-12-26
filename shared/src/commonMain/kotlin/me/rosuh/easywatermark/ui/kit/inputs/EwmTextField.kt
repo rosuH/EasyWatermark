@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -34,11 +35,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.ui.kit.foundation.EwmIndication
+import me.rosuh.easywatermark.ui.kit.foundation.EwmStateLayer
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmInteractionGuard
 import me.rosuh.easywatermark.ui.kit.foundation.ewmMinimumTarget
+import me.rosuh.easywatermark.ui.kit.foundation.rememberEwmIndication
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
@@ -207,9 +210,6 @@ fun EwmTextFieldDisplay(
     val shape = RoundedCornerShape(m.radius)
     val firstLine = value.lineSequence().firstOrNull().orEmpty()
     val more = value.contains('\n')
-    val hoverOnly = remember(shape, colors, enabled) {
-        EwmIndication(shape, if (enabled) colors.hover else Color.Unspecified, Color.Unspecified)
-    }
     Box(
         modifier
             .semantics { this.contentDescription = if (value.isEmpty()) contentDescription else "$contentDescription, $value" }
@@ -221,7 +221,8 @@ fun EwmTextFieldDisplay(
             .height(m.minHeight)
             .ewmFocusRing(source, shape)
             .background(colors.field, shape)
-            .indication(source, hoverOnly)
+            // A button, not the field itself: it answers the press as its neighbours do.
+            .indication(source, rememberEwmIndication(shape, if (enabled) EwmStateLayer.Neutral else EwmStateLayer.None))
             .padding(horizontal = m.padH),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -232,7 +233,8 @@ fun EwmTextFieldDisplay(
                 more -> "$firstLine…"
                 else -> firstLine
             },
-            Modifier.clearAndSetSemantics {},
+            // A line taller than the field (large font scales) overhangs it evenly, so the glyphs stay centred.
+            Modifier.clearAndSetSemantics {}.wrapContentHeight(unbounded = true),
             style = m.style,
             color = when {
                 !enabled -> colors.ink3

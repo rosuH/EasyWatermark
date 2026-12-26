@@ -17,7 +17,7 @@ object AccessibilitySemantics {
     }
 
     /**
-     * Gallery card: selected/unselected state + image name.
+     * Gallery card: selected/unselected state + image name (the state alone for a photo with no name).
      * [selectedPhrase] / [unselectedPhrase] are localized short states (e.g. "Selected").
      */
     fun galleryImageContentDescription(
@@ -26,9 +26,9 @@ object AccessibilitySemantics {
         selectedPhrase: String,
         unselectedPhrase: String,
     ): String {
-        val name = imageName.trim().ifEmpty { "image" }
+        val name = imageName.trim()
         val state = if (selected) selectedPhrase else unselectedPhrase
-        return "$state, $name"
+        return if (name.isEmpty()) state else "$state, $name"
     }
 
     /** Checkbox decoration CD — prefer localized [checkboxLabel] over hard-coded English. */

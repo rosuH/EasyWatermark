@@ -63,6 +63,14 @@ open class WatermarkSessionViewModel(
     private val _exportJobState: MutableStateFlow<ExportJobState> = MutableStateFlow(ExportJobState())
     val exportJobState: StateFlow<ExportJobState> = _exportJobState.asStateFlow()
 
+    private val _exportRun: MutableStateFlow<ExportRun?> = MutableStateFlow(null)
+
+    /**
+     * What the last export job drew with (null: none has read its config yet). Recorded by the job
+     * itself, so a commit that lands as the user presses Export is on the side the job used.
+     */
+    val exportRun: StateFlow<ExportRun?> = _exportRun.asStateFlow()
+
     var nextSelectedPos: Int = 0
 
     protected var exportPipeline: ExportPipelinePort? = exportPipeline
@@ -77,7 +85,8 @@ open class WatermarkSessionViewModel(
     private var exportJob: Job? = null
     /** Bumps on each [startExport] so a cancelled job's finally cannot clobber a newer run. */
     private var exportGeneration: Int = 0
-    private var hasSyncedInitialWatermark = false
+    /** The stored watermark as last collected (the launch state's may come from an EnterEditor caller). */
+    private var syncedWaterMark: WaterMark? = null
 
     /**
      * Test hook: runs after a DataStore emission is observed and **before** [sessionMutex]
@@ -90,13 +99,11 @@ open class WatermarkSessionViewModel(
             waterMarkRepo.waterMark.collect {
                 beforeWaterMarkSyncLock?.invoke()
                 sessionMutex.withLock {
+                    // The photos' job states stay as they are: iOS still saves a finished job's
+                    // outputs to Photos. [exportRun] tells its result is out of date, and the next
+                    // export writes every photo again.
                     val latest = waterMarkRepo.currentConfig()
-                    // First emission initializes Session config; it is not a user edit and
-                    // must not erase an in-flight export result.
-                    if (hasSyncedInitialWatermark) {
-                        resetJobStatus()
-                    }
-                    hasSyncedInitialWatermark = true
+                    syncedWaterMark = latest
                     publishLaunchWaterMark(latest)
                 }
             }
@@ -171,8 +178,22 @@ open class WatermarkSessionViewModel(
     private fun resolveExportImages(requested: List<ImageInfo>): List<ImageInfo> {
         if (requested.isEmpty()) return emptyList()
         val sessionList = _launchScreenUiStateFlow.value.selectedImageList
-        return requested.map { req ->
+        val resolved = requested.map { req ->
             sessionList.firstOrNull { it.uri == req.uri } ?: req
+        }
+        // The watermark changed or a photo was moved since the last job: none of its outputs counts as done.
+        val last = _exportRun.value
+        if (last != null && !last.matches(syncedWaterMark ?: last.waterMark, resolved)) requeueSuccesses(resolved)
+        return resolved
+    }
+
+    /** Photos an earlier job exported are exported again: what it drew is out of date. */
+    private fun requeueSuccesses(images: List<ImageInfo>) {
+        for (info in images) {
+            if (info.jobState is JobState.Success) {
+                info.jobState = JobState.Ready
+                info.result = null
+            }
         }
     }
 
@@ -358,8 +379,9 @@ open class WatermarkSessionViewModel(
                 if (generation == exportGeneration) setExportJobState(ExportJobState())
                 return@launch
             }
-            // D2 retry policy: preserve prior Success (no double-export); clear stuck Ing;
-            // re-queue Failure as Ready so retry can re-run failed items only.
+            // D2 retry policy: preserve prior Success (no double-export) while it was drawn with the
+            // same watermark and placements ([exportRun]); clear stuck Ing; re-queue Failure as
+            // Ready so retry can re-run failed items only.
             for (info in images) {
                 when (info.jobState) {
                     is JobState.Ing -> info.jobState = JobState.Ready
@@ -392,6 +414,12 @@ open class WatermarkSessionViewModel(
                 publishExportState(saving = true, finished = false)
                 val config = waterMarkRepo.waterMark.first()
                 val prefs = userConfigRepo.userPreferences.first()
+                ensureActive()
+                if (_exportRun.value?.let { it.waterMark != config } == true) {
+                    requeueSuccesses(images)
+                    successCount = 0
+                }
+                _exportRun.value = ExportRun(config, exportPlacements(images))
                 for (info in images) {
                     // Do not re-export items that already succeeded (retry-after-cancel).
                     if (info.jobState is JobState.Success) continue

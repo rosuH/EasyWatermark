@@ -3,26 +3,20 @@ package me.rosuh.easywatermark.font
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class FontImportFailureTextTest {
 
     @Test
-    fun content_tree_uri_is_omitted_from_visible_failure() {
-        val uri = "content://com.android.externalstorage.documents/tree/primary%3AFonts"
-        val failure = FontImportFailureText.fromProviderException("Could not query $uri")
+    fun source_failure_shows_the_localized_source_and_reason() {
+        val failure = FontImportFailureText.sourceFailure()
         assertEquals(FontImportFailureText.GENERIC_SOURCE, failure.fileName)
+        assertEquals(FontImportFailureReason.Unreadable, failure.reason)
         val line = FontImportFailureText.visibleLine(
             failure.fileName,
-            failure.reason,
+            localizedReason = "The file could not be read",
             localizedSource = "Import",
         )
-        val lower = line.lowercase()
-        assertFalse("content://" in lower, line)
-        assertFalse("primary%3a" in lower, line)
-        assertFalse(uri in line, line)
-        assertTrue(line.startsWith("Import:"), line)
-        assertTrue("Could not query" in line, line)
+        assertEquals("Import: The file could not be read", line)
     }
 
     @Test
@@ -31,5 +25,10 @@ class FontImportFailureTextTest {
         val line = FontImportFailureText.visibleLine(uri, "open failed", "Import")
         assertFalse("content://" in line.lowercase(), line)
         assertEquals("Import: open failed", line)
+    }
+
+    @Test
+    fun an_ordinary_file_name_is_kept() {
+        assertEquals("Bad.ttf: The file is empty", FontImportFailureText.visibleLine("Bad.ttf", "The file is empty", "Import"))
     }
 }

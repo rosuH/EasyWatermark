@@ -379,7 +379,12 @@ class DesktopImportExportSemanticsTest {
         assertFalse("exportAndAwait" in dropBody)
 
         assertTrue("DesktopSessionImport.commitImport" in text)
-        assertTrue("recovery.hasAnySuccess || lastSavedFile != null" in text, "reveal follows the last real save")
+        val reveal = text.substringAfter("val revealExportFolder: () -> Unit = {").substringBefore("val exportBinding")
+        assertTrue("exportedFile?.parentFile" in reveal, "reveal opens the folder of the run on show, not of an earlier export or Save As")
+        val export = text.substringAfter("val runBatchExport: () -> Unit = {").substringBefore("val revealExportFolder")
+        assertTrue(export.indexOf("exportedFile = null") in 0 until export.indexOf("scope.launch"), "a new run forgets the last output")
+        assertTrue("exportedFile = lastExportedFile(exportItems)" in export)
+        assertTrue(Regex("""EditorExportAction\(\s*exportedFile != null,""").containsMatchIn(text), "offered only for an output of the run")
         assertTrue("desktop_ready_status" in text)
         assertTrue("desktop_drop_busy" in text)
         assertTrue("desktop_importing" in text)

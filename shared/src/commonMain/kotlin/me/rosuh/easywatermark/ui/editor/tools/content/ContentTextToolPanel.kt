@@ -4,15 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
-import me.rosuh.easywatermark.data.model.entity.Template
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.dialog_title_template_title
 import me.rosuh.easywatermark.shared.generated.resources.editor_templates_group
@@ -40,9 +35,9 @@ import org.jetbrains.compose.resources.stringResource
  * template list; then the saved templates as chips, scrolling sideways to the window edges, the one
  * equal to the watermark text selected.
  *
- * A chip asks before it replaces the text ([UseTemplateDialog], lead's ruling on 0046-D8). With no
- * template saved the chip row offers 「添加」 instead of standing empty: it types a new template
- * pre-filled with the watermark text, as the list's + does.
+ * A chip replaces the text at once (ADR-0046-D8). With no template saved the chip row offers 「添加」
+ * instead of standing empty: it types a new template pre-filled with the watermark text, as the
+ * list's + does.
  */
 object ContentTextToolPanel : EditorToolPanel {
     @Composable
@@ -84,14 +79,13 @@ private fun TemplateChipsRow(context: EditorToolPanelContext) {
     val templates = context.templates
     val text = context.waterMark.text
     val gutter = LocalEwmDensity.current.gutter
-    var confirm by remember { mutableStateOf<Template?>(null) }
     EwmDockRow {
         EwmChoiceChips(
             items = templates.map { EwmChoiceChip(it.id, it.content.orEmpty()) },
             selected = templates.firstOrNull { it.content == text }?.id,
             onSelect = { id ->
-                // The chosen chip is the text already: nothing to replace, nothing to ask.
-                templates.firstOrNull { it.id == id }?.takeIf { it.content != text }?.let { confirm = it }
+                // The chosen chip is the text already: nothing to replace.
+                templates.firstOrNull { it.id == id }?.takeIf { it.content != text }?.let(context.events.onUseTemplate)
             },
             contentDescription = stringResource(Res.string.editor_templates_group),
             modifier = Modifier
@@ -106,11 +100,10 @@ private fun TemplateChipsRow(context: EditorToolPanelContext) {
             // ChoiceChips "通到窗口边": the first chip stays on the gutter, the rest run to the edge.
             contentPadding = PaddingValues(start = gutter),
             itemTestTag = { EditorTestTags.panelControl(EditorTool.Content, "template-$it") },
-            // A pick asks first: arrows only move focus, Enter / Space pick (one dialog, not one per key).
+            // A pick replaces the text: arrows only move focus, Enter / Space pick.
             selectOnFocus = false,
         )
     }
-    UseTemplateDialog(confirm, onDismiss = { confirm = null }, onUse = context.events.onUseTemplate)
 }
 
 /** Widens the row by the panel's side gutter on both sides (the dock panel pads its rows by it). */
