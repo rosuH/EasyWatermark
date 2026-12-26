@@ -478,7 +478,7 @@ class Runner:
     def __init__(self, guest, env, out):
         self.g, self.env, self.out = guest, env, Path(out)
         self.grant, self.pid, self.last, self.t0 = True, None, time.time(), time.time()
-        self.depth = 0
+        self.depth, self.granted = 0, 0  # granted: alerts answered here
         self.rest, self.restless = None, False  # the last image of the screen; it did not come to rest since the last action
 
     def log(self, text):
@@ -491,6 +491,7 @@ class Runner:
         # that is being disposed (AccessibilityElement.isAlive, compose-multiplatform issue 5543).
         if not self.restless:
             self.settle(READ_REST, READ_REST + 1, self.rest)
+        begin = time.time()
         try:
             nested = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000)
         except FlowError as e:
@@ -499,6 +500,8 @@ class Runner:
             self.settle()  # the app has gone, or something came up over it: the next read says which
             nested = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000)
         t = Tree(nested, self.g.rpc("ui.tree", max_elements=2000))
+        if time.time() - begin > 3:
+            self.log(f"slow: reading the element tree took {time.time() - begin:.1f} s")
         if t.app != self.env["APP_ID"]:
             raise FlowError(f"{self.env['APP_ID']} is not in front: {t.app}")
         if self.pid and t.pid != self.pid:
@@ -517,6 +520,7 @@ class Runner:
                 return None
             self.log(f"grant photo access: {a.allow['text']!r} on {a.title!r}")
             self.g.rpc("input.tap", x=a.allow["x"], y=a.allow["y"])
+            self.granted += 1
             self.settle()
             return None
         return a
@@ -562,8 +566,9 @@ class Runner:
 
     def wait(self, sel, seconds):
         """The element, or None after `seconds`. A system alert is looked for when the tree has no match: at once for a
-        text selector, after a second for any other."""
-        begin, checked = time.time(), 0.0
+        text selector, after a second for any other. The time starts again, once, when an alert was granted here: under
+        Maestro there is none, and what the flow waits for only starts to load after it."""
+        begin, checked, granted = time.time(), 0.0, self.granted
         while True:
             hit, _ = self.look(sel)
             if hit:
@@ -574,6 +579,8 @@ class Runner:
                 hit = a and a.find(sel)
                 if hit:
                     return hit
+                if granted is not None and self.granted > granted:
+                    begin, granted = time.time(), None
             if time.time() >= begin + seconds:
                 return None
             time.sleep(POLL)

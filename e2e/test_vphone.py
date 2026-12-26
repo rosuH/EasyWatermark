@@ -311,6 +311,24 @@ class AlertTest(GuestCase):
         self.run_flow(self.LAUNCH + "- extendedWaitUntil:\n    visible:\n      id: next\n    timeout: 9000\n")
         self.assertEqual(self.taps(), [(196, 655)])
 
+    def test_the_time_of_a_wait_starts_again_after_a_grant(self):
+        self.up(READ_ALERT)
+        close = self.g.tap
+
+        def tap(x, y):
+            close(x, y)
+            self.g.elements = []
+            threading.Timer(3, lambda: setattr(self.g, "elements", [el("next")])).start()
+        self.g.tap = tap
+        self.run_flow(self.LAUNCH + "- extendedWaitUntil:\n    visible:\n      id: next\n    timeout: 3000\n")
+
+    def test_an_alert_that_stays_up_does_not_wait_for_ever(self):
+        self.up(READ_ALERT)
+        self.g.tap = lambda x, y: None
+        begin = time.time()
+        self.fails(self.LAUNCH + "- extendedWaitUntil:\n    visible:\n      id: next\n    timeout: 2000\n", "no element")
+        self.assertLess(time.time() - begin, 25)
+
     def test_with_permissions_unset_only_the_flow_answers(self):
         self.up(ADD_ALERT)
         self.fails(self.UNSET + "- extendedWaitUntil:\n    visible:\n      id: next\n    timeout: 2500\n", "no element")
