@@ -39,7 +39,7 @@ import kotlin.math.abs
  *    [TextPaint]-derived style ([toWatermarkTextStyle]).
  *
  * Why on-device, not JVM: Robolectric NATIVE renders emoji/rotated text BLANK and its CJK metrics
- * differ from a device (ADR-0010 / `WatermarkCellGoldenTest`), so a JVM run cannot be the text raster
+ * differ from a device (`WatermarkCellGoldenTest`), so a JVM run cannot be the text raster
  * oracle. This MUST run instrumented.
  *
  * Scope (S4d-9 accepted plan): this is a MEASUREMENT slice, NOT a renderer swap. It touches no

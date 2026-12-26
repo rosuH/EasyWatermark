@@ -31,7 +31,7 @@ import java.io.ByteArrayOutputStream
  *
  * Runs the SAME first corpus through the SAME real [WatermarkRenderer.compose] seam (REPEAT tile /
  * CLAMP decal) on a real device, where emoji + CJK + rotation rasterize with the device's actual
- * fonts/Skia — the values Robolectric NATIVE cannot be trusted to reproduce (ADR-0010 two-tier
+ * fonts/Skia — the values Robolectric NATIVE cannot be trusted to reproduce (two-tier
  * golden; CJK metrics are device-pinned).
  *
  * Two assertion tiers:
@@ -40,7 +40,7 @@ import java.io.ByteArrayOutputStream
  *  - [export_corpus_matches_device_pinned_baseline] (S4b) asserts the exact cell dims + cell/CLAMP
  *    FNV, but ONLY when the running device fingerprint (`MODEL/SDK`) matches a captured entry in
  *    [baselinesByDevice]; on any other device it logs the captured signature for a human to pin
- *    (so it never spuriously fails under the any-available-device policy, ADR-0014 device note).
+ *    (so it never spuriously fails under the any-available-device policy).
  *
  * Pinned device(s): `sdk_gphone64_arm64/36` — emulator-5554 / Pixel_9_Pro_XL (AVD) / Android 16 /
  * API 36, the S3b acceptance target, captured 2026-06-16 through the real `compose` seam. The

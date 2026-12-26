@@ -890,7 +890,7 @@ edges:
       - layer: L0
         ref: EditorLayoutClassTest.fixtures_requiredBreakpoints
       - layer: L0
-        ref: EditorLayoutClassTest.thresholds_widthPrimary_adr0026
+        ref: EditorLayoutClassTest.thresholds_widthPrimary
       - layer: L0
         ref: EditorLayoutClassTest.ipadPortraitWidths_reachDualPane
       - layer: L0

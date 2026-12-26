@@ -36,7 +36,7 @@ internal data class PhotoKitRequestTiming(
 )
 
 /**
- * Library-derivative producer (ADR-0029 P2). Offline only.
+ * Library-derivative producer. Offline only.
  *
  * Production editor does not call this. Bench (`-ewmPhotoKitFastPath`) may.
  */

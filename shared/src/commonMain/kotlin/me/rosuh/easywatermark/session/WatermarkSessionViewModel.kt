@@ -31,7 +31,7 @@ import me.rosuh.easywatermark.ui.LaunchScreenState
 import me.rosuh.easywatermark.ui.UiState
 
 /**
- * Shared product session host (ADR-0017).
+ * Shared product session host.
  *
  * Offset→export (narrow, KMP-safe) — E1:
  * - [applyOffset] is the **sole** offset entry: pure Session CAS on list+cur (same identity).

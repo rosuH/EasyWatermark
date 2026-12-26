@@ -111,7 +111,7 @@ class DesktopAboutTitleBarChromeTest {
             licencesCall.contains("topBarStartInset = macBand.toolbarStart"),
             "the licences page over About keeps the same toolbar position",
         )
-        // The window chrome no longer changes per route (no photo theme, ADR-0027-A1); the
+        // The window chrome no longer changes per route (no photo theme); the
         // constant `stage` fill is pinned by NativeLaunchFillTest.
     }
 

@@ -138,7 +138,7 @@ class IosWatermarkFontAccess(
         // A system family is one list entry, but it may have several real faces (Galvji: Regular and
         // Bold; Georgia: all four). Offer every face it has and let the text pipeline reach each one
         // by weight and slant through the system font manager. Only real faces: Compose Native does
-        // not synthesize bold or italic, so a style without its face is not offered (ADR-0035).
+        // not synthesize bold or italic, so a style without its face is not offered.
         val faces = systemFaces(mgr, ref.key)
         if (faces.size > 1) {
             typeface.close()

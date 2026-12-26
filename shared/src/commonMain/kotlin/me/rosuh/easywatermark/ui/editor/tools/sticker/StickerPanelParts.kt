@@ -70,7 +70,7 @@ internal fun stickerGridLabels(): EwmStickerGridLabels {
 }
 
 /**
- * A user sticker's art as a painter, through the product Coil path (ADR-0028) with the same
+ * A user sticker's art as a painter, through the product Coil path with the same
  * request and memory-cache key as `ProductAsyncImage`, so the old surfaces and these tiles share
  * one decoded thumb, and with its fade in.
  */

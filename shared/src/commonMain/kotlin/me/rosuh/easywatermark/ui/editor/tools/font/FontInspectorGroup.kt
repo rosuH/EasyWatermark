@@ -48,7 +48,7 @@ import org.jetbrains.compose.resources.stringResource
  * sharing one row where both fit at their natural width and stacked where they do not
  * ([FontStyleRow]). The same controls, writes and tags as the dock panel ([FontToolPanel]).
  *
- * The font list (ADR-0035-A1/A2): on Pointer a Popover anchored to the trigger, drawn here while
+ * The font list: on Pointer a Popover anchored to the trigger, drawn here while
  * the dock is expanded into [EditorDockList.Fonts] (search focused on open, Esc clears the search
  * and then closes, a press outside or on the trigger closes, a pick keeps it open); on Touch the
  * shell's drill-in page built from [FontLibraryPanel].

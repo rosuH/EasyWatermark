@@ -66,7 +66,7 @@ import me.rosuh.easywatermark.uitest.kit.KitTheme
 /**
  * The inspector's Font and Color groups in the real five-group inspector (UI refresh 5B;
  * EditorDesktopFonts, EditorDesktopColor, EditorTablet, Inspector, FontRow, Popover, ColorSwatches,
- * ColorPicker, ValueField; ADR-0035-A1/A2, ADR-0026-A8): every control writes the dock panel's
+ * ColorPicker, ValueField): every control writes the dock panel's
  * change with the dock panel's tags; the pointer font list is a Popover on the trigger (search
  * focused, Esc clears then closes, a pick keeps it open, the trigger closes it, arrows pick), the
  * touch one the shell's drill-in page; the colour row wraps where it does not fit and its chip opens

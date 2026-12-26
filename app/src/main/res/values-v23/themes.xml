@@ -1,7 +1,7 @@
 <resources>
 
     <!-- Starting window on API 23–30: the status bar is the launch fill with icons that read on it
-         (ADR-0032-A1); once Compose draws, ActivitySystemBars styles the bars per screen. -->
+         once Compose draws, ActivitySystemBars styles the bars per screen. -->
     <style name="Theme.MyApp" parent="Theme.BaseTheme">
         <item name="android:statusBarColor">@color/splash_screen_background</item>
         <item name="android:windowLightStatusBar">@bool/launch_light_status_bar</item>

@@ -26,7 +26,7 @@ import coil3.size.Scale
 import me.rosuh.easywatermark.data.model.MediaRef
 
 /**
- * Product UI thumb via Coil singleton + [ProductThumb] (ADR-0028).
+ * Product UI thumb via Coil singleton + [ProductThumb].
  * Never pass bare content Uri — always [ProductThumb] / [MediaRef].
  *
  * A load that ends in Error (its retries spent) stays blank for as long as the ref is the same:

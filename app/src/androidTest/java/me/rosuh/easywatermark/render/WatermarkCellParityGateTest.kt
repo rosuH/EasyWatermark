@@ -26,9 +26,9 @@ import kotlin.math.max
  * exact signed absolute baseline (no tolerance widening; every row logged `PARITYGATE|…`).
  *
  * ACCEPTED (S3b) — the CJK baselines encode "Option 1" (Compose CJK line-height accepted as the
- * renderer baseline), promoted from candidate per the accepted D1 sign-off (ADR-0014/ADR-0004).
+ * renderer baseline), promoted from candidate per the accepted D1 sign-off.
  *
- * PLATFORM-PINNED (ADR-0010): the CJK absolute baselines below are a same-platform device baseline. Under
+ * PLATFORM-PINNED: the CJK absolute baselines below are a same-platform device baseline. Under
  * the updated device policy (2026-06-14: any available adb target is acceptable, do not require a
  * specific serial) they were re-pinned to the **acceptance target used for S3b verification:
  * emulator-5554 / AVD Pixel_9_Pro_XL / Android 16 / API 36** (model `sdk_gphone64_arm64`). Robolectric

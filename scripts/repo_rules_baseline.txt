@@ -1,0 +1,18 @@
+# Pre-existing repo-rule violations (scripts/check_repo_rules.py). Shrink only.
+# Format: <rule-id> <path>:<sha1(line content)[:12]>  # note
+# i18n-dual-write: 18 shared default-EN keys not yet dual-written to app/src/main/res/values/strings.xml
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:378ee02950ef  # shared/src/commonMain/composeResources/values/strings.xml:181 string:about_follow_wallpaper
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:2bd88127821e  # shared/src/commonMain/composeResources/values/strings.xml:182 string:about_follow_photo
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:25a740bc1e4c  # shared/src/commonMain/composeResources/values/strings.xml:184 string:about_force_dynamic_color
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:117ebe10a655  # shared/src/commonMain/composeResources/values/strings.xml:185 string:about_show_bounds
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:53219d8bde99  # shared/src/commonMain/composeResources/values/strings.xml:198 string:tips_no_image_selected
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:3054f7127332  # shared/src/commonMain/composeResources/values/strings.xml:200 string:cd_navigate_up
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:8a103e5b49bd  # shared/src/commonMain/composeResources/values/strings.xml:201 string:cd_add_more_images
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:56ac3f65e7c3  # shared/src/commonMain/composeResources/values/strings.xml:202 string:cd_save
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:c068f02c2b48  # shared/src/commonMain/composeResources/values/strings.xml:203 string:cd_back
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:f32e9f335de9  # shared/src/commonMain/composeResources/values/strings.xml:208 string:template_edit
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:bb74c0293c0f  # shared/src/commonMain/composeResources/values/strings.xml:209 string:template_delete
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:7c2711060075  # shared/src/commonMain/composeResources/values/strings.xml:210 string:tips_images_selected
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:c451238d368f  # shared/src/commonMain/composeResources/values/strings.xml:211 string:color_custom
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:2e96cb786e3e  # shared/src/commonMain/composeResources/values/strings.xml:212 string:color_apply_custom
+i18n-dual-write shared/src/commonMain/composeResources/values/strings.xml:1e67e494c529  # shared/src/commonMain/composeResources/values/strings.xml:215 string:cmp_spike_hello

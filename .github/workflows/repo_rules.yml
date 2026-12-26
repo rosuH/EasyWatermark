@@ -1,0 +1,36 @@
+name: Repo Rules
+
+# Static repository rules (scripts/check_repo_rules.py) that replace prose in AGENTS.md.
+# Stdlib Python only, no Gradle. Runs on every PR, including docs-only ones, because
+# several rules cover markdown, agent-prose regrowth and CI config.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repo-rules:
+    name: Repo rules (static, no Gradle)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check repo rules
+        run: python3 scripts/check_repo_rules.py
+
+      - name: Self-test repo rules checker
+        run: python3 scripts/test_check_repo_rules.py

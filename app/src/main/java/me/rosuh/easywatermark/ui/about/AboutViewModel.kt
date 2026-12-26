@@ -29,7 +29,7 @@ class AboutViewModel(
         }
     }
 
-    /** ADR-0027: follow the system wallpaper accent (Android 12+). */
+    /** Follow the system wallpaper accent (Android 12+). */
     fun toggleFollowWallpaper(enable: Boolean) {
         dynamicColorCapability.setFollowWallpaper(enable)
     }

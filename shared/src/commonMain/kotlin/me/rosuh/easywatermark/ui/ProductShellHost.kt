@@ -66,7 +66,7 @@ internal val LocalAboutBackArmed = staticCompositionLocalOf { true }
  * going forward the arriving page fades in from `space-48` on the end side while the leaving page
  * fades out moving `space-48` towards the start, both `dur-view`; back mirrors it. Launch → Editor,
  * → About and About → Open source licences are forward. Reduced: fades only; Off: instant. No
- * LaunchView springs (ADR-0023).
+ * LaunchView springs.
  *
  * About is an **overlay** on the live Launch/Editor tree (Activity-stack semantics).
  * [AnimatedContent] must not dispose the under screen or About→Launch remounts
@@ -111,7 +111,7 @@ fun ProductShellHost(
     // Page grounds, written by each page's screen theme in its apply phase and read only while
     // drawing, so a report never recomposes the shell.
     val grounds = remember { mutableStateMapOf<ProductShellNav.Route, Color>() }
-    // Cold launch (ADR-0032, guide 05): iOS and Desktop fade the first Launch in from 0.97 over
+    // Cold launch (guide 05): iOS and Desktop fade the first Launch in from 0.97 over
     // dur-view; the scale is travel, so Reduced keeps the fade alone (ADR-0044-D2).
     val playColdLaunch = remember { ColdLaunchReveal.observeFirstBase(baseRoute) }
     val motion = EwmTheme.motion
@@ -368,8 +368,8 @@ fun ProductShellHost(
  * A page covered by another (Launch or the editor under About, About under Open source licences)
  * stays composed and drawn, but leaves the accessibility tree and keyboard focus traversal while
  * [covered]; it comes back the moment the cover starts to leave. Toggling only changes this
- * node's modifiers, so the page underneath is never remounted (docs/CONTEXT.md "Product shell
- * About overlay"). Pair it with [CoverInputBlocker] for pointers.
+ * node's modifiers, so the page underneath is never remounted. Pair it with [CoverInputBlocker]
+ * for pointers.
  */
 private fun Modifier.ewmCovered(covered: Boolean): Modifier =
     if (covered) {

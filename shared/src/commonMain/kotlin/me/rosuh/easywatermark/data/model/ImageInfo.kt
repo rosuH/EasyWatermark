@@ -1,7 +1,7 @@
 package me.rosuh.easywatermark.data.model
 
 data class ImageInfo(
-    // platform-neutral image identity (ADR-0007). Android `Uri` is converted at the edges
+    // platform-neutral image identity. Android `Uri` is converted at the edges
     // (picker/share-in/gallery construction, decode/Coil/save) via `MediaRefExt`.
     val uri: MediaRef,
     var width: Int = 1,

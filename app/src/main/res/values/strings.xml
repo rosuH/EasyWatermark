@@ -19,7 +19,7 @@
     <string name="tips_confirm_dialog">Confirm</string>
     <string name="tips_cancel_dialog">Cancel</string>
     <string name="tips_error">Error</string>
-    <!-- ADR-0022: pre-compress dialog removed; EN stubs keep default rows for translated locales. -->
+    <!-- Pre-compress dialog removed; EN stubs keep default rows for translated locales. -->
     <string name="tips_need_compress_img">Insufficient storage or the image is too large</string>
     <string name="tips_compressing">Compressing…</string>
     <string name="tips_compress_images">Compress picture</string>
@@ -50,7 +50,7 @@
     <!-- ADR-0046-D5: Desktop Windows / Linux menu that holds About. -->
     <string name="desktop_menu_help">Help</string>
     <string name="error_not_img">Please select an image</string>
-    <string name="error_file_not_found">The image couldn\'t be opened or was not selected</string>
+    <string name="error_file_not_found">The image couldn’t be opened or was not selected</string>
     <string name="dialog_export_to_gallery">Export to the album</string>
     <string name="share">Share</string>
     <string name="desktop_save_as">Save as…</string>
@@ -89,7 +89,7 @@
     <!-- Android 14+ partial photo access (dual-write with composeResources). -->
     <string name="tips_gallery_partial_access">Only photos you allowed are shown.</string>
     <string name="tips_gallery_partial_access_settings">Settings</string>
-    <!-- ADR-0029 P5: iOS Library Read upsell. Dual-write EN; qualitative only. -->
+    <!-- iOS Library Read upsell. Dual-write EN; qualitative only. -->
     <string name="tips_ios_library_read_upsell_title">Faster previews</string>
     <string name="tips_ios_library_read_upsell_limited">Allow access to all photos for a quicker first preview. You can still pick, edit, and export.</string>
     <string name="tips_ios_library_read_upsell_denied">Allow access to all photos in Settings for a quicker first preview. You can still pick, edit, and export.</string>
@@ -98,7 +98,7 @@
     <string name="tips_ios_library_read_upsell_dismiss">Not now</string>
     <string name="tips_ios_library_read_upsell_continue">Choose images anyway</string>
     <string name="open_source_desc_about_lib" translatable="false">Coil is a fast, lightweight, and modern image loading library for Android and Compose Multiplatform, built with Kotlin Coroutines and Okio.</string>
-    <string name="open_source_desc_material_components" translatable="false">Material Components for Android (MDC-Android) help developers execute Material Design. Developed by a core team of engineers and UX designers at Google, these components enable a reliable development workflow to build beautiful and functional Android apps.Material Components for Android is a drop-in replacement for Android\'s Design Support Library.</string>
+    <string name="open_source_desc_material_components" translatable="false">Material Components for Android (MDC-Android) help developers execute Material Design. Developed by a core team of engineers and UX designers at Google, these components enable a reliable development workflow to build beautiful and functional Android apps.Material Components for Android is a drop-in replacement for Android’s Design Support Library.</string>
     <string name="email_subject" translatable="false">[EasyWaterMark] Crash info</string>
     <string name="open_source_desc_phosphor_icons" translatable="false">Phosphor Icons is a flexible icon family for interfaces, diagrams, and presentations. EasyWatermark vendors selected Regular-weight glyphs (MIT License, Copyright (c) 2023 Phosphor Icons) as Compose Multiplatform vector resources. Full notice: THIRD_PARTY_NOTICES.md.</string>
     <!--    -->
@@ -350,7 +350,7 @@
     <string name="sticker_label_user">My sticker %1$d</string>
     <!-- ui-refresh phase 4-Z (Z1): the stage notice after a font pick reset the style; %1$s is the style applied (text_typeface_*). -->
     <string name="font_style_reset_to">This font does not support the previous style. Style was set to %1$s.</string>
-    <!-- ui-refresh phase 5-0: the editor stage's selected Single watermark for screen readers (ADR-0040-A4, guide 11). -->
+    <!-- ui-refresh phase 5-0: the editor stage's selected Single watermark for screen readers (guide 11). -->
     <string name="editor_watermark_selected">Watermark, selected</string>
     <string name="editor_watermark_move_up">Move up</string>
     <string name="editor_watermark_move_down">Move down</string>

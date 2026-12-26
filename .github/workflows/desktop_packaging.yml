@@ -1,6 +1,6 @@
 name: Desktop packaging
 
-# CI-P3: unsigned / test-only Desktop installers. NOT a PR required check (ADR-0031):
+# CI-P3: unsigned / test-only Desktop installers. NOT a PR required check:
 # PR merge gate is pr_pre_check.yml (compile/test) only, matching peer projects.
 # Layers:
 #   - push master (native on.push.paths): merge-SHA qualification
@@ -12,7 +12,7 @@ name: Desktop packaging
 #   ubuntu-latest → DEB, windows-latest → MSI, macos-latest (ARM64) → DMG
 # Honesty:
 # - Artifacts are UNSIGNED; not notarized/Authenticode. CREATE still attaches them
-#   to the GitHub Release with *-UNSIGNED names (ADR-0034).
+#   to the GitHub Release with *-UNSIGNED names.
 # - packageDistributionForCurrentOS is a current-host aggregate, not a cross-builder.
 # - macOS lane proves Apple Silicon only (macos-latest = arm64); no Intel claim.
 # - Cross-OS green is pending real GitHub-hosted runner execution after coordinator push.
@@ -43,7 +43,7 @@ on:
     branches:
       - master
     # Native path filter is safe here because this workflow is NOT a PR required
-    # check (ADR-0031); a filtered-out push simply doesn't start the workflow.
+    # check; a filtered-out push simply doesn't start the workflow.
     paths:
       - 'desktopApp/**'
       - 'shared/**'
