@@ -14,10 +14,15 @@ as scripts/verify.sh's journey():
 It does not build the app; the current build is the newest artifact verify would install
 (app/build/outputs/apk/debug, build/verify/ios-derived), and must already be on the device for L2.
 Use it to prove a new journey stable (3 passes in a row) without running the whole gate.
+On one of the gate's own devices it first takes that device's lock, like a gate run (Devices in verify.py).
 Logs: build/verify/logs/local-<id>-<platform>-<n>.log. Prints one line per attempt; exit 1 if any failed.
 """
 import glob, json, os, subprocess, sys, time
 from pathlib import Path
+
+sys.dont_write_bytecode = True  # no __pycache__ in e2e/
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # python3 -I does not add the script dir
+from verify_lib import AVD_PORT, lock_device, own_sims, sim_devices, unwind  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / "build/verify/logs"
@@ -98,6 +103,11 @@ def main():
         sys.exit(f"{jid} does not run on {plat}")
     if j.get("kind"):
         sys.exit(f"{jid} is a {j['kind']} entry, not a Maestro journey: run its test directly (see e2e/README.md)")
+    cleanups = []
+    if dev == f"emulator-{AVD_PORT}" if plat == "android" else dev in own_sims(sim_devices()):
+        why = lock_device(plat, cleanups, [])
+        if why:
+            sys.exit(f"{jid}@{plat}: not run: {why}")
     LOGS.mkdir(parents=True, exist_ok=True)
     bad = 0
     for n in range(1, times + 1):
@@ -107,6 +117,7 @@ def main():
         bad += bool(why)
         print(f"{jid}@{plat} run {n}/{times}: {'FAIL at ' + why if why else 'pass'} "
               f"{time.time() - t:.1f}s  {log.relative_to(ROOT)}", flush=True)
+    unwind(cleanups)
     return 1 if bad else 0
 
 

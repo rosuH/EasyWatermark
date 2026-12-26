@@ -10,7 +10,7 @@ description: >
 
 # verify
 
-Name this skill when used. Decision records: `docs/adr/0048-verify-gate-replaces-testmap-confirm.md`, and `docs/adr/0049-droidsim-fast-android-device.md` for droidsim.
+Name this skill when used. Decision records: `docs/adr/0048-verify-gate-replaces-testmap-confirm.md` (D9 for concurrent runs) and `docs/adr/0049-droidsim-fast-android-device.md` for droidsim.
 
 ## Run it
 
@@ -25,13 +25,14 @@ scripts/verify.sh --status        # is the current tree already verified? (no bu
 - The report is `build/verify/latest.md` (and `latest.json`); each run keeps its own folder under `build/verify/runs/`.
 - Useful flags: `--platform android,ios,desktop`, `--skip-device`, `--skip-build`, `--rerun` (force Gradle tests to execute), `--base <ref>`.
 - When other Gradle work may be running, set `VERIFY_GRADLE_LOCK=<file>` so builds queue instead of overlapping. Keep to one Gradle build at a time (`AGENTS.md`, Machines).
+- Runs from other worktrees share the gate's devices, so a run may wait. It prints which run holds the device and for how long it has waited. Let it wait; do not stop the other run and do not delete the lock file. After `VERIFY_DEVICE_WAIT` seconds (default 3600) the affected checks are `UNCOVERED`: report that and run the gate again later. To drive a gate device by hand, take its lock first (`e2e/README.md`, "Several runs at once").
 - The gate boots and shuts down its own devices. Do not pass `--reuse-device` unless the owner asked: it clears the app's data on that device.
 - Entries with `"device": "droidsim"` run on droidsim (`android apksim`) when its pack is installed. The gate never installs or updates it. Without it they run on the emulator, or are `UNCOVERED` in `quick`; the report line `droidsim unavailable:` gives the reason. Report that line.
 
 What runs it without anyone asking:
 
 - **Claude Code Stop hook** (`.claude/settings.json` → `scripts/verify-stop-hook.sh`): an agent cannot end its turn while product files differ from the last verified tree. It runs no builds; it only reads `--status`, and blocks once per stop.
-- **Pre-push hook** (`scripts/hooks/pre-push`), opt-in per clone with `git config core.hooksPath scripts/hooks`: an unverified tree runs the quick tier (droidsim checks included); `FAIL` blocks the push.
+- **Pre-push hook** (`scripts/hooks/pre-push`), opt-in per clone with `git config core.hooksPath scripts/hooks`: an unverified tree runs the quick tier (droidsim checks included); `FAIL` blocks the push. It waits when another run holds droidsim.
 - **Nightly workflow** (`.github/workflows/verify-nightly.yml`): release tier on `master`.
 
 ## Read the verdict
