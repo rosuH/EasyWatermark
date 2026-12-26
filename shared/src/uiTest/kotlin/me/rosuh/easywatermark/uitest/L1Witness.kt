@@ -13,7 +13,8 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image as SkiaImage
 
 /**
- * Evidence-only L1 frame dump (ADR-0010 / ADR-0032). No byte or hash assertions.
+ * Evidence-only L1 frame dump for a person to look at (ADR-0010). No byte or hash assertions; the
+ * Roborazzi goldens in `desktopTest` are the screenshot checks.
  *
  * File write uses okio so the same helper compiles on desktop and iOS. Desktop
  * `desktopTest` cwd is typically `shared/`; iOS simulator may not be able to
@@ -25,11 +26,8 @@ internal fun ComposeUiTest.captureL1Witness(
     testName: String,
     tag: String = "sharedComposeEditorScreen",
 ) {
-    L1Live.activeTest = testName
     val bitmap = onNodeWithTag(tag, useUnmergedTree = true).captureToImage()
-    val bytes = encodePng(bitmap)
-    writeL1WitnessPng(testName, bytes)
-    L1Live.write(testName, tag, bytes, keyframe = true)
+    writeL1WitnessPng(testName, encodePng(bitmap))
 }
 
 internal fun encodePng(bitmap: ImageBitmap): ByteArray {

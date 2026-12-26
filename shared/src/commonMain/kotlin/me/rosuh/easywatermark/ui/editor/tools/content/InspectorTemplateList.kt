@@ -330,7 +330,7 @@ private fun UseConfirmPopover(expanded: Boolean, onDismiss: () -> Unit, onUse: (
         },
         dismissText = stringResource(Res.string.tips_cancel_dialog),
         confirmVariant = EwmButtonVariant.Primary,
-        // The old sheet's tag, which L1, the iOS UI tests and agent scripts press.
+        // The old sheet's tag, which L1, the iOS UI tests and the Maestro journeys press.
         confirmTestTag = TEMPLATE_USE_CONFIRM_BUTTON_TAG,
     )
 }

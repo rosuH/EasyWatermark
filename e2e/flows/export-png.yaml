@@ -1,0 +1,12 @@
+# Export format PNG: picker -> editor -> colour Black -> export sheet -> PNG (quality disables) ->
+# export succeeds. check_export.py --format png then proves the file is a PNG (signature), decodes
+# at fixture size, carries the Black watermark and no source EXIF/GPS.
+appId: ${APP_ID}
+name: export-png
+---
+- runFlow: subflows/open-editor.yaml
+- runFlow: subflows/set-color-black.yaml
+- runFlow:
+    file: subflows/export-one.yaml
+    env:
+      FORMAT: PNG

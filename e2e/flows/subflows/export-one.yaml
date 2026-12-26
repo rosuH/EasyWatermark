@@ -1,0 +1,52 @@
+# Shared export step for a one-photo batch: Export -> sheet -> (format PNG when the caller passes
+# env FORMAT: PNG; else the default JPEG) -> commit -> "Processed 1 · Succeeded 1 · Failed 0" and the row says Exported.
+# Callers that need the real iOS add-only Photos prompt handle it before this subflow's wait.
+appId: ${APP_ID}
+---
+- tapOn:
+    id: sharedComposeSaveButton
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportPrimary
+    timeout: 15000
+- assertVisible:
+    id: sharedComposeExportSheet
+- assertVisible:
+    id: sharedComposeExportFormat-JPEG
+- runFlow:
+    when:
+      true: ${FORMAT == 'PNG'}
+    commands:
+      - tapOn:
+          id: sharedComposeExportFormat-PNG
+      # The segment's selection is `checked` on Android, `selected` on iOS (as colour swatches).
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - assertVisible:
+                id: sharedComposeExportFormat-PNG
+                checked: true
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - assertVisible:
+                id: sharedComposeExportFormat-PNG
+                selected: true
+- tapOn:
+    id: sharedComposeExportPrimary
+# iOS add-only Photos access: launchApp grants permissions, so the alert normally never shows.
+- runFlow:
+    when:
+      visible: "Allow Full Access|Allow Access to All Photos|Allow|OK"
+    commands:
+      - tapOn: "Allow Full Access|Allow Access to All Photos|Allow|OK"
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeExportCounts
+      text: "Processed 1 · Succeeded 1 · Failed 0"
+    timeout: 60000
+# The row reads "Photo 1 of 1, 1200 × 900, Exported" with no-break spaces around the ×.
+- assertVisible: "Photo 1 of 1, 1200.×.900, Exported"
+- assertNotVisible: ".*[Ff]ailed [1-9].*|.*[Ss]ave failed.*|.*[Ee]xport failed.*"

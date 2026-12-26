@@ -11,6 +11,5 @@
 - `shared/src/uiTest` merged into `:shared:desktopTest` via `kotlin.srcDir("src/uiTest/kotlin")` plus `implementation(compose.uiTest)`.
 - Same `src/uiTest/kotlin` merge onto `iosArm64Test` / `iosSimulatorArm64Test` (skikoTest `afterEvaluate` pattern) and `implementation(compose.uiTest)` on those test source sets.
 - **Not** on Android host / `commonPureTest` (no ImageBitmap/Skiko on host JVM).
-- `scripts/generate_testmap.py` treats the literal `"src/uiTest"` in `shared/build.gradle.kts` as desktop-runnable L1.
 
 No okio test dependency was added; Coil 3 is `api` on commonMain and DataStore already uses okio, so okio is transitive for L1 file writes.

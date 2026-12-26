@@ -47,7 +47,7 @@ internal class ColorWrites(
     /** Apply the custom well's remembered colour (nothing when the well is empty). */
     fun customWell() = applyCustom()
 
-    /** The old swatch tag of preset [index]: `colorSwatch-<AARRGGBB>` (tests, testmap, agent scripts). */
+    /** The old swatch tag of preset [index]: `colorSwatch-<AARRGGBB>` (tests, testmap, the Maestro journeys in `e2e/flows/`). */
     fun presetTag(index: Int): String = "colorSwatch-" + argbTag(presets[index])
 
     companion object {

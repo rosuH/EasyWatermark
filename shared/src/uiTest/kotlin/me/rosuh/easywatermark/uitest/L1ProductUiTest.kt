@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -37,8 +38,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.TimeSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -47,6 +46,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.MediaRef
+import me.rosuh.easywatermark.data.model.TextPaintStyle
+import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
@@ -58,6 +59,7 @@ import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.about_title_open_source
 import me.rosuh.easywatermark.shared.generated.resources.cd_back
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_use
+import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.ui.ProductShellNav
 import me.rosuh.easywatermark.ui.ProductShellHost
@@ -88,7 +90,6 @@ class L1ProductUiTest {
 
     @Test
     fun seamFeedShowsEditor() = runComposeUiTest {
-        L1Live.activeTest = "seamFeedShowsEditor"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -103,7 +104,6 @@ class L1ProductUiTest {
     /** Tile mode moved from the old Style tab's carousel to the Tile tool (ADR-0043-D3). */
     @Test
     fun editorTabAndTileModeUpdatesConfig() = runComposeUiTest {
-        L1Live.activeTest = "editorTabAndTileModeUpdatesConfig"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -128,7 +128,6 @@ class L1ProductUiTest {
     /** The weights are the Font tool's glyph segments (ADR-0046-D7), no longer Style's TextTypeFace chips. */
     @Test
     fun editorTypefaceBoldUpdatesConfig() = runComposeUiTest {
-        L1Live.activeTest = "editorTypefaceBoldUpdatesConfig"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -147,7 +146,6 @@ class L1ProductUiTest {
 
     @Test
     fun editorFilmstripSwitchChangesFocus() = runComposeUiTest {
-        L1Live.activeTest = "editorFilmstripSwitchChangesFocus"
         val session = L1Session()
         session.seamFeedImage()
         session.addMoreImage()
@@ -170,7 +168,6 @@ class L1ProductUiTest {
 
     @Test
     fun aboutInAppGalleryToggle() = runComposeUiTest {
-        L1Live.activeTest = "aboutInAppGalleryToggle"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -195,7 +192,6 @@ class L1ProductUiTest {
      */
     @Test
     fun templateSaveApplyDelete() = runComposeUiTest {
-        L1Live.activeTest = "templateSaveApplyDelete"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -236,7 +232,6 @@ class L1ProductUiTest {
     /** The text sheet became the typing state (ADR-0043-D7): Done in the top bar writes the text. */
     @Test
     fun textEditSheetUpdatesWatermark() = runComposeUiTest {
-        L1Live.activeTest = "textEditSheetUpdatesWatermark"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -252,7 +247,6 @@ class L1ProductUiTest {
 
     @Test
     fun exportViaFakePortShowsSuccess() = runComposeUiTest {
-        L1Live.activeTest = "exportViaFakePortShowsSuccess"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -267,12 +261,127 @@ class L1ProductUiTest {
         waitForTag("sharedComposeExportStatus")
         onNodeWithTag("sharedComposeExportStatus", useUnmergedTree = true)
             .assertContentDescriptionContains("1 succeeded", substring = true)
+        // The saver got the focused photo and the watermark the editor shows, nothing stale.
+        assertEquals(session.fixtureImage.uri, session.exportPort.lastItem?.uri)
+        assertEquals(session.waterMark, session.exportPort.lastConfig)
+        assertEquals(session.outputPrefs, session.exportPort.lastPrefs)
         captureL1Witness("exportViaFakePortShowsSuccess", "sharedComposeExportSheet")
+    }
+
+    /**
+     * Before an export the sheet offers Export only; after a success its commit slot is Share
+     * (beside View in gallery), and Share hands off to the host's share action exactly once.
+     */
+    @Test
+    fun exportShareAfterSuccess() = runComposeUiTest {
+        val session = L1Session()
+        session.seamFeedImage()
+        setContent { L1ProductTree(session) }
+        waitForTag("sharedComposeEditorScreen")
+        onNodeWithTag("sharedComposeSaveButton", useUnmergedTree = true).performClick()
+        waitForTag("sharedComposeExportSheet")
+        val share = l1String(Res.string.share)
+        assertTrue(onAllNodesWithText(share, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "no Share before an export")
+        assertTrue(tagAbsent("sharedComposeExportOpenGallery"))
+        onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            session.exportPort.calls == 1 && session.exportRecovery.isAllSuccess
+        }
+        waitForTag("sharedComposeExportOpenGallery")
+        val shareButton = onNode(hasTestTag("sharedComposeExportPrimary") and hasText(share))
+        shareButton.assertIsEnabled()
+        shareButton.performClick()
+        waitUntil(timeoutMillis = 5_000) { session.shareClicks == 1 }
+        assertEquals(1, session.shareClicks)
+        assertEquals(0, session.openGalleryClicks)
+        // Sharing neither re-exports nor closes the sheet.
+        assertEquals(1, session.exportPort.calls)
+        waitForTag("sharedComposeExportSheet")
+        captureL1Witness("exportShareAfterSuccess", "sharedComposeExportSheet")
+    }
+
+    /** The format chosen in the sheet is the one the saver is asked to write. */
+    @Test
+    fun exportWritesTheChosenFormat() = runComposeUiTest {
+        val session = L1Session()
+        session.seamFeedImage()
+        setContent { L1ProductTree(session) }
+        waitForTag("sharedComposeEditorScreen")
+        onNodeWithTag("sharedComposeSaveButton", useUnmergedTree = true).performClick()
+        waitForTag("sharedComposeExportSheet")
+        assertEquals(ImageFormat.JPEG, session.outputPrefs.outputFormat)
+        onNodeWithText("PNG", useUnmergedTree = true).performClick()
+        awaitIdle()
+        waitUntil(timeoutMillis = 5_000) { session.outputPrefs.outputFormat == ImageFormat.PNG }
+        onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            session.exportPort.calls == 1 && session.exportRecovery.isAllSuccess
+        }
+        assertEquals(ImageFormat.PNG, session.exportPort.lastPrefs?.outputFormat)
+        captureL1Witness("exportWritesTheChosenFormat", "sharedComposeExportSheet")
+    }
+
+    /**
+     * Font tool → the font list → a system font: the product [me.rosuh.easywatermark.ui.FontPanelSession]
+     * resolves it and writes one FontSelection into the repo; the row is selected, and the next
+     * export carries that font.
+     */
+    @Test
+    fun editorFontSystemSelectThenExport() = runComposeUiTest {
+        val session = L1Session()
+        session.seamFeedImage()
+        setContent { L1ProductTree(session) }
+        waitForTag("sharedComposeEditorScreen")
+        waitUntil(timeoutMillis = 5_000) { session.repoWaterMarkBound }
+        assertEquals(WatermarkFontRef.Default, session.waterMark.fontRef)
+        openTool(EditorTool.Font)
+        waitForTag("editorFontEntryRow")
+        onNodeWithTag("editorFontEntryRow", useUnmergedTree = true).performClick()
+        val serifRow = "editorFontEntry-${L1FontAccess.Serif.fingerprint()}"
+        waitForTag(serifRow)
+        onNodeWithTag(serifRow, useUnmergedTree = true).performClick()
+        awaitIdle()
+        waitUntil(timeoutMillis = 5_000) { session.waterMark.fontRef == L1FontAccess.Serif }
+        assertEquals(L1FontAccess.Serif, session.waterMark.fontRef)
+        assertEquals(L1FontAccess.Serif, session.fontPanel.state.selectedRef)
+        onNodeWithTag(serifRow, useUnmergedTree = true).assertIsSelected()
+        onNodeWithTag(EditorTestTags.LibraryClose, useUnmergedTree = true).performClick()
+        waitForIdle()
+        onNodeWithTag("sharedComposeSaveButton", useUnmergedTree = true).performClick()
+        waitForTag("sharedComposeExportSheet")
+        onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            session.exportPort.calls == 1 && session.exportRecovery.isAllSuccess
+        }
+        assertEquals(L1FontAccess.Serif, session.exportPort.lastConfig?.fontRef)
+        captureL1Witness("editorFontSystemSelectThenExport", "sharedComposeExportSheet")
+    }
+
+    /** The Font tool's fill / stroke control (the edge's `editorPaintStyle`) writes the repo's paint style. */
+    @Test
+    fun editorPaintStyleStrokeUpdatesConfig() = runComposeUiTest {
+        val session = L1Session()
+        session.seamFeedImage()
+        setContent { L1ProductTree(session) }
+        waitForTag("sharedComposeEditorScreen")
+        waitUntil(timeoutMillis = 5_000) { session.repoWaterMarkBound }
+        assertEquals(TextPaintStyle.Fill, session.waterMark.textStyle)
+        openTool(EditorTool.Font)
+        waitForTag("editorPaintStyle")
+        onNodeWithTag("$FontPaint-stroke", useUnmergedTree = true).performClick()
+        awaitIdle()
+        waitUntil(timeoutMillis = 5_000) { session.waterMark.textStyle == TextPaintStyle.Stroke }
+        assertEquals(TextPaintStyle.Stroke, session.waterMark.textStyle)
+        onNodeWithTag("$FontPaint-stroke", useUnmergedTree = true).assertIsSelected()
+        onNodeWithTag("$FontPaint-fill", useUnmergedTree = true).performClick()
+        awaitIdle()
+        waitUntil(timeoutMillis = 5_000) { session.waterMark.textStyle == TextPaintStyle.Fill }
+        assertEquals(TextPaintStyle.Fill, session.waterMark.textStyle)
+        captureL1Witness("editorPaintStyleStrokeUpdatesConfig")
     }
 
     @Test
     fun exportFormatJpegPngSwitchesPrefs() = runComposeUiTest {
-        L1Live.activeTest = "exportFormatJpegPngSwitchesPrefs"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -297,7 +406,6 @@ class L1ProductUiTest {
 
     @Test
     fun aboutOpenSourceRoundTrip() = runComposeUiTest {
-        L1Live.activeTest = "aboutOpenSourceRoundTrip"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -319,7 +427,6 @@ class L1ProductUiTest {
 
     @Test
     fun aboutWallpaperToggle() = runComposeUiTest {
-        L1Live.activeTest = "aboutWallpaperToggle"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -338,7 +445,6 @@ class L1ProductUiTest {
 
     @Test
     fun aboutBoundsToggle() = runComposeUiTest {
-        L1Live.activeTest = "aboutBoundsToggle"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -357,7 +463,6 @@ class L1ProductUiTest {
 
     @Test
     fun editorClampDragUpdatesOffset() = runComposeUiTest {
-        L1Live.activeTest = "editorClampDragUpdatesOffset"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -390,7 +495,6 @@ class L1ProductUiTest {
 
     @Test
     fun exportCancelStopsHeldJob() = runComposeUiTest {
-        L1Live.activeTest = "exportCancelStopsHeldJob"
         val session = L1Session()
         session.seamFeedImage()
         session.holdExport = true
@@ -419,7 +523,6 @@ class L1ProductUiTest {
 
     @Test
     fun editorStyleThenExport() = runComposeUiTest {
-        L1Live.activeTest = "editorStyleThenExport"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -460,7 +563,6 @@ class L1ProductUiTest {
 
     @Test
     fun aboutOverlayRoundTrip() = runComposeUiTest {
-        L1Live.activeTest = "aboutOverlayRoundTrip"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -479,7 +581,6 @@ class L1ProductUiTest {
 
     @Test
     fun exportFailureRecovery() = runComposeUiTest {
-        L1Live.activeTest = "exportFailureRecovery"
         val session = L1Session()
         session.seamFeedImage()
         session.exportPort.failNext = true
@@ -508,7 +609,6 @@ class L1ProductUiTest {
         size = Size(1024f, 768f),
         density = Density(1f),
     ) {
-        L1Live.activeTest = "editorDualPaneMorph"
         val session = L1Session()
         session.seamFeedImage()
         setContent {
@@ -540,7 +640,6 @@ class L1ProductUiTest {
      */
     @Test
     fun customColorSheetUpdatesWatermark() = runComposeUiTest {
-        L1Live.activeTest = "customColorSheetUpdatesWatermark"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -564,7 +663,6 @@ class L1ProductUiTest {
 
     @Test
     fun inAppGalleryPickEntersEditor() = runComposeUiTest {
-        L1Live.activeTest = "inAppGalleryPickEntersEditor"
         val session = L1Session()
         session.preferInAppGallery = true
         setContent { L1ProductTree(session) }
@@ -585,7 +683,6 @@ class L1ProductUiTest {
 
     @Test
     fun shareInSelectionOpensEditor() = runComposeUiTest {
-        L1Live.activeTest = "shareInSelectionOpensEditor"
         val session = L1Session()
         session.shareInSelection()
         setContent { L1ProductTree(session) }
@@ -602,7 +699,6 @@ class L1ProductUiTest {
      */
     @Test
     fun iconOptionPickUpdatesWatermark() = runComposeUiTest {
-        L1Live.activeTest = "iconOptionPickUpdatesWatermark"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -628,7 +724,6 @@ class L1ProductUiTest {
 
     @Test
     fun addMoreAppendsSecondImage() = runComposeUiTest {
-        L1Live.activeTest = "addMoreAppendsSecondImage"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -643,7 +738,6 @@ class L1ProductUiTest {
 
     @Test
     fun exportOpenGalleryAfterSuccess() = runComposeUiTest {
-        L1Live.activeTest = "exportOpenGalleryAfterSuccess"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -663,7 +757,6 @@ class L1ProductUiTest {
 
     @Test
     fun recoveryScreenCloseReturns() = runComposeUiTest {
-        L1Live.activeTest = "recoveryScreenCloseReturns"
         val session = L1Session()
         session.showRecovery = true
         setContent { L1ProductTree(session) }
@@ -679,7 +772,6 @@ class L1ProductUiTest {
 
     @Test
     fun libraryReadUpsellContinueSeamsPick() = runComposeUiTest {
-        L1Live.activeTest = "libraryReadUpsellContinueSeamsPick"
         val session = L1Session()
         session.libraryReadDenied = true
         setContent { L1ProductTree(session) }
@@ -697,7 +789,6 @@ class L1ProductUiTest {
 
     @Test
     fun editorAboutOverlayRoundTrip() = runComposeUiTest {
-        L1Live.activeTest = "editorAboutOverlayRoundTrip"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session) }
@@ -723,7 +814,6 @@ class L1ProductUiTest {
 
     @Test
     fun aboutPage_hasSingleBackNode() = runComposeUiTest {
-        L1Live.activeTest = "aboutPage_hasSingleBackNode"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -737,7 +827,6 @@ class L1ProductUiTest {
 
     @Test
     fun aboutExit_secondBackStaysOnEditor() = runComposeUiTest {
-        L1Live.activeTest = "aboutExit_secondBackStaysOnEditor"
         val session = L1Session()
         session.seamFeedImage()
         setContent { L1ProductTree(session, motionPolicy = MotionPolicy.Full) }
@@ -795,7 +884,6 @@ class L1ProductUiTest {
 
     @Test
     fun openSource_topLeftClosesOnlyOpenSource() = runComposeUiTest {
-        L1Live.activeTest = "openSource_topLeftClosesOnlyOpenSource"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -825,7 +913,6 @@ class L1ProductUiTest {
 
     @Test
     fun openSourceExit_secondBackStaysOnAbout() = runComposeUiTest {
-        L1Live.activeTest = "openSourceExit_secondBackStaysOnAbout"
         val session = L1Session()
         setContent { L1ProductTree(session, motionPolicy = MotionPolicy.Full) }
         waitForTag("sharedComposeLaunchScreen")
@@ -853,7 +940,6 @@ class L1ProductUiTest {
 
     @Test
     fun aboutEnter_midAnimationBackReturns() = runComposeUiTest {
-        L1Live.activeTest = "aboutEnter_midAnimationBackReturns"
         val session = L1Session()
         setContent { L1ProductTree(session, motionPolicy = MotionPolicy.Full) }
         waitForTag("sharedComposeLaunchScreen")
@@ -881,7 +967,6 @@ class L1ProductUiTest {
 
     @Test
     fun aboutEnter_visibleBackClickReturns() = runComposeUiTest {
-        L1Live.activeTest = "aboutEnter_visibleBackClickReturns"
         val session = L1Session()
         setContent { L1ProductTree(session, motionPolicy = MotionPolicy.Full) }
         waitForTag("sharedComposeLaunchScreen")
@@ -927,7 +1012,6 @@ class L1ProductUiTest {
 
     @Test
     fun openSource_jitteredCardClickStillOpensLink() = runComposeUiTest {
-        L1Live.activeTest = "openSource_jitteredCardClickStillOpensLink"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -952,7 +1036,6 @@ class L1ProductUiTest {
 
     @Test
     fun openSource_hasNoFullscreenClickableNode() = runComposeUiTest {
-        L1Live.activeTest = "openSource_hasNoFullscreenClickableNode"
         val session = L1Session()
         setContent { L1ProductTree(session) }
         waitForTag("sharedComposeLaunchScreen")
@@ -994,20 +1077,10 @@ class L1ProductUiTest {
         tag: String,
         timeoutMs: Long = 5_000,
     ) {
-        var lastPreview = TimeSource.Monotonic.markNow() - 2_000.milliseconds
         waitUntil(timeoutMillis = timeoutMs) {
-            val found = onAllNodesWithTag(tag, useUnmergedTree = true)
+            onAllNodesWithTag(tag, useUnmergedTree = true)
                 .fetchSemanticsNodes()
                 .isNotEmpty()
-            if (found) {
-                captureL1Live(tag, keyframe = true)
-                return@waitUntil true
-            }
-            if (lastPreview.elapsedNow() >= 750.milliseconds) {
-                lastPreview = TimeSource.Monotonic.markNow()
-                captureL1LiveBestEffort(keyframe = false)
-            }
-            false
         }
     }
 
@@ -1068,6 +1141,7 @@ class L1ProductUiTest {
     private companion object {
         val TileSingle = EditorTestTags.panelControl(EditorTool.Tile, "mode") + "-single"
         val FontWeight = EditorTestTags.panelControl(EditorTool.Font, "weight")
+        val FontPaint = EditorTestTags.panelControl(EditorTool.Font, "paint")
         val TemplateList = EditorTestTags.library(EditorDockList.Templates)
     }
 }
