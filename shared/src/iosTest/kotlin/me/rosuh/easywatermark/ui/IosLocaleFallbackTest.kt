@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.action_pick
+import platform.Foundation.NSArgumentDomain
 import platform.Foundation.NSUserDefaults
 
 /** iOS language tags, which carry a script (`zh-Hans-HK`), against the generated fallback folders. */
@@ -30,17 +31,20 @@ class IosLocaleFallbackTest {
         assertEquals(expected, expected.mapValues { (tag, _) -> withLanguage(tag) { sharedString(Res.string.action_pick) } })
     }
 
+    /** Replaces the launch arguments: the test task passes `-AppleLanguages (en)`, which wins over stored defaults. */
     private fun <T> withLanguage(tag: String, block: () -> T): T {
         val defaults = NSUserDefaults.standardUserDefaults
+        val arguments = defaults.volatileDomainForName(NSArgumentDomain)
         try {
-            defaults.setObject(listOf(tag), KEY)
+            defaults.replaceArguments(arguments + ("AppleLanguages" to listOf(tag)))
             return block()
         } finally {
-            defaults.removeObjectForKey(KEY)
+            defaults.replaceArguments(arguments)
         }
     }
 
-    private companion object {
-        const val KEY = "AppleLanguages"
+    private fun NSUserDefaults.replaceArguments(arguments: Map<Any?, *>) {
+        removeVolatileDomainForName(NSArgumentDomain)
+        setVolatileDomain(arguments, NSArgumentDomain)
     }
 }
