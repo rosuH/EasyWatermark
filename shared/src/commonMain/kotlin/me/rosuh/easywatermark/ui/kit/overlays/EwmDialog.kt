@@ -105,7 +105,7 @@ fun EwmDialog(
  * end as a [confirmVariant] lg block button: [EwmButtonVariant.Danger] for what cannot be undone,
  * [EwmButtonVariant.Primary] for the 更快预览 explanation. Same order on every platform. [onConfirm]
  * and [onDismiss] run the action; they do not close the dialog (set [visible] false in them).
- * [confirmTestTag] / [dismissTestTag] tag the two buttons (tests and agent scripts match on tags,
+ * [confirmTestTag] / [dismissTestTag] tag the two buttons (tests and the Maestro journeys in `e2e/flows/` match on tags,
  * never on the localised labels).
  * [onDismiss] defaults to [onDismissRequest].
  */

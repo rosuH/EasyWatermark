@@ -1,0 +1,72 @@
+# Android: About -> "Use in-app gallery" on -> launch pick asks the real media permission (Maestro
+# grants nothing here) -> Allow all -> the in-app gallery lists MediaStore -> fixture -> editor.
+# Setup: e2e/prepare_media.py android <serial> (fixture A in /sdcard/Pictures, the only image in the
+# "Pictures" bucket; gallery cards are named "<Selected|Not selected>, <bucket>").
+#   maestro --device <serial> test -e APP_ID=me.rosuh.easywatermark.debug e2e/flows/in-app-gallery.yaml
+appId: ${APP_ID}
+name: in-app-gallery
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible:
+      id: launchPickImageButton
+    timeout: 30000
+- tapOn:
+    id: launchAboutButton
+- extendedWaitUntil:
+    visible:
+      id: aboutOpenSourceRow
+    timeout: 10000
+- assertVisible:
+    id: aboutSwitchRow
+    containsChild: "Use in-app gallery"
+    checked: false
+- tapOn:
+    id: aboutSwitchRow
+    containsChild: "Use in-app gallery"
+- assertVisible:
+    id: aboutSwitchRow
+    containsChild: "Use in-app gallery"
+    checked: true
+- back
+- extendedWaitUntil:
+    visible:
+      id: launchPickImageButton
+    timeout: 10000
+- tapOn:
+    id: launchPickImageButton
+# The system's runtime permission dialog (READ_MEDIA_IMAGES + VISUAL_USER_SELECTED on API 34+).
+- extendedWaitUntil:
+    visible:
+      id: com.android.permissioncontroller:id/permission_allow_all_button
+    timeout: 10000
+- tapOn:
+    id: com.android.permissioncontroller:id/permission_allow_all_button
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeGalleryDialog
+    timeout: 15000
+# Not the system Photo Picker.
+- assertNotVisible:
+    id: com.google.android.providers.media.module:id/icon_thumbnail
+- scrollUntilVisible:
+    element: "Not selected, Pictures"
+    direction: DOWN
+    timeout: 15000
+- tapOn: "Not selected, Pictures"
+- assertVisible: "Selected, Pictures"
+- tapOn:
+    id: sharedComposeGalleryConfirm
+- extendedWaitUntil:
+    visible:
+      id: sharedComposeSaveButton
+    timeout: 30000
+- assertVisible:
+    id: sharedComposeWatermarkPreview
+- assertVisible:
+    id: previewViewTarget
+- assertVisible: "Photo 1 of 1"
+- assertNotVisible: "Photo 1 of 2"

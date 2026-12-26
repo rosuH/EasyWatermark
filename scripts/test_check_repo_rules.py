@@ -103,7 +103,6 @@ MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/androi
 CLEAN = {
     "AGENTS.md": "# Agents\n\nSee [readme](README.md).\n",
     "README.md": "# App\n\nBack to [agents](AGENTS.md).\n",
-    "eval/templates/verify.md": "# Verification report\n",  # code-read template, allowed
     "docs/testmap/map.yaml": "nodes: []\n",
     "iosApp/iosApp/Info.plist": PLIST,
     "iosApp/iosApp/Assets.xcassets/LaunchBackground.colorset/Contents.json": "{}\n",
@@ -148,11 +147,11 @@ CLEAN = {
     # A pending owner-decision ADR may cite ADRs deleted by the audit, and is not prose regrowth.
     "docs/adr/0041-reusable-sticker-asset-library.md": "# 0041\n\nRelated: ADR-0011, ADR-0042.\n",
     "docs/design/README.md": "# Design tokens\n",  # PROSE_DATA_FILES
+    "skills/verify/SKILL.md": "# verify\n",  # OWNER_KEPT_SKILLS
     "docs/release/9.9.9-release-notes.md": "notes\n",  # RELEASE_NOTES_RX
     "shared/src/commonMain/composeResources/values/strings.xml": STRINGS,
     "app/src/main/res/values/strings.xml": STRINGS,
     f"app/src/main/java/me/rosuh/easywatermark/platform/AndroidDynamicColorCapability.kt": "val x = CMonet.isDynamicColorAvailable()\n",
-    "scripts/testmap_console.py": 'if path == "/api/confirm":\n    pass\n',
 }
 
 
@@ -255,15 +254,12 @@ NEGATIVE = [
     ("no-coil-in-pipeline", seed(f"shared/src/commonMain/{PKG}/render/Decode.kt", "import coil3.ImageLoader\n")),
     ("no-swift-export", _append("shared/build.gradle.kts", "kotlin { swiftExport { moduleName = \"Shared\" } }\n")),
     ("no-swift-export", seed("shared/build.gradle.kts", "kotlin { iosArm64() }\n")),
-    ("confirm-endpoint-human-only", seed("scripts/selfcheck.py",
-                                         'urllib.request.urlopen("http://127.0.0.1:8765/api/confirm", data=b"{}")\n')),
-    ("confirm-endpoint-human-only", seed(".argent/flows/confirm.yaml", "- curl -X POST localhost/api/confirm\n")),
     ("store-outputs-untracked", _track_output),
     ("store-outputs-untracked", _unignore),
     ("no-agent-prose-regrowth", seed("skills/foo/SKILL.md", "# foo\n")),
     ("no-agent-prose-regrowth", seed(".claude/skills/foo/scripts/run.py", "print(1)\n")),
     ("no-agent-prose-regrowth", seed(".agents/skills/foo/SKILL.md", "# foo\n")),
-    ("no-agent-prose-regrowth", seed("docs/adr/0048-new-fork.md", "# ADR 0048\n")),
+    ("no-agent-prose-regrowth", seed("docs/adr/0049-new-fork.md", "# ADR 0049\n")),
     ("no-agent-prose-regrowth", seed("docs/CONTEXT.md", "# Context\n")),
     ("no-agent-prose-regrowth", seed("eval/README.md", "# Eval\n")),
     ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/Fade.kt", "fadeIn(tween(300))\n")),

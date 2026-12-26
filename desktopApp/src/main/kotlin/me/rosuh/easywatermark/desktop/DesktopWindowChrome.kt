@@ -309,8 +309,10 @@ internal fun macTitleBarContentPadding(): PaddingValues =
  * Desktop side of [me.rosuh.easywatermark.ui.theme.SystemChromeController]: the window background,
  * title band and (JetBrains Runtime) window appearance follow the screen on top.
  */
-internal class DesktopWindowChromeHost(private val window: Window) : SystemChromeHost {
+internal class DesktopWindowChromeHost(private val window: Window?) : SystemChromeHost {
     override fun apply(chrome: ScreenChrome) {
+        // No OS window (in-process tests): nothing to style.
+        val window = window ?: return
         applyProductWindowChrome(window, chrome.stage, dark = chrome.isDark)
     }
 }

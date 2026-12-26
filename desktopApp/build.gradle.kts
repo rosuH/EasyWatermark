@@ -43,6 +43,15 @@ dependencies {
     // centre line (DesktopMacWindowButtons). FlatLaf is not the Look and Feel; off macOS no class loads.
     implementation(libs.flatlaf)
     testImplementation(kotlin("test"))
+    // The window's shell tests drive DesktopProductWindow offscreen: the same Compose UI test
+    // artifact `:shared` desktopTest uses (compose plugin accessor, no new library or version).
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+    testImplementation(compose.uiTest)
+}
+
+// No window, dock icon or focus change on the owner's machine; Linux CI has no display either.
+tasks.withType<Test>().configureEach {
+    systemProperty("java.awt.headless", "true")
 }
 
 // S4d-163 / J3 (issue 13 §J3): packaging honesty.

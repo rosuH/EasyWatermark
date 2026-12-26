@@ -384,53 +384,6 @@ def _swift_export(repo: Repo):
     return out
 
 
-# Exact line contents that may mention the human-only endpoint. Anything else fails.
-CONFIRM_ALLOWED_LINES = {
-    "scripts/testmap_console.py": {  # server route definitions + status text
-        '"human_confirmation": "console POST /api/confirm only; independent review is not human confirmed",',
-        'if path == "/api/confirm":',
-    },
-    "tests/testmap/web/src/Confirm.tsx": {  # the page's own click handler
-        'await post("/api/confirm", { ...payload, token });',
-    },
-    "tests/testmap/web/src/api-types.ts": {
-        "/** POST /api/confirm — ONLY from a human click in the page. Token from",
-    },
-    "tests/testmap/web/test/behavior.test.tsx": {  # fetch mock assertions, no real call
-        'if (path === "/api/confirm") return new Response("{}");',
-        '.filter(([path]) => path === "/api/confirm")',
-        'path === "/api/confirm"',
-    },
-    "scripts/testmap_agent_device.py": {"human_confirmation always false here; console POST /api/confirm only"},
-    "scripts/testmap_artemis.py": {"human_confirmation console POST /api/confirm only"},
-}
-CONFIRM_ALLOWED_FILES = {
-    "tests/testmap/web/dist/index.html",  # built bundle of Confirm.tsx
-    "scripts/check_repo_rules.py",
-    "scripts/test_check_repo_rules.py",
-}
-
-
-@rule("confirm-endpoint-human-only",
-      "Only a human click in the testmap page may call `POST /api/confirm`; scripts, tests, flows "
-      "and agents must not call it (use mocks). If you changed the page handler or server route, "
-      "update CONFIRM_ALLOWED_LINES in scripts/check_repo_rules.py.")
-def _confirm(repo: Repo):
-    out = []
-    rx = re.compile(r"api/confirm\b")
-    for f in repo.files:
-        if f.endswith(".md") or f in CONFIRM_ALLOWED_FILES:
-            continue
-        text = repo.text(f)
-        if text is None or "api/confirm" not in text:
-            continue
-        allowed = CONFIRM_ALLOWED_LINES.get(f, set())
-        for i, line in enumerate(text.splitlines(), 1):
-            if rx.search(line) and line.strip() not in allowed:
-                out.append(Violation("confirm-endpoint-human-only", f, i, line))
-    return out
-
-
 @rule("store-outputs-untracked",
       "Store-asset outputs and installs stay untracked: goldie/out/, goldie-play/out/ and "
       "node_modules/ must be gitignored and have no tracked files (do not patch node_modules/goldie).")
@@ -454,16 +407,16 @@ SKILL_MIRRORS = ("skills", ".claude/skills", ".agents/skills")
 # Markdown under docs/ or eval/ that code reads as data or that documents a data/asset folder
 # (not agent instructions).
 PROSE_DATA_FILES = {
-    "eval/templates/verify.md",  # template filled by scripts/testmap_eval.py (TEMPLATE)
     "docs/design/README.md",  # tokens.json provenance, pinned by EwmDesignTokensTest
     "docs/design/icons/README.md",  # icon SVG sources + generator for EwmIcons
     "docs/design/sticker-pack/README.md",  # built-in sticker sources + regeneration steps
 }
 # GitHub Release body text; a new one lands with every release.
 RELEASE_NOTES_RX = re.compile(r"^docs/release/\d+\.\d+\.\d+-release-notes\.md$")
-# Owner decisions recorded after the 2026-12 prose audit; the owner chose to keep them (2026-12-07).
+# Prose the owner wrote after the 2026-12 audit. The owner chose to keep ADRs 0041-0047
+# (2026-12-07); the verify-gate docs and skill arrived with master and are kept the same way.
 # Their citations of deleted ADRs are left as written (docs-links-resolve skips them).
-OWNER_KEPT_ADRS = {
+OWNER_KEPT_PROSE = {
     "docs/adr/0041-reusable-sticker-asset-library.md",
     "docs/adr/0042-design-system-visual-baseline.md",
     "docs/adr/0043-phone-editor-five-tools.md",
@@ -471,7 +424,12 @@ OWNER_KEPT_ADRS = {
     "docs/adr/0045-launch-backdrop-and-framing.md",
     "docs/adr/0046-ui-refresh-micro-decisions.md",
     "docs/adr/0047-macos-traffic-lights-on-toolbar-line.md",
+    "docs/adr/0048-verify-gate-replaces-testmap-confirm.md",
+    "docs/agents/e2e-redesign-proposal.md",
+    "docs/testmap/coverage-audit.md",
 }
+# The verify skill is how agents run the gate (scripts/verify.sh); its three mirrors stay.
+OWNER_KEPT_SKILLS = ("verify",)
 
 
 @rule("no-agent-prose-regrowth",
@@ -480,11 +438,13 @@ OWNER_KEPT_ADRS = {
 def _no_prose(repo: Repo):
     out = []
     for f in repo.files:
+        if any(f.startswith(f"{m}/{k}/") for m in SKILL_MIRRORS for k in OWNER_KEPT_SKILLS):
+            continue
         if any(f == m or f.startswith(m + "/") for m in SKILL_MIRRORS):
             out.append(Violation("no-agent-prose-regrowth", f, 0, f, "skill file"))
         elif (re.match(r"^(docs|eval)/.*\.md$", f, re.I) and f not in PROSE_DATA_FILES
               and not RELEASE_NOTES_RX.match(f)
-              and f not in OWNER_KEPT_ADRS):
+              and f not in OWNER_KEPT_PROSE):
             out.append(Violation("no-agent-prose-regrowth", f, 0, f, "markdown prose"))
     return out
 
@@ -546,7 +506,7 @@ def _docs_links(repo: Repo):
                 resolved = (repo.root / path.lstrip("/")) if path.startswith("/") else (base / path)
                 if not os.path.lexists(resolved):
                     out.append(Violation("docs-links-resolve", f, i, raw, f"broken link: {target}"))
-            if f in OWNER_KEPT_ADRS:
+            if f in OWNER_KEPT_PROSE:
                 continue
             for m in ADR_REF_RX.finditer(raw):
                 num = m.group(1) or m.group(2)

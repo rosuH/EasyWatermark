@@ -6,7 +6,7 @@ Of course, it is also suitable for making emojis.
 ## Characteristics
 ### Exciting 👓
 
-Purely offline local applications , code to see on open source.
+The app works entirely offline.
 Vertical and horizontal spacing can be adjusted, the color of light and dark change at will.
 Rotate freely in all sizes and angles, text and pictures can be printed.
 The watermark repeats all over the picture, and it's a little hard for the bad guys to remove it.
@@ -14,7 +14,7 @@ The watermark repeats all over the picture, and it's a little hard for the bad g
 ### Seriously (pushes up glasses)
 
 - Security:
-The code is completely open source and uses a loose MIT protocol, you are free to Fork yourself to modify and remove code you think is problematic ;)
+You can inspect the source code on GitHub. The MITNC-1.0 license excludes Anthropic and related parties.
 No network requests, no network request permissions, no fear of your photos being compromised. users with API >= 29 don't even need to request any permissions. (28 and below users need to apply for storage permissions to access and store photos)
 No stats, no Device IDs, no crash reporting, no third-party SDK — what's yours is yours.
 - Layout: support for horizontal and vertical intervals between the watermark, automatically repeat the full picture.
@@ -39,8 +39,7 @@ Designed by renowned UI guru @tovi (👏🤪)
 Anything you think doesn't work well is my UI restore that doesn't work, and has nothing to do with the UI draft. xD
 This app was designed by @tovi, so all rights to the UI and related design resources belong to him and may not be used without permission from any person or organization.
 
-## Open Source License.
-Third party libraries used.
+## Third-party libraries
 
 daniel-stonuk/material-about-library
 skydoves/ColorPickerView

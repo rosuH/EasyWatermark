@@ -14,6 +14,7 @@
 
 ```bash
 python3 scripts/check_repo_rules.py                # static repo rules, seconds
+scripts/verify.sh                                  # verdict for the current diff
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
 ./gradlew :shared:desktopTest
@@ -23,8 +24,9 @@ python3 scripts/check_repo_rules.py                # static repo rules, seconds
 
 Before finishing, run `python3 scripts/check_repo_rules.py` and fix what it reports. A new constraint goes there as a rule, not here as a sentence.
 
+After a product-code change, run `scripts/verify.sh` yourself and report its verdict (`PASS`, `FAIL`, `UNCOVERED`). Fix a `FAIL` the change caused and list every `UNCOVERED` item. Do not edit a flow, a golden, a performance baseline or `e2e/journeys.json` to turn a `FAIL` into a pass unless the behaviour changed on purpose; say so when you do.
+
 ## Ask first
 
 - Ask before `git push`, opening or merging a PR, writing to GitHub Issues or PR threads, tagging or releasing, uploading to a store or Weblate, and discarding work you did not create.
-- Only a human click in the testmap page may call `POST /api/confirm`; never call it yourself.
-- Run one Gradle build at a time across all workers (sustained load has frozen this machine); leave running any emulator or simulator you did not boot.
+- Run one Gradle build at a time across all workers (sustained load has frozen this machine); leave running any emulator or simulator you did not boot (the gate has its own: `EWM_API35`, `EWM-Verify`).
