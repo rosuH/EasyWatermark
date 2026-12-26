@@ -308,15 +308,45 @@ REQUIRED_JOB_NAMES = (
 )
 
 
+def _pr_trigger_path_filters(repo: Repo) -> list[Violation]:
+    """`paths:`/`paths-ignore:` under `on: pull_request` or `pull_request_target`, in block or
+    `{...}` form. Other triggers may filter: they do not decide whether a PR gets its checks."""
+    key = r"[\"']?paths(-ignore)?[\"']?\s*:"
+    out = []
+    in_on, trigger_indent, in_pr = False, None, False
+    for i, raw in enumerate(repo.lines(PR_WORKFLOW), 1):
+        if not raw.strip() or is_comment(raw):
+            continue
+        line = re.sub(r"\s#.*$", "", raw)
+        indent = len(line) - len(line.lstrip())
+        if indent == 0:
+            in_on = re.match(r"[\"']?on[\"']?\s*:", line) is not None
+            trigger_indent, in_pr = None, False
+            hit = in_on and re.search(r"\bpull_request(_target)?[\"']?\s*:\s*\{(?:[^}]*,)?\s*" + key,
+                                      line)
+        elif in_on:
+            if trigger_indent is None:
+                trigger_indent = indent
+            if indent <= trigger_indent:
+                in_pr = re.match(r"\s*[\"']?pull_request(_target)?[\"']?\s*:", line) is not None
+            hit = in_pr and re.search(r"(^\s*|[{,]\s*)" + key, line)
+        else:
+            hit = None
+        if hit:
+            out.append(Violation("pr-ci-shape", PR_WORKFLOW, i, raw, "path filter"))
+    return out
+
+
 @rule("pr-ci-shape",
-      "PR Checks must start on every PR (no `paths:`/`paths-ignore:` filter; docs-only PRs skip "
-      "Gradle inside the jobs), keep the two required job names unchanged, and not package "
-      "Desktop installers (unsigned packaging is slow and not a required check).")
+      "PR Checks must start on every PR (no `paths:`/`paths-ignore:` filter on the pull_request "
+      "trigger; docs-only PRs skip Gradle inside the jobs), keep the two required job names "
+      "unchanged, and not package Desktop installers (unsigned packaging is slow and not a "
+      "required check).")
 def _pr_ci_shape(repo: Repo):
     text = repo.text(PR_WORKFLOW)
     if text is None:
         return [Violation("pr-ci-shape", PR_WORKFLOW, 0, "missing", "workflow file missing")]
-    out = scan(repo, [PR_WORKFLOW], r"^\s*paths(-ignore)?\s*:", "pr-ci-shape", detail="path filter")
+    out = _pr_trigger_path_filters(repo)
     out += scan(repo, [PR_WORKFLOW],
                 r"\bpackage(Dmg|Msi|Deb|Rpm|Exe|Pkg|DistributionForCurrentOS|Release\w*|UberJarForCurrentOS)\b",
                 "pr-ci-shape", detail="desktop packaging")
