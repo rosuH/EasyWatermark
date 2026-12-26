@@ -185,12 +185,26 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
+// ADR-0019 amendment: locale folders that only exist per region need a fallback for other regions.
+// Weblate owns the folders on the left; the ones on the right are generated, never committed.
+// Script folders matter because iOS and Android report zh-Hans-HK or zh-Hant-SG, where the script
+// must win over the region. `no` is what the JVM reports for nb on Windows.
+val composeResourcesWithFallbacks = tasks.register<GenerateLocaleFallbacksTask>("generateLocaleFallbacks") {
+    sourceDir.set(layout.projectDirectory.dir("src/commonMain/composeResources"))
+    outputDir.set(layout.buildDirectory.dir("generated/localeFallbacks/composeResources"))
+    fallbacks.put("zh-rCN", listOf("zh", "b+zh+Hans"))
+    fallbacks.put("zh-rTW", listOf("b+zh+Hant", "zh-rHK", "zh-rMO"))
+    fallbacks.put("de-rDE", listOf("de"))
+    fallbacks.put("nb-rNO", listOf("nb", "no"))
+}
+
 // S-i18n-0: public Res so :app / desktopApp / ios hosts can read generated accessors if needed.
 // Package is stable and not the default group.module path (easier imports in tests/witnesses).
 compose.resources {
     publicResClass = true
     packageOfResClass = "me.rosuh.easywatermark.shared.generated.resources"
     generateResClass = always
+    customDirectory("commonMain", composeResourcesWithFallbacks.flatMap { it.outputDir })
 }
 
 // Opt-in Compose Compiler stability reports for shared CMP UI (EditorScreen / Gallery shells).

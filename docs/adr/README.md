@@ -25,7 +25,7 @@ Early KMP/CMP decisions trace to the archived CMP migration plan ([`2026-06-12-c
 | [0016](0016-mainactivity-integration-and-legacy-retirement.md) | Sole Activity owns ACTION_SEND + crash recovery; later renamed back to `MainActivity` for v2.10.0 component-name compatibility | **Implemented** (amended 2026-08-16) |
 | [0017](0017-shared-session-viewmodel-cmp-first.md) | Shared session ViewModel + ports + CMP-first UI | **Accepted** (2026-07-12) |
 | [0018](0018-option-c2-common-raster-android-export.md) | Option C2: common raster for Android export + unified preview | **Accepted** (owner 2026-07-12; editor preview amended by [0033](0033-live-overlay-preview.md)) |
-| [0019](0019-cmp-compose-resources-i18n.md) | CMP composeResources for product UI strings + drawables | **Accepted** (Phases 0–3 landed 2026-07-12) |
+| [0019](0019-cmp-compose-resources-i18n.md) | CMP composeResources for product UI strings + drawables | **Accepted** (Phases 0–3 landed 2026-07-12); **amendment of 2026-12-26 proposed (generated locale fallback folders)** |
 | [0020](0020-ios-single-scene-release.md) | iOS current release is single-scene (process-wide Session) | **Accepted** (2026-07-18) |
 | [0021](0021-ios-progressive-photo-import.md) | iOS progressive photo import (path-first slots) | **Accepted** (2026-08-07) |
 | [0022](0022-drop-pre-compress-recovery-ui.md) | Drop pre-compress recovery UI | **Accepted** (2026-08-07) |
