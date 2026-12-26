@@ -1,6 +1,6 @@
 # ADR-0049: droidsim is the gate's fast Android device; the emulator keeps the cross-process paths
 
-**Status:** Proposed
+**Status:** Accepted (owner 2026-12-26)
 **Date:** 2026-12-26
 **Owner direction:** “作为我们 e2e 验证的标准容器环境” (vphone-cli and droidsim), then “接入 droidsim”
 **Amends:** ADR-0048 (D3 layer L2, D5 devices, and what `--tier quick` runs)
