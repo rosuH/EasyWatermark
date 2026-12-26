@@ -478,7 +478,8 @@ class Runner:
     def __init__(self, guest, env, out):
         self.g, self.env, self.out = guest, env, Path(out)
         self.grant, self.pid, self.last, self.t0 = True, None, time.time(), time.time()
-        self.depth, self.rest, self.picker = 0, None, False  # rest: the last image of the screen; picker: it is up
+        self.depth = 0
+        self.rest, self.restless = None, False  # the last image of the screen; it did not come to rest since the last action
 
     def log(self, text):
         print(f"{time.time() - self.t0:7.2f}s {'  ' * self.depth}{text}", flush=True)
@@ -488,8 +489,8 @@ class Runner:
     def tree(self):
         # Never while the screen changes: Compose 1.12 crashes the app when an accessibility client asks for an element
         # that is being disposed (AccessibilityElement.isAlive, compose-multiplatform issue 5543).
-        limit = 0.3 if self.picker else READ_REST  # the app is at rest behind the picker, whose image never is
-        self.settle(limit, limit + 1, self.rest)
+        if not self.restless:
+            self.settle(READ_REST, READ_REST + 1, self.rest)
         try:
             nested = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000)
         except FlowError as e:
@@ -498,7 +499,6 @@ class Runner:
             self.settle()  # the app has gone, or something came up over it: the next read says which
             nested = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000)
         t = Tree(nested, self.g.rpc("ui.tree", max_elements=2000))
-        self.picker = bool(t.cells())
         if t.app != self.env["APP_ID"]:
             raise FlowError(f"{self.env['APP_ID']} is not in front: {t.app}")
         if self.pid and t.pid != self.pid:
@@ -521,14 +521,15 @@ class Runner:
             return None
         return a
 
-    def settle(self, limit=SETTLE, trees_after=1.0, image=None):
-        """Wait up to `limit` seconds for the screen to come to rest: two equal images. The system picker's image never
-        repeats: after a second, 0.5 s of equal trees count as well. `image`: the screen when it was last at rest, if
-        nothing was done since. Returns the image."""
+    def settle(self, limit=SETTLE, trees_after=1.5, image=None):
+        """Wait up to `limit` seconds for the screen to come to rest: two equal images. The system picker and the launch
+        screen always move: after a while, 0.5 s of equal trees count as well, and later reads do not wait. `image`: the
+        screen when it was last at rest, if nothing was done since. Returns the image."""
         begin, tree, since = time.time(), None, 0.0
         while True:
             now = self.g.glance()
-            if now and now == image:
+            self.restless = not now or now != image
+            if not self.restless:
                 break
             image, t = now, time.time()
             if t - begin >= trees_after:
