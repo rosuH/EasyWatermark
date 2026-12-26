@@ -83,7 +83,7 @@ class IosLibraryReadUpsellTest {
         host = IosProductRootHost(
             onPickPhoto = { pickCalls += 1 },
             onPickIcon = {},
-            onShare = {},
+            onShare = { _, _ -> },
             onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
             onOpenUrl = { openedUrls += it },
             services = services,

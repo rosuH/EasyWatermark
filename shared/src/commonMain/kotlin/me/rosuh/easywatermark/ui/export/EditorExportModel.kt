@@ -66,12 +66,28 @@ class EditorExportPanel(
     val resultApplies: Boolean = true,
     /**
      * False when the watermark has nothing to draw ([hasExportableMark]): every photo would fail, so
-     * Export and Retry failed are disabled and the before-export moment says why.
+     * Export, Share beside it and Retry failed are disabled and the before-export moment says why.
      */
     val hasMark: Boolean = true,
+    /**
+     * Share without saving (ADR-0050), beside Export before the export: the host renders the batch
+     * through the same export path into app-private storage and opens the system share sheet; no copy
+     * lands in the gallery. Null where the host has none (Desktop).
+     */
+    val shareWithoutSaving: EditorExportAction? = null,
+    /**
+     * True when the job in [recovery] was a share-without-saving run: its outputs exist only for
+     * sharing. The result then names that destination and offers [saveCopy] instead of [view].
+     */
+    val shareOnly: Boolean = false,
+    /** After a share-without-saving run that rendered a photo: export the batch to the gallery as well ("Save to gallery"). */
+    val saveCopy: EditorExportAction? = null,
 ) {
-    /** Whether Export and Retry failed can run now. */
+    /** Whether Export, Share beside it and Retry failed can run now. */
     val canStart: Boolean get() = startEnabled && hasMark
+
+    /** Whether the export shows a share-without-saving run (running or its result), not the before-export moment. */
+    val showsShareOnly: Boolean get() = editorExportShowsShareOnly(shareOnly, stage)
 
     val stage: EditorExportStage get() = editorExportStage(recovery).let {
         if (it != EditorExportStage.Running && !resultApplies) EditorExportStage.Ready else it
@@ -85,6 +101,10 @@ class EditorExportPanel(
         items.map { it.copy(state = EwmExportItemState.Idle, failure = null) }
     }
 }
+
+/** Whether a share-without-saving job ([shareOnly]) shows at [stage]: from the run on, never before the export. */
+fun editorExportShowsShareOnly(shareOnly: Boolean, stage: EditorExportStage): Boolean =
+    shareOnly && stage != EditorExportStage.Ready
 
 /** Whether a finished job that drew with [run] (null: none recorded) is what exporting [batch] with [waterMark] would give now. */
 fun editorExportResultApplies(run: ExportRun?, waterMark: WaterMark, batch: List<ImageInfo>): Boolean =
