@@ -3,6 +3,7 @@ package me.rosuh.easywatermark.session
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WaterMark
+import me.rosuh.easywatermark.render.DesktopImageDecoder
 import me.rosuh.easywatermark.ui.Image
 import java.io.File
 import javax.imageio.ImageIO
@@ -30,8 +31,10 @@ object DesktopSessionImport {
         }
 
     /**
-     * Best-effort header probe. Returns (1, 1) if the format is unknown so Fit policy falls back
-     * to container-only buckets rather than inventing geometry.
+     * Best-effort header probe of the upright size: the EXIF rotation [DesktopImageDecoder] bakes in is
+     * applied, so the size shown before an export is the one the export writes. Returns (1, 1) if the
+     * format is unknown so Fit policy falls back to container-only buckets rather than inventing
+     * geometry.
      */
     internal fun probeImageSize(file: File): Pair<Int, Int> {
         if (!file.isFile) return 1 to 1
@@ -45,7 +48,11 @@ object DesktopSessionImport {
                     reader.input = stream
                     val w = reader.getWidth(0)
                     val h = reader.getHeight(0)
-                    if (w > 0 && h > 0) w to h else 1 to 1
+                    when {
+                        w <= 0 || h <= 0 -> 1 to 1
+                        exifSwapsDimensions(file) -> h to w
+                        else -> w to h
+                    }
                 } finally {
                     reader.dispose()
                 }
@@ -54,6 +61,15 @@ object DesktopSessionImport {
             1 to 1
         }
     }
+
+    /** EXIF orientations 5–8 stand the photo on its side. Reads the JPEG's leading segments only. */
+    private fun exifSwapsDimensions(file: File): Boolean {
+        val head = file.inputStream().use { it.readNBytes(EXIF_SCAN_BYTES) }
+        return DesktopImageDecoder.parseExifOrientation(head) in 5..8
+    }
+
+    /** Room for the EXIF segment (at most 64 KB) behind a few others, such as JFIF or a colour profile. */
+    private const val EXIF_SCAN_BYTES = 256 * 1024
 
     /**
      * [append]=false replaces the selection (Launch Open).

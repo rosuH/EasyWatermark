@@ -66,6 +66,8 @@ import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_hue
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_hue_value
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_saturation_less
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_picker_saturation_more
+import me.rosuh.easywatermark.shared.generated.resources.ewm_inputs_step_less
+import me.rosuh.easywatermark.shared.generated.resources.ewm_inputs_step_more
 import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
@@ -297,6 +299,8 @@ private fun HueStrip(
     val currentOnChange by rememberUpdatedState(onChange)
     val currentOnFinished by rememberUpdatedState(onFinished)
     val label = stringResource(Res.string.ewm_content_picker_hue)
+    val stepMore = stringResource(Res.string.ewm_inputs_step_more)
+    val stepLess = stringResource(Res.string.ewm_inputs_step_less)
     val degrees = hsv.hue.roundToInt().coerceIn(0, MaxHue)
     val state = stringResource(Res.string.ewm_content_picker_hue_value, degrees.toString())
     val hues = remember { List(HueStops) { EwmHsv(it * 60f, 1f, 1f).toColor() } + Color.Red }
@@ -342,12 +346,22 @@ private fun HueStrip(
                 .semantics {
                     contentDescription = label
                     stateDescription = state
-                    progressBarRangeInfo = ProgressBarRangeInfo(latest.hue, 0f..MaxHue.toFloat())
+                    progressBarRangeInfo = ProgressBarRangeInfo(latest.hue, 0f..MaxHue.toFloat(), HueA11ySteps)
                     setProgress { target ->
                         currentOnChange(latest.copy(hue = target.coerceIn(0f, MaxHue.toFloat())))
                         currentOnFinished()
                         true
                     }
+                    // A swipe moves about 10°, so single degrees are custom actions, as on EwmSlider.
+                    fun step(degrees: Float): Boolean {
+                        currentOnChange(latest.copy(hue = (latest.hue + degrees).coerceIn(0f, MaxHue.toFloat())))
+                        currentOnFinished()
+                        return true
+                    }
+                    customActions = listOf(
+                        CustomAccessibilityAction(stepMore) { step(1f) },
+                        CustomAccessibilityAction(stepLess) { step(-1f) },
+                    )
                 }
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -370,6 +384,12 @@ private fun HueStrip(
 
 /** The field's screen-reader step: the keyboard's ⇧ step, 10 %. */
 private const val FieldA11yStep = 0.1f
+
+/**
+ * About 10° a screen-reader swipe, the keyboard's ⇧ step. Never 0: VoiceOver divides the range by
+ * this, and with 0 every swipe lands on an end of the strip, both of them red.
+ */
+private const val HueA11ySteps = 35
 
 /** 359: the hue slider's top (`aria-valuemax`), so the strip's end never wraps back to red's 0. */
 private const val MaxHue = 359

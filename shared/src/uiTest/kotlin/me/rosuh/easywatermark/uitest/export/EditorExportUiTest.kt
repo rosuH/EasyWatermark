@@ -25,8 +25,10 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -50,6 +52,8 @@ import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.Result
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.session.ExportErrorCodes
+import me.rosuh.easywatermark.session.ExportPlacement
+import me.rosuh.easywatermark.session.ExportRun
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.LocalPreviewInteraction
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
@@ -62,6 +66,7 @@ import me.rosuh.easywatermark.ui.export.EditorExportPanel
 import me.rosuh.easywatermark.ui.export.EditorExportStage
 import me.rosuh.easywatermark.ui.export.EditorExportTags
 import me.rosuh.easywatermark.ui.export.editorExportItems
+import me.rosuh.easywatermark.ui.export.editorExportResultApplies
 import me.rosuh.easywatermark.ui.export.editorExportStage
 import me.rosuh.easywatermark.ui.kit.content.EwmExportItemState
 import me.rosuh.easywatermark.ui.save.ExportFailureUserKind
@@ -112,6 +117,9 @@ class EditorExportUiTest {
         /** Whether the stage takes watermark edits (the preview's interaction), as last composed. */
         var gestures: Boolean? = null
 
+        /** False: Sticker mode with no sticker chosen (the hosts' `hasExportableMark`). */
+        var hasMark by mutableStateOf(true)
+
         /** False: the quality store has not answered yet (the panel keeps showing the old value). */
         var persistQuality = true
 
@@ -160,6 +168,7 @@ class EditorExportUiTest {
             share = if (host.destination is EditorExportDestination.Folder) null else EditorExportAction(host.recovery.hasAnySuccess) { host.shares++ },
             view = if (host.destination == EditorExportDestination.Photos) null else EditorExportAction(host.recovery.hasAnySuccess) { host.views++ },
             thumbnail = { Box(Modifier.fillMaxSize().background(Color.Gray)) },
+            hasMark = host.hasMark,
         )
     }
 
@@ -360,6 +369,97 @@ class EditorExportUiTest {
         waitForIdle()
         node(EditorExportTags.Content).assertDoesNotExist()
         assertTrue(!host.modal)
+    }
+
+    /**
+     * An export that starts or ends moves nothing: the list is as tall before, during and after it
+     * (the progress bar has its place all along), so the Sheet's content does not jump.
+     */
+    @Test
+    fun sheet_keepsItsHeightAcrossTheExport() = runExport(phone, EditorExportDestination.Photos) { host ->
+        openExport()
+        assertListHeightHolds(host)
+    }
+
+    /** The same on a Pointer inspector page. */
+    @Test
+    fun page_keepsItsHeightAcrossTheExport() = runExport(desktop, folder) { host ->
+        openExport()
+        assertListHeightHolds(host)
+    }
+
+    private fun ComposeUiTest.assertListHeightHolds(host: Host) {
+        fun frame() = node(EditorExportTags.Counts).getUnclippedBoundsInRoot().let { it.top to it.bottom }
+        val ready = frame()
+        runOnIdle { host.run(processed = 1, jobs = listOf(done, JobState.Ing, JobState.Ready)) }
+        waitForIdle()
+        assertEquals(EditorExportStage.Running, editorExportStage(host.recovery))
+        assertEquals(ready, frame(), "running")
+        runOnIdle { host.finish(listOf(done, done, done)) }
+        waitForIdle()
+        assertEquals(EditorExportStage.Done, editorExportStage(host.recovery))
+        assertEquals(ready, frame(), "done")
+    }
+
+    /** Nothing was saved: there is nothing to share or view, so only Retry failed is offered. */
+    @Test
+    fun sheet_allFailedOffersRetryAlone() = runExport(phone, EditorExportDestination.Album) { host ->
+        openExport()
+        runOnIdle { host.finish(List(3) { failure(ExportErrorCodes.SOURCE_DECODE) }) }
+        waitForIdle()
+        assertEquals(EditorExportStage.AllFailed, editorExportStage(host.recovery))
+        node(EditorExportTags.Primary).assertDoesNotExist()
+        node(EditorExportTags.OpenGallery).assertDoesNotExist()
+        node(EditorExportTags.RetryFailed).performClick()
+        assertEquals(1, host.retries)
+    }
+
+    /** After a cancel nothing need have failed: the button says "Retry"; after a failure "Retry failed". */
+    @Test
+    fun retryNamesWhatItRedoes() = runExport(phone, EditorExportDestination.Album) { host ->
+        openExport()
+        runOnIdle { host.finish(listOf(done, failure(ExportErrorCodes.CANCELLED), JobState.Ready), cancelled = true) }
+        waitForIdle()
+        onNodeWithTag(EditorExportTags.RetryFailed).assert(hasText("Retry"))
+        runOnIdle { host.finish(listOf(done, done, failure(ExportErrorCodes.SOURCE_DECODE))) }
+        waitForIdle()
+        onNodeWithTag(EditorExportTags.RetryFailed).assert(hasText("Retry failed"))
+    }
+
+    /** Sticker mode with no sticker: every photo would fail, so Export and Retry wait and the reason shows. */
+    @Test
+    fun noStickerBlocksTheExportAndSaysWhy() = runExport(phone, EditorExportDestination.Album) { host ->
+        openExport()
+        node(EditorExportTags.NeedsSticker).assertDoesNotExist()
+        runOnIdle { host.hasMark = false }
+        waitForIdle()
+        node(EditorExportTags.NeedsSticker).assertExists()
+        node(EditorExportTags.Primary).assertIsNotEnabled()
+        node(EditorExportTags.Primary).performClick()
+        assertEquals(0, host.exports)
+        runOnIdle { host.finish(listOf(done, done, failure(ExportErrorCodes.SOURCE_DECODE))) }
+        waitForIdle()
+        node(EditorExportTags.RetryFailed).assertIsNotEnabled()
+        runOnIdle { host.hasMark = true }
+        waitForIdle()
+        node(EditorExportTags.RetryFailed).assertIsEnabled()
+    }
+
+    /** A long folder path is cut in its middle: the folder the files go to stays, screen readers hear all of it. */
+    @Test
+    fun page_longFolderKeepsItsLastSegment() {
+        val path = "/Users/someone/Pictures/Client deliveries/Winter campaign/Final"
+        runExport(desktop, EditorExportDestination.Folder(path) {}) {
+            openExport()
+            onNode(
+                hasAnyAncestor(hasTestTag(EditorExportTags.Destination)) and SemanticsMatcher("a path cut before its last segment") { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.endsWith("\u2026/Final") } &&
+                        node.config.getOrNull(SemanticsProperties.ContentDescription) == listOf(path)
+                },
+                useUnmergedTree = true,
+            ).assertExists()
+            rowSaying("Destination: $path").assertExists()
+        }
     }
 
     /** iOS: Share alone, in the commit slot. */
@@ -614,17 +714,20 @@ class EditorExportUiTest {
     }
 
     /**
-     * 6-R item 5: a finished result shows for the photos it ran on only; once the batch has other
-     * photos the export is at its before-export moment (the job is left as it is). Without a record,
-     * as before.
+     * 6-R item 5: a finished result shows only while the batch is what the job drew: the same photos,
+     * watermark and placements. Otherwise the export is at its before-export moment (the job is left
+     * as it is). Without a record, as before.
      */
     @Test
-    fun resultShowsForTheBatchItRanOn() {
-        val three = (0..2).map { MediaRef("/p/$it.jpg") }
-        val four = three + MediaRef("/p/3.jpg")
-        fun panel(batch: List<MediaRef>, ranOn: List<MediaRef>?, saving: Boolean = false) = EditorExportPanel(
+    fun resultShowsForWhatTheJobDrew() {
+        val three = (0..2).map { ImageInfo(MediaRef("/p/$it.jpg"), 10, 10, jobState = done) }
+        val four = three + ImageInfo(MediaRef("/p/3.jpg"), 10, 10, jobState = done)
+        val mark = WaterMark.default
+        fun runOf(batch: List<ImageInfo>) =
+            ExportRun(mark, batch.associate { it.uri to ExportPlacement(it.offsetX, it.offsetY) })
+        fun panel(batch: List<ImageInfo>, run: ExportRun?, saving: Boolean = false, now: WaterMark = mark) = EditorExportPanel(
             recovery = ExportRecoveryUi.fromJob(saving, !saving, 3, 0, 3, totalCount = 3),
-            items = editorExportItems(batch.map { ImageInfo(it, 10, 10, jobState = done) }, running = saving, finished = !saving),
+            items = editorExportItems(batch, running = saving, finished = !saving),
             format = ImageFormat.JPEG,
             quality = 80,
             destination = EditorExportDestination.Album,
@@ -633,15 +736,23 @@ class EditorExportUiTest {
             onExport = {},
             onCancel = {},
             onRetryFailed = {},
-            ranOn = ranOn,
+            resultApplies = editorExportResultApplies(run, now, batch),
         )
-        assertEquals(EditorExportStage.Done, panel(three, three).stage)
-        val grown = panel(four, three)
+        val run = runOf(three)
+        assertEquals(EditorExportStage.Done, panel(three, run).stage)
+        // The export loop writes size and state into the photos: still the same placements.
+        assertEquals(EditorExportStage.Done, panel(three.map { it.copy(width = 99, jobState = JobState.Ready) }, run, now = mark.copy()).stage)
+        val grown = panel(four, run)
         assertEquals(EditorExportStage.Ready, grown.stage)
         assertTrue(grown.items.all { it.state == EwmExportItemState.Idle && it.failure == null })
-        assertEquals(EditorExportStage.Ready, panel(three.drop(1), three).stage)
+        assertEquals(EditorExportStage.Ready, panel(three.drop(1), run).stage)
+        val moved = listOf(three[0].copy(offsetX = 0.2f)) + three.drop(1)
+        assertEquals(EditorExportStage.Ready, panel(moved, run).stage)
+        assertTrue(panel(moved, run).items.all { it.state == EwmExportItemState.Idle })
+        assertEquals(EditorExportStage.Ready, panel(three, run, now = mark.copy(degree = 10f)).stage)
         assertEquals(EditorExportStage.Done, panel(four, null).stage)
-        assertEquals(EditorExportStage.Running, panel(four, three, saving = true).stage)
+        assertEquals(EditorExportStage.Running, panel(four, run, saving = true).stage)
+        assertEquals(EditorExportStage.Running, panel(moved, run, saving = true, now = mark.copy(degree = 10f)).stage)
     }
 
     /** The pure mapping of the Session's jobs to rows: running order, failures this run, cancel. */

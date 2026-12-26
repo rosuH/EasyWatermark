@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -89,6 +90,9 @@ class EwmDesignTokensTest {
                     "fontWeight" to (FontWeight(style.getValue("fontWeight").jsonPrimitive.int) to actual.fontWeight),
                     "letterSpacing" to (expectedTracking to actual.letterSpacing),
                     "fontFamily" to (expectedFamily to actual.fontFamily),
+                    // The table's line height is the whole line's, first and last included, in every script.
+                    "lineHeightStyle" to
+                        (LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None) to actual.lineHeightStyle),
                 )
                 for ((what, pair) in checks) {
                     if (pair.first != pair.second) {

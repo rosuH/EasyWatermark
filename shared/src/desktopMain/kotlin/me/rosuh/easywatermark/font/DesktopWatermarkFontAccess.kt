@@ -108,12 +108,7 @@ class DesktopWatermarkFontAccess(
                     FontImportResult(
                         added = 0,
                         duplicates = 0,
-                        failed = listOf(
-                            FontImportFailure(
-                                directory.name,
-                                e.message?.takeIf { it.isNotBlank() } ?: "Import failed",
-                            ),
-                        ),
+                        failed = listOf(FontImportFailure(directory.name, FontImportFailureReason.Unreadable)),
                     )
                 }
             }

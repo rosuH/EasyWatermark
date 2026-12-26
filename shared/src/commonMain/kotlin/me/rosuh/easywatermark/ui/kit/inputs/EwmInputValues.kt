@@ -59,6 +59,31 @@ fun ewmStepValue(current: Float, range: ClosedFloatingPointRange<Float>, step: F
 }
 
 /**
+ * The `steps` a slider reports to a screen reader, which moves by the range over that number (over
+ * one more on Android). A long range reports a coarser grid, about 5 values a swipe from 50 values
+ * up and about 10 from 200 up: one value at a time, 315° to 0° took 315 swipes. The size of a
+ * swipe rounds to the same whole number of values on both platforms. A short range (quality) keeps
+ * one value a swipe.
+ */
+internal fun ewmAccessibilitySteps(range: ClosedFloatingPointRange<Float>, step: Float?): Int {
+    val values = sliderStepCount(range, step)
+    return ((values / valuesPerSwipe(values)).roundToInt() - 1).coerceAtLeast(0)
+}
+
+/** Whether a screen-reader swipe ([ewmAccessibilitySteps]) moves more than one value, so single values need their own actions. */
+internal fun ewmAccessibilitySwipeIsCoarse(range: ClosedFloatingPointRange<Float>, step: Float?): Boolean =
+    valuesPerSwipe(sliderStepCount(range, step)) > 1f
+
+private fun sliderStepCount(range: ClosedFloatingPointRange<Float>, step: Float?): Float =
+    abs(range.endInclusive - range.start) / (if (step != null && step > 0f) step else 1f)
+
+private fun valuesPerSwipe(values: Float): Float = when {
+    values >= 200f -> 10f
+    values >= 50f -> 5f
+    else -> 1f
+}
+
+/**
  * Slider "吸附" (owner, 2026-12-05): the key position a drag at [raw] is caught by, or null. The
  * nearest of [snapPoints] inside [range] wins when it is no further than [radius] from [raw]; the
  * slider turns its fixed track distance into this value distance, so the pull feels the same on

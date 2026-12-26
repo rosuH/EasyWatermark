@@ -1,5 +1,6 @@
 package me.rosuh.easywatermark.ui
 
+import java.io.File
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,7 +12,10 @@ import me.rosuh.easywatermark.shared.generated.resources.action_pick
 import me.rosuh.easywatermark.shared.generated.resources.action_save
 import me.rosuh.easywatermark.shared.generated.resources.allStringResources
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_export_progress
+import me.rosuh.easywatermark.shared.generated.resources.editor_stage_preview
+import me.rosuh.easywatermark.shared.generated.resources.font_import_stop_files
 import me.rosuh.easywatermark.shared.generated.resources.font_import_summary
+import me.rosuh.easywatermark.shared.generated.resources.font_import_truncated
 import me.rosuh.easywatermark.shared.generated.resources.font_panel_title
 import me.rosuh.easywatermark.shared.generated.resources.pick_via_system
 import me.rosuh.easywatermark.shared.generated.resources.preview_reset_view
@@ -79,6 +83,28 @@ class ComposeResourcesCatalogTest {
             assertTrue(k in keys, "missing critical key $k in catalog (${keys.size} total)")
         }
         assertTrue(keys.size >= 90, "expected full catalog, got ${keys.size}")
+    }
+
+    /**
+     * Compose resources keep Android's `\'`, `\"` and `\?` escapes as typed, so the backslash reaches the
+     * screen. Default catalog only: the locales that still have them are corrected through Weblate.
+     */
+    @Test
+    fun default_catalog_has_no_android_escapes() {
+        val path = "src/commonMain/composeResources/values/strings.xml"
+        val file = listOf(File(path), File("shared/$path")).firstOrNull(File::isFile) ?: error("$path not found from ${File("").absolutePath}")
+        val escaped = file.readLines().filter { line -> listOf("\\'", "\\\"", "\\?").any { it in line } }
+        assertEquals(emptyList(), escaped, "use ’ and plain characters instead of a backslash")
+    }
+
+    @Test
+    fun polish_keys_resolve_in_the_default_catalog() {
+        withJvmLocale(Locale.US) {
+            runBlocking {
+                assertEquals("Watermark preview", getString(Res.string.editor_stage_preview))
+                assertEquals("Import stopped: too many files", getString(Res.string.font_import_truncated, getString(Res.string.font_import_stop_files)))
+            }
+        }
     }
 
     private fun withJvmLocale(locale: Locale, block: () -> Unit) {

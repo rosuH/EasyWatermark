@@ -50,7 +50,7 @@
     <!-- ADR-0046-D5: Desktop Windows / Linux menu that holds About. -->
     <string name="desktop_menu_help">Help</string>
     <string name="error_not_img">Please select an image</string>
-    <string name="error_file_not_found">The image couldn\'t be opened or was not selected</string>
+    <string name="error_file_not_found">The image couldn’t be opened or was not selected</string>
     <string name="dialog_export_to_gallery">Export to the album</string>
     <string name="share">Share</string>
     <string name="desktop_save_as">Save as…</string>
@@ -86,11 +86,12 @@
     <string name="about_title_privacy_statement" translatable="false">Privacy Statement</string>
     <string name="about_title_privacy_statement_zh" translatable="false">隐私政策</string>
     <string name="open_source_desc_about_lib" translatable="false">Coil is a fast, lightweight, and modern image loading library for Android and Compose Multiplatform, built with Kotlin Coroutines and Okio.</string>
-    <string name="open_source_desc_material_components" translatable="false">Material Components for Android (MDC-Android) help developers execute Material Design. Developed by a core team of engineers and UX designers at Google, these components enable a reliable development workflow to build beautiful and functional Android apps.Material Components for Android is a drop-in replacement for Android\'s Design Support Library.</string>
+    <string name="open_source_desc_material_components" translatable="false">Material Components for Android (MDC-Android) help developers execute Material Design. Developed by a core team of engineers and UX designers at Google, these components enable a reliable development workflow to build beautiful and functional Android apps.Material Components for Android is a drop-in replacement for Android’s Design Support Library.</string>
     <string name="email_subject" translatable="false">[EasyWaterMark] Crash info</string>
     <string name="open_source_desc_phosphor_icons" translatable="false">Phosphor Icons is a flexible icon family for interfaces, diagrams, and presentations. EasyWatermark vendors selected Regular-weight glyphs (MIT License, Copyright (c) 2023 Phosphor Icons) as Compose Multiplatform vector resources. Full notice: THIRD_PARTY_NOTICES.md.</string>
     <!--    -->
     <string name="text_paint_fill">Fill</string>
+    <!-- Draws only the outline of the letters, as opposed to Fill. Not the medical word. -->
     <string name="text_paint_stroke">Stroke</string>
     <string name="text_typeface_normal">Normal</string>
     <string name="text_typeface_bold">Bold</string>
@@ -125,6 +126,7 @@
     <string name="cd_font_selected">Selected</string>
     <string name="cd_font_close">Close font panel</string>
     <string name="cd_open_font_panel">Choose watermark font</string>
+    <!-- Heading above the photos to export (a noun, not a command); %1$s is how many. -->
     <string name="dialog_save_export_list_title">Export list (%1$s)</string>
     <string name="dialog_open_in_gallery">View in gallery</string>
     <string name="dialog_save_config_format">Format</string>
@@ -176,10 +178,12 @@
     <string name="dialog_title_template_title">Template list</string>
     <string name="tips_list_empty">Look pretty empty</string>
     <string name="dialog_button_add_template">Add</string>
+    <!-- tips_use_this_template, editor_template_use: no longer shown (ADR-0046-D8); kept while the locales have them (lint ExtraTranslation). -->
     <string name="tips_use_this_template">Use this template?</string>
     <string name="tips_delete_template">Delete the entry?</string>
     <string name="tips_database_init_error">Database init failed.</string>
     <string name="tile_mode_title_repeat">Repeat</string>
+    <!-- Tile mode: one single watermark on the photo, as opposed to Repeat. Not "simple". -->
     <string name="tile_mode_title_decal">Single</string>
     <string name="sticker_none">None</string>
     <string name="sticker_import">Import</string>
@@ -394,4 +398,28 @@
     <string name="export_view_in_folder">View in folder</string>
     <!-- A photo the watermark could not be applied to, in the export list (guide 11). -->
     <string name="export_failure_render">Could not apply the watermark. Try again.</string>
+    <!-- UI polish: stage, sliders, export and font import. -->
+    <!-- Screen-reader name of the picture in the editor: the photo with its watermark. -->
+    <string name="editor_stage_preview">Watermark preview</string>
+    <!-- Screen-reader names of the two sliders that set the space between repeated watermarks. -->
+    <string name="editor_tile_gap_horizontal">Horizontal gap</string>
+    <string name="editor_tile_gap_vertical">Vertical gap</string>
+    <!-- Screen-reader actions on any slider: change its value by the smallest amount. -->
+    <string name="ewm_inputs_step_more">Increase by one step</string>
+    <string name="ewm_inputs_step_less">Decrease by one step</string>
+    <!-- Export panel, when the watermark is a sticker but none is chosen. "Text" is the mode named by water_mark_mode_text. -->
+    <string name="export_needs_sticker">No sticker is chosen. Choose one, or switch to Text.</string>
+    <!-- In place of the font list; a Retry button follows. -->
+    <string name="font_list_failed">Could not load the fonts. Try again.</string>
+    <!-- Why one font file was not imported; shown after the file name and a colon. -->
+    <string name="font_import_reason_type">Not a supported font file</string>
+    <string name="font_import_reason_empty">The file is empty</string>
+    <string name="font_import_reason_too_large">The file is too large</string>
+    <string name="font_import_reason_total">Over the size limit for one import</string>
+    <string name="font_import_reason_full">The limit for imported fonts is reached</string>
+    <string name="font_import_reason_unreadable">The file could not be read</string>
+    <!-- Why a font import stopped early; replaces %1$s in font_import_truncated ("Import stopped: %1$s"). -->
+    <string name="font_import_stop_files">too many files</string>
+    <string name="font_import_stop_entries">too many items in the folder</string>
+    <string name="font_import_stop_total">size limit reached</string>
 </resources>

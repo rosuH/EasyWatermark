@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,9 +58,9 @@ import me.rosuh.easywatermark.uitest.kit.KitTheme
 
 /**
  * Content (text) and typing in the real phone shell (UI refresh 4A, ADR-0043-D7–D10): the text row
- * opens typing, the template chips and list ask before replacing the text, the list's edit and +
+ * opens typing, the template chips and list replace the text at once (ADR-0046-D8), the list's edit and +
  * type templates and come back to the list, delete confirms, the keyboard-area list replaces the
- * draft without asking, the photo follows the draft and nothing is written before Done.
+ * draft, the photo follows the draft and nothing is written before Done.
  */
 class ContentTextToolUiTest {
     private val photo = ImageInfoUi(MediaRef("/tmp/content-photo.jpg"), width = 4000, height = 3000)
@@ -86,9 +88,11 @@ class ContentTextToolUiTest {
         templates: List<Template> = twoTemplates,
         theme: KitTheme = KitTheme.DarkTouch,
         host: Host = Host(templates),
+        size: DpSize = phone,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         block: ComposeUiTest.(Host) -> Unit,
     ) = runComposeUiTest {
-        setContent { KitTestHost(theme, phone, MotionPolicy.Off) { Shell(host) } }
+        setContent { KitTestHost(theme, size, MotionPolicy.Off, layoutDirection) { Shell(host) } }
         waitForIdle()
         block(host)
     }
@@ -166,24 +170,17 @@ class ContentTextToolUiTest {
     }
 
     @Test
-    fun chips_selectTheMatchingTemplate_askBeforeReplacing() = runContent { host ->
+    fun chips_selectTheMatchingTemplate_andReplaceTheTextAtOnce() = runContent { host ->
         val chip = { id: Int -> control("template-$id") }
         chip(1).assertIsSelected()
         chip(2).assertIsNotSelected()
-        // The chosen chip is the text already: nothing asked, nothing written.
+        // The chosen chip is the text already: nothing written.
         chip(1).performClick()
         waitForIdle()
-        onNodeWithText("Use this template?").assertDoesNotExist()
+        assertTrue(host.used.isEmpty())
 
         chip(2).performClick()
         waitForIdle()
-        onNodeWithText("Use this template?").assertExists()
-        clickText("Cancel")
-        assertTrue(host.used.isEmpty(), "Cancel keeps the text")
-
-        chip(2).performClick()
-        waitForIdle()
-        clickText("Use")
         assertEquals(listOf(2), host.used.map { it.id })
         chip(2).assertIsSelected()
         preview().assertContentDescriptionEquals("B")
@@ -205,17 +202,29 @@ class ContentTextToolUiTest {
     }
 
     @Test
-    fun templateList_rowAsksThenUses_andStaysOpen() = runContent { host ->
+    fun templateList_aRowUsesAtOnce_andTheListStaysOpen() = runContent { host ->
         click(EditorTestTags.panelControl(EditorTool.Content, "templateList"))
         listOpen().assertExists()
         node("templateListSheet").assertExists()
         click("templateRow-2")
-        clickText("Use")
         assertEquals(listOf(2), host.used.map { it.id })
         listOpen().assertExists()
         // The row equal to the text replaces nothing.
         click("templateRow-2")
-        onNodeWithText("Use this template?").assertDoesNotExist()
+        assertEquals(listOf(2), host.used.map { it.id })
+    }
+
+    /** The rows' two buttons stand in the header buttons' columns, in both reading directions. */
+    @Test
+    fun templateList_rowButtonsStandUnderTheHeaders() {
+        listOf(LayoutDirection.Ltr, LayoutDirection.Rtl).forEach { direction ->
+            runContent(size = DpSize(411.dp, 844.dp), layoutDirection = direction) { _ ->
+                click(EditorTestTags.panelControl(EditorTool.Content, "templateList"))
+                fun centre(tag: String) = node(tag).getBoundsInRoot().let { (it.left + it.right).value / 2 }
+                assertEquals(centre(EditorTestTags.LibraryClose), centre("templateDeleteButton-2"), 0.5f, "$direction: delete under close")
+                assertEquals(centre("templateAddButton"), centre("templateEditButton-2"), 0.5f, "$direction: edit under +")
+            }
+        }
     }
 
     @Test
@@ -316,7 +325,6 @@ class ContentTextToolUiTest {
         click(EditorTestTags.TypingTemplatesToggle)
         node(EditorTestTags.TypingTemplates).assertExists()
         click(EditorTestTags.panelControl(EditorTool.Content, "typingTemplate-2"))
-        onNodeWithText("Use this template?").assertDoesNotExist()
         node(EditorTestTags.TypingTemplates).assertDoesNotExist()
         field().assertTextEquals("B", includeEditableText = true)
         preview().assertContentDescriptionEquals("B")

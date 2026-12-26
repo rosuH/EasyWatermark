@@ -64,6 +64,8 @@ class ColorToolPanelUiTest {
         val h = tagged(hex).getBoundsInRoot()
         val p = tagged(picker).getBoundsInRoot()
         assertTrue(s.right <= p.right && s.left == p.left, "swatches at the start of the picker")
+        // The first chip stands on the picker's edge; its 48 target reaches 8 past it.
+        assertEquals(p.left.value - 8f, tagged("colorSwatch-FFFFFFFF").getBoundsInRoot().left.value, 0.5f, "the first chip on the start edge")
         assertTrue(h.top >= s.bottom, "hex on the third row")
         assertTrue(h.right <= p.right)
         // Eight cells with the old tags; amber (the default) chosen.
