@@ -425,6 +425,7 @@ OWNER_KEPT_PROSE = {
     "docs/adr/0046-ui-refresh-micro-decisions.md",
     "docs/adr/0047-macos-traffic-lights-on-toolbar-line.md",
     "docs/adr/0048-verify-gate-replaces-testmap-confirm.md",
+    "docs/adr/0049-droidsim-fast-android-device.md",
     "docs/agents/e2e-redesign-proposal.md",
     "docs/testmap/coverage-audit.md",
 }

@@ -29,4 +29,4 @@ After a product-code change, run `scripts/verify.sh` yourself and report its ver
 ## Ask first
 
 - Ask before `git push`, opening or merging a PR, writing to GitHub Issues or PR threads, tagging or releasing, uploading to a store or Weblate, and discarding work you did not create.
-- Run one Gradle build at a time across all workers (sustained load has frozen this machine); leave running any emulator or simulator you did not boot (the gate has its own: `EWM_API35`, `EWM-Verify`).
+- Run one Gradle build at a time across all workers (sustained load has frozen this machine); leave running any emulator or simulator you did not boot (the gate has its own: `EWM_API35`, `EWM-Verify`, droidsim `ewm-verify`).

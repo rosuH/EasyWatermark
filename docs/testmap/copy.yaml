@@ -642,6 +642,9 @@ cases:
   PreviewGestureDeviceTest.pinchAndTwistOnSelectedWatermark_persistLargerSizeAndNewAngle:
     en: On an Android device, pinch and twist on a selected tile grow and turn the watermark
     zh: Android 设备上选中水印后双指捏合旋转，字号变大、角度改变
+  EditorSmokeDeviceTest.tileSingle_leavesOneWatermarkInThePreview:
+    en: On an Android device, Tile > Single leaves one watermark in the preview
+    zh: Android 设备上平铺改成单个后，预览里只剩一个水印
   PickerFlowUITests.testPreviewPinchAndTwistChangeWatermarkSizeAndAngle:
     en: On iOS, pinch and twist on a selected tile grow and turn the watermark
     zh: iOS 上选中水印后双指捏合旋转，字号变大、角度改变

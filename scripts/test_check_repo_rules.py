@@ -259,7 +259,7 @@ NEGATIVE = [
     ("no-agent-prose-regrowth", seed("skills/foo/SKILL.md", "# foo\n")),
     ("no-agent-prose-regrowth", seed(".claude/skills/foo/scripts/run.py", "print(1)\n")),
     ("no-agent-prose-regrowth", seed(".agents/skills/foo/SKILL.md", "# foo\n")),
-    ("no-agent-prose-regrowth", seed("docs/adr/0049-new-fork.md", "# ADR 0049\n")),
+    ("no-agent-prose-regrowth", seed("docs/adr/0050-new-fork.md", "# ADR 0050\n")),
     ("no-agent-prose-regrowth", seed("docs/CONTEXT.md", "# Context\n")),
     ("no-agent-prose-regrowth", seed("eval/README.md", "# Eval\n")),
     ("motion-tokens", seed(f"shared/src/commonMain/{PKG}/ui/Fade.kt", "fadeIn(tween(300))\n")),
