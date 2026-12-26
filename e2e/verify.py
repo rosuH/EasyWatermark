@@ -28,6 +28,12 @@ Devices: its own only by default (Maestro clearState wipes app data): AVD EWM_AP
 (read-only; booted and killed by verify unless already up) and the simulator EWM-Verify (created,
 booted and shut down unless already booted). --reuse-device runs on the first already-booted
 emulator / simulator instead, whoever owns it.
+Runs on one machine share these devices, so they queue: one lock each for android, ios and droidsim (flock on
+<VERIFY_LOCK_DIR>/<name>.lock; the kernel drops it when its run dies). A run builds first, holds the lock only while
+it uses the device, cleanup included, never holds two, and prints who has the one it waits for. After
+VERIFY_DEVICE_WAIT that device's checks are UNCOVERED (droidsim: as when it is not installed). --reuse-device takes
+the same locks, but they do not keep the owner of a reused device away. --status, dry runs, --skip-device and
+platforms with nothing to run on a device take none.
 droidsim (ADR-0049; `android apksim`, Android 17, runs only our own app): its own port 5611 and instance
 ewm-verify, a new instance per attempt, stopped and removed at the end. Entries opt in with "device":
 "droidsim". When it is not installed (never downloaded) or does not start (one retry), they run on the
@@ -38,6 +44,8 @@ origin/master if that ref exists locally, else master (never fetched; no network
 Env: VERIFY_GRADLEW (wrapper path), VERIFY_BOOT_TIMEOUT (s, default 300), VERIFY_GRADLE_LOCK (file:
 serialise Gradle / xcodebuild with lockf/flock), VERIFY_EMULATOR_ARGS (extra emulator flags, CI),
 VERIFY_DROIDSIM_PORT (default 5611), VERIFY_DROIDSIM_TIMEOUT (s per start, default 30),
+VERIFY_DEVICE_WAIT (longest wait per device lock, s, default 3600; 0 = do not wait), VERIFY_LOCK_DIR (default
+~/.cache/easywatermark-verify),
 VERIFY_PERF_SAMPLES / VERIFY_PERF_BASELINE / VERIFY_PERF_HOST (see e2e/perf/verify_perf.py).
 
   PASS       everything the diff needs ran and passed (flaky = passed on the one retry; listed).
@@ -106,8 +114,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
 _HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(_HERE), str(_HERE / "perf")]  # python3 -I does not add the script dir
-from verify_lib import (APP_IDS, ROOT, Droidsim, android_device, install_cmd, ios_device, locked,  # noqa: E402
-                        sh, task_outcomes, test_counts, test_results, uninstall_cmd)
+from verify_lib import (APP_IDS, ROOT, Droidsim, android_device, install_cmd, ios_device, lock_device,  # noqa: E402
+                        locked, own_sims, sh, sim_devices, task_outcomes, test_counts, test_results, uninstall_cmd, unwind)
 import verify_perf as perf  # noqa: E402
 import verify_record as rec  # noqa: E402
 
@@ -294,6 +302,7 @@ class Run:
         self.checks, self.uncovered, self.coverage = [], [], {}
         self.apps, self.test_apk, self.test_apk_on = {}, None, set()  # built once; devices that have the test APK
         self.done, self.fallback = set(), None  # droidsim entries that need no emulator; why droidsim was not used
+        self.waits = []  # device locks this run had to wait for
         self.results = {}  # in-process test task -> test_results() read right after it ran (later runs overwrite XML)
 
     def check(self, name, cmd, log_name, layer, timeout=None, env=None):
@@ -503,7 +512,7 @@ def droidsim_entry(run, j, sim, app):
     instrumented_result(run, j, name, "droidsim", ok, attempt, t0, log, **extra)
 
 
-def droidsim(run, args, plan, sim):
+def droidsim(run, args, plan, sim, cleanups):
     """The plan's droidsim entries, before the emulator boots. What is not in run.done afterwards is platform()'s: on
     the emulator, or listed UNCOVERED."""
     todo = [j for j, p in plan["runs"] if on_droidsim(j, p)]
@@ -511,13 +520,15 @@ def droidsim(run, args, plan, sim):
         return
     run.fallback = sim.check()
     app = None if run.fallback else build(run, "android", None, args.skip_build)
+    if app and build_test_apk(run, LOGS / "instrumented-build.log"):  # else droidsim_entry() reports the failed build
+        run.fallback = lock_device("droidsim", cleanups, run.waits)
+        cleanups.append(sim.stop)
     for j in todo if app else []:
-        run.fallback = droidsim_entry(run, j, sim, app)
+        run.fallback = run.fallback or droidsim_entry(run, j, sim, app)
         if run.fallback:
             break
         if args.tier != "release":  # release runs them on the emulator too
             run.done.add(j["id"])
-    sim.stop()
 
 
 def desktop_headless(run, j):
@@ -640,8 +651,17 @@ def platform(run, args, plan, plat, cleanups, journeys, pdata, record):
     if not reason and not any(v is None for v in list(j_why.values()) + list(m_why.values())):
         reason = no_maestro  # nothing left to run on a device
     if (todo or on_dev) and not reason:
-        dev, reason = (android_device if plat == "android" else ios_device)(
-            cleanups, LOGS / f"device-{plat}.log", args.reuse_device)
+        # Build before queueing: a build must not hold a device. Only xcodebuild needs one to name, so the first run on
+        # a machine, which still has to create the simulator, builds below.
+        sims = own_sims(sim_devices()) if plat == "ios" else [None]
+        if sims and not build(run, plat, sims[0], args.skip_build):
+            reason = "app build failed or missing"
+        elif plat == "android" and any(j.get("kind") == "instrumented" for j in todo):
+            build_test_apk(run, LOGS / "instrumented-build.log")
+        reason = reason or lock_device(plat, cleanups, run.waits)
+        if not reason:
+            dev, reason = (android_device if plat == "android" else ios_device)(
+                cleanups, LOGS / f"device-{plat}.log", args.reuse_device)
     if dev or on_build:
         app = build(run, plat, dev, args.skip_build)
         if dev and not app:
@@ -718,7 +738,7 @@ def main():
     run_dir = rec.new_run_dir(rec.head_short(), rec.is_dirty())
     LOGS = run_dir / "logs"
     run, cleanups, pdata = Run(), [], perf.load()
-    sim = Droidsim(cleanups, LOGS / "device-droidsim.log")
+    sim = Droidsim(LOGS / "device-droidsim.log")
     run.uncovered += plan["uncovered"] + [f"{d}: not run in --tier quick (L1 and droidsim only)" for d in plan["deferred"]]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
@@ -733,13 +753,14 @@ def main():
         if "jvm_pipeline_ms" in plan["perf"]:
             perf_jvm(run, pdata, args.perf_record)
         desktop(run, args, plan)
-        droidsim(run, args, plan, sim)
+        droidsim(run, args, plan, sim, cleanups)
+        unwind(cleanups)  # stops the device, then releases its lock: with never more than one, runs cannot deadlock
         for plat in BOTH:
             platform(run, args, plan, plat, cleanups, journeys, pdata, args.perf_record)
+            unwind(cleanups)
     finally:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a second one must not cut the cleanup short
-        for fn in reversed(cleanups):
-            fn()
+        unwind(cleanups)
     by_id = {j["id"]: j for j in journeys}
     cover = {}  # edge -> platform -> the passing journey / entry that asserts it there
     for c in run.checks:
@@ -841,7 +862,7 @@ def report(args, plan, run, verdict, run_dir, tree, started, sim):
             "selected": {"gradle": plan["gradle"], "edges": plan["edges"], "perf": plan["perf"],
                          "journeys": [f"{j['id']}@{p}" for j, p in plan["runs"]], "deferred": plan["deferred"]},
             "layers": layers, "checks": run.checks, "edge_coverage": run.coverage, "flaky": flaky,
-            "uncovered": run.uncovered, "notes": plan["notes"]}
+            "uncovered": run.uncovered, "notes": plan["notes"], "device_waits": run.waits}
     data["droidsim"] = {"version": sim.version, "cli": sim.cli, "unavailable": run.fallback} \
         if sim.cli or run.fallback else None
     rel = run_dir.relative_to(ROOT)
@@ -853,6 +874,7 @@ def report(args, plan, run, verdict, run_dir, tree, started, sim):
                                    for k, n in sorted(layers.items())) or "nothing ran"), ""]
     md += [f"- droidsim: {sim.version} (Android CLI {sim.cli})"] if sim.cli else []
     md += [f"- droidsim unavailable: {run.fallback}"] if run.fallback else []
+    md += [f"- waited {w['waited_s']} s for the {w['lock']} device lock, {w['holder']}" for w in run.waits]
     md += [f"- note: {n}" for n in plan["notes"]]
     md += ["", "| layer | check | device | status | executed | tests | time | log / reason |", "|---|---|---|---|---|---|---|---|"]
     md += [f"| {c['layer']} | {c['name']} | {c.get('device', '')} | {c['status']} | {c.get('execution', '')} | "
