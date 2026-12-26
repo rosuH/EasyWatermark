@@ -15,7 +15,6 @@ name: Desktop packaging
 #   to the GitHub Release with *-UNSIGNED names.
 # - packageDistributionForCurrentOS is a current-host aggregate, not a cross-builder.
 # - macOS lane proves Apple Silicon only (macos-latest = arm64); no Intel claim.
-# - Cross-OS green is pending real GitHub-hosted runner execution after coordinator push.
 # Zulu 17: project-validated packaging JDK (CMP#3107 / Homebrew OpenJDK regression guard).
 
 env:
@@ -169,8 +168,9 @@ jobs:
         uses: gradle/actions/setup-gradle@06832c7b30a0129d7fb559bcc6e43d26f6374244 # v4.3.1
         with:
           gradle-version: wrapper
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
-          gradle-home-cache-cleanup: true
+          # Only the weekly run writes: entries for three OSes per push would push the PR Checks caches
+          # out of the 10 GB limit.
+          cache-read-only: ${{ github.event_name != 'schedule' }}
 
       - name: Record packaging environment
         shell: bash
@@ -192,8 +192,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y fakeroot
+          command -v fakeroot || { sudo apt-get -o Acquire::Retries=5 update && sudo apt-get -o Acquire::Retries=5 install -y fakeroot; }
           command -v fakeroot
           fakeroot --version
 

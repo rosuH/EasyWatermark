@@ -8,6 +8,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import me.rosuh.cmonet.CMonet
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.data.repo.TemplateRepository
@@ -77,13 +78,13 @@ class AboutPreferencesAppTest {
         assertFalse(userRepo.userPreferences.first().preferInAppGallery)
 
         vm.setPreferInAppGallery(true)
-        awaitTrue { userRepo.userPreferences.first().preferInAppGallery }
+        awaitTrue("the switch on is stored") { userRepo.userPreferences.first().preferInAppGallery }
         assertTrue(userRepo.userPreferences.first().preferInAppGallery)
-        awaitTrue { vm.userPreferences.value.preferInAppGallery }
+        awaitTrue("the switch on reaches the ViewModel") { vm.userPreferences.value.preferInAppGallery }
         assertTrue(vm.userPreferences.value.preferInAppGallery)
 
         vm.setPreferInAppGallery(false)
-        awaitTrue { !userRepo.userPreferences.first().preferInAppGallery }
+        awaitTrue("the switch off is stored") { !userRepo.userPreferences.first().preferInAppGallery }
         assertFalse(userRepo.userPreferences.first().preferInAppGallery)
     }
 
@@ -112,11 +113,15 @@ class AboutPreferencesAppTest {
         assertFalse(AndroidDynamicColorCapability().isFollowWallpaper())
     }
 
-    private suspend fun awaitTrue(condition: suspend () -> Boolean) {
-        repeat(40) {
+    private suspend fun awaitTrue(what: String, condition: suspend () -> Boolean) {
+        val reached = withTimeoutOrNull(10_000) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (condition()) return
-            kotlinx.coroutines.delay(25)
+            while (!condition()) {
+                kotlinx.coroutines.delay(25)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            }
+            true
         }
+        assertTrue("did not happen within 10 s: $what", reached == true)
     }
 }

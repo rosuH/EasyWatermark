@@ -71,7 +71,7 @@ jobs:
     environment: release
     env:
       main_project_module: app
-      CI_GRADLE_ARG_PROPERTIES: --stacktrace -PpreDexEnable=false --max-workers 2 --no-daemon
+      CI_GRADLE_ARG_PROPERTIES: --stacktrace --max-workers 2 --no-daemon
       GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx3072m -Dfile.encoding=UTF-8 -XX:+HeapDumpOnOutOfMemoryError -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvm.options="-Xmx2560m" -Dkotlin.incremental=false
     steps:
       - name: Checkout
@@ -104,7 +104,7 @@ jobs:
           gradle-home-cache-cleanup: true
 
       - name: Build apk release (APK)
-        run: ./gradlew -PappVerName=${{ steps.version.outputs.version }} ${{ env.main_project_module }}:assembleRelease ${{ env.CI_GRADLE_ARG_PROPERTIES }}
+        run: ./gradlew ${{ env.main_project_module }}:assembleRelease ${{ env.CI_GRADLE_ARG_PROPERTIES }}
 
       - name: Build app bundle release (AAB)
         run: ./gradlew ${{ env.main_project_module }}:bundleRelease ${{ env.CI_GRADLE_ARG_PROPERTIES }}

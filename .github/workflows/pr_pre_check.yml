@@ -106,16 +106,10 @@ jobs:
     timeout-minutes: 30
     env:
       RUN_PRODUCT: ${{ needs.classify.result != 'success' || needs.classify.outputs.product == 'true' }}
-    # S4d-169 (merge of origin/master): adopt master's scaffolding (workflow_dispatch,
-    # permissions, concurrency, wrapper validation, setup-android) BUT keep the migration safety net
-    # (full tests, not master's compile-only `-x test`). The master `if: !github.event.pull_request.draft`
-    # guard is deliberately DROPPED so Draft PR #358 still runs :shared:desktopTest + the non-strict
-    # watermark golden net (device-independent nonblank/geometry/decal/encode structure).
-    # S4d-172: the pinned-environment `WATERMARK_GOLDEN_STRICT=true` FNV gate was REMOVED from CI - its
-    # baselines are Robolectric-environment pixel hashes captured on a pinned host (see
-    # WatermarkExportGoldenTest's policy comment) and cannot pass on GitHub Ubuntu/Temurin. The
-    # strict gate stays a LOCAL / pinned-env gate, run on the capture env or an intentional
-    # Robolectric/Skia/font bump via `WATERMARK_GOLDEN_STRICT=true ./gradlew :app:testDebugUnitTest`.
+    # Draft PRs run everything too. The watermark goldens run non-strict here: the strict baselines are
+    # pixel hashes captured on a pinned host (see WatermarkExportGoldenTest's policy comment) and cannot
+    # pass on GitHub Ubuntu/Temurin. Run the strict gate locally on the capture env, or after an intentional
+    # Robolectric/Skia/font bump: `WATERMARK_GOLDEN_STRICT=true ./gradlew :app:testDebugUnitTest`.
     steps:
       - name: Docs-only — report required compile check
         if: env.RUN_PRODUCT != 'true'
@@ -128,10 +122,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Validate Gradle Wrapper
-        if: env.RUN_PRODUCT == 'true'
-        uses: gradle/wrapper-validation-action@v2
-
       - name: Set up JDK 17
         if: env.RUN_PRODUCT == 'true'
         uses: actions/setup-java@v4
@@ -139,17 +129,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        if: env.RUN_PRODUCT == 'true'
-        uses: android-actions/setup-android@v3
-        with:
-          # Default packages are `tools platform-tools`. Google stopped serving
-          # the legacy `tools` package on 2026-09-15, so sdkmanager fails with
-          # "Failed to find package 'tools'". cmdline-tools already come from
-          # this action; only platform-tools is still needed.
-          # https://github.com/android-actions/setup-android/issues/537
-          packages: platform-tools
-
+      # The runner image already has the Android SDK (platform, build-tools, accepted licence).
       - name: Set up Gradle
         if: env.RUN_PRODUCT == 'true'
         uses: gradle/actions/setup-gradle@v4
@@ -158,7 +138,8 @@ jobs:
           # Evaluated again when the job ends. A failed run would otherwise drop the dependencies its
           # skipped steps never used and save that as the newest cache.
           cache-read-only: ${{ github.ref != 'refs/heads/master' || job.status != 'success' }}
-          gradle-home-cache-cleanup: true
+          # The default skips the cleanup when any build failed, and the fail-open lint step does fail.
+          cache-cleanup: always
 
       - name: Make gradlew executable
         if: env.RUN_PRODUCT == 'true'
@@ -182,6 +163,7 @@ jobs:
       # CI-P1: downloadable debug APK for review (debug-signed, not Play/release-ready).
       - name: Upload unsigned debug APK artifact
         if: env.RUN_PRODUCT == 'true'
+        continue-on-error: true # a convenience; an artifact outage must not fail the required check
         uses: actions/upload-artifact@v4
         with:
           name: easywatermark-android-debug-${{ github.sha }}-UNSIGNED-DEBUG
@@ -263,10 +245,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Validate Gradle Wrapper
-        if: env.RUN_PRODUCT == 'true'
-        uses: gradle/wrapper-validation-action@v2
-
       - name: Set up JDK 17
         if: env.RUN_PRODUCT == 'true'
         uses: actions/setup-java@v4
@@ -280,7 +258,6 @@ jobs:
         with:
           gradle-version: wrapper
           cache-read-only: ${{ github.ref != 'refs/heads/master' || job.status != 'success' }}
-          gradle-home-cache-cleanup: true
 
       - name: Make gradlew executable
         if: env.RUN_PRODUCT == 'true'

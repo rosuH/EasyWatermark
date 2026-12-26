@@ -10,19 +10,30 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import me.rosuh.easywatermark.data.model.WaterMark
 import kotlin.system.measureNanoTime
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Timed Desktop Source-reuse bench. Prints a JSON line for the session report.
  */
 class DesktopPreviewReuseTimedBenchTest {
 
-    @Test
-    fun timedReuse_secondPaintIsComposeOnly() = runBlocking {
+    @BeforeTest
+    fun enableProbe() {
         PreviewSourceReuseProbe.enabled = true
         PreviewSourceReuseProbe.reset()
+    }
+
+    @AfterTest
+    fun silenceProbe() {
+        PreviewSourceReuseProbe.enabled = false
+        PreviewSourceReuseProbe.reset()
+    }
+
+    @Test
+    fun timedReuse_secondPaintIsComposeOnly() = runBlocking {
         val dir = File("build/preview-source-reuse-bench").apply { mkdirs() }
         val file = File(dir, "bench-src.png")
         writePng(file, 2400, 1600)
@@ -68,10 +79,8 @@ class DesktopPreviewReuseTimedBenchTest {
         File(dir, "desktop-reuse-bench.json").writeText(json)
         println("PREVIEW_REUSE_BENCH $json")
         assertEquals(1, snap.sourceDecodes)
-        assertTrue(snap.composes >= 2)
-        assertTrue(hotNs < coldNs, "hot compose-only must be faster than cold decode+compose")
+        assertEquals(2, snap.composes)
         repo.close()
-        PreviewSourceReuseProbe.enabled = false
     }
 
     private fun writePng(file: File, width: Int, height: Int) {

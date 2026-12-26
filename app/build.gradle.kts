@@ -130,6 +130,10 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            // Robolectric downloads its android-all jars itself; same mirror as settings.gradle.kts.
+            if (System.getenv("GITHUB_ACTIONS") != null) {
+                all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2") }
+            }
         }
     }
 
