@@ -472,6 +472,7 @@ class Alert:
 
 LOOKUP, OPTIONAL_LOOKUP, SETTLE = 17.0, 7.0, 3.0
 READ_REST, POLL = 2.0, 0.2
+CHANGING = "Foreground application changed", "Cannot bind accessibility coordinates to a unique foreground scene"
 
 
 class Runner:
@@ -492,14 +493,7 @@ class Runner:
         if not self.restless:
             self.settle(READ_REST, READ_REST + 1, self.rest)
         begin = time.time()
-        try:
-            nested = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000)
-        except FlowError as e:
-            if "Foreground application changed" not in str(e):
-                raise
-            self.settle()  # the app has gone, or something came up over it: the next read says which
-            nested = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000)
-        t = Tree(nested, self.g.rpc("ui.tree", max_elements=2000))
+        t = Tree(self.read_tree(nested=True, timeout_ms=8000), self.read_tree())
         if time.time() - begin > 3:
             self.log(f"slow: reading the element tree took {time.time() - begin:.1f} s")
         if t.app != self.env["APP_ID"]:
@@ -507,6 +501,18 @@ class Runner:
         if self.pid and t.pid != self.pid:
             raise FlowError(f"the app's process changed from {self.pid} to {t.pid}: it crashed or was restarted")
         return t
+
+    def read_tree(self, **params):
+        """The guest's reply. It has none while one app takes over from another: right after a launch (often the first one
+        after a boot), or when the app has just crashed. That is asked again for 5 s; the reply then says who is in front."""
+        end = time.time() + 5
+        while True:
+            try:
+                return self.g.rpc("ui.tree", max_elements=2000, **params)
+            except FlowError as e:
+                if not any(t in str(e) for t in CHANGING) or time.time() > end:
+                    raise
+            time.sleep(POLL)
 
     def alert(self):
         """The system alert that is up, or None. With granted access a Photos alert is answered here, and is then gone."""
@@ -537,7 +543,7 @@ class Runner:
                 break
             image, t = now, time.time()
             if t - begin >= trees_after:
-                roots = self.g.rpc("ui.tree", nested=True, max_elements=2000, timeout_ms=8000).get("roots")
+                roots = self.read_tree(nested=True, timeout_ms=8000).get("roots")
                 if roots != tree:
                     tree, since = roots, t
                 elif t - since >= 0.5:

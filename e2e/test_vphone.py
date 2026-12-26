@@ -263,6 +263,22 @@ class MatchingTest(GuestCase):
         names = [r.get("method", r["t"]) for r in self.g.requests]
         self.assertGreaterEqual(names.index("ui.tree"), 7, names)  # five changing images, then two equal ones
 
+    def test_a_tree_that_is_not_there_while_apps_change_is_asked_for_again(self):
+        self.g.elements, answer = [el("a")], self.g.answer
+        for error, tries, ok in ((vphone.CHANGING[1], 3, True), (vphone.CHANGING[1], 10 ** 6, False), ("Other error", 1, False)):
+            left = iter(range(tries))
+
+            def reply(r):
+                if r.get("method") == "ui.tree" and next(left, None) is not None:
+                    raise RuntimeError(error)
+                return answer(r)
+            self.g.answer = reply
+            with self.subTest(error, tries=tries):
+                if ok:
+                    self.run_flow("- assertVisible:\n    id: a\n")
+                else:
+                    self.fails("- assertVisible:\n    id: a\n", error)
+
     def test_a_crash_is_named_and_its_report_saved(self):
         def crash():
             self.g.app = "com.apple.springboard"
