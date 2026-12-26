@@ -5,8 +5,10 @@ Runs in a throwaway git repo (copy of the files verify needs, plus a fixed test 
 perf baseline); no real device, build or network. macOS (the export stand-in is encoded with sips).
 usage: python3 -I e2e/test_verify.py [-v]
 """
-import fnmatch, json, os, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, zipfile
+import contextlib, fcntl, fnmatch, itertools, json, os, shutil, signal, socket, subprocess, sys, tempfile, time, unittest
+import zipfile
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
@@ -101,7 +103,11 @@ GESTURE_TEST = "app/src/androidTest/java/me/rosuh/easywatermark/ui/PreviewGestur
 UPGRADE = {"id": "upgrade-keeps-settings", "flow": "e2e/flows/cold-launch.yaml", "platforms": ["android"],
            "exportCheck": False, "covers": [], "tags": ["upgrade"], "baseline": "3.2.1",
            "baselineFlow": "e2e/flows/pick-to-editor.yaml"}
+# The device locks' holder in most lock tests: this process, as if it were a gate run of another worktree.
+HOLDER = {"pid": os.getpid(), "worktree": "/other/worktree", "since": "2026-12-26 16:32:10"}
+HELD = f"held by pid {os.getpid()} (/other/worktree) since 2026-12-26 16:32:10"
 STUBS = {
+    # devices.log: "<device> boot|journey|kill <worktree>" for the emulator and the simulator, to show an overlap.
     # gradlew: STUB_GRADLE_MISSING / _FAIL / _CACHED / _SKIPPED hold space-separated task names (--rerun
     # beats _CACHED). Executed test tasks replace their result dir with $STUB_DIR/results-<jvm|ios|desktopApp>.xml
     # (as Gradle removes previous outputs); the perf probe filter writes a probe-only XML (as the real `--tests`
@@ -153,7 +159,7 @@ case "$*" in
     if [ "$n" -lt "${STUB_INSTRUMENT_FAILS:-0}" ]; then printf 'There was 1 failure:\nFAILURES!!!\nTests run: 1,  Failures: 1\n'
     else a="$*"; a="${a#*-e class }"; for c in $(echo "${a%% *}" | tr , ' '); do echo "$c:."; done
       printf 'Time: 7.1\n\nOK (1 test)\n'; fi ;;
-  *"emu kill"*) touch "$STUB_DIR/emu-killed" ;;
+  *"emu kill"*) sleep "${STUB_KILL_S:-0}"; echo "$2 kill $PWD" >> "$STUB_DIR/devices.log"; rm -f "$STUB_DIR/emu-up" ;;
   *getprop*) echo 1 ;;
   *"settings get"*) echo 1.0 ;;
   *"content query"*) echo "Row: 0 _display_name=out.jpg, relative_path=Pictures/EasyWaterMark/, date_added=$(date +%s)" ;;
@@ -175,11 +181,14 @@ echo log > "$HOME/.apksim/logs/adbd-instr-$name-2026-$n.log"
 set -m; sleep 300 & app=$!; echo "$app" >> "$STUB_DIR/apps"; echo "$name" > "$STUB_DIR/droidsim-up"
 trap 'rm -f "$STUB_DIR/droidsim-up"; kill $app; exit 0' TERM
 wait $app''',
-    "emulator": r'''echo "emulator $*" >> "$STUB_LOG"; touch "$STUB_DIR/emu-up"
-while [ ! -f "$STUB_DIR/emu-killed" ]; do sleep 0.2; done''',
+    "emulator": r'''echo "emulator $*" >> "$STUB_LOG"; echo "emulator-5584 boot $PWD" >> "$STUB_DIR/devices.log"
+touch "$STUB_DIR/emu-up"; while [ -f "$STUB_DIR/emu-up" ]; do sleep 0.2; done''',
     # maestro: fails the first $STUB_MAESTRO_FAILS calls; on iOS success drops an export into the sim DCIM;
-    # writes commands.json where tap-export -> success counts spans STUB_EXPORT_MS.
-    "maestro": r'''echo "maestro $*" >> "$STUB_LOG"; n=$(cat "$STUB_DIR/maestro-n" 2>/dev/null || echo 0)
+    # writes commands.json where tap-export -> success counts spans STUB_EXPORT_MS. It takes STUB_MAESTRO_S seconds,
+    # and as long as $STUB_DIR/hold-<device> exists.
+    "maestro": r'''echo "maestro $*" >> "$STUB_LOG"; echo "$2 journey $PWD" >> "$STUB_DIR/devices.log"
+sleep "${STUB_MAESTRO_S:-0}"; while [ -f "$STUB_DIR/hold-$2" ]; do sleep 0.1; done
+echo "$2 journey $PWD" >> "$STUB_DIR/devices.log"; n=$(cat "$STUB_DIR/maestro-n" 2>/dev/null || echo 0)
 echo $((n+1)) > "$STUB_DIR/maestro-n"; [ "$n" -lt "${STUB_MAESTRO_FAILS:-0}" ] && { echo "Assertion is false"; exit 1; }
 out=""; prev=""; for a in "$@"; do [ "$prev" = "--test-output-dir" ] && out="$a"; prev="$a"; done
 mkdir -p "$out/2026-12-12_000000/flow"; e=${STUB_EXPORT_MS:-3000}
@@ -192,18 +201,21 @@ J
 d="$HOME/Library/Developer/CoreSimulator/Devices/$2/data/Media/DCIM/100APPLE"
 case "$2" in emulator-*) ;; *) mkdir -p "$d" && cp "$STUB_DIR/export.jpg" "$d/IMG_$n.jpg" ;; esac; exit 0''',
     # xcrun simctl: a booted foreign iPhone (SIM-1) unless STUB_NO_SIM, plus a booted EWM-Verify (OWN-SIM)
-    # with STUB_OWN_UP; else verify creates/boots/shuts down EWM-Verify. The newest runtime is
+    # with STUB_OWN_UP (shut down with STUB_OWN_OFF); else verify creates/boots/shuts down EWM-Verify. The newest runtime is
     # device-specific (no device types), so creation must fall back to iOS 27.0.
     "xcrun": r'''echo "xcrun $*" >> "$STUB_LOG"
 case "$*" in
   "simctl list devices -j") d=""
     [ -z "${STUB_NO_SIM:-}" ] && d='{"udid":"SIM-1","name":"iPhone 17","state":"Booted","deviceTypeIdentifier":"x.iPhone-17"}'
     [ -n "${STUB_OWN_UP:-}" ] && d="$d${d:+,}"'{"udid":"OWN-SIM","name":"EWM-Verify","state":"Booted","deviceTypeIdentifier":"x.iPhone-17"}'
+    [ -n "${STUB_OWN_OFF:-}" ] && d="$d${d:+,}"'{"udid":"OWN-SIM","name":"EWM-Verify","state":"Shutdown","deviceTypeIdentifier":"x.iPhone-17"}'
     echo '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-0":['"$d"']}}' ;;
   "simctl list runtimes -j") echo '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-0","version":"26.0","isAvailable":true,"supportedDeviceTypes":[{"identifier":"old","productFamily":"iPhone"}]},
     {"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4","version":"27.2","isAvailable":true,"supportedDeviceTypes":[]},
     {"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-0","version":"27.0","isAvailable":true,"supportedDeviceTypes":[{"identifier":"ipad","productFamily":"iPad"},{"identifier":"iphone-17-pro","productFamily":"iPhone"}]}]}' ;;
   "simctl create"*) echo NEW-SIM ;;
+  "simctl boot "*) echo "$3 boot $PWD" >> "$STUB_DIR/devices.log" ;;
+  "simctl shutdown "*) echo "$3 kill $PWD" >> "$STUB_DIR/devices.log" ;;
   "simctl launch --console-pty"*) echo "EWM_STARTUP mark=first_screen t_ms=5"; echo "EWM_STARTUP mark=fully_drawn t_ms=9" ;;
 esac; exit 0''',
     # xcodebuild: `... test` (XCUITest) fails the first $STUB_XCUITEST_FAILS calls.
@@ -256,7 +268,9 @@ class VerifyTest(unittest.TestCase):
         with socket.socket() as free:  # not the real gate's port, which may be busy
             free.bind(("127.0.0.1", 0)); self.port = free.getsockname()[1]
         self.env["VERIFY_DROIDSIM_PORT"] = str(self.port)
-        for k in ("VERIFY_GRADLE_LOCK", "VERIFY_DRY_RUN", "ANDROID_USER_HOME"):
+        self.locks = self.tmp / "locks"  # not the real gate's: these tests must not wait for it, nor block it
+        self.env["VERIFY_LOCK_DIR"] = str(self.locks)
+        for k in ("VERIFY_GRADLE_LOCK", "VERIFY_DRY_RUN", "VERIFY_DEVICE_WAIT", "ANDROID_USER_HOME"):
             self.env.pop(k, None)
         for cmd in (["init", "-q", "-b", "master"], ["add", "-A"], ["commit", "-qm", "base"], ["checkout", "-qb", "work"]):
             self.git(*cmd)
@@ -665,6 +679,209 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(p.wait(30), 143)
         self.assert_droidsim_gone(starts=1)
         self.assertTrue(other.exists())
+
+    # --- device locks: concurrent runs queue ------------------------------------------------------------
+    @contextlib.contextmanager
+    def held(self, *names):
+        """These locks held by this process; on exit they must still be its own, with its record."""
+        self.locks.mkdir(exist_ok=True)
+        files = [open(self.locks / f"{n}.lock", "w") for n in names]
+        for f in files:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); f.write(json.dumps(HOLDER)); f.flush()
+        try:
+            yield
+            for n in names:
+                self.assertFalse(self.is_free(n)); self.assertEqual(json.loads((self.locks / f"{n}.lock").read_text()), HOLDER)
+        finally:
+            for f in files:
+                f.close()
+
+    def is_free(self, name):
+        with open(self.locks / f"{name}.lock", "a") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); return True
+            except BlockingIOError:
+                return False
+
+    def start(self, *args, repo=None, **env):
+        """verify.sh in the background; p.text() is what it has printed so far."""
+        repo = repo or self.repo
+        out = self.tmp / f"{repo.name}.out"
+        with open(out, "w") as f:
+            p = subprocess.Popen([str(repo / "scripts/verify.sh"), *args], cwd=repo, stdout=f, stderr=subprocess.STDOUT,
+                                 env=dict(self.env, **env))
+        p.repo, p.text = repo, out.read_text
+        self.addCleanup(lambda: (p.kill(), p.wait()))
+        return p
+
+    def until(self, cond, seconds=60):
+        deadline = time.time() + seconds
+        while not cond():
+            self.assertLess(time.time(), deadline, "timed out; calls:\n" + self.calls()); time.sleep(0.05)
+
+    def all_journeys(self, *platforms):
+        """A committed diff that needs only the JOURNEYS, on these platforms."""
+        self.journeys([dict(j, platforms=list(platforms)) for j in JOURNEYS])
+        self.change("e2e/flows/x.yaml", commit=True)
+
+    def second_worktree(self):
+        self.git("worktree", "add", "-q", "--detach", str(self.tmp / "other"))
+        return self.tmp / "other"
+
+    def test_concurrent_runs_use_each_device_one_after_the_other(self):
+        self.all_journeys("android", "ios")
+        env = {"STUB_MAESTRO_S": "0.7", "STUB_KILL_S": "1.5", "STUB_OWN_OFF": "1"}  # a kill outlasts the 1 s poll
+        a, b = self.start(**env), self.start(repo=self.second_worktree(), **env)
+        for p in (a, b):
+            self.assertEqual(p.wait(120), 0, p.text())
+        log = [line.split() for line in (self.stub / "devices.log").read_text().splitlines()]
+        for dev in ("emulator-5584", "OWN-SIM"):
+            turns = [(tree, [e[1] for e in es]) for tree, es in
+                     itertools.groupby([e for e in log if e[0] == dev], key=lambda e: e[2])]
+            self.assertEqual(sorted(t for t, _ in turns), sorted([str(a.repo), str(b.repo)]), log)
+            self.assertEqual([es for _, es in turns], [["boot"] + ["journey"] * 6 + ["kill"]] * 2, log)
+        said = "verify: waiting for the android device lock, held by pid {0.pid} ({0.repo}) since "
+        waiter = [me for me, other in ((a, b), (b, a)) if said.format(other) in me.text()]
+        self.assertEqual(len(waiter), 1, a.text() + b.text())
+        wait = json.loads((waiter[0].repo / "build/verify/latest.json").read_text())["device_waits"][0]
+        self.assertEqual(wait["lock"], "android"); self.assertGreaterEqual(wait["waited_s"], 1)
+        self.assertIn(f"- waited {wait['waited_s']} s for the android device lock, {wait['holder']}\n", waiter[0].text())
+        for n in ("android", "ios"):
+            self.assertTrue(self.is_free(n)); self.assertEqual((self.locks / f"{n}.lock").read_text(), "")
+
+    def test_a_killed_run_frees_its_lock_though_its_emulator_lives_on(self):
+        self.all_journeys("android")
+        hold = self.stub / "hold-emulator-5584"; hold.touch()
+        a = self.start()
+        self.until(lambda: "maestro --device emulator-5584" in self.calls())
+        b = self.start(repo=self.second_worktree())
+        self.until(lambda: f"held by pid {a.pid} ({a.repo}) since" in b.text())
+        a.kill(); a.wait(); hold.unlink()
+        self.assertEqual(b.wait(60), 0, b.text())
+        self.assertTrue((self.stub / "emu-up").exists())  # the killed run's: used as "already up", so not stopped
+        self.assertEqual(self.calls().count("emulator -avd"), 1)
+
+    def test_lock_not_free_in_time_leaves_every_device_check_uncovered(self):
+        instr = {k: v for k, v in GESTURES.items() if k != "device"}
+        self.journeys(JOURNEYS + [instr, {"id": "ui", "kind": "xcuitest", "platforms": ["ios"], "target": "T/C/m", "covers": []}])
+        self.change("build.gradle.kts")
+        with self.held("android", "ios"):
+            self.assertEqual(self.verify(VERIFY_DEVICE_WAIT="1", STUB_OWN_OFF="1"), 2, self.out)
+        want = {f"journey {j['id']}@{p}": p for j in JOURNEYS for p in j["platforms"]} | {
+            "instrumented gestures@android": "android", "xcuitest ui@ios": "ios", "perf android_cold_start_ms": "android",
+            "perf android_export_ms": "android", "perf ios_cold_launch_ms": "ios", "perf ios_export_ms": "ios"}
+        why = {p: f"{p} device lock not free after 1 s, {HELD}" for p in ("android", "ios")}
+        self.assertEqual({c["name"]: c["reason"] for c in self.report["checks"] if c["status"] == "not-run"},
+                         {name: why[p] for name, p in want.items()})
+        for name, p in want.items():
+            self.assertIn(f"{name}: {why[p]}", self.report["uncovered"])
+        self.assertEqual(self.check("perf android_apk_bytes")["status"], "pass")  # needs the build only
+        self.assertIn(f"verify: waiting for the android device lock, {HELD}; waited 0 s of 1 s\n", self.out)
+        self.assertEqual([(w["lock"], w["holder"]) for w in self.report["device_waits"]], [("android", HELD), ("ios", HELD)])
+        calls = self.calls()  # the builds come before the queue
+        for want in (":app:assembleDebug\n", ":app:assembleDebugAndroidTest\n", "-destination platform=iOS Simulator,id=OWN-SIM"):
+            self.assertIn(want, calls)
+        for never in ("emulator -avd", "maestro", "adb ", "simctl boot", "simctl create", "simctl install"):
+            self.assertNotIn(never, calls)
+        # No wait at all, and the first run on a machine: the simulator is created, so built for, only under the lock.
+        (self.stub / "calls.log").unlink()
+        with self.held("ios"):
+            self.assertEqual(self.verify("--platform", "ios", VERIFY_DEVICE_WAIT="0"), 2, self.out)
+        self.assertIn(f"xcuitest ui@ios: ios device lock not free after 0 s, {HELD}", self.report["uncovered"])
+        self.assertNotIn("verify: waiting", self.out); self.assertEqual(self.report["device_waits"], [])
+        self.assertNotIn("xcodebuild", self.calls()); self.assertNotIn("simctl create", self.calls())
+
+    def test_unusable_lock_file_leaves_device_checks_uncovered(self):
+        self.all_journeys("android")
+        (self.tmp / "file").write_text("")
+        self.assertEqual(self.verify(VERIFY_LOCK_DIR=str(self.tmp / "file")), 2, self.out)
+        self.assertIn("android device lock cannot be used: ", self.check("journey cold-launch@android")["reason"])
+        self.assertNotIn("emulator -avd", self.calls())
+
+    def test_runs_that_use_no_device_take_no_lock(self):
+        self.droidsim(GESTURES)
+        no_maestro = self.tmp / "no-maestro"  # its own python3 and nothing else of PATH, which may have a real maestro
+        shutil.copytree(self.stub / "bin", no_maestro, ignore=shutil.ignore_patterns("maestro"))
+        (no_maestro / "python3").symlink_to(sys.executable)
+        with self.held("android", "ios", "droidsim"):
+            for path, args, env, rc in (
+                    ("build.gradle.kts", ["--status"], {}, 3), ("build.gradle.kts", [], {"VERIFY_DRY_RUN": "1"}, 0),
+                    ("build.gradle.kts", ["--skip-device"], {}, 2), ("build.gradle.kts", ["--platform", "desktop"], {}, 2),
+                    ("build.gradle.kts", ["--platform", "android"], {"STUB_GRADLE_FAIL": ":app:assembleDebug"}, 1),
+                    ("iosApp/iosApp/X.swift", [], {"PATH": f"{no_maestro}:/usr/bin:/bin"}, 2),
+                    (L1_ONLY, [], {}, 0), (L1_ONLY, ["--tier", "quick"], {}, 0),
+                    ("iosApp/iosApp/X.swift", ["--tier", "quick"], {}, 2),
+                    (GESTURE_TEST, ["--tier", "quick"], {"STUB_GRADLE_FAIL": ":app:assembleDebugAndroidTest"}, 1),
+                    (GESTURE_TEST, ["--tier", "quick"], {"ANDROID_USER_HOME": str(self.tmp)}, 2)):  # droidsim not installed
+                with self.subTest(path=path, args=args, env=env):
+                    self.git("checkout", "-q", "-f", "work"); self.git("clean", "-fdq"); self.change(path)
+                    self.assertEqual(self.verify(*args, VERIFY_DEVICE_WAIT="2", **env), rc, self.out)
+                    self.assertNotIn("device lock", self.out)
+                    if "PATH" in env:
+                        self.assertIn("journey pick-to-editor@ios: maestro not installed", self.report["uncovered"])
+        self.assertNotIn("emulator -avd", self.calls()); self.assertNotIn("apksim -- adbd", self.calls())
+
+    def test_droidsim_has_a_lock_of_its_own(self):
+        self.droidsim(GESTURES)
+        self.change(GESTURE_TEST)
+        with self.held("android", "ios"):
+            self.assertEqual(self.verify("--tier", "quick"), 0, self.out)
+        self.assertNotIn("device lock", self.out); self.assertTrue(self.is_free("droidsim"))
+        why = f"droidsim device lock not free after 0 s, {HELD}"
+        with self.held("droidsim"):
+            self.assertEqual(self.verify(VERIFY_DEVICE_WAIT="0"), 0, self.out)
+            c = self.check("instrumented gestures@android")
+            self.assertEqual((c["status"], c["device"], c["fallback"]), ("pass", "emulator-5584", why))
+            self.assertEqual(self.verify("--tier", "quick", VERIFY_DEVICE_WAIT="0"), 2, self.out)
+            self.assertIn(f"instrumented gestures@android: {why}; no emulator in --tier quick", self.report["uncovered"])
+        self.assertEqual(self.calls().count("apksim -- adbd"), 1)  # the first run's only
+
+    def test_reuse_device_queues_too(self):
+        self.all_journeys("android", "ios")
+        with self.held("android", "ios"):
+            self.assertEqual(self.verify("--reuse-device", VERIFY_DEVICE_WAIT="0"), 2, self.out)
+        for p in ("android", "ios"):
+            self.assertIn(f"journey cold-launch@{p}: {p} device lock not free after 0 s, {HELD}", self.report["uncovered"])
+        self.assertNotIn("maestro", self.calls()); self.assertNotIn("-s emulator-5554", self.calls())
+
+    def test_emulator_and_its_lock_are_given_back_before_the_ios_journeys(self):
+        self.all_journeys("android", "ios")
+        (self.stub / "hold-NEW-SIM").touch()
+        p = self.start()
+        self.until(lambda: "maestro --device NEW-SIM" in self.calls())
+        self.assertFalse((self.stub / "emu-up").exists())
+        self.assertTrue(self.is_free("android")); self.assertFalse(self.is_free("ios"))
+        self.assertEqual(json.loads((self.locks / "ios.lock").read_text())["pid"], p.pid)
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(30), 143)
+        self.assertIn("simctl shutdown NEW-SIM", self.calls()); self.assertTrue(self.is_free("ios"))
+
+    def test_sigterm_while_waiting_ends_the_run_and_not_the_holder(self):
+        self.all_journeys("android")
+        with self.held("android"):
+            p = self.start()
+            self.until(lambda: f"waiting for the android device lock, {HELD}; waited 0 s of 3600 s" in p.text())
+            p.send_signal(signal.SIGTERM)
+            self.assertEqual(p.wait(30), 143)
+        self.assertNotIn("emulator -avd", self.calls())
+
+    def test_run_journey_takes_the_lock_of_a_gate_device_only(self):
+        def run(plat, dev):
+            r = subprocess.run([sys.executable, "-I", str(self.repo / "e2e/run_journey.py"), "cold-launch", plat, dev],
+                               cwd=self.tmp, capture_output=True, text=True, timeout=60,
+                               env=dict(self.env, VERIFY_DEVICE_WAIT="0", STUB_OWN_UP="1"))
+            self.out = r.stdout + r.stderr
+            return r.returncode
+        with self.held("android", "ios"):
+            for plat, dev in (("android", "emulator-5584"), ("ios", "OWN-SIM")):
+                self.assertEqual(run(plat, dev), 1, self.out)
+                self.assertIn(f"cold-launch@{plat}: not run: {plat} device lock not free after 0 s, {HELD}", self.out)
+            self.assertNotIn("maestro", self.calls())
+            for plat, dev in (("android", "emulator-5554"), ("ios", "SIM-1")):
+                self.assertEqual(run(plat, dev), 0, self.out)
+        for plat, dev in (("android", "emulator-5584"), ("ios", "OWN-SIM")):
+            self.assertEqual(run(plat, dev), 0, self.out)
+            self.assertEqual((self.locks / f"{plat}.lock").read_text(), "")  # taken, and given back
 
     # --- run records ----------------------------------------------------------------------------------
     def test_runs_get_their_own_directory_latest_copy_and_pruning(self):
@@ -1089,6 +1306,64 @@ class ResultsParseTest(unittest.TestCase):
         self.assertEqual(jvm[("C", "p")], "skipped")  # one skipped variant: not a pass
         self.assertIsNone(self.lib.test_results(":app:testDebugUnitTest"))
         self.assertIsNone(self.lib.test_results(":shared:desktopTest", since=time.time() + 60))  # older than the run
+
+
+class DeviceLockTest(unittest.TestCase):
+    """verify_lib's lock helpers in this process: what the runs above cannot time."""
+
+    def setUp(self):
+        sys.path[:0] = [str(REPO / "e2e")]
+        import verify_lib
+        self.lib, self.tmp = verify_lib, Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        env = mock.patch.dict(os.environ, VERIFY_LOCK_DIR=str(self.tmp), VERIFY_DEVICE_WAIT="0")
+        env.start(); self.addCleanup(env.stop)
+        self.path = self.tmp / "android.lock"
+
+    def test_a_lock_on_a_removed_file_does_not_count(self):
+        real, seen = fcntl.flock, []
+
+        def flock(f, op):
+            if len(seen) < 2:  # `lockf` without -k removed it after our open: once for good, once with a new file there
+                self.path.unlink()
+                if seen:
+                    self.path.touch()
+            seen.append(f); real(f, op)
+        cleanups = []
+        with mock.patch.object(self.lib.fcntl, "flock", flock):
+            self.assertIsNone(self.lib.lock_device("android", cleanups, []))
+        self.assertEqual(len(seen), 3)
+        self.assertEqual(json.loads(self.path.read_text())["pid"], os.getpid())  # locked the file that is there now
+        self.assertIn(f"held by pid {os.getpid()} ({self.lib.ROOT})", self.lib.lock_device("android", [], []))
+        self.lib.unwind(cleanups)
+        self.assertEqual(self.path.read_text(), "")
+
+    def test_holder_record_is_only_information(self):
+        gone = subprocess.Popen(["true"]); gone.wait()
+        self.path.write_text(json.dumps(HOLDER)); self.assertEqual(self.lib.lock_holder(self.path), HELD)
+        for text in ("", json.dumps(HOLDER)[:30], "7", '{"pid": 1}', json.dumps(dict(HOLDER, pid=gone.pid))):
+            self.path.write_text(text)
+            self.assertEqual(self.lib.lock_holder(self.path), "holder unknown", text)
+        cleanups = []
+        self.assertIsNone(self.lib.lock_device("android", cleanups, []))  # a killed run's record locks nothing
+        self.lib.unwind(cleanups)
+
+    def test_unwind_finishes_what_a_sigterm_interrupted(self):
+        ran, cleanups = [], []
+        self.assertIsNone(self.lib.lock_device("android", cleanups, []))
+
+        def stop_device():
+            ran.append("stop")
+            if len(ran) == 1:
+                raise SystemExit(143)
+        cleanups.append(stop_device)
+        with self.assertRaises(SystemExit):
+            self.lib.unwind(cleanups)
+        self.assertIn("not free", self.lib.lock_device("android", [], []))  # the device was not stopped yet
+        self.lib.unwind(cleanups)
+        self.assertEqual((ran, cleanups), (["stop", "stop"], []))
+        self.assertIsNone(self.lib.lock_device("android", cleanups, []))
+        self.lib.unwind(cleanups)
 
 
 class PerfMathTest(unittest.TestCase):
