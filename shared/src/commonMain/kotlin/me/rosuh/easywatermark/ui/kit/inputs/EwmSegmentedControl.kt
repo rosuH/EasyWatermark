@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
@@ -258,7 +260,8 @@ private fun Segment(
     onClick: () -> Unit,
 ) {
     val colors = EwmTheme.colors
-    // Disabled: labels ink-3; the chosen segment keeps its block so the setting stays readable.
+    // Disabled: labels ink-3; the chosen segment keeps its block and takes ink-2, so the setting stays
+    // readable (ink-3 is under 3:1 on `selected`).
     // The block (pressed, then selected) and the label are each one continuous colour through a tap.
     val ink = ewmSelectableColor(
         source,
@@ -267,7 +270,7 @@ private fun Segment(
         active = colors.ink,
         selectedColor = colors.accentText,
         enabled = enabled,
-        disabledColor = colors.ink3,
+        disabledColor = if (selected) colors.ink2 else colors.ink3,
     )
     val indication = rememberEwmSelectableIndication(shape, selected, if (enabled) EwmStateLayer.Neutral else EwmStateLayer.None)
     // A glyph-only segment shows its name on Pointer (Tooltip page: icon-only controls are named there).
@@ -290,16 +293,26 @@ private fun Segment(
                 EwmIcon(option.icon, iconSize, contentDescription = null, tint = ink)
             } else if (glyphStyle != null) {
                 // Decorative (`aria-hidden`): the label is the name.
-                EwmText(GlyphSample, Modifier.clearAndSetSemantics {}, style = glyphStyle, color = ink, maxLines = 1, softWrap = false)
+                // At a large font scale its line is taller than the block: it overhangs evenly, the glyphs centred.
+                EwmText(
+                    GlyphSample,
+                    Modifier.clearAndSetSemantics {}.wrapContentHeight(unbounded = true),
+                    style = glyphStyle,
+                    color = ink,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
             if (option.showLabel) {
                 if (stackedRow) {
                     EwmText(option.label, style = labelStyle, color = ink, textAlign = TextAlign.Start)
                 } else {
                     // Steps the label down to 10 sp to fit its share; the group stacks before it would cut.
+                    // The step-down also keeps it inside the block's height, so its line is the glyphs'
+                    // own: a fixed line height would not shrink with the font.
                     EwmText(
                         option.label,
-                        style = labelStyle,
+                        style = labelStyle.copy(lineHeight = TextUnit.Unspecified),
                         color = ink,
                         textAlign = TextAlign.Center,
                         maxLines = 1,

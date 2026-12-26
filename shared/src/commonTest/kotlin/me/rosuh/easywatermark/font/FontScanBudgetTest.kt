@@ -24,7 +24,7 @@ class FontScanBudgetTest {
         val snap = budget.snapshot()
         assertTrue(stopped)
         assertTrue(snap.truncated)
-        assertTrue(snap.truncateReason.orEmpty().contains("directory entries"))
+        assertEquals(FontImportStopReason.TooManyEntries, snap.truncateReason)
         assertEquals(9, snap.visited)
         assertFalse(snap.cancelled)
     }
@@ -57,7 +57,7 @@ class FontScanBudgetTest {
         assertFalse(budget.offerCandidate(dummy("second.ttf")))
         val snap = budget.snapshot()
         assertTrue(snap.truncated)
-        assertTrue(snap.truncateReason.orEmpty().contains("candidate files"))
+        assertEquals(FontImportStopReason.TooManyFiles, snap.truncateReason)
         assertEquals(1, snap.candidates.size)
     }
 
@@ -73,7 +73,7 @@ class FontScanBudgetTest {
                     FontImportCandidate("ok.ttf", 3) { Buffer().write(byteArrayOf(1, 2, 3)) },
                 ),
                 truncated = true,
-                truncateReason = "Stopped after 8 directory entries",
+                truncateReason = FontImportStopReason.TooManyEntries,
             )
             val result = WatermarkFontImporter.importEnumerated(
                 store = store,
@@ -82,7 +82,7 @@ class FontScanBudgetTest {
             )
             assertEquals(1, result.added)
             assertTrue(result.truncated)
-            assertEquals("Stopped after 8 directory entries", result.truncateReason)
+            assertEquals(FontImportStopReason.TooManyEntries, result.truncateReason)
         } finally {
             fs.deleteRecursively(dir, mustExist = false)
         }

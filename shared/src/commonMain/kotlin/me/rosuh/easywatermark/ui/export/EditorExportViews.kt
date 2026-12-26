@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.ui.export
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +31,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.data.model.ImageFormat
@@ -63,7 +66,9 @@ import me.rosuh.easywatermark.shared.generated.resources.export_destination_shar
 import me.rosuh.easywatermark.shared.generated.resources.export_save_to_gallery
 import me.rosuh.easywatermark.shared.generated.resources.export_share_cancelled
 import me.rosuh.easywatermark.shared.generated.resources.export_failure_render
+import me.rosuh.easywatermark.shared.generated.resources.export_needs_sticker
 import me.rosuh.easywatermark.shared.generated.resources.export_view_in_folder
+import me.rosuh.easywatermark.shared.generated.resources.ios_import_retry
 import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.ui.editor.EditorInspectorExportPage
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
@@ -78,6 +83,7 @@ import me.rosuh.easywatermark.ui.kit.content.EwmExportListItem
 import me.rosuh.easywatermark.ui.kit.foundation.EwmEdge
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.ewmHairline
+import me.rosuh.easywatermark.ui.kit.foundation.ewmKeepNumbersTogether
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
@@ -87,6 +93,7 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmSlider
 import me.rosuh.easywatermark.ui.kit.overlays.EwmHint
 import me.rosuh.easywatermark.ui.kit.overlays.EwmSheet
 import me.rosuh.easywatermark.ui.kit.overlays.EwmSheetCloseButton
+import me.rosuh.easywatermark.ui.kit.overlays.EwmTooltip
 import me.rosuh.easywatermark.ui.save.ExportFailureUserKind
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -137,6 +144,9 @@ object EditorExportTags {
     /** Unpainted probes the tests and the Maestro journeys read: the full count sentence and the outcome. */
     const val Status = "sharedComposeExportStatus"
     const val OutcomeDetail = "sharedComposeExportOutcomeDetail"
+
+    /** Why the export cannot start: no sticker is chosen. */
+    const val NeedsSticker = "sharedComposeExportNeedsSticker"
     const val Format = "sharedComposeExportFormat"
     const val Quality = "sharedComposeExportQuality"
     const val Close = "sharedComposeExportClose"
@@ -172,7 +182,8 @@ internal fun EditorExportSheet(binding: EditorExportBinding) {
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .testTag(EditorExportTags.Content),
-            verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space16),
+            // More than the summary has to its own rows, so the settings and the list read as two groups.
+            verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space24),
         ) {
             EditorExportOptions(panel, page = false)
             EditorExportResults(panel, handoff)
@@ -345,7 +356,7 @@ private val QualitySnapPoints = listOf(UserConfigRepository.DEFAULT_COMPRESS_LEV
 
 /**
  * The destination: a sentence with the album glyph on Android and iOS ("目标：相册" / "目标：照片");
- * on Desktop the row 目标 · the folder (cut at its end) · 选择文件夹 (ExportDesktop "选项").
+ * on Desktop the row 目标 · the folder ([FolderPath]) · 选择文件夹 (ExportDesktop "选项").
  */
 @Composable
 private fun Destination(panel: EditorExportPanel, page: Boolean) {
@@ -368,14 +379,11 @@ private fun Destination(panel: EditorExportPanel, page: Boolean) {
                     maxLines = 1,
                     softWrap = false,
                 )
-                EwmText(
+                FolderPath(
                     destination.path,
                     Modifier.weight(1f),
                     style = if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body,
-                    color = if (panel.running) EwmTheme.colors.ink3 else EwmTheme.colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
+                    tooltip = pointer,
                 )
                 EwmButton(
                     stringResource(Res.string.export_choose_folder),
@@ -405,7 +413,38 @@ private fun Destination(panel: EditorExportPanel, page: Boolean) {
     }
 }
 
-/** The export list with its summary, retry and progress, plus the probes tests read (ExportList). */
+/**
+ * The folder on one line, shortened in the middle ([editorShortenPath]) so its last segment, where the
+ * files go, stays readable. When it is cut, screen readers still get all of it, and with [tooltip]
+ * (Pointer) so does hovering it.
+ */
+@Composable
+private fun FolderPath(path: String, modifier: Modifier, style: TextStyle, tooltip: Boolean) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val room = constraints.maxWidth
+        val shown = remember(path, room, style, measurer) {
+            editorShortenPath(path) { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room }
+        }
+        val cut = shown != path
+        EwmTooltip(path, enabled = tooltip && cut, touchLongPress = false) {
+            EwmText(
+                shown,
+                if (cut) Modifier.semantics { contentDescription = path } else Modifier,
+                style = style,
+                color = EwmTheme.colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/**
+ * The export list with its summary, retry and progress, plus the probes tests read (ExportList). Before
+ * an export that has no sticker to draw, the reason stands above it.
+ */
 @Composable
 private fun EditorExportResults(panel: EditorExportPanel, handoff: ExportFocusHandoff) {
     val stage = panel.stage
@@ -430,49 +469,55 @@ private fun EditorExportResults(panel: EditorExportPanel, handoff: ExportFocusHa
         else -> stringResource(Res.string.dialog_save_export_cd_done, processed, r.successCount, r.failureCount, total)
     }
     val counts = if (stage == EditorExportStage.Ready) null else stringResource(Res.string.dialog_save_export_counts, processed, r.successCount, r.failureCount)
-    val retryText = stringResource(Res.string.dialog_save_retry_failed)
+    // After a cancel nothing need have failed.
+    val retryText = stringResource(if (stage == EditorExportStage.Cancelled) Res.string.ios_import_retry else Res.string.dialog_save_retry_failed)
     val progressCd = stringResource(Res.string.dialog_save_export_cd_progress, processed, total, r.successCount, r.failureCount)
     val (retryFocus, retry) = handoff.ending(panel.onRetryFailed)
-    Box {
-        EwmExportList(
-            heading = heading,
-            modifier = Modifier.testTag(EditorExportTags.Counts).then(
-                if (counts != null) Modifier.semantics { contentDescription = counts } else Modifier,
-            ),
-            status = editorExportBatchStatus(stage),
-            retry = if (editorExportShowsRetry(stage)) {
-                {
-                    EwmExportListDefaults.RetryButton(
-                        retryText,
-                        retry,
-                        Modifier.testTag(EditorExportTags.RetryFailed).then(retryFocus),
-                        enabled = panel.startEnabled,
+    Column(verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
+        if (stage == EditorExportStage.Ready && !panel.hasMark) {
+            EwmHint(stringResource(Res.string.export_needs_sticker), Modifier.testTag(EditorExportTags.NeedsSticker), icon = EwmIcons.Note)
+        }
+        Box {
+            EwmExportList(
+                heading = ewmKeepNumbersTogether(heading),
+                modifier = Modifier.testTag(EditorExportTags.Counts).then(
+                    if (counts != null) Modifier.semantics { contentDescription = counts } else Modifier,
+                ),
+                status = editorExportBatchStatus(stage),
+                retry = if (editorExportShowsRetry(stage)) {
+                    {
+                        EwmExportListDefaults.RetryButton(
+                            retryText,
+                            retry,
+                            Modifier.testTag(EditorExportTags.RetryFailed).then(retryFocus),
+                            enabled = panel.canStart,
+                        )
+                    }
+                } else {
+                    null
+                },
+                progress = if (stage == EditorExportStage.Running) {
+                    { EwmExportListDefaults.Progress(processed, total, contentDescription = progressCd) }
+                } else {
+                    null
+                },
+            ) {
+                panel.items.forEachIndexed { index, item ->
+                    EwmExportListItem(
+                        stem = item.stem ?: stringResource(Res.string.editor_photo_position, index + 1, panel.items.size),
+                        extension = item.extension,
+                        widthPx = item.widthPx,
+                        heightPx = item.heightPx,
+                        state = item.state,
+                        failureText = item.failure?.let { failureText(it) },
+                        thumbnail = { ExportThumbnail(panel, item) },
                     )
                 }
-            } else {
-                null
-            },
-            progress = if (stage == EditorExportStage.Running) {
-                { EwmExportListDefaults.Progress(processed, total, contentDescription = progressCd) }
-            } else {
-                null
-            },
-        ) {
-            panel.items.forEachIndexed { index, item ->
-                EwmExportListItem(
-                    stem = item.stem ?: stringResource(Res.string.editor_photo_position, index + 1, panel.items.size),
-                    extension = item.extension,
-                    widthPx = item.widthPx,
-                    heightPx = item.heightPx,
-                    state = item.state,
-                    failureText = item.failure?.let { failureText(it) },
-                    thumbnail = { ExportThumbnail(panel, item) },
-                )
             }
-        }
-        Probe(EditorExportTags.Status, status)
-        if (stage == EditorExportStage.Cancelled || stage == EditorExportStage.AllFailed) {
-            Probe(EditorExportTags.OutcomeDetail, heading)
+            Probe(EditorExportTags.Status, status)
+            if (stage == EditorExportStage.Cancelled || stage == EditorExportStage.AllFailed) {
+                Probe(EditorExportTags.OutcomeDetail, heading)
+            }
         }
     }
 }
@@ -519,9 +564,9 @@ private fun failureText(kind: ExportFailureUserKind): String = stringResource(
 /**
  * The commit slot (Sheet `__actions`, the inspector page's foot): one lg button per moment — 导出
  * (primary) before, 取消导出 (secondary) while running, then the next steps as secondary buttons
- * (Android 分享 · 在相册中查看 side by side or stacked; iOS 分享; Desktop 在文件夹中查看). On Android
- * 导出 has 分享 beside it before the export, and a share-without-saving result offers 分享 · 保存到相册
- * (ADR-0050).
+ * (Android 分享 · 在相册中查看 side by side or stacked; iOS 分享; Desktop 在文件夹中查看), those that can
+ * run: none when nothing was saved. On Android and iOS 导出 has 分享 beside it before the export, and a
+ * share-without-saving result offers 分享 · 保存到相册 (ADR-0050).
  */
 @Composable
 private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHandoff) {
@@ -537,7 +582,7 @@ private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHa
     when (stage) {
         EditorExportStage.Ready -> {
             val (focus, export) = handoff.ending(panel.onExport)
-            val canStart = panel.startEnabled && panel.items.isNotEmpty()
+            val canStart = panel.canStart && panel.items.isNotEmpty()
             val exportText = stringResource(Res.string.desktop_export)
             val exportButton: @Composable (Modifier) -> Unit = { m ->
                 EwmButton(
@@ -590,14 +635,14 @@ private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHa
 @Composable
 private fun ResultActions(panel: EditorExportPanel, first: Modifier) {
     val buttons = buildList<@Composable (Modifier) -> Unit> {
-        val share = panel.share
+        val share = panel.share?.takeIf { it.enabled }
         if (share != null) {
             val glyph: EwmGlyph = if (panel.destination == EditorExportDestination.Photos) EwmIcons.ShareIos else EwmIcons.ShareAndroid
             val text = stringResource(Res.string.share)
             add { m -> ResultButton(text, glyph, share, m.testTag(EditorExportTags.Primary)) }
         }
-        val saveCopy = panel.saveCopy
-        val view = panel.view
+        val saveCopy = panel.saveCopy?.takeIf { it.enabled }
+        val view = panel.view?.takeIf { it.enabled }
         if (panel.showsShareOnly) {
             // ADR-0050: nothing is in the gallery to view; offer to put a copy there instead.
             if (saveCopy != null) {
@@ -622,7 +667,7 @@ private fun ResultActions(panel: EditorExportPanel, first: Modifier) {
 
 @Composable
 private fun ResultButton(text: String, icon: EwmGlyph, action: EditorExportAction, modifier: Modifier) {
-    EwmButton(text, action.onClick, modifier, variant = EwmButtonVariant.Secondary, size = EwmButtonSize.Lg, fill = true, icon = icon, enabled = action.enabled)
+    EwmButton(text, action.onClick, modifier, variant = EwmButtonVariant.Secondary, size = EwmButtonSize.Lg, fill = true, icon = icon)
 }
 
 /**

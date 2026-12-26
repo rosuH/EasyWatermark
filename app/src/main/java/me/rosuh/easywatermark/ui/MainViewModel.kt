@@ -60,7 +60,7 @@ import me.rosuh.easywatermark.session.MediaLibraryPort
 import me.rosuh.easywatermark.session.WatermarkSessionViewModel
 import me.rosuh.easywatermark.utils.ktx.formatDate
 import me.rosuh.easywatermark.utils.ktx.launch
-import me.rosuh.easywatermark.utils.bitmap.probeEncodedSize
+import me.rosuh.easywatermark.utils.bitmap.probeUprightSize
 import me.rosuh.easywatermark.utils.ktx.toMediaRef
 import me.rosuh.easywatermark.utils.ktx.toUri
 import org.koin.java.KoinJavaComponent.inject
@@ -634,7 +634,7 @@ class MainViewModel (
     }
 
     private fun imageInfoWithProbedSize(ref: MediaRef): ImageInfo {
-        val (w, h) = probeEncodedSize(applicationContext.contentResolver, ref.toUri())
+        val (w, h) = probeUprightSize(applicationContext.contentResolver, ref.toUri())
         return ImageInfo(
             uri = ref,
             width = w.coerceAtLeast(1),

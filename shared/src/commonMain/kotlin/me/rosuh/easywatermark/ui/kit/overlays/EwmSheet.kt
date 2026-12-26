@@ -52,6 +52,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -293,11 +294,12 @@ private fun SheetPanel(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = EwmTheme.size.barTouch)
-                        .padding(start = space.space16, end = space.space8),
+                        // The close glyph's ink ends near the content's edge, as in the dock's library header.
+                        .padding(start = space.space16, end = space.space4),
                     horizontalArrangement = Arrangement.spacedBy(space.space8),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    EwmText(title, Modifier.weight(1f), style = EwmTheme.type.title)
+                    EwmText(title, Modifier.weight(1f).semantics { heading() }, style = EwmTheme.type.title)
                     closeButton()
                 }
             }

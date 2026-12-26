@@ -7,7 +7,10 @@ import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
+import me.rosuh.easywatermark.data.model.WaterMark
+import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.session.ExportErrorCodes
+import me.rosuh.easywatermark.session.ExportRun
 import me.rosuh.easywatermark.ui.editor.editorFileNameParts
 import me.rosuh.easywatermark.ui.editor.editorPixelSizeKnown
 import me.rosuh.easywatermark.ui.kit.content.EwmExportBatchStatus
@@ -55,12 +58,17 @@ class EditorExportPanel(
     /** The row's photo, filling the box the row gives it; the default loads the product thumb. */
     val thumbnail: (@Composable (EditorExportItem) -> Unit)? = null,
     /**
-     * The photos the job in [recovery] ran on (the batch when Export or Retry failed started); null
-     * when the host has not started one. A finished job's result belongs to that set only: once
-     * photos were added to or removed from the batch, the export shows the before-export moment
-     * for the batch as it is (the job itself is left as it is).
+     * False when the job in [recovery] ran on other photos, or drew them with another watermark or
+     * placement, than the batch has now ([editorExportResultApplies]). A finished result is then not
+     * shown: the export is at its before-export moment for the batch as it is (the job itself is left
+     * as it is, and a running one shows as it runs).
      */
-    ranOn: Collection<MediaRef>? = null,
+    val resultApplies: Boolean = true,
+    /**
+     * False when the watermark has nothing to draw ([hasExportableMark]): every photo would fail, so
+     * Export, Share beside it and Retry failed are disabled and the before-export moment says why.
+     */
+    val hasMark: Boolean = true,
     /**
      * Share without saving (ADR-0050), beside Export before the export: the host renders the batch
      * through the same export path into app-private storage and opens the system share sheet; no copy
@@ -72,11 +80,11 @@ class EditorExportPanel(
      * sharing. The result then names that destination and offers [saveCopy] instead of [view].
      */
     val shareOnly: Boolean = false,
-    /** After a share-without-saving run: run the export to the gallery as well ("Save to gallery"). */
+    /** After a share-without-saving run that rendered a photo: export the batch to the gallery as well ("Save to gallery"). */
     val saveCopy: EditorExportAction? = null,
 ) {
-    /** False when the finished job ran on another set of photos than [items] ([ranOn]). */
-    val resultApplies: Boolean = editorExportResultApplies(ranOn, items.map { it.ref })
+    /** Whether Export, Share beside it and Retry failed can run now. */
+    val canStart: Boolean get() = startEnabled && hasMark
 
     /** Whether the export shows a share-without-saving run (running or its result), not the before-export moment. */
     val showsShareOnly: Boolean get() = editorExportShowsShareOnly(shareOnly, stage)
@@ -86,7 +94,7 @@ class EditorExportPanel(
     }
     val running: Boolean get() = stage == EditorExportStage.Running
 
-    /** One row per photo of the batch; without marks while a result of another set is not shown. */
+    /** One row per photo of the batch; without marks while a result that no longer applies is not shown. */
     val items: List<EditorExportItem> = if (resultApplies || editorExportStage(recovery) == EditorExportStage.Running) {
         items
     } else {
@@ -98,11 +106,17 @@ class EditorExportPanel(
 fun editorExportShowsShareOnly(shareOnly: Boolean, stage: EditorExportStage): Boolean =
     shareOnly && stage != EditorExportStage.Ready
 
-/** Whether a finished job that ran on [ranOn] (null: none recorded) belongs to the batch [batch]: the same photos. */
-fun editorExportResultApplies(ranOn: Collection<MediaRef>?, batch: List<MediaRef>): Boolean =
-    ranOn == null || ranOn.toSet() == batch.toSet()
+/** Whether a finished job that drew with [run] (null: none recorded) is what exporting [batch] with [waterMark] would give now. */
+fun editorExportResultApplies(run: ExportRun?, waterMark: WaterMark, batch: List<ImageInfo>): Boolean =
+    run == null || run.matches(waterMark, batch)
 
-/** A host action after the export, and whether it can run now (an output exists). */
+/** Whether an export can draw this watermark: Sticker mode with "None" chosen has no picture to draw. */
+fun WaterMark.hasExportableMark(): Boolean = markMode != WatermarkMode.Image || iconUri.value.isNotBlank()
+
+/**
+ * A host action after the export, and whether it can run now (an output exists). One that cannot is
+ * not drawn: a result that saved nothing has no next step but Retry failed.
+ */
 @Immutable
 class EditorExportAction(val enabled: Boolean, val onClick: () -> Unit)
 
@@ -182,6 +196,35 @@ internal fun editorExportBatchStatus(stage: EditorExportStage): EwmExportBatchSt
 /** Whether "Retry failed" shows at the summary's end: after a failure or a cancel, as the old sheet's `showRetryFailed`. */
 internal fun editorExportShowsRetry(stage: EditorExportStage): Boolean =
     stage == EditorExportStage.Partial || stage == EditorExportStage.AllFailed || stage == EditorExportStage.Cancelled
+
+/**
+ * [path] whole when it [fits], else shortened in the middle so the folder that receives the files stays
+ * readable: the longest start that fits, "…", then the last segment with its separator (`/` or `\`).
+ * Only when that segment does not fit on its own is it cut, at its end. Never splits a surrogate pair.
+ */
+internal fun editorShortenPath(path: String, fits: (String) -> Boolean): String {
+    if (fits(path)) return path
+    val whole = path.trimEnd('/', '\\')
+    val separator = whole.lastIndexOfAny(charArrayOf('/', '\\'))
+    if (separator > 0) {
+        val tail = "\u2026" + whole.substring(separator)
+        if (fits(tail)) return longestStart(whole.substring(0, separator)) { fits(it + tail) } + tail
+    }
+    return longestStart(whole.substring(separator + 1)) { fits("$it\u2026") } + "\u2026"
+}
+
+/** The longest start of [text] that [fits]; "" when none does. */
+private fun longestStart(text: String, fits: (String) -> Boolean): String {
+    var low = 0
+    var high = text.length
+    while (low < high) {
+        var mid = (low + high + 1) / 2
+        if (mid < text.length && text[mid - 1].isHighSurrogate()) mid += 1
+        if (mid > high) break
+        if (fits(text.substring(0, mid))) low = mid else high = mid - 1
+    }
+    return text.substring(0, low)
+}
 
 /**
  * The rows of [images] (the Session's batch, whose `jobState` the export loop mutates in place:

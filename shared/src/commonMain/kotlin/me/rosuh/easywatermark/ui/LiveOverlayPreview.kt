@@ -29,6 +29,9 @@ import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
 import me.rosuh.easywatermark.render.drawWatermarkTiles
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.editor_stage_preview
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.min
 
 /**
@@ -276,7 +279,7 @@ fun LiveOverlayPreview(
     overlay: OverlayCell?,
     waitThumb: (@Composable (Modifier) -> Unit)?,
     modifier: Modifier = Modifier,
-    contentDescription: String? = "Watermark preview",
+    contentDescription: String? = stringResource(Res.string.editor_stage_preview),
     onOffsetCommit: ((Float, Float) -> Unit)? = null,
     renderGestureCell: (suspend (WaterMark) -> ImageBitmap)? = null,
     renderGestureCellRaster: (suspend (WaterMark) -> RasteredWatermarkCell)? = null,

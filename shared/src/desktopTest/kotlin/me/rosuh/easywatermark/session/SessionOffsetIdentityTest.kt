@@ -61,8 +61,8 @@ class SessionOffsetIdentityTest {
                 offsetY = 0.5f,
             )
             session.dispatchAndAwait(AppIntent.EnterEditor(selected = listOf(existing)))
-            // waterMark collector may call resetJobStatus asynchronously; pin residual flags on the
-            // Session list entry so applyOffset is proven to preserve *existing* list fields only.
+            // Pin residual flags on the Session list entry so applyOffset is proven to preserve
+            // *existing* list fields only.
             val listEntry = session.launchScreenUiStateFlow.value.selectedImageList.single()
             listEntry.jobState = JobState.Ing
             listEntry.isInDelModel = true

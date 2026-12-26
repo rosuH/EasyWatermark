@@ -2,14 +2,18 @@ package me.rosuh.easywatermark.uitest.kit.inputs
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -21,6 +25,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,6 +38,7 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChipsLayout
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentGlyph
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
+import me.rosuh.easywatermark.ui.theme.EwmDarkColors
 import me.rosuh.easywatermark.ui.theme.EwmSize
 import me.rosuh.easywatermark.ui.theme.EwmSpace
 import me.rosuh.easywatermark.ui.theme.EwmTheme
@@ -196,6 +203,55 @@ class EwmChoiceUiTest {
         }
     }
 
+    /**
+     * Guide 10: `ink-3` is under 3:1 on `selected`, so the chosen segment of a locked group reads in
+     * `ink-2`. Anti-aliased text never gets brighter than its ink (dark set): only `ink-2` can pass
+     * `ink-3`'s luminance.
+     */
+    @Test
+    fun segmented_disabled_theChosenLabelIsBrighterThanTheOthers() = runKitTest(KitTheme.DarkTouch, motion = MotionPolicy.Off, content = {
+        // 3 px per dp: strokes wide enough to show their full ink.
+        CompositionLocalProvider(LocalDensity provides Density(3f)) {
+            EwmSegmentedControl(
+                listOf(EwmSegment(0, "JPEG"), EwmSegment(1, "PNG")),
+                0, {}, "format",
+                modifier = Modifier.width(150.dp),
+                enabled = false,
+                itemTestTag = tag,
+            )
+        }
+    }) {
+        waitForIdle()
+        fun brightest(index: Int): Float {
+            val map = onNodeWithTag(tag(index)).captureToImage().toPixelMap()
+            var max = 0f
+            for (y in 0 until map.height) for (x in 0 until map.width) max = maxOf(max, map[x, y].luminance())
+            return max
+        }
+        val ink3 = EwmDarkColors.ink3.luminance()
+        assertTrue(brightest(0) > ink3 * 1.2f, "the chosen label is ink-2, got ${brightest(0)} against ink-3's $ink3")
+        assertTrue(brightest(1) <= ink3 * 1.05f, "the other label stays ink-3, got ${brightest(1)}")
+    }
+
+    /** At 200 % the label steps down only as far as the 28 block needs, not to the 10 sp floor. */
+    @Test
+    fun segmented_largeFont_labelFitsTheBlock_withoutFallingToTheFloor() = runKitTest(content = {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+            EwmSegmentedControl(
+                listOf(EwmSegment(0, "JPEG"), EwmSegment(1, "PNG")),
+                0, {}, "format",
+                modifier = Modifier.width(EwmTheme.size.inspectorM),
+            )
+        }
+    }) {
+        val results = mutableListOf<TextLayoutResult>()
+        val node = onNodeWithText("JPEG", useUnmergedTree = true).fetchSemanticsNode()
+        runOnIdle { node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) }
+        val size = results.single().layoutInput.style.fontSize
+        assertTrue(size.value > 10f, "the label fell to $size")
+        assertTrue(!results.single().hasVisualOverflow, "the label is cut")
+    }
+
     @Test
     fun segmented_longLabelsInANarrowTrack_stack() = runKitTest(content = {
         EwmSegmentedControl(
@@ -243,6 +299,25 @@ class EwmChoiceUiTest {
             EwmChoiceChips(listOf(EwmChoiceChip(1, "a")), null, { clicks++ }, "模板", enabled = false, itemTestTag = { "chip$it" })
         }) {
             onNodeWithTag("chip1").assertClickIgnored { clicks }
+        }
+    }
+
+    /**
+     * The cap holds about 16 characters at every font scale: 240 at 1, wider with the text at 1.3.
+     * Skiko scales fonts linearly; Android does not, so the growth itself is checked on a device.
+     */
+    @Test
+    fun chips_longTemplate_theCapGrowsWithTheFontScale() {
+        val long = "仅供测试使用请勿作其他用途".repeat(4)
+        listOf(1f to 240f, 1.3f to 312f).forEach { (fontScale, expected) ->
+            runKitTest(content = {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    EwmChoiceChips(listOf(EwmChoiceChip(1, long)), null, {}, "模板", itemTestTag = { "chip$it" })
+                }
+            }) {
+                val chip = onNodeWithTag("chip1").getBoundsInRoot()
+                assertEquals(expected, (chip.right - chip.left).value, 1f, "chip width at font scale $fontScale")
+            }
         }
     }
 }

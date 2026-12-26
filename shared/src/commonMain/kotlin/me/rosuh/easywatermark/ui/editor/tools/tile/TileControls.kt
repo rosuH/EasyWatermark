@@ -10,6 +10,8 @@ import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.WatermarkConfigRules
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.editor_tile_gap_horizontal
+import me.rosuh.easywatermark.shared.generated.resources.editor_tile_gap_vertical
 import me.rosuh.easywatermark.shared.generated.resources.tile_mode_title_decal
 import me.rosuh.easywatermark.shared.generated.resources.tile_mode_title_repeat
 import me.rosuh.easywatermark.shared.generated.resources.title_horizon_layout
@@ -79,6 +81,8 @@ internal fun TileGapSlider.label(): String = stringResource(
  * ADR-0043-D4 (disable them in Single) is not implemented until signed, so they stay enabled in
  * Single today and keep their value either way.
  *
+ * Read out on its own, "Horizontal" does not say what it sets: the accessible name is the full one.
+ *
  * Key positions: none beyond the drag's own start. The default gap (`WaterMark.default`, 0) is the
  * range's start, which clamps anyway.
  */
@@ -97,6 +101,7 @@ internal fun RowScope.TileGapSliderControl(slider: TileGapSlider, context: Edito
             step = 1f,
             enabled = context.gapSlidersEnabled,
             labelWidth = labelWidth,
+            contentDescription = stringResource(Res.string.editor_tile_gap_horizontal),
         )
         TileGapSlider.Vertical -> EwmSlider(
             label = slider.label(),
@@ -107,6 +112,7 @@ internal fun RowScope.TileGapSliderControl(slider: TileGapSlider, context: Edito
             step = 1f,
             enabled = context.gapSlidersEnabled,
             labelWidth = labelWidth,
+            contentDescription = stringResource(Res.string.editor_tile_gap_vertical),
         )
     }
 }

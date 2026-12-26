@@ -5,7 +5,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import me.rosuh.easywatermark.data.model.ImageFormat
+import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.MediaRef
+import me.rosuh.easywatermark.data.model.WaterMark
+import me.rosuh.easywatermark.session.ExportPlacement
+import me.rosuh.easywatermark.session.ExportRun
 import me.rosuh.easywatermark.ui.kit.content.EwmExportItemState
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUi
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUiState
@@ -18,7 +22,10 @@ class EditorExportShareOnlyTest {
         EditorExportItem(it.value, it, stem = null, extension = "", widthPx = 0, heightPx = 0, state = EwmExportItemState.Idle)
     }
 
-    private fun panel(recovery: ExportRecoveryUiState, shareOnly: Boolean, ranOn: List<MediaRef>? = refs) = EditorExportPanel(
+    private fun runOn(photos: List<MediaRef>, waterMark: WaterMark = WaterMark.default) =
+        ExportRun(waterMark, photos.map { ImageInfo(it) }.associate { it.uri to ExportPlacement(it.offsetX, it.offsetY) })
+
+    private fun panel(recovery: ExportRecoveryUiState, shareOnly: Boolean, run: ExportRun? = runOn(refs)) = EditorExportPanel(
         recovery = recovery,
         items = items(),
         format = ImageFormat.JPEG,
@@ -29,7 +36,7 @@ class EditorExportShareOnlyTest {
         onExport = {},
         onCancel = {},
         onRetryFailed = {},
-        ranOn = ranOn,
+        resultApplies = editorExportResultApplies(run, WaterMark.default, refs.map { ImageInfo(it) }),
         shareWithoutSaving = EditorExportAction(true) {},
         shareOnly = shareOnly,
         saveCopy = EditorExportAction(true) {},
@@ -68,8 +75,18 @@ class EditorExportShareOnlyTest {
 
     @Test
     fun shareResultOfAnotherBatch_showsTheBeforeExportMoment() {
-        val other = panel(done, shareOnly = true, ranOn = listOf(MediaRef("content://b/9")))
+        val other = panel(done, shareOnly = true, run = runOn(listOf(MediaRef("content://b/9"))))
         assertEquals(EditorExportStage.Ready, other.stage)
         assertFalse(other.showsShareOnly)
+    }
+
+    /** The shared pictures have the old watermark: Export and Share are offered again, not Save to gallery. */
+    @Test
+    fun shareResultOfAnotherWatermark_showsTheBeforeExportMoment() {
+        val drawn = runOn(refs, WaterMark.default.copy(degree = WaterMark.default.degree + 10f))
+        val stale = panel(done, shareOnly = true, run = drawn)
+        assertEquals(EditorExportStage.Ready, stale.stage)
+        assertFalse(stale.showsShareOnly)
+        assertTrue(panel(running, shareOnly = true, run = drawn).showsShareOnly, "a running share run shows as it runs")
     }
 }

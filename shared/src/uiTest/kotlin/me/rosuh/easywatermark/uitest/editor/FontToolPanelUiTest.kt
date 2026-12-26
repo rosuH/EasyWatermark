@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
@@ -37,8 +38,10 @@ import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.font.FontEntry
 import me.rosuh.easywatermark.font.FontImportFailure
+import me.rosuh.easywatermark.font.FontImportFailureReason
 import me.rosuh.easywatermark.font.FontImportProgress
 import me.rosuh.easywatermark.font.FontImportResult
+import me.rosuh.easywatermark.font.FontImportStopReason
 import me.rosuh.easywatermark.font.FontSourceTab
 import me.rosuh.easywatermark.ui.FontPanelEvent
 import me.rosuh.easywatermark.ui.editor.EditorDockList
@@ -271,7 +274,7 @@ class FontToolPanelUiTest {
         assertEquals(FontPanelEvent.CancelImport, shell.lastFontIntent())
         // The result: the summary note, failed files behind a toggle; the list shows the new font.
         shell.fonts = shell.fonts.copy(
-            importProgress = FontImportProgress.Done(FontImportResult(added = 1, duplicates = 0, failed = listOf(FontImportFailure("bad.ttf", "unreadable")))),
+            importProgress = FontImportProgress.Done(FontImportResult(added = 1, duplicates = 0, failed = listOf(FontImportFailure("bad.ttf", FontImportFailureReason.Unreadable)))),
         )
         shell.showImported(listOf(FontEntry(WatermarkFontRef.Imported("abc"), "My Font"), FontEntry(WatermarkFontRef.Imported("gone"), "Gone", available = false)))
         waitForIdle()
@@ -282,6 +285,55 @@ class FontToolPanelUiTest {
         tagged("editorFontEntry-imported:abc").assertExists()
         // An imported file that is gone stays listed and cannot be chosen.
         tagged("editorFontEntry-imported:gone").assertIsNotEnabled()
+    }
+
+    @Test
+    fun anImportThatStopped_wordsItsReasons() = runFontColorShell { shell ->
+        openList()
+        shell.fonts = shell.fonts.copy(
+            importProgress = FontImportProgress.Done(
+                FontImportResult(
+                    added = 1,
+                    duplicates = 0,
+                    failed = listOf(
+                        FontImportFailure("bad.ttf", FontImportFailureReason.UnsupportedType),
+                        FontImportFailure("content://tree/primary%3AFonts", FontImportFailureReason.Unreadable),
+                    ),
+                    truncated = true,
+                    truncateReason = FontImportStopReason.TotalLimit,
+                ),
+            ),
+            showImportFailures = true,
+        )
+        waitForIdle()
+        onNodeWithText("Import stopped: size limit reached", substring = true).assertExists()
+        onNodeWithText("bad.ttf: Not a supported font file").assertExists()
+        onNodeWithText("Import: The file could not be read").assertExists()
+    }
+
+    /** Guide 11: a failed list says so in our words and offers one action, which loads the lists again. */
+    @Test
+    fun aListThatFailedToLoad_offersRetry() = runFontColorShell { shell ->
+        shell.fonts = shell.fonts.copy(systemFonts = emptyList(), systemFailed = true, importedFailed = true)
+        openList()
+        // System default is always there; the failure follows it.
+        tagged("editorFontDefault").assertExists()
+        tagged("editorFontSystemError").assertExists()
+        tagged("editorFontSystemEmpty").assertDoesNotExist()
+        onNodeWithText("Could not load the fonts. Try again.").assertExists()
+        val opens = shell.fontEvents.count { it == FontPanelEvent.Open }
+        tagged("editorFontRetry").performClick()
+        waitForIdle()
+        assertEquals(opens + 1, shell.fontEvents.count { it == FontPanelEvent.Open })
+        tagged("editorFontSource-imported").performClick()
+        waitForIdle()
+        tagged("editorFontImportedError").assertExists()
+        tagged("editorFontImportedEmpty").assertDoesNotExist()
+        // Loaded: the failure is gone.
+        shell.fonts = shell.fonts.copy(importedFailed = false)
+        waitForIdle()
+        tagged("editorFontImportedError").assertDoesNotExist()
+        tagged("editorFontImportedEmpty").assertExists()
     }
 
     @Test

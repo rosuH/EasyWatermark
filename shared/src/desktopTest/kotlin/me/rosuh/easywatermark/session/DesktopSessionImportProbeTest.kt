@@ -1,5 +1,7 @@
 package me.rosuh.easywatermark.session
 
+import me.rosuh.easywatermark.render.DesktopExifTestFixture
+import me.rosuh.easywatermark.render.DesktopImageDecoder
 import me.rosuh.easywatermark.render.DesktopWatermarkComposer
 import java.io.File
 import kotlin.test.Test
@@ -22,6 +24,21 @@ class DesktopSessionImportProbeTest {
             assertTrue(info.uri.value.endsWith(f.name))
         } finally {
             f.delete()
+        }
+    }
+
+    /** The export list shows this size before the export and the decoded one after it: they must agree. */
+    @Test
+    fun probeImageSize_matchesTheUprightDecode() {
+        for (orientation in 1..8) {
+            val f = File.createTempFile("ewm-import-probe-exif-", ".jpg")
+            try {
+                f.writeBytes(DesktopExifTestFixture.jpegWithOrientation(orientation))
+                val decoded = DesktopImageDecoder.decode(f)
+                assertEquals(decoded.width to decoded.height, DesktopSessionImport.probeImageSize(f), "orientation $orientation")
+            } finally {
+                f.delete()
+            }
         }
     }
 }

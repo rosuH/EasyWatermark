@@ -1,10 +1,14 @@
 package me.rosuh.easywatermark.uitest.kit.overlays
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -15,11 +19,17 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.overlays.EwmHint
 import me.rosuh.easywatermark.ui.kit.overlays.EwmHintVariant
@@ -36,6 +46,8 @@ import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
 import me.rosuh.easywatermark.uitest.kit.assertRole
 import me.rosuh.easywatermark.uitest.kit.runKitTest
 import me.rosuh.easywatermark.uitest.kit.runKitTestInEveryTheme
+import org.jetbrains.skia.FontMgr
+import org.jetbrains.skia.FontStyle
 
 @OptIn(ExperimentalTestApi::class)
 class EwmToastHintUiTest {
@@ -97,6 +109,47 @@ class EwmToastHintUiTest {
                 .assertClickFires { dismissed }
             onNodeWithText("Low-resolution source · 640 × 480").assertIsDisplayed()
         }
+    }
+
+    /**
+     * The icon's ink is centred on the glyphs drawn on the first line, for one line and for wrapped text.
+     * Chinese is measured where the system has a font for it (it falls back from the interface face).
+     * Skiko scales fonts linearly: Android's non-linear scale, where half the line height misses, is not covered here.
+     */
+    @Test
+    fun hint_icon_staysCentredOnTheFirstLine_atALargeFontScale() {
+        val chinese = FontMgr.default.matchFamilyStyleCharacter(null, FontStyle.NORMAL, arrayOf("zh"), '目'.code) != null
+        val off = mutableListOf<String>()
+        listOf(1f, 2f, 3f).forEach { fontScale ->
+            runKitTest(KitTheme.DarkTouch, motion = MotionPolicy.Off, content = {
+                CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                    Column {
+                        // `close` is as high above its middle as below it.
+                        EwmHint("Photos", Modifier.testTag("one"), icon = EwmIcons.Close)
+                        EwmHint("Destination: Photos on this device", Modifier.testTag("wrapped").width(120.dp), icon = EwmIcons.Close)
+                        if (chinese) EwmHint("目标：相册", Modifier.testTag("chinese"), icon = EwmIcons.Close)
+                    }
+                }
+            }) {
+                val line = 16f * fontScale
+                listOfNotNull("one", "wrapped", "chinese".takeIf { chinese }).forEach { tag ->
+                    val map = onNodeWithTag(tag).captureToImage().toPixelMap()
+                    if (tag == "one") assertEquals(line, map.height.toFloat(), 1f, "one line at $fontScale")
+                    if (tag == "wrapped") assertTrue(map.height >= 2 * line - 1f, "wraps at $fontScale")
+                    // The middle of the first run of rows with ink between two columns.
+                    fun inkMiddle(columns: IntRange): Float {
+                        val inked = (0 until map.height).map { y -> columns.any { x -> map[x, y] != KitTheme.DarkTouch.colors.surface } }
+                        val top = inked.indexOf(true)
+                        val bottom = (top until map.height).firstOrNull { !inked[it] } ?: map.height
+                        return (top + bottom) / 2f
+                    }
+                    val icon = inkMiddle(0 until 16)
+                    val glyphs = inkMiddle(20 until map.width)
+                    if (abs(glyphs - icon) > 1f) off += "$tag at $fontScale: icon $icon, glyphs $glyphs"
+                }
+            }
+        }
+        assertEquals(emptyList(), off, "the icon's middle is the glyphs' middle")
     }
 
     @Test
