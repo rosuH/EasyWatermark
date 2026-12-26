@@ -1,7 +1,15 @@
 name: PR Checks
 
+# Runs on PRs as the merge gate, and on master to fill the caches the PR runs read. Only master runs
+# write caches. The master run has to be this workflow with these job ids: setup-gradle builds its
+# cache key from the workflow name and the job id, so another workflow's entry is only a fallback
+# that lacks the unit-test and iOS dependencies.
+
 env:
   GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx3072m -Dfile.encoding=UTF-8 -XX:+HeapDumpOnOutOfMemoryError -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvm.options="-Xmx2560m" -Dkotlin.incremental=false
+  # setup-gradle saves nothing when its key exists, and by default the key ends in the commit SHA. Make
+  # it unique per run, so a later run on the same commit can still repair an incomplete cache.
+  GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.run_id }}
 
 on:
   pull_request:
@@ -10,6 +18,22 @@ on:
       - master
     # Always start. Required check names only exist after a run is created.
     # Docs/assets-only PRs still report those names; Gradle/Xcode stay inside the jobs.
+  push:
+    branches:
+      - master
+    # Keep in step with the classify job.
+    paths-ignore:
+      - '**.md'
+      - 'fastlane/**'
+      - 'static/**'
+      - 'captures/**'
+      - 'skills/**'
+      - '.agents/skills/**'
+      - '.claude/skills/**'
+  schedule:
+    # GitHub drops a cache nobody has read for 7 days. Without this, the first PR after a quiet week
+    # would download everything again.
+    - cron: '23 18 * * 1,3,5'
   workflow_dispatch:
 
 permissions:
@@ -17,7 +41,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A cancelled run saves no cache, so let master runs finish.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   classify:
@@ -123,7 +148,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: wrapper
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          # Evaluated again when the job ends. A failed run would otherwise drop the dependencies its
+          # skipped steps never used and save that as the newest cache.
+          cache-read-only: ${{ github.ref != 'refs/heads/master' || job.status != 'success' }}
           gradle-home-cache-cleanup: true
 
       - name: Make gradlew executable
@@ -155,9 +182,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # --rerun (here, on :app and on iOS): always execute the tests. The caches from master include
+      # Gradle's build cache, which could otherwise supply an old result: some contract tests read
+      # files that are not declared task inputs (for example iosApp/*.swift).
       - name: Run :shared multiplatform tests (JVM, CMP plan C1.8)
         if: env.RUN_PRODUCT == 'true'
-        run: ./gradlew :shared:desktopTest
+        run: ./gradlew :shared:desktopTest --rerun
 
       # ADR-0031: Desktop packaging left the PR gate; this first-party compile step is
       # the remaining PR-time desktop net (peers gate PRs on compile/test, not installers).
@@ -165,9 +195,37 @@ jobs:
         if: env.RUN_PRODUCT == 'true'
         run: ./gradlew :desktopApp:classes
 
+      # Robolectric downloads its Android runtime jars (about 860 MB) from Maven Central into ~/.m2 while
+      # the tests run. That is outside the Gradle User Home, so setup-gradle does not cache them.
+      - name: Name the Robolectric jar set (version + SDK levels the tests use)
+        if: env.RUN_PRODUCT == 'true'
+        id: robolectric
+        run: |
+          version=$(sed -nE 's/^robolectric = "([^"]+)".*/\1/p' gradle/libs.versions.toml)
+          sdks=$(grep -rhoE 'sdk = \[[^]]+\]' app/src/test | sed 's/^sdk = //' | grep -oE '[A-Za-z0-9_]+' | sort -u | paste -sd- -)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sdks=$sdks" >> "$GITHUB_OUTPUT"
+          echo "Robolectric $version, SDK levels $sdks"
+
+      - name: Restore Robolectric runtime jars
+        if: env.RUN_PRODUCT == 'true'
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ steps.robolectric.outputs.version }}-sdk-${{ steps.robolectric.outputs.sdks }}
+          restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-sdk-
+
       - name: Run :app unit tests incl. watermark golden (Robolectric NATIVE, CMP plan C1.7/C1.8)
         if: env.RUN_PRODUCT == 'true'
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest --rerun
+
+      - name: Save Robolectric runtime jars (master only)
+        if: env.RUN_PRODUCT == 'true' && github.ref == 'refs/heads/master' && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       # J2: lint is informative — do not fail the PR on pre-existing lint debt (fail-open).
       - name: Lint Debug (J2 residual-tolerant)
@@ -214,16 +272,31 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: wrapper
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/master' || job.status != 'success' }}
           gradle-home-cache-cleanup: true
 
       - name: Make gradlew executable
         if: env.RUN_PRODUCT == 'true'
         run: chmod +x ./gradlew
 
+      # Kotlin/Native downloads LLVM and libffi from download.jetbrains.com into ~/.konan. The compiler
+      # itself is a Gradle dependency from Maven Central, which setup-gradle caches.
+      - name: Read the Kotlin version
+        if: env.RUN_PRODUCT == 'true'
+        id: kotlin
+        run: echo "version=$(sed -nE 's/^kotlin = "([^"]+)".*/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Kotlin/Native dependencies
+        if: env.RUN_PRODUCT == 'true'
+        id: konan-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.konan/dependencies
+          key: konan-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin.outputs.version }}
+
       - name: :shared:iosSimulatorArm64Test (K/N compile + tests)
         if: env.RUN_PRODUCT == 'true'
-        run: ./gradlew :shared:iosSimulatorArm64Test --max-workers=4
+        run: ./gradlew :shared:iosSimulatorArm64Test --rerun --max-workers=4
 
       # Framework link: iosApp Xcode run-script phase runs
       # :shared:embedAndSignAppleFrameworkForXcode (needs JAVA_HOME from setup-java).
@@ -238,3 +311,10 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Save Kotlin/Native dependencies (master only)
+        if: env.RUN_PRODUCT == 'true' && github.ref == 'refs/heads/master' && steps.konan-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.konan/dependencies
+          key: ${{ steps.konan-cache.outputs.cache-primary-key }}
