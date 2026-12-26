@@ -925,6 +925,9 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.editorTabAndTileModeUpdatesConfig
+      - layer: L2
+        ref: EditorSmokeDeviceTest.tileSingle_leavesOneWatermarkInThePreview
+        platform: android
 
   - id: editor-typeface-style
     from: editor

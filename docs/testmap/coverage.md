@@ -133,7 +133,7 @@ Empty `cases: []` rows are honest gaps.
 | `android-crash-recovery` | edge | none (4) | none (1) | none (1) | 4 |
 | `ios-library-read-upsell` | edge | none (0) | real (9) | none (0) | 9 |
 | `editor-dual-pane-morph` | normal | real (9) | real (9) | real (9) | 9 |
-| `editor-tile-mode-clamp` | normal | real (1) | real (1) | real (1) | 1 |
+| `editor-tile-mode-clamp` | normal | real (2) | real (1) | real (1) | 2 |
 | `editor-typeface-style` | normal | real (3) | real (3) | real (3) | 3 |
 | `editor-filmstrip-switch` | normal | real (1) | real (1) | real (1) | 1 |
 | `about-in-app-gallery` | edge | real (2) | none (1) | none (1) | 2 |
@@ -227,7 +227,7 @@ Lacking L1 (shared-UI `tag` trigger, no L1 case):
 
 ### L2
 
-Covered: 11 / 30.
+Covered: 12 / 30.
 
 | Edge | Platforms | Refs |
 |---|---|---|
@@ -240,6 +240,7 @@ Covered: 11 / 30.
 | `editor-to-icon-picker` | ios | 1 |
 | `export-save-success` | ios, desktop | 2 |
 | `export-system-share` | ios | 1 |
+| `editor-tile-mode-clamp` | android | 1 |
 | `editor-style-then-export` | ios | 5 |
 | `editor-preview-gestures` | android, ios | 2 |
 
@@ -252,7 +253,6 @@ Lacking L2 (any `real`/`seam` drive, no L2 case):
 - `export-failure-recovery`
 - `ios-library-read-upsell`
 - `editor-dual-pane-morph`
-- `editor-tile-mode-clamp`
 - `editor-typeface-style`
 - `editor-filmstrip-switch`
 - `about-in-app-gallery`
@@ -596,6 +596,8 @@ Covered: 3 / 30.
 - Owners: `shared/ui`
 - L1:
   - The Tile tool's Single mode updates the live watermark (`L1ProductUiTest.editorTabAndTileModeUpdatesConfig`)
+- L2:
+  - On an Android device, Tile > Single leaves one watermark in the preview (`EditorSmokeDeviceTest.tileSingle_leavesOneWatermarkInThePreview`) (android)
 
 ### Change weight / fill-stroke in Font (`editor-typeface-style`)
 

@@ -64,11 +64,12 @@ Domain vocabulary and invariants. Agents and humans: use these words with these 
 
 ## Verification
 
-After a product change the agent runs `scripts/verify.sh` (ADR-0048; skill `verify`). It selects checks from the diff, runs them, and ends in one verdict: `PASS`, `FAIL`, or `UNCOVERED`. No step waits for a person; Human Confirm and the Testmap console are removed.
+After a product change the agent runs `scripts/verify.sh` (ADR-0048, ADR-0049; skill `verify`). It selects checks from the diff, runs them, and ends in one verdict: `PASS`, `FAIL`, or `UNCOVERED`. No step waits for a person; Human Confirm and the Testmap console are removed.
 
-- **Layers:** L1 in-process Gradle tests and Roborazzi screenshot comparison; L2 Maestro device journeys for cross-process paths, and the desktop shell's `--headless` export, each with a host-side check of the exported file; L3 released-version regression (install the last release, create state, install the current build over it); L4 performance tripwire against recorded baselines.
+- **Layers:** L1 in-process Gradle tests and Roborazzi screenshot comparison; L2 Maestro device journeys for cross-process paths, and the desktop shell's `--headless` export, each with a host-side check of the exported file, plus instrumented tests for what stays in the Android app (render, editor smoke, preview gestures); L3 released-version regression (install the last release, create state, install the current build over it); L4 performance tripwire against recorded baselines.
 - **Coverage:** [`docs/testmap/map.yaml`](testmap/map.yaml) is the inventory of paths with owners and test refs; `e2e/journeys.json` maps device journeys to its edges. A path is covered only when an assertion decides it: a passing journey on the owner's platform, or a referenced test that passed (not skipped) in the run's JUnit results of a task that compiles the changed code. Expected effect of an edge = the change's description plus [`docs/testmap/copy.yaml`](testmap/copy.yaml) titles.
-- **Tiers:** `quick` (L1 only), `change` (default, selected from the diff), `release` (everything). `scripts/verify.sh --status` says whether the current tree is already verified.
+- **droidsim:** Google's `android apksim`, which runs one app on the Android 17 framework as a host process. It is the gate's fast Android device for the instrumented tests. Without it they run on the emulator, and the report gives the reason. It has no MediaStore, Photo Picker or Maestro, so a pass there says nothing about those.
+- **Tiers:** `quick` (L1 and droidsim), `change` (default, selected from the diff), `release` (everything). `scripts/verify.sh --status` says whether the current tree is already verified.
 - **Limits:** the gate is local and is not a GitHub required check; a nightly workflow runs the release tier. Simulator timings only catch gross regressions; a performance claim still needs physical-device evidence. Visual judgement beyond the goldens is not covered: attach before/after captures for a visual change.
 
 ## User flows
