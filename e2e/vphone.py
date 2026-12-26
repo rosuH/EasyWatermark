@@ -165,6 +165,7 @@ COMMANDS = {
     "assertNotVisible": dict(SELECTOR, optional=bool),
     "extendedWaitUntil": {"visible": object, "notVisible": object, "timeout": int, "optional": bool},
     "scrollUntilVisible": {"element": object, "direction": str, "timeout": int, "optional": bool},
+    "swipe": {"from": dict, "direction": str},
     "inputText": {},
     "runFlow": {"file": str, "commands": list, "when": dict, "env": dict},
 }
@@ -237,7 +238,7 @@ def compile_commands(commands, env, path):
             steps.append((name, {"text": text}))
             continue
         if isinstance(spec, str):
-            if name in ("launchApp", "extendedWaitUntil", "scrollUntilVisible"):
+            if name in ("launchApp", "extendedWaitUntil", "scrollUntilVisible", "swipe"):
                 raise Unsupported(f"{where}: expected options")
             spec = {"file": spec} if name == "runFlow" else {"text": spec}
         options(spec, COMMANDS[name], where)
@@ -258,6 +259,10 @@ def compile_commands(commands, env, path):
             if spec.get("direction") != "DOWN" or not {"element", "timeout"} <= set(spec):
                 raise Unsupported(f"{where}: needs element, timeout and direction DOWN")
             opts.update(selector=Selector(spec["element"], env, where), timeout=spec["timeout"])
+        elif name == "swipe":
+            if spec.get("direction") != "DOWN" or "from" not in spec:
+                raise Unsupported(f"{where}: needs from and direction DOWN")
+            opts = {"selector": Selector(spec["from"], env, where)}
         else:
             opts["selector"] = Selector({k: v for k, v in spec.items() if k != "optional"}, env, where)
         steps.append((name, opts))
@@ -671,6 +676,19 @@ class Runner:
             self.g.rpc("input.swipe", **{"from": [w / 2, h / 2], "to": [w / 2, h * 0.1]}, seconds=0.6)
             self.settle()
         self.last = time.time()
+
+    def do_swipe(self, selector):
+        """DOWN from the middle of the element to 90% of the screen's height, in Maestro's default 400 ms."""
+        if not self.wait(selector, self.left(LOOKUP)):
+            raise FlowError(f"swipe: no element with {selector}")
+        self.settle()
+        hit = self.wait(selector, 0)
+        if not hit:
+            raise FlowError(f"swipe: the element with {selector} went away before the swipe")
+        (x, y), end = centre(hit["frame"]), self.tree().size[1] * 0.9
+        self.log(f"swipe ({x:.0f}, {y:.0f}) to ({x:.0f}, {end:.0f})")
+        self.g.rpc("input.swipe", **{"from": [x, y], "to": [x, end]}, seconds=0.4)
+        self.acted()
 
     def do_inputText(self, text):
         self.g.rpc("input.type", text=text)

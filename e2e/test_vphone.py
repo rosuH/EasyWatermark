@@ -154,7 +154,7 @@ class FlowFileTest(unittest.TestCase):
 
     def test_unsupported_commands_and_options_are_refused(self):
         self.refused("- back\n", "command 1 \\(back\\): unsupported command")
-        self.refused("- tapOn: a\n- swipe:\n    direction: UP\n", "command 2 \\(swipe\\): unsupported command")
+        self.refused("- tapOn: a\n- pressKey: Enter\n", "command 2 \\(pressKey\\): unsupported command")
         self.refused("- tapOn:\n    id: a\n    index: 1\n", "unsupported option index")
         self.refused("- assertVisible:\n    id: a\n    checked: true\n", "unsupported option checked")
         self.refused("- assertVisible:\n    id: a\n    enabled: 1\n", "enabled must be bool")
@@ -255,6 +255,15 @@ class MatchingTest(GuestCase):
         self.fails("- assertVisible:\n    id: a\n", "process changed")
         self.g.pid, self.g.app = 100, "com.apple.springboard"
         self.fails("- assertNotVisible:\n    id: b\n", "not in front")
+
+    def test_swipe_goes_from_the_element_to_90_percent_of_the_screen(self):
+        self.g.elements = [el("sheet", frame=(10, 480, 374, 362))]
+        self.run_flow("- swipe:\n    from:\n      id: sheet\n    direction: DOWN\n")
+        (swipe,) = [r["params"] for r in self.g.requests if r.get("method") == "input.swipe"]
+        self.assertEqual((swipe["from"], swipe["to"], swipe["seconds"]), ([197, 661], [197, H * 0.9], 0.4))
+        for bad in ("from:\n      id: sheet\n    direction: UP", "direction: DOWN", "from:\n      id: sheet\n    direction: DOWN\n    duration: 9"):
+            with self.subTest(bad), self.assertRaises(vphone.Unsupported):
+                self.run_flow(f"- swipe:\n    {bad}\n")
 
     def test_the_tree_is_not_read_while_the_screen_changes(self):
         self.g.elements, frames = [el("a")], iter(range(5))
