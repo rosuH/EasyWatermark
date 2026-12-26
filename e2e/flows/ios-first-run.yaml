@@ -16,8 +16,9 @@ name: ios-first-run
     timeout: 30000
 - tapOn:
     id: launchPickImageButton
+# Apple words the Photos alerts differently per iOS version: here and below, the sentence of iOS 27 | that of iOS 26.
 - extendedWaitUntil:
-    visible: "Allow .* to access your photo library\\?"
+    visible: "Allow .* to access your photo library\\?|.* would like full access to your Photo Library\\."
     timeout: 15000
 - assertVisible: "Allow Full Access"
 - tapOn: "Don.t Allow"
@@ -54,7 +55,7 @@ name: ios-first-run
 - tapOn:
     id: sharedComposeExportPrimary
 - extendedWaitUntil:
-    visible: "Allow .* to add photos and videos to your photo library\\?"
+    visible: "Allow .* to add photos and videos to your photo library\\?|.* would like to add to your Photos\\."
     timeout: 15000
 - tapOn: "Allow"
 - extendedWaitUntil:

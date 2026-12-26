@@ -322,6 +322,20 @@ class AlertTest(GuestCase):
         self.assertEqual(vphone.Alert.read(ocr(ADD_ALERT)).title, '"Easy Watermark" would like to add to your Photos.')
         self.assertIsNone(vphone.Alert.read(ocr([b for b in ADD_ALERT if b[0] != "Don't Allow"])))
 
+    def test_the_first_run_flow_tells_the_two_photos_alerts_apart_in_both_wordings(self):
+        titles = {"read": ("Allow \u201cEasy Watermark\u201d to access your photo library?",  # iOS 27.0, gate logs
+                           vphone.Alert.read(ocr(READ_ALERT)).title),                    # iOS 26.6.2
+                  "add": ("Allow \u201cEasy Watermark\u201d to add photos and videos to your photo library?",
+                          vphone.Alert.read(ocr(ADD_ALERT)).title)}
+        commands = vphone.read_flow(vphone.HERE / "flows/ios-first-run.yaml")[1]
+        waits = [c["extendedWaitUntil"]["visible"] for c in commands if "extendedWaitUntil" in c]
+        read, add = (vphone.Selector(w, ENV, "flow") for w in waits if isinstance(w, str) and "library" in w.lower())
+        for name, sel in (("read", read), ("add", add)):
+            for alert, both in titles.items():
+                for title in both:
+                    with self.subTest(pattern=name, title=title):
+                        self.assertIs(sel.text_matches(title), name == alert)
+
     def test_launch_app_grants_photo_access_by_default(self):
         self.up(READ_ALERT)
         self.run_flow(self.LAUNCH + "- extendedWaitUntil:\n    visible:\n      id: next\n    timeout: 9000\n")
