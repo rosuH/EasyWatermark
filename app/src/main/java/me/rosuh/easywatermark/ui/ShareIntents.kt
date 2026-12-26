@@ -5,7 +5,7 @@ import android.content.Intent
 import android.net.Uri
 
 /**
- * The share-out intent of the export (Share after an export, and share without saving, ADR-0049).
+ * The share-out intent of the export (Share after an export, and share without saving, ADR-0050).
  *
  * One photo goes as [Intent.ACTION_SEND], several as [Intent.ACTION_SEND_MULTIPLE] (whether the
  * receiving app takes several is up to it). Every URI is also in the intent's [ClipData], so the

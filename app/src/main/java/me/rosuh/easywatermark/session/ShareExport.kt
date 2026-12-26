@@ -5,7 +5,7 @@ import java.io.File
 // ExportTarget and ShareExportPolicy live in shared commonMain (same package): iOS runs the same rules.
 
 /**
- * The app-private folder share-without-saving outputs live in (ADR-0049): `cacheDir/share/`,
+ * The app-private folder share-without-saving outputs live in (ADR-0050): `cacheDir/share/`,
  * served by the FileProvider (`res/xml/filepaths.xml` `share_exports`) and never scanned into
  * MediaStore.
  *

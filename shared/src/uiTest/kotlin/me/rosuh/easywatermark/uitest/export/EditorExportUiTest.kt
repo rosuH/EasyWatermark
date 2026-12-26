@@ -102,7 +102,7 @@ class EditorExportUiTest {
         var shares = 0
         var views = 0
 
-        /** ADR-0049: Android's Share beside Export; [shareOnly] marks the job as a share run. */
+        /** ADR-0050: Android's Share beside Export; [shareOnly] marks the job as a share run. */
         var offersShareWithoutSaving = false
         var shareOnly by mutableStateOf(false)
         var shareRuns = 0
@@ -280,7 +280,7 @@ class EditorExportUiTest {
     }
 
     /**
-     * ADR-0049 share without saving (Android): Share sits beside Export before the export; a share
+     * ADR-0050 share without saving (Android): Share sits beside Export before the export; a share
      * run names its destination, a cancelled one says what is ready to share, and its result offers
      * Share and Save to gallery (no View in gallery: nothing is there).
      */

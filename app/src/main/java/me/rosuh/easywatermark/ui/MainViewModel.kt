@@ -148,7 +148,7 @@ class MainViewModel (
         job.invokeOnCompletion { if (pickerImportJob === job) _pickerImporting.value = false }
     }
 
-    /** ADR-0049: app-private outputs of share without saving. */
+    /** ADR-0050: app-private outputs of share without saving. */
     private val shareCache by lazy { ShareCacheStore.inCacheDir(applicationContext.cacheDir) }
 
     /** Where the next / running export writes; the port reads it per photo. */
@@ -174,7 +174,7 @@ class MainViewModel (
             target = { exportTarget },
             shareCache = shareCache,
         )
-        // ADR-0049: shared files of an earlier process are past any share sheet after an hour.
+        // ADR-0050: shared files of an earlier process are past any share sheet after an hour.
         viewModelScope.launch(Dispatchers.IO) { runCatching { shareCache.prune() } }
         // Media library port for gallery listing / picker enrichment (default app ContentResolver).
         mediaLibrary = AndroidMediaLibraryPort(applicationContext.contentResolver)
@@ -216,7 +216,7 @@ class MainViewModel (
     }
 
     /**
-     * ADR-0049 share without saving: render [imageList] through the same export path into
+     * ADR-0050 share without saving: render [imageList] through the same export path into
      * app-private cache; the host opens the share sheet when [takeShareSheetOpen] says so. Needs no
      * storage permission on any API level. Also the retry of a share run.
      */

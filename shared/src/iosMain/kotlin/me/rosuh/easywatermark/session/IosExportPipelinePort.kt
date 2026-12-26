@@ -40,7 +40,7 @@ import platform.Foundation.writeToFile
 internal class IosExportPipelinePort internal constructor(
     private val textFontFamilyProvider: (WatermarkFontRef) -> FontFamily?,
     private val fontAccess: IosWatermarkFontAccess? = null,
-    /** ADR-0049: read per photo; [ExportTarget.ShareCache] writes into [shareFiles]. */
+    /** ADR-0050: read per photo; [ExportTarget.ShareCache] writes into [shareFiles]. */
     private val target: () -> ExportTarget = { IosShareExportRouting.target },
     private val shareFiles: IosShareExportFiles = IosShareExportRouting.files,
 ) : ExportPipelinePort {
@@ -134,7 +134,7 @@ internal class IosExportPipelinePort internal constructor(
                 // imageBytes / iconBytes fall out of scope; only encoded retained for write.
             }
             val ext = encoded.format.fileExtension
-            // ADR-0049: a share run writes into the share folder (never Photos); else the gallery
+            // ADR-0050: a share run writes into the share folder (never Photos); else the gallery
             // export's temp file, which the host then saves to Photos.
             val outPath = if (target() == ExportTarget.ShareCache) {
                 shareFiles.newPath(ext)

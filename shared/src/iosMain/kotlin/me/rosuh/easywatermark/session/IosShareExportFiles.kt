@@ -8,7 +8,7 @@ import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
 
 /**
- * The temporary folder iOS share-without-saving outputs live in (ADR-0049): `tmp/ewm_share/`.
+ * The temporary folder iOS share-without-saving outputs live in (ADR-0050): `tmp/ewm_share/`.
  * Nothing here is ever written to Photos; the files exist only to be handed to one
  * `UIActivityViewController`.
  *
@@ -73,7 +73,7 @@ internal class IosShareExportFiles(
 }
 
 /**
- * Process-wide routing of the production [IosExportPipelinePort] (ADR-0049): the host sets [target]
+ * Process-wide routing of the production [IosExportPipelinePort] (ADR-0050): the host sets [target]
  * before each export run; the port reads it per photo and writes share runs into [files].
  */
 internal object IosShareExportRouting {

@@ -100,7 +100,7 @@ final class IosProductRootBox: ObservableObject {
         presenter.present(picker, animated: true)
     }
 
-    /// One activity sheet with every file (ADR-0049). `onComplete` runs exactly once: when the sheet
+    /// One activity sheet with every file (ADR-0050). `onComplete` runs exactly once: when the sheet
     /// is done (completed, cancelled or failed), or at once when it cannot show. Kotlin then removes
     /// share-only files; a gallery export's temp files are left alone.
     func presentShare(paths: [String], onComplete: @escaping () -> Void) {

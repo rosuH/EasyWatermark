@@ -10,7 +10,7 @@ import me.rosuh.easywatermark.ui.kit.content.EwmExportItemState
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUi
 import me.rosuh.easywatermark.ui.save.ExportRecoveryUiState
 
-/** ADR-0049: when the export shows a share-without-saving run, and when it shows the before-export moment. */
+/** ADR-0050: when the export shows a share-without-saving run, and when it shows the before-export moment. */
 class EditorExportShareOnlyTest {
     private val refs = listOf(MediaRef("content://a/1"), MediaRef("content://a/2"))
 

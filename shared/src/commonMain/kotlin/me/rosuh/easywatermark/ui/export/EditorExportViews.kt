@@ -123,10 +123,10 @@ object EditorExportTags {
     /** Android's 在相册中查看 beside 分享. */
     const val OpenGallery = "sharedComposeExportOpenGallery"
 
-    /** Android's 分享 beside 导出 before the export: share without saving (ADR-0049). */
+    /** Android's 分享 beside 导出 before the export: share without saving (ADR-0050). */
     const val ShareWithoutSaving = "sharedComposeExportShareWithoutSaving"
 
-    /** After a share-without-saving run, 保存到相册 beside 分享 (ADR-0049). */
+    /** After a share-without-saving run, 保存到相册 beside 分享 (ADR-0050). */
     const val SaveCopy = "sharedComposeExportSaveCopy"
     const val Destination = "sharedComposeExportDestination"
     const val ChooseFolder = "sharedComposeExportChooseDestination"
@@ -521,7 +521,7 @@ private fun failureText(kind: ExportFailureUserKind): String = stringResource(
  * (primary) before, 取消导出 (secondary) while running, then the next steps as secondary buttons
  * (Android 分享 · 在相册中查看 side by side or stacked; iOS 分享; Desktop 在文件夹中查看). On Android
  * 导出 has 分享 beside it before the export, and a share-without-saving result offers 分享 · 保存到相册
- * (ADR-0049).
+ * (ADR-0050).
  */
 @Composable
 private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHandoff) {
@@ -555,7 +555,7 @@ private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHa
             if (shareAction == null) {
                 exportButton(Modifier)
             } else {
-                // ADR-0049: Export stays the primary; Share (render for sharing only) is its secondary.
+                // ADR-0050: Export stays the primary; Share (render for sharing only) is its secondary.
                 val (shareFocus, share) = handoff.ending(shareAction.onClick)
                 val shareText = stringResource(Res.string.share)
                 ActionPair(exportButton) { m ->
@@ -599,7 +599,7 @@ private fun ResultActions(panel: EditorExportPanel, first: Modifier) {
         val saveCopy = panel.saveCopy
         val view = panel.view
         if (panel.showsShareOnly) {
-            // ADR-0049: nothing is in the gallery to view; offer to put a copy there instead.
+            // ADR-0050: nothing is in the gallery to view; offer to put a copy there instead.
             if (saveCopy != null) {
                 val text = stringResource(Res.string.export_save_to_gallery)
                 add { m -> ResultButton(text, EwmIcons.Album, saveCopy, m.testTag(EditorExportTags.SaveCopy)) }

@@ -1,7 +1,7 @@
 package me.rosuh.easywatermark.session
 
 /**
- * Where an export run writes (ADR-0049).
+ * Where an export run writes (ADR-0050).
  *
  * [Gallery] is the export as it always was (Android MediaStore `Pictures/<folder>/`, iOS Photos).
  * [ShareCache] is share without saving: the same render and encode, written to app-private
@@ -11,7 +11,7 @@ package me.rosuh.easywatermark.session
 enum class ExportTarget { Gallery, ShareCache }
 
 /**
- * The run rules of share without saving (ADR-0049), shared by the Android and iOS hosts.
+ * The run rules of share without saving (ADR-0050), shared by the Android and iOS hosts.
  */
 object ShareExportPolicy {
 
