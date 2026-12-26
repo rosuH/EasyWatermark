@@ -308,15 +308,29 @@ REQUIRED_JOB_NAMES = (
 )
 
 
+def _yaml_parent_key(lines: list[str], index: int) -> str | None:
+    """Key of the block mapping that holds lines[index]: the nearest less-indented line above it."""
+    indent = len(lines[index]) - len(lines[index].lstrip())
+    for line in reversed(lines[:index]):
+        if not line.strip() or is_comment(line) or len(line) - len(line.lstrip()) >= indent:
+            continue
+        m = re.match(r"""\s*["']?([\w-]+)["']?\s*:""", line)
+        return m.group(1) if m else None
+    return None
+
+
 @rule("pr-ci-shape",
-      "PR Checks must start on every PR (no `paths:`/`paths-ignore:` filter; docs-only PRs skip "
-      "Gradle inside the jobs), keep the two required job names unchanged, and not package "
-      "Desktop installers (unsigned packaging is slow and not a required check).")
+      "PR Checks must start on every PR (no `paths:`/`paths-ignore:` filter under `pull_request`; one "
+      "under `push` is fine; docs-only PRs skip Gradle inside the jobs), keep the two required job "
+      "names unchanged, and not package Desktop installers (unsigned packaging is slow and not a "
+      "required check).")
 def _pr_ci_shape(repo: Repo):
     text = repo.text(PR_WORKFLOW)
     if text is None:
         return [Violation("pr-ci-shape", PR_WORKFLOW, 0, "missing", "workflow file missing")]
-    out = scan(repo, [PR_WORKFLOW], r"^\s*paths(-ignore)?\s*:", "pr-ci-shape", detail="path filter")
+    lines = repo.lines(PR_WORKFLOW)
+    out = [v for v in scan(repo, [PR_WORKFLOW], r"^\s*paths(-ignore)?\s*:", "pr-ci-shape", detail="path filter")
+           if _yaml_parent_key(lines, v.line - 1) == "pull_request"]
     out += scan(repo, [PR_WORKFLOW],
                 r"\bpackage(Dmg|Msi|Deb|Rpm|Exe|Pkg|DistributionForCurrentOS|Release\w*|UberJarForCurrentOS)\b",
                 "pr-ci-shape", detail="desktop packaging")

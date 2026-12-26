@@ -215,6 +215,17 @@ def _claude_not_symlink(root: Path):
     _write(root / "CLAUDE.md", "copy\n")
 
 
+PUSH_WITH_FILTER = "  push:\n    branches:\n      - master\n    # Cache fill only.\n    paths-ignore:\n      - '**.md'\n"
+
+# Allowed shapes that sit close to a violation: every rule must still pass.
+POSITIVE = [
+    ("path filter under push, after pull_request",
+     _replace(".github/workflows/pr_pre_check.yml", "    branches: [master]\n",
+              "    branches: [master]\n" + PUSH_WITH_FILTER)),
+    ("path filter under push, before pull_request",
+     _replace(".github/workflows/pr_pre_check.yml", "  pull_request:\n", PUSH_WITH_FILTER + "  pull_request:\n")),
+]
+
 NEGATIVE = [
     ("no-viewinfo-androidview", seed(f"app/src/main/java/me/rosuh/easywatermark/ui/Old.kt",
                                      "val v: ViewInfo = ViewInfo()\n")),
@@ -242,6 +253,9 @@ NEGATIVE = [
                                           "    env:\n      WATERMARK_GOLDEN_STRICT: 'true'\n")),
     ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "    branches: [master]\n",
                              "    branches: [master]\n    paths-ignore: ['**.md']\n")),
+    ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "  pull_request:\n    branches: [master]\n",
+                             PUSH_WITH_FILTER + "  pull_request:\n    branches:\n      - master\n"
+                             "  # Comment at another indent.\n    paths:\n      - 'app/**'\n")),
     ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "host build (macos)", "host build")),
     ("pr-ci-shape", _append(".github/workflows/pr_pre_check.yml",
                             "      - run: ./gradlew :desktopApp:packageDistributionForCurrentOS\n")),
@@ -359,6 +373,14 @@ def main():
                 failures.append(f"#{i} {rule_id}: no FAIL line\n{output}")
             covered.add(rule_id)
 
+        for i, (name, mutate) in enumerate(POSITIVE):
+            root = Path(tmp) / f"pos{i}"
+            shutil.copytree(clean, root, symlinks=True)
+            mutate(root)
+            failed, _, output = check(root)
+            if failed:
+                failures.append(f"{name}: should pass:\n{output}")
+
         missing = {rid for rid, _, _ in rules.RULES} - covered
         if missing:
             failures.append(f"rules without a negative test: {sorted(missing)}")
@@ -403,7 +425,7 @@ def main():
 
     assert not failures, "\n\n".join(failures)
     print(f"PASS: clean fixture + {len(NEGATIVE)} seeded violations across "
-          f"{len(rules.RULES)} rules + baseline semantics")
+          f"{len(rules.RULES)} rules + {len(POSITIVE)} allowed shapes + baseline semantics")
 
 
 if __name__ == "__main__":
