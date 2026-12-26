@@ -152,11 +152,13 @@ class IosProductRootHostPreviewIdentityTest {
      * pump real time so that queue can paint; [runTest] virtual delay will not.
      */
     private suspend fun pumpUntil(
-        timeout: kotlin.time.Duration = 2.seconds,
+        what: String,
+        timeout: kotlin.time.Duration = 15.seconds,
         predicate: () -> Boolean,
     ) {
         val deadline = TimeSource.Monotonic.markNow() + timeout
-        while (!predicate() && deadline.hasNotPassedNow()) {
+        while (!predicate()) {
+            assertTrue(deadline.hasNotPassedNow(), "did not happen within $timeout: $what")
             withContext(Dispatchers.Default) { delay(15) }
         }
     }
@@ -202,7 +204,7 @@ class IosProductRootHostPreviewIdentityTest {
                     val pathA = graph.services.session.launchScreenUiStateFlow.first()
                         .curImageInfo?.uri?.value
                     assertNotNull(pathA, "Session focus after A")
-                    pumpUntil {
+                    pumpUntil("LiveLayers publish for A") {
                         val snap = host.previewIdentityForTests()
                         snap.previewSourcePath == pathA && snap.overlayPresent
                     }
@@ -231,7 +233,7 @@ class IosProductRootHostPreviewIdentityTest {
                     assertNotNull(pathB, "Session focus after B")
                     assertNotEquals(pathA, pathB, "fresh B mints a new staged path")
                     assertEquals(listOf(pathB), launchB.selectedImageList.map { it.uri.value })
-                    pumpUntil {
+                    pumpUntil("LiveLayers publish for B") {
                         val snap = host.previewIdentityForTests()
                         snap.previewSourcePath == pathB && snap.overlayPresent
                     }
@@ -523,9 +525,12 @@ class IosProductRootHostPreviewIdentityTest {
                     waiting.await()
                     switchJob.join()
                     release.complete(Unit)
-                    pumpUntil { produced.isCompleted }
+                    pumpUntil("PhotoKit inject resumes after gen bump") { produced.isCompleted }
                     assertTrue(produced.isCompleted, "PhotoKit inject must resume after gen bump")
-                    pumpUntil { host.previewIdentityForTests().libraryDerivativePath == path }
+                    pumpUntil("Library derivative paints under its overlay") {
+                        val id = host.previewIdentityForTests()
+                        id.libraryDerivativePath == path && id.overlayPresent
+                    }
                     val identity = host.previewIdentityForTests()
                     assertEquals(
                         path,
@@ -595,9 +600,9 @@ class IosProductRootHostPreviewIdentityTest {
                 aWaiting.await()
                 host.switchImageAndAwaitForTests(pathB, awaitNeighbors = false)
                 aRelease.complete(Unit)
-                pumpUntil { aProduced.isCompleted }
+                pumpUntil("late A PhotoKit resumes") { aProduced.isCompleted }
                 assertTrue(aProduced.isCompleted, "late A PhotoKit must still resume to prove drop")
-                pumpUntil {
+                pumpUntil("late A Library derivative is dropped") {
                     val id = host.previewIdentityForTests()
                     id.libraryDerivativePath != pathA && aProduced.isCompleted
                 }
@@ -649,7 +654,7 @@ class IosProductRootHostPreviewIdentityTest {
                         pickGeneration = gen,
                     )
                     graph.trackSessionPaths()
-                    pumpUntil { host.previewIdentityForTests().overlayPresent }
+                    pumpUntil("LiveLayers publish") { host.previewIdentityForTests().overlayPresent }
 
                     assertTrue(
                         host.previewIdentityForTests().overlayPresent,
@@ -695,7 +700,7 @@ class IosProductRootHostPreviewIdentityTest {
                         pickGeneration = gen,
                     )
                     graph.trackSessionPaths()
-                    pumpUntil { host.previewIdentityForTests().overlayPresent }
+                    pumpUntil("LiveLayers publish") { host.previewIdentityForTests().overlayPresent }
 
                     assertTrue(
                         host.previewIdentityForTests().overlayPresent,
@@ -740,7 +745,7 @@ class IosProductRootHostPreviewIdentityTest {
                         pickGeneration = gen,
                     )
                     graph.trackSessionPaths()
-                    pumpUntil { host.previewIdentityForTests().overlayPresent }
+                    pumpUntil("LiveLayers publish") { host.previewIdentityForTests().overlayPresent }
 
                     assertTrue(
                         host.previewIdentityForTests().overlayPresent,
@@ -787,7 +792,7 @@ class IosProductRootHostPreviewIdentityTest {
                         pickGeneration = gen,
                     )
                     graph.trackSessionPaths()
-                    pumpUntil { host.previewIdentityForTests().overlayPresent }
+                    pumpUntil("LiveLayers publish") { host.previewIdentityForTests().overlayPresent }
 
                     assertTrue(host.previewIdentityForTests().overlayPresent)
                     assertEquals(
@@ -835,13 +840,13 @@ class IosProductRootHostPreviewIdentityTest {
                     val path = graph.services.session.launchScreenUiStateFlow.first()
                         .curImageInfo?.uri?.value
                     assertNotNull(path)
-                    pumpUntil {
+                    pumpUntil("LiveLayers publish with a visible sticker") {
                         val id = host.previewIdentityForTests()
                         id.previewSourcePath == path && id.overlayPresent && (id.overlayAlpha ?: 0f) > 0f
                     }
 
                     host.clearLiveStickerForTests()
-                    pumpUntil {
+                    pumpUntil("the cleared sticker reaches Session and the overlay") {
                         val id = host.previewIdentityForTests()
                         val sessionWm = graph.services.session.launchScreenUiStateFlow.value.waterMark
                         sessionWm.iconUri == MediaRef.Empty && id.overlayAlpha == 0f
