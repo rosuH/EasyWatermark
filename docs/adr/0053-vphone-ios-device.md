@@ -25,7 +25,7 @@ Measured on the owner's Mac on 2026-12-26 with vphone 3.4.6, iOS 26.6.2 and the 
 
 The two gaps in the picker and the alerts have a deterministic answer without a model. The fixture photos are flat colour blocks, so a thumbnail identifies them. Every sampled pixel is compared, not a mean, because a watermarked export of the fixture must not match: the right fixture has 0% of the pixels off, its own export 8.7%, the other fixture 100%. The alert texts are read from the screen by the text recognition in vphone, in 0.6 to 0.75 s.
 
-Eight journeys then passed five times in a row on the same day. One run takes 5 s (cold launch) to 65 s (font), about as long as on the simulator with Maestro. The gain is the device build on real iOS, not speed.
+Nine journeys then passed five times in a row on the same day, and all nine passed in a full gate run. One run takes 5 s (cold launch) to 70 s (icon picker, first run), about as long as on the simulator with Maestro. The gain is the device build on real iOS, not speed.
 
 **The app can crash when the element tree is read.** It happened once in 28 runs: a memory error in Compose Multiplatform 1.12.0 (`AccessibilityElement.isAlive`) when an accessibility client asked for an element while the screen was changing. The crash is in the product, so VoiceOver users could hit it too.
 
