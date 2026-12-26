@@ -202,8 +202,8 @@ jobs:
         if: env.RUN_PRODUCT == 'true'
         run: ./gradlew :desktopApp:classes
 
-      # Robolectric downloads its Android runtime jars (about 860 MB) from Maven Central into ~/.m2 while
-      # the tests run. That is outside the Gradle User Home, so setup-gradle does not cache them.
+      # Robolectric downloads its Android runtime jars (about 860 MB) into ~/.m2 while the tests run.
+      # That is outside the Gradle User Home, so setup-gradle does not cache them.
       - name: Name the Robolectric jar set (version + SDK levels the tests use)
         if: env.RUN_PRODUCT == 'true'
         id: robolectric
@@ -225,6 +225,11 @@ jobs:
 
       - name: Run :app unit tests incl. watermark golden (Robolectric NATIVE, CMP plan C1.7/C1.8)
         if: env.RUN_PRODUCT == 'true'
+        env:
+          # Read by the test JVM. When the cache above lacks a jar, get it from Google's mirror of Maven
+          # Central. Central itself limits downloads of these jars per file and IP address, then answers
+          # 429 for about a day. Runners share addresses, so a retry does not help.
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
         run: ./gradlew :app:testDebugUnitTest --rerun
 
       - name: Save Robolectric runtime jars (master only)
