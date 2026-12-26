@@ -10,7 +10,7 @@ description: >
 
 # verify
 
-Name this skill when used. Decision records: `docs/adr/0048-verify-gate-replaces-testmap-confirm.md`, and `docs/adr/0049-droidsim-fast-android-device.md` for droidsim.
+Name this skill when used. Decision records: `docs/adr/0048-verify-gate-replaces-testmap-confirm.md`, `docs/adr/0049-droidsim-fast-android-device.md` for droidsim, and `docs/adr/0053-vphone-ios-device.md` for vphone.
 
 ## Run it
 
@@ -31,6 +31,7 @@ scripts/verify.sh --status        # is the current tree already verified? (no bu
 What runs it without anyone asking:
 
 - **Claude Code Stop hook** (`.claude/settings.json` → `scripts/verify-stop-hook.sh`): an agent cannot end its turn while product files differ from the last verified tree. It runs no builds; it only reads `--status`, and blocks once per stop.
+- iOS journeys with `"device": "vphone"` run on a virtual iPhone (vphone, machine `ewm-verify`) with a device build when vphone and a machine template are on disk. The gate never downloads them. Without them they run on the simulator; the report line `vphone unavailable:` gives the reason. Report that line.
 - **Pre-push hook** (`scripts/hooks/pre-push`), opt-in per clone with `git config core.hooksPath scripts/hooks`: an unverified tree runs the quick tier (droidsim checks included); `FAIL` blocks the push.
 - **Nightly workflow** (`.github/workflows/verify-nightly.yml`): release tier on `master`.
 
@@ -40,7 +41,7 @@ What runs it without anyone asking:
 - **FAIL:** open the failing check's log from the summary. Fix the product code when the change caused it. Only change a flow, golden or baseline when the behaviour changed on purpose, and say so in your report.
 - **UNCOVERED:** nothing failed, but something the diff needs has no assertion or could not run. List every item to the owner. Do not describe the change as verified.
 - A check marked `flaky` passed on its one retry; mention it.
-- A test that fails on droidsim is a `FAIL`. Do not move it to the emulator to get a pass.
+- A test that fails on droidsim, or a journey that fails on vphone, is a `FAIL`. Do not move it to the emulator or the simulator to get a pass.
 
 ## Layers
 

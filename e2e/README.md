@@ -3,7 +3,7 @@
 Device journeys and Android instrumented tests (L2), the desktop shell check (L2, host), released-version checks (L3) and performance
 tripwires (L4) of the verify gate.
 Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the decisions ADR-0048
-and ADR-0049 (droidsim).
+ADR-0049 (droidsim) and ADR-0053 (vphone).
 
 ## Layout
 
@@ -11,6 +11,7 @@ and ADR-0049 (droidsim).
 |---|---|
 | `verify.py`, `verify_lib.py`, `verify_record.py` | The gate: selection from the diff, devices, runs, verdict, records. Schema of `journeys.json` in `verify.py`'s docstring. |
 | `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `android` / `maestro` / `xcrun` / `xcodebuild` (macOS). `python3 -I e2e/test_verify.py` |
+| `vphone.py`, `test_vphone.py` | The virtual iPhone: its machine, the device build, and the executor that runs the flow files there; its tests, with a stub guest and a stub `vphone-cli`. |
 | `journeys.json` | One entry per journey: flow, platforms, setup, export check, and the `docs/testmap/map.yaml` edges it `covers`. |
 | `flows/` | Maestro flows; `flows/subflows/` shared steps (pick, open editor, export); `flows/scripts/` host JS a flow calls. |
 | `setup/` | Per-journey setup scripts (device state before a flow). |
@@ -28,6 +29,7 @@ The app must already be built and installed on the device (`scripts/verify.sh` d
 ```bash
 python3 -I e2e/run_journey.py pick-edit-export android emulator-5584 --times 3
 python3 -I e2e/run_journey.py pick-edit-export ios <EWM-Verify udid>
+python3 -I e2e/vphone.py build && python3 -I e2e/run_journey.py pick-edit-export ios vphone --times 5
 ```
 
 It runs setup, the flow and the export check like the gate, with no retry. Logs go to
@@ -76,6 +78,32 @@ Google's Android CLI: our app on the Android 17 framework as a host process, rea
 - `"paths"` lists the changed paths, besides the test's own source, that select the entry: the code it
   checks and its helpers.
 - Timings on droidsim are not performance numbers.
+
+## iOS journeys on vphone
+
+An iOS journey with `"device": "vphone"` runs on vphone, a virtual iPhone with real iOS: the device build,
+the real picker, permission alerts and share sheet. Maestro cannot drive it, so `vphone.py` runs the same
+flow file over the machine's socket. The key applies to the entry's iOS run only.
+
+| Tier | Where these entries run |
+|---|---|
+| `quick` | nowhere: `UNCOVERED` |
+| `change` | vphone, before the simulator boots. Not available: the simulator |
+| `release` | vphone and the simulator |
+
+- "Not available" means that `~/.local/share/vphone` has no CLI, there is neither the machine `ewm-verify` with
+  its snapshot `photos` nor a template (`vphone-cli vm template list`), the machine is in use, or two starts
+  failed. The report gives the reason. `python3 -I e2e/vphone.py check` gives it without a run.
+- The gate never downloads vphone, firmware or a template: set those up by hand. With a template on disk it
+  clones and seeds a missing machine itself, in about a minute. To seed it again: `vphone-cli vm delete ewm-verify`.
+- A journey that fails on vphone is retried once there, from the snapshot, then it is a `FAIL`.
+- The executor supports only the commands that our iOS flows use (`COMMANDS` in `vphone.py`). Anything else is an
+  error before the flow starts; add it there with Maestro's semantics and a test in `test_vphone.py`.
+- It finds the fixture photos by their colour blocks and system alerts by text recognition. A flow that reads an
+  alert must match the text of that iOS version.
+- To opt an entry in: five passes in a row with `run_journey.py <id> ios vphone --times 5`, and one failure on a
+  wrong expectation. It must pass on the simulator too, or the fallback loses coverage.
+- `kind` entries, `baseline` entries and performance stay on the simulator.
 
 The desktop shell has no device: `"kind": "desktop-headless"` (platforms `["desktop"]`) runs
 `:desktopApp:run --args='--headless <fixture> <out>'` once and then `check_export.py desktop <out>`.
