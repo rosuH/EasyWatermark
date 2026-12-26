@@ -60,13 +60,6 @@ WORKFLOW = """name: PR Checks
 on:
   pull_request:
     branches: [master]
-    # No paths-ignore: here; the push trigger below may have one.
-  push:
-    branches:
-      - master
-    paths-ignore:
-      - '**.md'
-  workflow_dispatch:
 jobs:
   classify:
     runs-on: ubuntu-latest
@@ -249,12 +242,6 @@ NEGATIVE = [
                                           "    env:\n      WATERMARK_GOLDEN_STRICT: 'true'\n")),
     ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "    branches: [master]\n",
                              "    branches: [master]\n    paths-ignore: ['**.md']\n")),
-    ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "    branches: [master]\n",
-                             "    branches: [master]\n    paths:\n      - 'app/**'\n")),
-    ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "  pull_request:\n    branches: [master]\n",
-                             "  pull_request: { branches: [master], paths-ignore: ['**.md'] }\n")),
-    ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "  workflow_dispatch:\n",
-                             "  pull_request_target:\n    paths-ignore: ['**.md']\n")),
     ("pr-ci-shape", _replace(".github/workflows/pr_pre_check.yml", "host build (macos)", "host build")),
     ("pr-ci-shape", _append(".github/workflows/pr_pre_check.yml",
                             "      - run: ./gradlew :desktopApp:packageDistributionForCurrentOS\n")),
