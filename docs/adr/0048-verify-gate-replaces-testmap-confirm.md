@@ -1,6 +1,6 @@
 # ADR-0048: One verification gate with a machine verdict replaces Testmap replay and Human Confirm
 
-**Status:** Accepted (owner 2026-12-26; proposed 2026-12-12)
+**Status:** Accepted (owner 2026-12-26; proposed 2026-12-12). D9, the device locks, is **Proposed** (2026-12-26).
 **Date:** 2026-12-12
 **Owner direction:** “现在的技术方案和思路已经完全过时，并且使用起来非常复杂/还需要我手工确认” and “每个改动都能够自动走到测试流程，而不是需要我手动去推进”
 **Supersedes:** ADR-0037 (Agent Device testmap adapter), ADR-0038 (continuous routes), ADR-0039 (model-directed journey), and the Testmap contract in `docs/testmap/historical-adr-0032-e2e-test-map-and-harness.md`
@@ -25,10 +25,18 @@ The Testmap chain replayed Agent Device scripts that ended at `review_required`:
 - **0048-D6 — Automatic, not owner-driven.** Agents run the gate after a product change and report its verdict; `scripts/verify.sh --status` says whether the current tree is already verified, and the agent stop hook and the opt-in pre-push hook query it. A nightly workflow runs the release tier. None of this is a PR required check (ADR-0031), and Roborazzi goldens stay out of PR CI (ADR-0010): goldens are recorded on macOS.
 - **0048-D7 — What stays.** `docs/testmap/map.yaml` remains the path inventory (owners, platforms, priority, test refs); `e2e/journeys.json` maps journeys to its edges. Agent-driven exploration of a changed screen remains useful for visual changes but is advisory and never a gate.
 - **0048-D8 — What goes.** The Testmap console and video stream, the Agent Device replay scripts and adapters, the hybrid and model-directed controllers, the Artemis remnants, `confirmations.json`, the hand-filled verify report, and the fixed three repeats.
+- **0048-D9 (Proposed 2026-12-26) — Concurrent runs queue for the devices of D5 and ADR-0049.** Several sessions on one Mac run the gate in separate worktrees. A second run used to find `emulator-5584` already up and use it, so two runs drove one emulator and each cleared the other's app data.
+  - One `flock` each for the emulator, the simulator and droidsim, in `~/.cache/easywatermark-verify/`, because the devices belong to the user and not to a clone. The kernel drops the lock when the gate's process dies, also after `kill -9`; the pid, worktree and time in the file are only for the waiting message.
+  - A run builds first, then holds one lock at a time for that device's checks, cleanup included. So two runs cannot block each other for good, and the emulator is shut down before the iOS checks start. Only the first iOS run on a machine, which creates the simulator, builds under the lock.
+  - Waiting is visible and ends: after `VERIFY_DEVICE_WAIT` seconds per lock (default 3600) the checks that need the device are `UNCOVERED` with that reason. A check that cannot get droidsim follows ADR-0049-D4: it runs on the emulator, and the report says why; in `--tier quick` it is `UNCOVERED`.
+  - `--status`, a dry run, `--skip-device` and checks without a device never wait. `--reuse-device` and `e2e/run_journey.py` take the same locks.
 
 ## Consequences
 
 - The owner no longer sees every change before merge. Purely visual judgement (“does this look right”) is covered only as far as screenshot goldens and assertions reach; visual changes should still attach before/after captures to the report for later reading.
 - Flows depend on app `testTag`s and on a few system-picker ids; a system update can break L2 without a product change. The gate retries once and records flaky passes.
 - Coverage is now a list with holes that are visible. `--tier release` stays `UNCOVERED` until each edge has an assertion or an explicit decision to leave it out.
-- Rollback: the removed harness is in Git history before the commit that deletes it.
+- D9: two runs that both need devices take about twice as long as one, and the order of waiting runs is not guaranteed. An older checkout without D9 still uses the devices without asking. The locks do not share out the CPU, so other work on the machine still slows device checks and performance metrics.
+- D9: after `kill -9` the lock is free, but the emulator and a running Maestro flow can outlive the run and disturb the next one. A plain `kill` cleans up first.
+- D9: the opt-in pre-push hook runs `--tier quick`, so a `git push` can wait for droidsim.
+- Rollback: the removed harness is in Git history before the commit that deletes it. D9 goes by removing the lock calls; nothing else in the gate depends on them.
