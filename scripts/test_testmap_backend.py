@@ -2437,8 +2437,8 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
                     self.exists = True
                     if self.fault in {'stop', 'stop-cleanup-fails'}:
                         self.stopped = True
-                elif selector == 'label="Use"':
-                    # The list stays open after a use (ADR-0043-D10).
+                elif selector == 'label="' + self.nonce + '"':
+                    # A row applies at once (ADR-0046-D8) and the list stays open (ADR-0043-D10).
                     self.applied = True
                 elif selector == 'label="Delete"':
                     if self.fault == 'stop-cleanup-fails':
@@ -2485,7 +2485,7 @@ class AndroidTemplateCrudChecks(unittest.TestCase):
         self.assertEqual('dock', proof['entry'])
         selectors = [v.get('target', {}).get('selector') for c, v in self.calls if c == 'press']
         self.assertLess(selectors.index('id="editorTypingDone"'), selectors.index('label="' + self.nonce + '"'))
-        self.assertLess(selectors.index('label="Use"'), selectors.index('id="editorDockLibraryClose"'))
+        self.assertLess(selectors.index('label="' + self.nonce + '"'), selectors.index('id="editorDockLibraryClose"'))
         self.assertLess(selectors.index('id="editorDockLibraryClose"'), selectors.index('id="templateDeleteButton-2"'))
         self.assertEqual(4, len([c for c, _ in self.calls if c == 'open']))
         self.assertEqual([self.state], self.restores)
@@ -2748,18 +2748,22 @@ class AndroidClampChecks(unittest.TestCase):
                           node(4, parentIndex=9, type='android.widget.Button', label='Watermark text, ' + self.text)]
             nodes += [node(2, label='Watermark preview', rect=rect),
                       node(5, rect={'x': 0, 'y': 910, 'width': 1080, 'height': 70})]
-            # UI refresh filmstrip: a clickable cell named "Photo N of 2" holds an unclickable square image.
+            # Filmstrip: a clickable 52 x 60 cell named "Photo N of 2"; its 44 thumbnail reports no node.
+            # The first name is on the cell itself, the second on the child Compose adds for it.
             for i in range(2):
-                nodes += [node(i + 6, parentIndex=5, hittable=True, rect={'x': 460 + i * 60, 'y': 920, 'width': 48, 'height': 48}),
-                          node(i + 10, parentIndex=i + 6, label='Photo %d of 2' % (i + 1), rect={'x': 460 + i * 60, 'y': 920, 'width': 48, 'height': 48}),
-                          node(i + 12, parentIndex=i + 6, label='image', type='android.view.View',
-                               rect={'x': 464 + i * 60, 'y': 924, 'width': 40, 'height': 40})]
+                cell = {'x': 460 + i * 60, 'y': 915, 'width': 52, 'height': 60}
+                name = 'Photo %d of 2' % (i + 1)
+                if i == 0:
+                    nodes.append(node(i + 6, parentIndex=5, hittable=True, label=name, rect=cell))
+                else:
+                    nodes += [node(i + 6, parentIndex=5, hittable=True, rect=cell),
+                              node(i + 10, parentIndex=i + 6, label=name, rect=cell)]
             if self.fault == 'filmstrip-single-photo':
-                nodes=[n for n in nodes if n['index'] not in (7, 11, 13)]
+                nodes=[n for n in nodes if n['index'] not in (7, 11)]
             if self.fault == 'filmstrip-AX-drift' and self.ref_generation//100%2==0:
                 rect['x']+=1
             if self.fault == 'duplicate-thumb':
-                nodes.append(node(8, parentIndex=7, label='image', type='android.view.View', rect=nodes[-1]['rect']))
+                nodes.append(node(8, parentIndex=5, hittable=True, label='Photo 2 of 2', rect=nodes[-1]['rect']))
         return {'appBundleId': 'me.rosuh.easywatermark.debug', 'truncated': False,
                 'visibility': {'partial': False}, 'snapshotQuality': {'state': 'healthy'}, 'nodes': nodes}
 
@@ -2775,7 +2779,7 @@ class AndroidClampChecks(unittest.TestCase):
                 image.paste(source, (60, 180))
             for i,k in enumerate(('A', 'B')):
                 with self.Image.open(self.state['fixtures'][k]) as source:
-                    image.paste(ImageOps.fit(source.convert('RGB'), (40, 40)), (464 + i * 60, 924))
+                    image.paste(ImageOps.fit(source.convert('RGB'), (44, 44)), (464 + i * 60, 919))
             if self.tab == 'Style':
                 x, y = 565 + self.offset[0], 525 + self.offset[1]
                 draw = ImageDraw.Draw(image)

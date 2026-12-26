@@ -14,6 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -352,6 +355,13 @@ class EditorPhoneShellUiTest {
         node("progressiveImportFilmstrip").assertExists()
         // The kit cell carries the selection on its own node, inside the tagged slot.
         onNode(isSelected() and hasAnyAncestor(hasTestTag("progressiveImportSlot:a")), useUnmergedTree = true).assertExists()
+        // Whatever its state, a photo is one named element that also carries Remove.
+        listOf("Photo 1 of 4" to null, "Photo 2 of 4" to "Preparing", "Photo 3 of 4" to "Import failed").forEach { (name, state) ->
+            val config = onNode(hasContentDescription(name) and hasAnyAncestor(hasTestTag("progressiveImportFilmstrip"))).fetchSemanticsNode().config
+            assertEquals(state, config.getOrNull(SemanticsProperties.StateDescription), name)
+            assertTrue(config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == "Remove" }, "$name offers Remove")
+            assertFalse(SemanticsProperties.Disabled in config, "$name: a disabled element's actions are not run")
+        }
         node("progressiveImportSlot:b").performClick()
         node("progressiveImportSlot:c").performClick()
         waitForIdle()

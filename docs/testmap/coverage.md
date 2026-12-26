@@ -422,7 +422,7 @@ Covered: 3 / 30.
 - L1:
   - Save, apply, then delete a template (`L1ProductUiTest.templateSaveApplyDelete`)
   - Inspector window: the template list stands inline in the Content group (`ContentTextInspectorGroupUiTest.templatesAreInline_anExpandedListCollapsesIntoTheGroup`) (desktop)
-  - Inspector window: a template row asks in a Popover, then applies (`ContentTextInspectorGroupUiTest.pointer_aRowAsksInAPopover_thenUses`) (desktop)
+  - Inspector window: a template row applies at once (`ContentTextInspectorGroupUiTest.pointer_aRowUsesItsTemplateAtOnce`) (desktop)
 - L2:
   - Templates can be saved, applied, and deleted on device (`PickerFlowUITests.testTemplatesSaveApplyDelete`) (ios)
 
@@ -735,7 +735,7 @@ Covered: 3 / 30.
 | `about` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/AboutScreenShell.kt` | root | `about-root`, `about-dynamic-color`, `about-bounds` |
 | `open_source` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/about/OpenSourceScreen.kt` | open | `about-open-source` |
 | `gallery` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/GalleryDialogShell.kt` | empty, populated, selected, dismiss, confirm | `gallery-empty`, `gallery-populated`, `gallery-selected-n`, `gallery-dismiss`, `gallery-confirm` |
-| `template_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/content/TemplateLibraryPanel.kt` | list, edit, confirm-use, confirm-delete | `editor-templates` |
+| `template_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/content/TemplateLibraryPanel.kt` | list, edit, confirm-delete | `editor-templates` |
 | `text_edit_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/content/ContentTypingPanel.kt` | typing | `editor-option-text` |
 | `custom_color_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/color/ColorToolPanel.kt` | picker | `editor-option-color` |
 | `save_export_sheet` | `shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/export/EditorExportViews.kt` | open, exporting, done, failed | `export-sheet-open`, `export-format-jpeg`, `export-format-png`, `export-quality`, `export-progress-k-of-n`, `export-done`, `export-failure` |

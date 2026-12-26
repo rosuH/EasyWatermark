@@ -283,7 +283,6 @@ class ContentTextInspectorGroupUiTest {
         assertEquals(listOf("AB", "A"), host.pending)
         apply(7, "AB").performClick()
         waitForIdle()
-        click("templateUseConfirm")
         runOnIdle { assertEquals("AB", host.waterMark.text) }
         textField().assertTextEquals("AB", includeEditableText = true)
         // The next key builds on the template's text.
@@ -346,24 +345,17 @@ class ContentTextInspectorGroupUiTest {
         node("templateRow-8").assertIsNotDisplayed()
     }
 
+    /** ADR-0046-D8: a row replaces the text at once. */
     @Test
-    fun pointer_aRowAsksInAPopover_thenUses() = run { host ->
+    fun pointer_aRowUsesItsTemplateAtOnce() = run { host ->
         apply(2, "B").performClick()
         waitForIdle()
-        node("templateUseConfirm").assertExists()
-        onNodeWithText("Use this template?").assertExists()
-        clickText("Cancel")
-        node("templateUseConfirm").assertDoesNotExist()
-        assertTrue(host.used.isEmpty())
-        apply(2, "B").performClick()
-        waitForIdle()
-        click("templateUseConfirm")
         assertEquals(listOf(2), host.used.map { it.id })
         textField().assertTextEquals("B", includeEditableText = true)
-        // The row equal to the text asks nothing.
+        // The row equal to the text writes nothing.
         apply(2, "B").performClick()
         waitForIdle()
-        node("templateUseConfirm").assertDoesNotExist()
+        assertEquals(listOf(2), host.used.map { it.id })
     }
 
     @Test
@@ -452,17 +444,12 @@ class ContentTextInspectorGroupUiTest {
     // region Keyboard (Pointer)
 
     @Test
-    fun pointer_enterAsksOnARow_escClosesThePopover_thenTheEditor() = run { host ->
+    fun pointer_enterUsesTheRow_escClosesTheEditor() = run { host ->
         apply(2, "B").performSemanticsAction(SemanticsActions.RequestFocus)
         apply(2, "B").assertIsFocused()
         onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
-        node("templateUseConfirm").assertExists()
-        // Focus went into the Popover, to its Cancel.
-        onNode(isFocused() and hasText("Cancel")).performKeyInput { pressKey(Key.Escape) }
-        waitForIdle()
-        node("templateUseConfirm").assertDoesNotExist()
-        assertTrue(host.used.isEmpty())
+        assertEquals(listOf(2), host.used.map { it.id })
         // Esc in the editor restores the row.
         click("templateEditButton-1")
         editorField().assertIsFocused()
@@ -477,12 +464,10 @@ class ContentTextInspectorGroupUiTest {
     // region Touch
 
     @Test
-    fun touch_aRowAsksInTheDialog_deleteToo_longPressOpensTheMenu() = run(tablet, KitTheme.DarkTouch) { host ->
+    fun touch_aRowUsesAtOnce_deleteAsksInTheDialog_longPressOpensTheMenu() = run(tablet, KitTheme.DarkTouch) { host ->
         node(EditorTestTags.InspectorShell).assertExists()
         apply(2, "B").performClick()
         waitForIdle()
-        onNodeWithText("Use this template?").assertExists()
-        click("templateUseConfirm")
         assertEquals(listOf(2), host.used.map { it.id })
         click("templateDeleteButton-1")
         onNodeWithText("Delete this template?").assertExists()

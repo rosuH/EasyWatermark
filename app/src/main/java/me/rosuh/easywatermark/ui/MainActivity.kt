@@ -71,6 +71,8 @@ import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.shared.generated.resources.store_not_found
 import org.jetbrains.compose.resources.stringResource as cmpStringResource
 import androidx.core.os.BuildCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.produceState
@@ -94,6 +96,8 @@ import me.rosuh.easywatermark.ui.export.EditorExportBinding
 import me.rosuh.easywatermark.ui.export.EditorExportDestination
 import me.rosuh.easywatermark.ui.export.EditorExportPanel
 import me.rosuh.easywatermark.ui.export.editorExportItems
+import me.rosuh.easywatermark.ui.export.editorExportResultApplies
+import me.rosuh.easywatermark.ui.export.hasExportableMark
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 @BuildCompat.PrereleaseSdkCheck
@@ -251,9 +255,13 @@ class MainActivity : ComponentActivity() {
         StartupTrace.mark("host_set_content")
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
-            // I3: feed MotionPolicy from OS animator scale / reduce-motion flags.
-            val motionPolicy = remember {
-                me.rosuh.easywatermark.platform.platformMotionPolicy()
+            // I3: feed MotionPolicy from OS animator scale / reduce-motion flags; read again on every
+            // return, since the setting is changed outside the app.
+            var motionPolicy by remember {
+                mutableStateOf(me.rosuh.easywatermark.platform.platformMotionPolicy())
+            }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                motionPolicy = me.rosuh.easywatermark.platform.platformMotionPolicy()
             }
 
             CompositionLocalProvider(
@@ -382,12 +390,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            // The photos the last export ran on: its result shows for that batch only.
-                            var exportRanOn by remember { mutableStateOf<List<me.rosuh.easywatermark.data.model.MediaRef>?>(null) }
                             val doExport: () -> Unit = {
                                 // Export always reads live Session list (mutable jobState/result).
                                 val batch = viewModel.launchScreenUiStateFlow.value.selectedImageList
-                                exportRanOn = batch.map { it.uri }
                                 viewModel.saveImage(context.contentResolver, batch)
                             }
 
@@ -481,7 +486,10 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 // P1: export job ticks recompose the export alone, not the editor.
                                 val job by viewModel.saveExportUiState.collectAsStateWithLifecycle()
-                                val images = viewModel.launchScreenUiStateFlow.value.selectedImageList
+                                val exportRun by viewModel.exportRun.collectAsStateWithLifecycle()
+                                // Collected: beside an open export page the stage still moves the mark.
+                                val launchState by viewModel.launchScreenUiStateFlow.collectAsStateWithLifecycle()
+                                val images = launchState.selectedImageList
                                 val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJobState(job, images.size)
                                 val hasOutputs = currentOutputUris().isNotEmpty()
                                 EditorExportPanel(
@@ -498,7 +506,8 @@ class MainActivity : ComponentActivity() {
                                     share = EditorExportAction(recovery.canShare && hasOutputs, shareExports),
                                     view = EditorExportAction(job.isFinished && hasOutputs, openFirstExport),
                                     startEnabled = !pickerImporting,
-                                    ranOn = exportRanOn,
+                                    resultApplies = editorExportResultApplies(exportRun, launchState.waterMark, images),
+                                    hasMark = editorWaterMark.hasExportableMark(),
                                 )
                             }
                             val pickMultipleMedia =
@@ -679,6 +688,11 @@ class MainActivity : ComponentActivity() {
                                                 },
                                                 onAddMoreImages = { onPickImages(true) },
                                                 onShowSaveDialog = {
+                                                    // A finished result belongs to the visit that ran it:
+                                                    // the watermark may have moved since.
+                                                    if (!viewModel.saveExportUiState.value.isSaving) {
+                                                        viewModel.resetJobStatus()
+                                                    }
                                                     showSaveSheet = true
                                                 },
                                                 export = exportBinding,

@@ -229,17 +229,9 @@
   {
     "command": "wait",
     "input": {
-      "selector": "label=\"Use this template?\" visible",
-      "timeoutMs": 10000
-    }
-  },
-  {
-    "command": "press",
-    "input": {
-      "target": {
-        "kind": "selector",
-        "selector": "label=\"Use\""
-      }
+      "stable": true,
+      "quietMs": 300,
+      "timeoutMs": 3000
     }
   },
   {
@@ -247,6 +239,13 @@
     "input": {
       "absent": "label=\"Use this template?\"",
       "timeoutMs": 5000
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "selector": "id=\"editorPanel-templates\" visible",
+      "timeoutMs": 10000
     }
   },
   {

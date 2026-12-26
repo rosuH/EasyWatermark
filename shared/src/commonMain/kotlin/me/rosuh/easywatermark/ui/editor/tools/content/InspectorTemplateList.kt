@@ -30,11 +30,9 @@ import me.rosuh.easywatermark.shared.generated.resources.editor_template_delete
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_edit
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_list_empty
 import me.rosuh.easywatermark.shared.generated.resources.editor_template_text_placeholder
-import me.rosuh.easywatermark.shared.generated.resources.editor_template_use
 import me.rosuh.easywatermark.shared.generated.resources.preview_selection_done
 import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.shared.generated.resources.tips_cancel_dialog
-import me.rosuh.easywatermark.shared.generated.resources.tips_use_this_template
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
@@ -62,14 +60,13 @@ internal class TemplateEdit(val template: Template?) {
 
 /**
  * The inline list's UI state for one composition of the group: the open editor, the template
- * waiting for a use or delete confirmation (and whether that delete came from the menu, which
- * anchors its Popover to the row instead of the delete button), and the context menu.
+ * waiting for a delete confirmation (and whether that delete came from the menu, which anchors its
+ * Popover to the row instead of the delete button), and the context menu.
  */
 @Stable
 internal class InspectorTemplatesState {
     var editing by mutableStateOf<TemplateEdit?>(null)
         private set
-    var confirmUse by mutableStateOf<Template?>(null)
     var confirmDelete by mutableStateOf<Template?>(null)
         private set
     var deleteFromMenu by mutableStateOf(false)
@@ -104,8 +101,7 @@ internal class InspectorTemplatesState {
  * delete always shown on Touch, on hover or focus on Pointer; a right click (Pointer) or long press
  * (Touch) opens 编辑 · 删除 as a Menu.
  *
- * - A row replaces the watermark text after a confirmation (lead's ruling on ADR-0046-D8): a Popover
- *   anchored to the row on Pointer, the Dialog on Touch; a template equal to the text asks nothing.
+ * - A row replaces the watermark text at once (ADR-0046-D8); a template equal to the text writes nothing.
  * - Edit and + edit in place (TemplateRow "编辑", "添加"): the row becomes `EwmTemplateRowEditor`
  *   (+ puts it first, pre-filled with the watermark text); 完成 saves (disabled while blank),
  *   取消, Esc or system Back restore. Nothing goes through the typing state here.
@@ -122,11 +118,10 @@ internal fun InspectorTemplateList(context: EditorToolPanelContext) {
 
     // Esc (the shell's) and system Back leave the editor first.
     context.dock.BackLayer(enabled = editing != null) { state.cancelEdit() }
-    // A template deleted elsewhere takes its open editor and confirmations with it.
+    // A template deleted elsewhere takes its open editor and confirmation with it.
     LaunchedEffect(templates) {
         val ids = templates.mapTo(HashSet()) { it.id }
         state.editing?.template?.let { if (it.id !in ids) state.cancelEdit() }
-        state.confirmUse?.let { if (it.id !in ids) state.confirmUse = null }
         state.confirmDelete?.let { if (it.id !in ids) state.dismissDelete() }
     }
     // A new template's editor stands first: bring it into the list's view.
@@ -194,7 +189,6 @@ internal fun InspectorTemplateList(context: EditorToolPanelContext) {
     }
 
     if (!pointer) {
-        UseTemplateDialog(state.confirmUse, onDismiss = { state.confirmUse = null }, onUse = context::useTemplate)
         DeleteTemplateDialog(state.confirmDelete, onDismiss = state::dismissDelete, onDelete = context.events.onDeleteTemplate)
     }
 }
@@ -208,7 +202,7 @@ private fun EditorToolPanelContext.useTemplate(template: Template) {
     events.onUseTemplate(template)
 }
 
-/** One saved template; on Pointer it also holds its two confirmation Popovers so they follow the row. */
+/** One saved template; on Pointer it also holds its delete Popovers so they follow the row. */
 @Composable
 private fun TemplateListRow(context: EditorToolPanelContext, state: InspectorTemplatesState, template: Template, pointer: Boolean) {
     val text = template.content.orEmpty()
@@ -218,8 +212,8 @@ private fun TemplateListRow(context: EditorToolPanelContext, state: InspectorTem
         EwmTemplateRow(
             text = text,
             onApply = {
-                // A template equal to the watermark text has nothing to replace: no question, no write.
-                if (template.content != context.waterMark.text) state.confirmUse = template
+                // A template equal to the watermark text has nothing to replace: no write.
+                if (template.content != context.waterMark.text) context.useTemplate(template)
             },
             modifier = Modifier.fillMaxWidth().testTag(templateRowTag(id)),
             onContextMenu = { at ->
@@ -251,11 +245,6 @@ private fun TemplateListRow(context: EditorToolPanelContext, state: InspectorTem
             },
         )
         if (pointer) {
-            UseConfirmPopover(
-                expanded = state.confirmUse?.id == id,
-                onDismiss = { state.confirmUse = null },
-                onUse = { context.useTemplate(template) },
-            )
             DeleteConfirmPopover(
                 expanded = state.confirmDelete?.id == id && state.deleteFromMenu,
                 state = state,
@@ -311,28 +300,6 @@ private fun TemplateEditorRow(context: EditorToolPanelContext, state: InspectorT
         modifier = Modifier.testTag(EditorTestTags.panelControl(EditorTool.Content, "templateEditor")),
     )
     LaunchedEffect(edit) { runCatching { focus.requestFocus() } }
-}
-
-/**
- * The pointer confirmation before a row replaces the text (lead's ruling on ADR-0046-D8). Applying
- * is not destructive: the verb is a Primary button, as on the touch Dialog ([UseTemplateDialog]).
- */
-@Composable
-private fun UseConfirmPopover(expanded: Boolean, onDismiss: () -> Unit, onUse: () -> Unit) {
-    EwmConfirmPopover(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        title = stringResource(Res.string.tips_use_this_template),
-        confirmText = stringResource(Res.string.editor_template_use),
-        onConfirm = {
-            onUse()
-            onDismiss()
-        },
-        dismissText = stringResource(Res.string.tips_cancel_dialog),
-        confirmVariant = EwmButtonVariant.Primary,
-        // The old sheet's tag, which L1, the iOS UI tests and agent scripts press.
-        confirmTestTag = TEMPLATE_USE_CONFIRM_BUTTON_TAG,
-    )
 }
 
 /** TemplateRow "删除" on Pointer: 「删除这个模板？」 beside what asked, 取消 first, Danger 删除 last. */

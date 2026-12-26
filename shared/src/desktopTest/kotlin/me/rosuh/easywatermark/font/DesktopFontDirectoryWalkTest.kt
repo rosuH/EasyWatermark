@@ -55,7 +55,7 @@ class DesktopFontDirectoryWalkTest {
             )
             val result = access.importDirectory(root)
             assertTrue(result.truncated, result.toString())
-            assertTrue(result.truncateReason.orEmpty().contains("directory entries"), result.toString())
+            assertEquals(FontImportStopReason.TooManyEntries, result.truncateReason, result.toString())
             assertEquals(0, result.added)
         } finally {
             base.deleteRecursively()
@@ -101,7 +101,7 @@ class DesktopFontDirectoryWalkTest {
             )
             val result = access.importDirectory(root)
             assertTrue(result.truncated, result.toString())
-            assertTrue(result.truncateReason.orEmpty().contains("candidate files"), result.toString())
+            assertEquals(FontImportStopReason.TooManyFiles, result.truncateReason, result.toString())
             assertEquals(1, result.added)
         } finally {
             base.deleteRecursively()
@@ -120,7 +120,7 @@ class DesktopFontDirectoryWalkTest {
             )
             val result = access.importDirectory(root)
             assertEquals(0, result.added)
-            assertTrue(result.failed.any { it.reason.contains("exploded") }, result.toString())
+            assertEquals(FontImportFailureReason.Unreadable, result.failed.single().reason, result.toString())
             val retry = DesktopWatermarkFontAccess(root = File(base, "store2").apply { mkdirs() })
             val empty = retry.importDirectory(File(base, "empty").apply { mkdirs() })
             assertEquals(0, empty.added)

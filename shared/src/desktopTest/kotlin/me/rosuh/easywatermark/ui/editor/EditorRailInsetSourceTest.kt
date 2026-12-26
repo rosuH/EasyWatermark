@@ -32,6 +32,20 @@ class EditorRailInsetSourceTest {
         assertFalse(".width(" in pane, "the pane wraps the inspector's own width, so the end inset adds to it")
     }
 
+    /** The test window has no insets to draw beside, so the order is checked in the source. */
+    @Test
+    fun theInspectorsStartLineIsDrawnOutsideTheInsets() {
+        val panes = listOf(
+            source.substringAfter("if (rail) Box(").substringBefore("EwmInspectorTabbed("),
+            source.substringBefore(".testTag(\"editorExpandedControlsPane\")").substringAfterLast("Column("),
+        )
+        panes.forEach { pane ->
+            val line = pane.indexOf(".ewmHairline(EwmEdge.Start")
+            val inset = pane.lastIndexOf(".windowInsetsPadding(")
+            assertTrue(line in 0 until inset, "the pane draws its start line before it pads the insets")
+        }
+    }
+
     private fun read(path: String): String {
         val cwd = File("").absoluteFile
         return listOf(File(path), File(cwd, path), File(cwd.parentFile, path)).first { it.isFile }.readText()

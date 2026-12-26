@@ -57,7 +57,6 @@ import me.rosuh.easywatermark.shared.generated.resources.about_show_bounds
 import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.about_title_open_source
 import me.rosuh.easywatermark.shared.generated.resources.cd_back
-import me.rosuh.easywatermark.shared.generated.resources.editor_template_use
 import me.rosuh.easywatermark.shared.generated.resources.template_delete
 import me.rosuh.easywatermark.ui.ProductShellNav
 import me.rosuh.easywatermark.ui.ProductShellHost
@@ -157,11 +156,11 @@ class L1ProductUiTest {
         assertEquals(2, session.images.size)
         val first = session.selected?.uri
         waitUntil(timeoutMillis = 5_000) {
-            onAllNodesWithContentDescription("image", useUnmergedTree = true)
+            onAllNodesWithContentDescription("Photo 2 of 2", useUnmergedTree = true)
                 .fetchSemanticsNodes()
-                .size >= 2
+                .isNotEmpty()
         }
-        onAllNodesWithContentDescription("image", useUnmergedTree = true)[1].performClick()
+        onAllNodesWithContentDescription("Photo 2 of 2", useUnmergedTree = true)[0].performClick()
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) { session.selected?.uri != first }
         assertEquals(session.extraImage.uri, session.selected?.uri)
@@ -190,8 +189,8 @@ class L1ProductUiTest {
     /**
      * The template list is the Content panel's expanded dock (ADR-0043-D10), opened from the
      * template-list button at rest, not from inside a text sheet. + types the new template in the
-     * typing state and Done saves it; a row asks before replacing the text (lead's ruling on
-     * 0046-D8) and the list stays open afterwards; delete confirms.
+     * typing state and Done saves it; a row replaces the text at once (ADR-0046-D8) and the list
+     * stays open afterwards; delete confirms.
      */
     @Test
     fun templateSaveApplyDelete() = runComposeUiTest {
@@ -215,9 +214,6 @@ class L1ProductUiTest {
         assertEquals("L1-tpl", session.templates.single().content)
         assertTrue(session.waterMark.text != "L1-tpl", "typing a template never writes the watermark text")
         onNodeWithTag("templateRow-1", useUnmergedTree = true).performClick()
-        val use = l1String(Res.string.editor_template_use)
-        waitForText(use)
-        onNodeWithText(use, useUnmergedTree = true).performClick()
         awaitIdle()
         waitUntil(timeoutMillis = 5_000) { session.waterMark.text == "L1-tpl" }
         assertEquals("L1-tpl", session.waterMark.text)

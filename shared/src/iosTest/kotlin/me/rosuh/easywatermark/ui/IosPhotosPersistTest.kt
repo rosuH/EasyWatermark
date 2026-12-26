@@ -1,12 +1,35 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package me.rosuh.easywatermark.ui
 
+import androidx.lifecycle.ViewModelStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import me.rosuh.easywatermark.data.datastore.createUserConfigDataStore
+import me.rosuh.easywatermark.data.datastore.createWaterMarkDataStore
+import me.rosuh.easywatermark.data.model.ExportedMedia
+import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.Result
+import me.rosuh.easywatermark.data.model.WatermarkConfigChange
+import me.rosuh.easywatermark.data.model.WatermarkTileMode
+import me.rosuh.easywatermark.data.repo.UserConfigRepository
+import me.rosuh.easywatermark.data.repo.WaterMarkRepository
+import me.rosuh.easywatermark.session.AppIntent
+import me.rosuh.easywatermark.session.ExportOutcome
+import me.rosuh.easywatermark.session.ExportPipelinePort
+import me.rosuh.easywatermark.session.WatermarkSessionViewModel
+import platform.Foundation.NSUUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -179,6 +202,73 @@ class IosPhotosPersistTest {
         assertEquals(1, result.persistedCount)
         assertEquals(1, calls, "Cancellation must prevent the next Photos submission")
         assertTrue(result.photosFailureMessages.isEmpty())
+    }
+
+    /** iPad: the mark moves beside the export page while Photos takes the first file; the rest is saved too. */
+    @Test
+    fun watermarkChangedBetweenTwoSaves_savesEveryPhoto() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val id = NSUUID().UUIDString()
+        val watermarks = WaterMarkRepository(
+            createWaterMarkDataStore(name = "photos_persist_wm_$id"),
+            defaultTextProvider = { "first" },
+            tileModeFromStorageId = { WatermarkTileMode.fromStorageId(it) },
+        )
+        val session = WatermarkSessionViewModel(
+            waterMarkRepo = watermarks,
+            userConfigRepo = UserConfigRepository(createUserConfigDataStore(name = "photos_persist_uc_$id")),
+            exportPipeline = ExportPipelinePort { info, _, _ ->
+                ExportOutcome.success(
+                    ExportedMedia(MediaRef("${info.uri.value}.out"), 8, 6, ImageFormat.JPEG, byteCount = 1L),
+                )
+            },
+        )
+        val store = ViewModelStore().also { it.put(id, session) }
+        suspend fun awaitText(text: String) = withTimeout(5_000) {
+            session.launchScreenUiStateFlow.first { it.waterMark.text == text }
+        }
+        try {
+            awaitText("first")
+            session.dispatchAndAwait(AppIntent.EnterEditor(selected = List(3) { ImageInfo(MediaRef("/p/$it")) }))
+            val images = session.launchScreenUiStateFlow.value.selectedImageList
+            session.exportAndAwait(images)
+            val saved = mutableListOf<String>()
+            val firstSave = CompletableDeferred<() -> Unit>()
+            val persisting = async {
+                persistRenderSuccessesToPhotos(
+                    images = images,
+                    loadBytes = { it.encodeToByteArray() },
+                    photosSave = IosPhotosSaveEdge { bytes, complete ->
+                        saved += bytes.decodeToString()
+                        if (saved.size == 1) firstSave.complete { complete(true, null) } else complete(true, null)
+                    },
+                )
+            }
+            val finishFirstSave = firstSave.await()
+            session.dispatchAndAwait(AppIntent.ApplyConfig(WatermarkConfigChange.Text("second")))
+            awaitText("second")
+            finishFirstSave()
+
+            assertEquals(3, persisting.await().persistedCount)
+            assertEquals(List(3) { "/p/$it.out" }, saved)
+            assertTrue(images.all { it.jobState is JobState.Success }, "the rows still show what was saved")
+        } finally {
+            store.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    /** Retry as the watermark changed: the photo was drawn again, so its old save neither skips nor counts. */
+    @Test
+    fun retryAfterANewRender_ignoresTheOldSave() = runBlocking {
+        val result = persistRenderSuccessesToPhotos(
+            images = listOf(successItem("/tmp/new.png")),
+            loadBytes = { byteArrayOf(1) },
+            photosSave = IosPhotosSaveEdge { _, complete -> complete(false, "write failed") },
+            alreadyPersistedPaths = setOf("/tmp/old.png"),
+        )
+        assertEquals(0, result.persistedCount)
+        assertEquals(1, result.photosFailureMessages.size)
     }
 
     /** The permission reason only for the photo the edge refused for want of access; any other failure is the storage one. */

@@ -174,37 +174,46 @@ def clamp_fixture_identity(image, rect: dict) -> str:
     return hits[0]
 
 
+def clamp_filmstrip_thumb(cell: dict) -> dict:
+    """The photo's square inside its cell: the thumbnail is decorative, so no node reports its bounds.
+
+    Touch Filmstrip (EwmFilmstripCell): a 44 thumbnail, 4 from the cell's top and start edge; the cell's
+    short side is 52 (44 + 4 on both sides). The same ratios hold at any display density.
+    """
+    short = min(cell["width"], cell["height"])
+    inset, side = short * 4 / 52, short * 44 / 52
+    return {"x": cell["x"] + inset, "y": cell["y"] + inset, "width": side, "height": side}
+
+
 def clamp_editor_binding(data: dict, pixels, fixture: Path) -> tuple[dict, str, dict]:
     package = "me.rosuh.easywatermark.debug"
-    # UI refresh filmstrip (editorPhotoStrip): each photo is a clickable cell named "Photo N of 2"
-    # that holds a square, unclickable "image" node; the cell is the press target, the image the pixels.
+    # Filmstrip (editorPhotoStrip): each photo is one clickable cell named "Photo N of 2" (the name is
+    # on the cell itself or on a child node Compose adds for it); its thumbnail has no node of its own.
     by_index = {n.get("index"): n for n in data["nodes"]}
     if len(by_index) != len(data["nodes"]):
         raise ValueError("CLAMP snapshot indices are ambiguous")
-    images = [n for n in data["nodes"] if n.get("label") == "image"
-              and n.get("bundleId") == package and n.get("visibleToUser") is True]
+    named = [n for n in data["nodes"] if re.fullmatch(r"Photo [12] of 2", str(n.get("label") or ""))
+             and n.get("bundleId") == package and n.get("visibleToUser") is True]
     preview = [n for n in data["nodes"] if n.get("label") == "Watermark preview" and n.get("visibleToUser") is True]
-    if len(images) != 2 or len(preview) != 1:
-        raise ValueError("CLAMP requires exactly two selectable images and one preview")
 
-    def cell_of(image: dict) -> dict:
-        node, seen = by_index.get(image.get("parentIndex")), set()
+    def cell_of(name: dict) -> dict:
+        node, seen = name, set()
         while node is not None and node.get("index") not in seen:
             seen.add(node.get("index"))
             if node.get("hittable") is True:
                 break
             node = by_index.get(node.get("parentIndex"))
         if node is None or node.get("hittable") is not True or node.get("bundleId") != package:
-            raise ValueError("CLAMP image has no clickable filmstrip cell")
-        names = [n for n in data["nodes"] if n.get("parentIndex") == node.get("index")
-                 and re.fullmatch(r"Photo [12] of 2", str(n.get("label") or ""))]
-        if len(names) != 1:
-            raise ValueError("CLAMP filmstrip cell is not one of two named photos")
+            raise ValueError("CLAMP photo name has no clickable filmstrip cell")
         return node
 
-    thumbs = [cell_of(n) for n in images]
-    if len({n.get("index") for n in thumbs}) != 2:
-        raise ValueError("CLAMP images do not have distinct filmstrip cells")
+    names = {}
+    for name in named:
+        names.setdefault(cell_of(name)["index"], set()).add(name["label"])
+    if (len(names) != 2 or len(preview) != 1
+            or sorted(sorted(v) for v in names.values()) != [["Photo 1 of 2"], ["Photo 2 of 2"]]):
+        raise ValueError("CLAMP requires exactly two named filmstrip cells and one preview")
+    thumbs = [by_index[index] for index in names]
     parents = {n.get("parentIndex") for n in thumbs}
     parent = [n for n in data["nodes"] if n.get("index") in parents and n.get("bundleId") == package and n.get("visibleToUser") is True]
     if len(parents) != 1 or len(parent) != 1:
@@ -216,12 +225,8 @@ def clamp_editor_binding(data: dict, pixels, fixture: Path) -> tuple[dict, str, 
             or abs(boxes[0]["y"] - boxes[1]["y"]) > 1 or boxes[0]["x"] + boxes[0]["width"] > boxes[1]["x"]):
         raise ValueError("CLAMP images are not a common row below preview")
     bound = {}
-    for image, thumb in zip(images, thumbs):
-        tr, cr = dict(image["rect"]), thumb["rect"]
-        if (abs(tr["width"] - tr["height"]) > 1 or tr["x"] < cr["x"] or tr["y"] < cr["y"]
-                or tr["x"] + tr["width"] > cr["x"] + cr["width"] or tr["y"] + tr["height"] > cr["y"] + cr["height"]):
-            raise ValueError("CLAMP thumbnail image is not a square inside its cell")
-        key = clamp_fixture_identity(pixels, tr)
+    for thumb in thumbs:
+        key = clamp_fixture_identity(pixels, clamp_filmstrip_thumb(thumb["rect"]))
         if key in bound:
             raise ValueError("CLAMP editor image pixels are ambiguous")
         bound[key] = thumb

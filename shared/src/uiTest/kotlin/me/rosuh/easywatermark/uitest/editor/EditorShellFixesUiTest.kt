@@ -398,19 +398,18 @@ class EditorShellFixesUiTest {
 
     // endregion
 
-    /** Item 7: arrows on the template chips move focus only; Enter asks once. */
+    /** Item 7: arrows on the template chips move focus only; Enter uses the focused one, once (ADR-0046-D8). */
     @Test
-    fun templateChipArrowsMoveFocus_enterAsks() = run(theme = KitTheme.DarkPointer, size = DpSize(560.dp, 800.dp)) { host ->
+    fun templateChipArrowsMoveFocus_enterUses() = run(theme = KitTheme.DarkPointer, size = DpSize(560.dp, 800.dp)) { host ->
         val chip = { id: Int -> control(EditorTool.Content, "template-$id") }
         chip(1).requestFocus()
         chip(1).performKeyInput { pressKey(Key.DirectionRight) }
         waitForIdle()
-        onNodeWithText("Use this template?").assertDoesNotExist()
         chip(2).assertIsFocused()
         assertTrue(host.used.isEmpty())
         chip(2).performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
-        onNodeWithText("Use this template?").assertExists()
+        assertEquals(listOf(2), host.used.map { it.id })
     }
 
     // region Store capture
@@ -552,12 +551,9 @@ class EditorShellFixesUiTest {
         onNodeWithTag("editorFontSearch", useUnmergedTree = true).assertExists()
     }
 
-    /** Coordinator's addition: the template dialogs' confirm buttons carry the old tags again. */
+    /** Coordinator's addition: the template delete dialog's confirm button carries the old tag again. */
     @Test
-    fun templateDialogConfirmsKeepTheirOldTags() = run { host ->
-        click(EditorTestTags.panelControl(EditorTool.Content, "template-2"))
-        click("templateUseConfirm")
-        assertEquals(listOf(2), host.used.map { it.id })
+    fun templateDeleteConfirmKeepsItsOldTag() = run {
         click(EditorTestTags.panelControl(EditorTool.Content, "templateList"))
         click("templateDeleteButton-1")
         node("templateDeleteConfirm").assertExists()

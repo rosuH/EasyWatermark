@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import okio.ByteString.Companion.toByteString
 import okio.FileSystem
+import okio.IOException
 import okio.Path
 import kotlin.random.Random
 
@@ -20,7 +21,7 @@ data class ImportedFontMetadata(
 sealed class FontPublishOutcome {
     data class Added(val entry: FontEntry) : FontPublishOutcome()
     data class Duplicate(val entry: FontEntry) : FontPublishOutcome()
-    data class Failed(val fileName: String, val reason: String) : FontPublishOutcome()
+    data class Failed(val fileName: String, val reason: FontImportFailureReason) : FontPublishOutcome()
 }
 
 /**
@@ -96,13 +97,13 @@ class WatermarkFontStore(
     ): FontPublishOutcome {
         val extension = extensionOf(originalFileName)
         if (extension != "ttf" && extension != "otf") {
-            return FontPublishOutcome.Failed(originalFileName, "Unsupported file type")
+            return FontPublishOutcome.Failed(originalFileName, FontImportFailureReason.UnsupportedType)
         }
         if (bytes.isEmpty()) {
-            return FontPublishOutcome.Failed(originalFileName, "Empty file")
+            return FontPublishOutcome.Failed(originalFileName, FontImportFailureReason.Empty)
         }
         if (bytes.size.toLong() > limits.maxFileBytes) {
-            return FontPublishOutcome.Failed(originalFileName, "File exceeds ${limits.maxFileBytes} bytes")
+            return FontPublishOutcome.Failed(originalFileName, FontImportFailureReason.TooLarge)
         }
         val sha256 = bytes.toByteString().sha256().hex()
         val published = root / sha256
@@ -118,14 +119,12 @@ class WatermarkFontStore(
             return if (complete) {
                 FontPublishOutcome.Duplicate(existing)
             } else {
-                FontPublishOutcome.Failed(
-                    originalFileName,
-                    "Existing published font is damaged",
-                )
+                // The copy stored earlier is damaged.
+                FontPublishOutcome.Failed(originalFileName, FontImportFailureReason.Unreadable)
             }
         }
         if (storedCount() >= limits.maxStored) {
-            return FontPublishOutcome.Failed(originalFileName, "Imported font limit reached")
+            return FontPublishOutcome.Failed(originalFileName, FontImportFailureReason.StoreFull)
         }
         val tempDir = root / (TEMP_PREFIX + randomToken())
         try {
@@ -138,9 +137,10 @@ class WatermarkFontStore(
                 validate(bytes, extension)
             } catch (t: Throwable) {
                 runCatching { fileSystem.deleteRecursively(tempDir, mustExist = false) }
+                // The face did not load: whatever its name says, the file is no font we can use.
                 return FontPublishOutcome.Failed(
                     originalFileName,
-                    t.message?.takeIf { it.isNotBlank() } ?: "Font could not be loaded",
+                    if (t is IOException) FontImportFailureReason.Unreadable else FontImportFailureReason.UnsupportedType,
                 )
             }
             val metadata = ImportedFontMetadata(
@@ -160,10 +160,7 @@ class WatermarkFontStore(
             )
         } catch (t: Throwable) {
             runCatching { fileSystem.deleteRecursively(tempDir, mustExist = false) }
-            return FontPublishOutcome.Failed(
-                originalFileName,
-                t.message?.takeIf { it.isNotBlank() } ?: "Import failed",
-            )
+            return FontPublishOutcome.Failed(originalFileName, FontImportFailureReason.Unreadable)
         }
     }
 

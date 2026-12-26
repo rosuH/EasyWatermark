@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.foundation.animateEwmColorAsState
@@ -67,7 +69,8 @@ import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
  * text fills it `pressed`; disabled (an export running) turns the text `ink-3` with no fill (disable the
  * action buttons the same way). A secondary click or a touch long-press calls [onContextMenu] with the
  * press in window coordinates (Menu 编辑 · 删除 at `EwmMenuAnchor.AtWindow`). No lines between rows:
- * the list spaces them. [EwmTemplateRowDefaults] builds the two actions.
+ * the list spaces them. [EwmTemplateRowDefaults] builds the two actions; on Touch they stand `space-8`
+ * apart, so the 48 targets touch and never overlap. [endPadding] is the room after them.
  */
 @Composable
 fun EwmTemplateRow(
@@ -79,6 +82,7 @@ fun EwmTemplateRow(
     onContextMenu: ((Offset) -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     interactionSource: MutableInteractionSource? = null,
+    endPadding: Dp = if (LocalEwmDensity.current == EwmDensity.Pointer) EwmTheme.space.space2 else EwmTheme.space.space4,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val rowHover = remember { MutableInteractionSource() }
@@ -115,7 +119,7 @@ fun EwmTemplateRow(
             .heightIn(min = density.row)
             .height(IntrinsicSize.Min)
             .background(ground, shape)
-            .padding(end = if (pointer) EwmTheme.space.space2 else EwmTheme.space.space4),
+            .padding(end = endPadding),
         horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -157,7 +161,12 @@ fun EwmTemplateRow(
             )
             EwmTooltipPopup(tooltip, text, null)
         }
-        Row(Modifier.alpha(actionsAlpha), verticalAlignment = Alignment.CenterVertically, content = actions)
+        Row(
+            Modifier.alpha(actionsAlpha),
+            horizontalArrangement = Arrangement.spacedBy(if (pointer) 0.dp else EwmTheme.space.space8),
+            verticalAlignment = Alignment.CenterVertically,
+            content = actions,
+        )
     }
 }
 

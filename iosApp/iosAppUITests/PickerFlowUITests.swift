@@ -615,7 +615,7 @@ final class PickerFlowUITests: XCTestCase {
     }
 
     /// Templates Save / Apply / Delete through the template list dock: + types the template and Done
-    /// saves it, a row asks before it replaces the text and the list stays open, delete confirms.
+    /// saves it, a row replaces the text at once (ADR-0046-D8) and the list stays open, delete confirms.
     func testTemplatesSaveApplyDelete() {
         let app = launchFixtureApp()
         attach(app, "20-launched-templates")
@@ -651,17 +651,14 @@ final class PickerFlowUITests: XCTestCase {
         XCTAssertFalse(templateId.isEmpty, "Empty template id parsed from row identifier \(rowId)")
         let deleteId = "templateDeleteButton-\(templateId)"
 
-        // 3. Apply the saved marker over the different live value, then confirm the dialog.
+        // 3. Apply the saved marker over the different live value: one tap, no dialog.
         let applyArea = rowElement.descendants(matching: .any).matching(NSPredicate(format: "label == %@", marker)).firstMatch
         tapIfPossible(applyArea.exists ? applyArea : (labelledElement(marker, within: rowElement, in: app) ?? rowElement))
-        let use = app.buttons.matching(NSPredicate(format: "label == %@", "Use")).firstMatch
-        XCTAssertTrue(use.waitForExistence(timeout: 10), "The use-template confirmation did not appear.")
-        tapIfPossible(use)
         // The list stays open after a use (ADR-0043-D10); close it to read the Content panel's text row.
         XCTAssertTrue(element("editorPanel-templates", in: app).waitForExistence(timeout: 5),
                       "The template list must stay open after a use.")
         XCTAssertTrue(waitForWatermarkText(marker, in: app, timeout: 15),
-                      "Confirming the saved template must restore exact text \(marker).")
+                      "Picking the saved template must restore exact text \(marker).")
         attach(app, "22-after-apply-template")
 
         // 4. Reopen the list, delete via the exact per-id action, then confirm.

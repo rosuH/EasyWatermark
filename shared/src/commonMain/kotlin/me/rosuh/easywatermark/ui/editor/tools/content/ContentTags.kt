@@ -8,7 +8,6 @@ const val TEMPLATE_LIST_SHEET_TAG = "templateListSheet"
 const val TEMPLATE_ADD_BUTTON_TAG = "templateAddButton"
 const val TEMPLATE_EDIT_FIELD_TAG = "templateEditField"
 const val TEMPLATE_EDIT_CONFIRM_BUTTON_TAG = "templateEditConfirm"
-const val TEMPLATE_USE_CONFIRM_BUTTON_TAG = "templateUseConfirm"
 const val TEMPLATE_DELETE_CONFIRM_BUTTON_TAG = "templateDeleteConfirm"
 
 fun templateRowTag(id: Int): String = "templateRow-$id"

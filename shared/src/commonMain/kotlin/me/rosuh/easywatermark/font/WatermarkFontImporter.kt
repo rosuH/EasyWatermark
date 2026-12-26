@@ -22,11 +22,11 @@ object WatermarkFontImporter {
         val failed = mutableListOf<FontImportFailure>()
         var totalBytes = 0L
         var truncated = false
-        var truncateReason: String? = null
+        var truncateReason: FontImportStopReason? = null
         var cancelledOut = false
         val bounded = if (candidates.size > limits.maxCandidates) {
             truncated = true
-            truncateReason = "Stopped after ${limits.maxCandidates} candidate files"
+            truncateReason = FontImportStopReason.TooManyFiles
             candidates.take(limits.maxCandidates)
         } else {
             candidates
@@ -38,25 +38,25 @@ object WatermarkFontImporter {
             }
             val name = candidate.fileName
             if (!WatermarkFontStore.isFontFileName(name)) {
-                failed += FontImportFailure(name, "Unsupported file type")
+                failed += FontImportFailure(name, FontImportFailureReason.UnsupportedType)
                 continue
             }
             val remaining = limits.maxTotalBytes - totalBytes
             if (remaining <= 0L) {
                 truncated = true
-                truncateReason = "Import exceeded total size limit"
-                failed += FontImportFailure(name, "Total import size limit")
+                truncateReason = FontImportStopReason.TotalLimit
+                failed += FontImportFailure(name, FontImportFailureReason.TotalLimit)
                 break
             }
             val declared = candidate.sizeBytes
             if (declared != null && declared > limits.maxFileBytes) {
-                failed += FontImportFailure(name, "File exceeds size limit")
+                failed += FontImportFailure(name, FontImportFailureReason.TooLarge)
                 continue
             }
             if (declared != null && declared > remaining) {
                 truncated = true
-                truncateReason = "Import exceeded total size limit"
-                failed += FontImportFailure(name, "Total import size limit")
+                truncateReason = FontImportStopReason.TotalLimit
+                failed += FontImportFailure(name, FontImportFailureReason.TotalLimit)
                 break
             }
             val cap = minOf(limits.maxFileBytes, remaining)
@@ -68,29 +68,26 @@ object WatermarkFontImporter {
                     source.close()
                 }
             } catch (t: Throwable) {
-                failed += FontImportFailure(
-                    name,
-                    t.message?.takeIf { it.isNotBlank() } ?: "Could not read file",
-                )
+                failed += FontImportFailure(name, FontImportFailureReason.Unreadable)
                 continue
             }
             when (read) {
                 is BoundedRead.TooLarge -> {
                     if (declared != null && declared <= cap) {
                         truncated = true
-                        truncateReason = "Import exceeded total size limit"
+                        truncateReason = FontImportStopReason.TotalLimit
                     }
-                    failed += FontImportFailure(name, "File exceeds size limit")
+                    failed += FontImportFailure(name, FontImportFailureReason.TooLarge)
                     if (read.stoppedAt >= remaining) {
                         truncated = true
-                        truncateReason = "Import exceeded total size limit"
+                        truncateReason = FontImportStopReason.TotalLimit
                         break
                     }
                     continue
                 }
                 is BoundedRead.Bytes -> {
                     if (read.bytes.isEmpty()) {
-                        failed += FontImportFailure(name, "Empty file")
+                        failed += FontImportFailure(name, FontImportFailureReason.Empty)
                         continue
                     }
                     totalBytes += read.bytes.size

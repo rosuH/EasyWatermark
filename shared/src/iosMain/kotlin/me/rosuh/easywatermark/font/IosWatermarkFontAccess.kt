@@ -116,7 +116,7 @@ class IosWatermarkFontAccess(
                         failed = listOf(
                             FontImportFailure(
                                 path.substringAfterLast('/').ifBlank { path },
-                                e.message?.takeIf { it.isNotBlank() } ?: "Import failed",
+                                FontImportFailureReason.Unreadable,
                             ),
                         ),
                     )

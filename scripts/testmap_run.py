@@ -2881,7 +2881,7 @@ def _run_android_failure_recovery(spec, setup_state, manifest, evidence, rows, r
 
 
 
-_TEMPLATE_SOURCE_SHA256 = "3975640aeed38ffb5eff4a003c0d9139f8456b45ba272d3e4b734ee33bdd0909"
+_TEMPLATE_SOURCE_SHA256 = "dc9f9b7c88d061b3b834cdb80bf6e043506ae46d69fc2a786d41a27c6723620e"
 
 
 def _single_batch_response(output: str, command: str) -> dict:

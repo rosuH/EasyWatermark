@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.awt.SwingWindow
 import androidx.compose.ui.window.MenuBar
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.CancellationException
@@ -53,6 +54,7 @@ import me.rosuh.easywatermark.data.db.buildTemplateDatabase
 import me.rosuh.easywatermark.data.db.unpackDefaultTemplateSeed
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.ImageInfo
+import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.toUiProjection
 import me.rosuh.easywatermark.data.model.UserPreferences
@@ -107,11 +109,14 @@ import me.rosuh.easywatermark.shared.generated.resources.desktop_save_as_dialog_
 import me.rosuh.easywatermark.shared.generated.resources.desktop_save_as_failed
 import me.rosuh.easywatermark.shared.generated.resources.desktop_saved_as
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_generic
+import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_persistence
+import me.rosuh.easywatermark.shared.generated.resources.editor_stage_preview
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.sharedString
 import me.rosuh.easywatermark.ui.EditorScreen
 import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
+import me.rosuh.easywatermark.ui.export.hasExportableMark
 import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.desktop_menu_help
 import me.rosuh.easywatermark.shared.generated.resources.desktop_menu_add_images
@@ -241,12 +246,17 @@ private data class FrozenItemInput(
     val label: String,
 )
 
+/** The last file an export of [images] wrote; a photo that failed or was not reached may still carry an older output. */
+internal fun lastExportedFile(images: List<ImageInfo>): File? = images.asReversed().firstNotNullOfOrNull { info ->
+    if (info.jobState is JobState.Success) (info.result?.data as? MediaRef)?.let { File(it.value) } else null
+}
+
 /**
  * Compose Desktop product window.
  *
  * **Import-only:** Open / Add more / Drop enter or append Session selection — no output files, no export job.
  * **Write:** Save / Export (unique names under [resolveDesktopOutputDir]) and Save As (exact path).
- * **Preview:** app-private temp only; never becomes [lastSavedFile].
+ * **Preview:** app-private temp only; never an output.
  */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 fun launchDesktopWindow() = application {
@@ -359,8 +369,6 @@ fun launchDesktopWindow() = application {
     var fileJobs by remember { mutableIntStateOf(0) }
     var templateJobs by remember { mutableIntStateOf(0) }
     val busy by remember { derivedStateOf { fileJobs > 0 || templateJobs > 0 } }
-    // Last REAL save only (explicit Export / Save As). Never Preview temp, never Open/Drop import.
-    var lastSavedFile by remember { mutableStateOf<File?>(null) }
     // packaged Desktop launches do not have the repository as their working directory. Keep the
     // interactive preview temp beside the existing per-user config/DB state instead of under `build/`.
     val previewFile = remember { File(appDataDir, "preview/preview.img").apply { parentFile?.mkdirs() } }
@@ -369,8 +377,9 @@ fun launchDesktopWindow() = application {
     var outputQuality by remember { mutableStateOf(80) }
     // The export page (inspector) or Sheet (narrow windows); FS write and reveal stay platform edges.
     var showSaveSheet by remember { mutableStateOf(false) }
-    // The photos the last batch export ran on: its result shows for that batch only.
-    var exportRanOn by remember { mutableStateOf<List<MediaRef>?>(null) }
+    // The last file the export run on show wrote (null: none): its "View in folder" opens that folder,
+    // never the one of an earlier export or Save As.
+    var exportedFile by remember { mutableStateOf<File?>(null) }
     // About open-source overlay (shared OpenSourceScreen; same as Android/iOS).
     var showOpenSource by remember { mutableStateOf(false) }
     // ADR-0042-D2 / ADR-0032-A3: the window background before any screen has composed (AWT
@@ -711,16 +720,31 @@ fun launchDesktopWindow() = application {
         }
     }
     persistHandler.value = { change ->
-        session.dispatchAndAwait(AppIntent.ApplyConfig(change))
-        // Same-path style ticks keep last LiveLayers until the new cell publishes.
-        offsetPreviewGeneration += 1
-        paintConflator.submit(
-            DesktopPreviewPaint(
-                gen = offsetPreviewGeneration,
-                isDraft = false,
-                overrideOffset = null,
-            ),
-        )
+        val saved = try {
+            session.dispatchAndAwait(AppIntent.ApplyConfig(change))
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            status = "Failed: ${t.message}"
+            // Typed text and a template: the user asked for that text. A slider drag writes at every
+            // step and would raise a toast for each, so the rest stays in the log.
+            if (change is WatermarkConfigChange.Text) {
+                toasts.show(sharedString(Res.string.dialog_save_error_persistence), EwmToastKind.Failure)
+            }
+            false
+        }
+        if (saved) {
+            // Same-path style ticks keep last LiveLayers until the new cell publishes.
+            offsetPreviewGeneration += 1
+            paintConflator.submit(
+                DesktopPreviewPaint(
+                    gen = offsetPreviewGeneration,
+                    isDraft = false,
+                    overrideOffset = null,
+                ),
+            )
+        }
     }
     DisposableEffect(paintConflator) {
         onDispose {
@@ -846,7 +870,7 @@ fun launchDesktopWindow() = application {
                     }
                 }
                 // openImageFilesBatch → Session EnterEditor (productRoute / selection from Session).
-                // Preview only — never touch lastSavedFile (import is not an explicit save).
+                // Preview only (import is not an explicit save).
                 // H0.1-fix: light in-memory preview (no saveFlow); clear any CLAMP draft.
                 if (ok) {
                     // Import now probes source W×H — recompute pane-stable bucket before first paint.
@@ -1091,8 +1115,6 @@ fun launchDesktopWindow() = application {
                     )
                     File(saved.output.value)
                 }
-                // Explicit Save As branch — track as last real save for Reveal/Open folder.
-                lastSavedFile = out
                 status = sharedString(Res.string.desktop_saved_as, out.path)
                 // Toast page: "已另存为：tower-portrait-ewm.jpg", the name only.
                 toasts.show(sharedString(Res.string.desktop_saved_as, out.name), EwmToastKind.Success)
@@ -1101,6 +1123,24 @@ fun launchDesktopWindow() = application {
                 toasts.show(status, EwmToastKind.Failure)
             } finally {
                 fileJobs -= 1
+            }
+        }
+    }
+
+    /** Runs one template [write]; [done] is for the log, a failure is for the user (a toast). */
+    fun writeTemplate(done: String, write: suspend () -> Unit) {
+        scope.launch {
+            templateJobs += 1
+            try {
+                withContext(Dispatchers.IO) { write() }
+                status = done
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                status = "Failed: ${t.message}"
+                toasts.show(sharedString(Res.string.dialog_save_error_persistence), EwmToastKind.Failure)
+            } finally {
+                templateJobs -= 1
             }
         }
     }
@@ -1125,7 +1165,11 @@ fun launchDesktopWindow() = application {
     val windowState = if (e2eStartSize != null) {
         rememberWindowState(size = e2eStartSize)
     } else {
-        rememberWindowState()
+        // Centred: a window as wide as a small screen has no room for the platform's offset start.
+        rememberWindowState(
+            position = WindowPosition.Aligned(Alignment.Center),
+            size = remember { desktopDefaultSize(desktopUsableScreenSize()) },
+        )
     }
     var desktopFrame by remember { mutableStateOf<java.awt.Frame?>(null) }
     me.rosuh.easywatermark.ui.StartupTrace.markOnce("host_set_content")
@@ -1270,13 +1314,16 @@ fun launchDesktopWindow() = application {
                     title = chooseFolderTitle,
                     current = outputDir,
                 )?.let { picked ->
+                    // As after a new format: what was exported is in the old folder, so Export returns.
+                    if (picked != outputDir && !session.exportJobState.value.isSaving) session.resetJobStatus()
                     outputDir = picked
                     status = "Export folder: ${picked.path}"
                 }
             }
             val runBatchExport: () -> Unit = {
-                val exportItems = sessionImages
-                exportRanOn = exportItems.map { it.uri }
+                // The live batch, not the last composition's: the job writes its results to these objects.
+                val exportItems = session.launchScreenUiStateFlow.value.selectedImageList
+                exportedFile = null
                 scope.launch {
                     fileJobs += 1
                     try {
@@ -1284,13 +1331,7 @@ fun launchDesktopWindow() = application {
                             withContext(Dispatchers.IO) {
                                 session.exportAndAwait(exportItems)
                             }
-                            var last: File? = null
-                            for (info in exportItems) {
-                                val outPath = (info.result?.data as? MediaRef)?.value
-                                if (outPath != null) last = File(outPath)
-                            }
-                            // Explicit batch Export branch — track last real save for Reveal.
-                            last?.let { lastSavedFile = it }
+                            exportedFile = lastExportedFile(exportItems)
                             val exp = session.exportJobState.value
                             // I0: counts + destination path; no raw exception text.
                             status = "Exported ${exp.successCount}/${exp.totalCount} " +
@@ -1308,7 +1349,7 @@ fun launchDesktopWindow() = application {
                                 )
                                 File(o.outputPath)
                             }
-                            lastSavedFile = out
+                            exportedFile = out
                             session.markExportFinished(completedCount = 1, totalCount = 1)
                             status = "Saved: ${out.path}"
                         }
@@ -1321,9 +1362,9 @@ fun launchDesktopWindow() = application {
                 }
             }
             val revealExportFolder: () -> Unit = {
-                // In the file manager: the folder of the last real save, else the export folder.
-                val folder = lastSavedFile?.parentFile ?: outputDir
-                if (Desktop.isDesktopSupported()) {
+                // In the file manager: the folder this run wrote to.
+                val folder = exportedFile?.parentFile
+                if (folder != null && Desktop.isDesktopSupported()) {
                     try {
                         Desktop.getDesktop().open(folder)
                     } catch (_: Throwable) {
@@ -1338,6 +1379,7 @@ fun launchDesktopWindow() = application {
                 onCancel = { session.cancelExport() },
             ) {
                 val items = sessionImages
+                val exportRun by session.exportRun.collectAsState()
                 val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJobState(exportJobState, items.size)
                 me.rosuh.easywatermark.ui.export.EditorExportPanel(
                     recovery = recovery,
@@ -1352,13 +1394,16 @@ fun launchDesktopWindow() = application {
                         desktopFolderDisplayPath(outputDir),
                         pickExportFolder,
                     ),
+                    // New settings make a finished result stale: back to Export (as on Android and iOS).
                     onFormatChange = { fmt ->
+                        session.resetJobStatus()
                         scope.launch {
                             userConfigRepo.updateFormat(fmt)
                             outputFormat = fmt
                         }
                     },
                     onQualityChange = { q ->
+                        session.resetJobStatus()
                         scope.launch {
                             userConfigRepo.updateCompressLevel(q)
                             outputQuality = q
@@ -1368,11 +1413,12 @@ fun launchDesktopWindow() = application {
                     onCancel = { session.cancelExport() },
                     onRetryFailed = runBatchExport,
                     view = me.rosuh.easywatermark.ui.export.EditorExportAction(
-                        recovery.hasAnySuccess || lastSavedFile != null,
+                        exportedFile != null,
                         revealExportFolder,
                     ),
                     startEnabled = !busy,
-                    ranOn = exportRanOn,
+                    resultApplies = me.rosuh.easywatermark.ui.export.editorExportResultApplies(exportRun, waterMark, items),
+                    hasMark = waterMark.hasExportableMark(),
                 )
             }
 
@@ -1422,6 +1468,7 @@ fun launchDesktopWindow() = application {
                         dropTarget = true,
                         dragOver = launchDragOver,
                         pickShortcut = DesktopFileCommand.AddImages.label(isMac),
+                        topBarTopInset = macBand.toolbarTop,
                         modifier = Modifier
                             .fillMaxSize()
                             .dragAndDropTarget(shouldStartDragAndDrop = { hasFileList(it) }, target = launchDrop),
@@ -1710,7 +1757,7 @@ fun launchDesktopWindow() = application {
                                                 ref = dragItem.uri,
                                                 maxEdgePx = me.rosuh.easywatermark.ui.image.ProductThumb.UI_THUMB_MAX_EDGE,
                                             ),
-                                            contentDescription = "Watermark preview",
+                                            contentDescription = stringResource(Res.string.editor_stage_preview),
                                             contentScale = ContentScale.Fit,
                                             modifier = thumbMod,
                                             // Main preview, not a thumbnail surface: stays a hard cut.
@@ -1823,48 +1870,9 @@ fun launchDesktopWindow() = application {
                                 status = "Template applied"
                             }
                         },
-                        onAddTemplate = { text ->
-                            scope.launch {
-                                templateJobs += 1
-                                status = withContext(Dispatchers.IO) {
-                                    try {
-                                        templateEditor.add(text)
-                                        "Saved template"
-                                    } catch (t: Throwable) {
-                                        "Failed: ${t.message}"
-                                    }
-                                }
-                                templateJobs -= 1
-                            }
-                        },
-                        onUpdateTemplate = { template ->
-                            scope.launch {
-                                templateJobs += 1
-                                status = withContext(Dispatchers.IO) {
-                                    try {
-                                        templateEditor.update(template)
-                                        "Updated template"
-                                    } catch (t: Throwable) {
-                                        "Failed: ${t.message}"
-                                    }
-                                }
-                                templateJobs -= 1
-                            }
-                        },
-                        onDeleteTemplate = { template ->
-                            scope.launch {
-                                templateJobs += 1
-                                status = withContext(Dispatchers.IO) {
-                                    try {
-                                        templateEditor.delete(template)
-                                        "Template deleted"
-                                    } catch (t: Throwable) {
-                                        "Failed: ${t.message}"
-                                    }
-                                }
-                                templateJobs -= 1
-                            }
-                        },
+                        onAddTemplate = { text -> writeTemplate("Saved template") { templateEditor.add(text) } },
+                        onUpdateTemplate = { template -> writeTemplate("Updated template") { templateEditor.update(template) } },
+                        onDeleteTemplate = { template -> writeTemplate("Template deleted") { templateEditor.delete(template) } },
                         modifier = Modifier.fillMaxSize(),
                         layoutClass = layoutClass,
                         titleBar = if (isMacOs()) {

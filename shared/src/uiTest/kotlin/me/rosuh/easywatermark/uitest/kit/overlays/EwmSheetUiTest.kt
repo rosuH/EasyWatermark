@@ -1,6 +1,8 @@
 package me.rosuh.easywatermark.uitest.kit.overlays
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onLast
@@ -20,7 +23,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
@@ -31,6 +37,7 @@ import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.overlays.EwmSheet
+import me.rosuh.easywatermark.ui.theme.EwmSpace
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertClickFires
@@ -154,5 +161,22 @@ class EwmSheetUiTest {
         closeSheet()
         onNodeWithTag("opener").assertIsNotFocused()
         onNodeWithTag("other").assertIsFocused()
+    }
+
+    /** The title is a heading, and the close target ends `space-4` from the panel's edge, as in the dock's library header. */
+    @Test
+    fun header_titleIsAHeading_andCloseEndsWhereTheDocksDoes() = runKitTest(
+        KitTheme.DarkTouch,
+        motion = MotionPolicy.Off,
+        content = {
+            EwmSheet(visible = true, onDismissRequest = {}, title = "Export", closeButton = { TestButton("Close", "close") }) {
+                Box(Modifier.fillMaxWidth().testTag("content")) { EwmText("Format") }
+            }
+        },
+    ) {
+        onNodeWithText("Export").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val panelEnd = onNodeWithTag("content").getBoundsInRoot().right + EwmSpace.Default.space16
+        val close = onNodeWithTag("close").getBoundsInRoot()
+        assertEquals(EwmSpace.Default.space4.value, (panelEnd - close.right).value, 0.5f)
     }
 }

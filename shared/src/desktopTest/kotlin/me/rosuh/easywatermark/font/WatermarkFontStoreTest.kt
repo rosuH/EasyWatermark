@@ -60,7 +60,7 @@ class WatermarkFontStoreTest {
             )
             assertEquals(1, result.added)
             assertEquals(1, result.failed.size)
-            assertEquals("skip.txt", result.failed.first().fileName)
+            assertEquals(FontImportFailure("skip.txt", FontImportFailureReason.UnsupportedType), result.failed.first())
         } finally {
             dir.deleteRecursively()
         }
@@ -108,8 +108,25 @@ class WatermarkFontStoreTest {
             assertEquals(1, store.listImported().size)
             val rejected = store.publishBytes("Other.ttf", other, accept)
             assertIs<FontPublishOutcome.Failed>(rejected)
-            assertTrue(rejected.reason.contains("limit"))
+            assertEquals(FontImportFailureReason.StoreFull, rejected.reason)
             assertEquals(1, store.listImported().size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun a_file_that_is_no_font_is_told_from_one_that_could_not_be_read() {
+        val dir = File("build/tmp-font-reason-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val store = WatermarkFontStore(FileSystem.SYSTEM, dir.toOkioPath())
+            val noFont = store.publishBytes("Fake.ttf", byteArrayOf(1, 2, 3)) { _, _ -> error("no face") }
+            assertIs<FontPublishOutcome.Failed>(noFont)
+            assertEquals(FontImportFailureReason.UnsupportedType, noFont.reason)
+            val unread = store.publishBytes("Real.ttf", byteArrayOf(1, 2, 3)) { _, _ -> throw okio.IOException("disk") }
+            assertIs<FontPublishOutcome.Failed>(unread)
+            assertEquals(FontImportFailureReason.Unreadable, unread.reason)
+            assertEquals(0, store.listImported().size)
         } finally {
             dir.deleteRecursively()
         }

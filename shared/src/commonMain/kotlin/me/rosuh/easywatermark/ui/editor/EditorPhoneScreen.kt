@@ -108,6 +108,7 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarVariant
 import me.rosuh.easywatermark.ui.kit.containers.ewmDockLibraryHeight
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeOut
+import me.rosuh.easywatermark.ui.kit.foundation.ewmKeepNumbersTogether
 import me.rosuh.easywatermark.ui.kit.overlays.ewmInertWhile
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
@@ -143,7 +144,7 @@ internal fun EditorPhoneScreen(
     dock: EditorDockController,
     events: EditorToolEvents,
     preview: @Composable (Modifier) -> Unit,
-    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String?, modifier: Modifier) -> Unit,
     onBack: () -> Unit,
     onAddMoreImages: () -> Unit,
     onShowSaveDialog: () -> Unit,
@@ -179,7 +180,7 @@ internal fun EditorPhoneScreen(
     val emptyText = stringResource(if (hasProgressiveSlots) Res.string.ios_import_preparing else Res.string.tips_no_image_selected)
     val lowResolutionHint = selected
         ?.takeIf { PreviewResolutionPolicy.isLowResolutionSource(it.width, it.height) }
-        ?.let { stringResource(Res.string.tips_low_resolution_source, it.width, it.height) }
+        ?.let { ewmKeepNumbersTogether(stringResource(Res.string.tips_low_resolution_source, it.width, it.height)) }
 
     // The Content panel's template chips need the list at rest: ask the host to load it while shown.
     val templatesWanted by rememberUpdatedState(onTemplatesWanted)
