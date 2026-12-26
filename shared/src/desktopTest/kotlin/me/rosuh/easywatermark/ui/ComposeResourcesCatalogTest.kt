@@ -87,13 +87,17 @@ class ComposeResourcesCatalogTest {
 
     /**
      * Compose resources keep Android's `\'`, `\"` and `\?` escapes as typed, so the backslash reaches the
-     * screen. Default catalog only: the locales that still have them are corrected through Weblate.
+     * screen. Covers every locale: fix a translation in Weblate, not in its file.
      */
     @Test
-    fun default_catalog_has_no_android_escapes() {
-        val path = "src/commonMain/composeResources/values/strings.xml"
-        val file = listOf(File(path), File("shared/$path")).firstOrNull(File::isFile) ?: error("$path not found from ${File("").absolutePath}")
-        val escaped = file.readLines().filter { line -> listOf("\\'", "\\\"", "\\?").any { it in line } }
+    fun catalogs_have_no_android_escapes() {
+        val path = "src/commonMain/composeResources"
+        val root = listOf(File(path), File("shared/$path")).firstOrNull(File::isDirectory) ?: error("$path not found from ${File("").absolutePath}")
+        val catalogs = root.listFiles().orEmpty().filter { it.name.startsWith("values") }.map { File(it, "strings.xml") }.filter(File::isFile)
+        assertTrue(catalogs.any { it.parentFile.name == "values" } && catalogs.size > 1, "expected default and translated catalogs, got $catalogs")
+        val escaped = catalogs.sorted().flatMap { file ->
+            file.readLines().filter { line -> listOf("\\'", "\\\"", "\\?").any { it in line } }.map { "${file.parentFile.name}: ${it.trim()}" }
+        }
         assertEquals(emptyList(), escaped, "use ’ and plain characters instead of a backslash")
     }
 
