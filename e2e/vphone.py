@@ -26,7 +26,7 @@ What the element tree does not show is found on the screen, never by a fixed pos
     read. Its title, message and buttons are then what a text selector can match; other text on the screen never is.
     When launchApp granted access the executor answers a Photos alert with Allow; otherwise only the flow taps it.
 """
-import fcntl, glob, json, os, plistlib, re, shutil, signal, socket, sys, tempfile, time
+import fcntl, glob, json, os, plistlib, re, shutil, signal, socket, sys, time
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
@@ -42,6 +42,7 @@ APP = APP_IDS["ios"]
 GUEST_IPA, DCIM = "/private/var/mobile/ewm-verify/EasyWatermark.ipa", "/private/var/mobile/Media/DCIM"
 CRASHES = "/private/var/mobile/Library/Logs/CrashReporter"
 DERIVED, IPA = "build/verify/ios-device-derived", ROOT / "build/verify/vphone/EasyWatermark.ipa"
+INSTALLED = ROOT / "build/verify/vphone-installed"  # <machine>.ipa: what install() took, for every reset of that run
 NEVER = "the gate never downloads it"
 
 
@@ -755,14 +756,39 @@ def vm(*args, log=None, timeout=60):
     return sh([cli(), "vm", *map(str, args)], log, timeout)
 
 
+def hold(machine):
+    """vphone-cli's own launch lock, an flock on the machine's folder, as a file descriptor; None while someone has it.
+    `vm launch` takes it at once, seconds before the socket is there, and it is held until the machine has stopped."""
+    fd = os.open(library() / machine, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return fd
+    except OSError:
+        os.close(fd)
+
+
 def running(machine):
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.settimeout(5)
-        try:
-            s.connect(str(library() / machine / "vphone.sock"))
-            return True
-        except OSError:
-            return False
+    """Is it up, or coming up?"""
+    try:
+        fd = hold(machine)
+    except FileNotFoundError:
+        return False
+    if fd is not None:
+        os.close(fd)
+    return fd is None
+
+
+def restore(machine, log):
+    """A stopped machine as its snapshot has it: both fixtures in Photos, the app never opened, no permission answered.
+    Returns why not, or None. Under the launch lock: the revert itself refuses only once the machine's process runs."""
+    fd = hold(machine)
+    if fd is None:
+        return "it is in use"
+    try:
+        if vm("snapshot", "revert", machine, SNAPSHOT, "--force", log=log)[0]:
+            return f"snapshot {SNAPSHOT} could not be restored"
+    finally:
+        os.close(fd)
 
 
 def boot(machine, log):
@@ -785,17 +811,9 @@ def boot(machine, log):
     return "it did not unlock"
 
 
-def fresh(machine, log):
-    """The machine as its snapshot has it: both fixtures in Photos, the app never opened, no permission answered."""
-    vm("stop", machine, log=log)
-    if vm("snapshot", "revert", machine, SNAPSHOT, "--force", log=log)[0]:
-        return f"snapshot {SNAPSHOT} could not be restored"
-    return boot(machine, log)
-
-
-def push_ipa(guest, ipa=IPA):
-    """Put the app where launchApp's clearState installs it from."""
-    guest.ask({"t": "push", "local": str(ipa), "path": GUEST_IPA})
+def push_ipa(guest, machine):
+    """Put the app that this run installed where launchApp's clearState installs it from."""
+    guest.ask({"t": "push", "local": str(INSTALLED / f"{machine}.ipa"), "path": GUEST_IPA})
 
 
 def reinstall(guest):
@@ -814,11 +832,13 @@ def photos(guest):
 
 
 def reset(device, log=None):
-    """The snapshot's state: setup of the first-run journeys, and before a retry. Returns why it failed, or None."""
+    """The snapshot's state for a machine that start() started: setup of the first-run journeys, and before a retry.
+    Returns why it failed, or None."""
     machine = machine_of(device)
-    why = fresh(machine, log)
+    vm("stop", machine, log=log)
+    why = restore(machine, log) or boot(machine, log)
     try:
-        return why or push_ipa(Guest(machine))  # the snapshot is older than the pushed app
+        return why or push_ipa(Guest(machine), machine)  # the snapshot is older than the pushed app
     except FlowError as e:
         return str(e)
 
@@ -891,24 +911,37 @@ class Vphone:
         """The machine in its snapshot's state; a start that does not come up is retried once."""
         if self.check() or self.started:
             return self.why
-        self.lock = open(Path(tempfile.gettempdir()) / f"ewm-vphone-{self.machine}.lock", "w")  # held until stop()
+        locks = Path(os.environ.get("VERIFY_LOCK_DIR") or Path.home() / ".cache/easywatermark-verify")
+        locks.mkdir(parents=True, exist_ok=True)
+        self.lock = open(locks / f"vphone-{self.machine}.lock", "a+")  # held until this process ends
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             self.why = f"vphone machine {self.machine} is in use (another gate run is starting it)"
             return self.why
         for _ in (1, 2):
-            if running(self.machine):
-                self.why = f"vphone machine {self.machine} is in use"
-                return self.why
-            self.started = True  # before the launch: a SIGTERM during it must stop the machine
-            why = self.seed() if self.template else fresh(self.machine, self.log)
+            why = self.seed() if self.template else restore(self.machine, self.log) or self.launch()
             if not why:
                 self.ios = self.ios_version()
                 return None
+            if not self.started and running(self.machine):  # by hand, after check(): leave it alone
+                self.why = f"vphone machine {self.machine} is in use"
+                return self.why
             self.stop()
         self.why = f"vphone machine {self.machine}: {why}, twice (see {Path(self.log).name})"
         return self.why
+
+    def launch(self):
+        """boot(), and whether the machine is now ours to stop: a launch that started it prints its pid, also when the
+        guest then does not answer; a launch that vphone-cli refuses does not."""
+        begin = os.path.getsize(self.log) if os.path.exists(self.log) else 0
+        self.started = True  # before the launch: a SIGTERM during it must stop the machine
+        why = boot(self.machine, self.log)
+        if why:
+            with open(self.log, "rb") as f:
+                f.seek(begin)
+                self.started = re.search(rb"^pid \d+", f.read(), re.M) is not None
+        return why
 
     def ios_version(self):
         try:
@@ -923,7 +956,7 @@ class Vphone:
                 "create", self.machine, "--template", self.template, "--cpu", 6, "--memory", 8192, "--network", "none",
                 "--no-template-upgrade", "--skip-first-boot", log=self.log, timeout=300)[0]:
             return "it could not be cloned from the template"
-        why = boot(self.machine, self.log)
+        why = self.launch()
         if why:
             return why
         try:
@@ -932,19 +965,21 @@ class Vphone:
                 import_photo(guest, HERE / "fixtures" / name)
         except FlowError as e:
             return f"the fixtures could not be imported: {e}"
-        vm("stop", self.machine, log=self.log)
+        self.stop()
         if vm("snapshot", "create", self.machine, SNAPSHOT, "--note", "e2e fixtures", log=self.log)[0]:
             return "the snapshot could not be taken"
         self.template = None
-        return fresh(self.machine, self.log)
+        return restore(self.machine, self.log) or self.launch()
 
     def install(self, ipa):
-        """Returns why the app could not be installed, or None."""
+        """Returns why the app could not be installed, or None. Keeps a copy: a build replaces the original."""
         try:
+            INSTALLED.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ipa, INSTALLED / f"{self.machine}.ipa")
             guest = Guest(self.machine)
-            push_ipa(guest, ipa)
+            push_ipa(guest, self.machine)
             reinstall(guest)
-        except FlowError as e:
+        except (FlowError, OSError) as e:
             return str(e)
 
     def stop(self):
@@ -1001,9 +1036,13 @@ def build(log):
     return package(log) if sh(build_cmd(), log)[0] == 0 else None
 
 
+def built_apps():
+    return [a for a in glob.glob(str(ROOT / DERIVED / "Build/Products/Debug-iphoneos/*.app")) if "UITests" not in a]
+
+
 def package(log):
     """Sign the built device app ad hoc and zip it as IPA. No key, no Apple account. Returns the path, or None."""
-    apps = [a for a in glob.glob(str(ROOT / DERIVED / "Build/Products/Debug-iphoneos/*.app")) if "UITests" not in a]
+    apps = built_apps()
     if not apps:
         return None
     work = IPA.parent

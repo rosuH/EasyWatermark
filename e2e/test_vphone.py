@@ -5,8 +5,9 @@ No real machine, build or network; the gate runs in test_verify.py's throwaway r
 usage: python3 -I e2e/test_vphone.py [-v]
        test_vphone.py guest <socket> <state dir>      the stub guest as a process (started by the stub vphone-cli)
 """
-import json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time, unittest
+import fcntl, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
+from unittest import mock
 from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
@@ -16,7 +17,7 @@ import make_fixture  # noqa: E402
 import test_verify  # noqa: E402
 import vphone  # noqa: E402
 
-ENV = {"APP_ID": vphone.APP}
+ENV, INSTALLED = {"APP_ID": vphone.APP}, vphone.INSTALLED
 W, H = 393, 852
 # Text blocks (text, x, y, width, height) that the guest's recognition read on 2026-12-26 (iOS 26.6.2), with some of
 # the app's own text around the alert.
@@ -443,7 +444,7 @@ echo "vphone-cli $*" >> "$STUB_LOG"; L="${VPHONE_LIBRARY_ROOT:?}"; S="${STUB_DIR
 case "$1 $2" in
   "vm launch") n=$(cat "$S/launch-n" 2>/dev/null || echo 0); echo $((n+1)) > "$S/launch-n"
     [ -f "$pid" ] && { echo "VM '$name' is running"; exit 1; }
-    [ "$n" -lt "${STUB_VPHONE_START_FAILS:-0}" ] && exit 1
+    [ "$n" -lt "${STUB_VPHONE_START_FAILS:-0}" ] && { sleep 300 & echo $! > "$pid"; echo "pid $(cat "$pid")"; exit 1; }  # no answer, still up
     "$STUB_PYTHON" -I "$STUB_GUEST" guest "$L/$name/vphone.sock" "$S" > /dev/null 2>&1 & echo $! > "$pid"
     for i in $(seq 100); do [ -S "$L/$name/vphone.sock" ] && break; sleep 0.05; done; echo "pid $(cat "$pid")" ;;
   "vm stop") if [ -f "$pid" ]; then kill "$(cat "$pid")"; rm -f "${S:?}/vm-${name:?}.pid" "${L:?}/${name:?}/vphone.sock"
@@ -460,7 +461,7 @@ case "$*" in *"-sdk iphoneos "*) echo "xcodebuild $*" >> "$STUB_LOG"; [ -n "$STU
   a=build/verify/ios-device-derived/Build/Products/Debug-iphoneos/EasyWatermark.app; mkdir -p "$a/Frameworks/Shared.framework"
   echo x > "$a/EasyWatermark"; exit 0 ;; esac
 exec "$(dirname "$0")/xcodebuild-sim" "$@"'''
-CODESIGN = '#!/bin/bash\necho "codesign $*" >> "$STUB_LOG"'
+CODESIGN = '#!/bin/bash\necho "codesign $*" >> "$STUB_LOG"; [ -z "$STUB_CODESIGN_FAILS" ]'
 HOME_FLOW = "appId: ${APP_ID}\nname: home\n---\n- launchApp:\n    clearState: true\n- extendedWaitUntil:\n" \
             "    visible:\n      id: launchPickImageButton\n    timeout: 300\n"
 HOME = {"id": "home", "flow": "e2e/flows/home.yaml", "device": "vphone", "platforms": ["android", "ios"],
@@ -470,6 +471,8 @@ HOME = {"id": "home", "flow": "e2e/flows/home.yaml", "device": "vphone", "platfo
 def guest_process(sock, state):
     """The guest for the gate: the app's first screen (missing on the first $STUB_FLOW_FAILS launches); every launch
     adds an export. The Files app imports a photo as import_photo() expects it."""
+    lock = os.open(Path(sock).parent, os.O_RDONLY)  # as the real one, as long as it runs
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     g, state, photos = StubGuest(sock), Path(state), Path(sock).parent / "photos"
 
     def photo(name, mtime):
@@ -509,7 +512,7 @@ class GateTest(unittest.TestCase):
         self.library = Path(tempfile.mkdtemp(prefix="vp", dir="/tmp"))
         self.addCleanup(shutil.rmtree, self.library, ignore_errors=True)
         self.addCleanup(self.kill)
-        self.machine = f"test-{self.library.name}"  # the lock file is named after it
+        self.machine = f"test-{self.library.name}"
         self.cli = self.tmp / "home/.local/share/vphone/9.8.7/VPhone.bundle/Contents/MacOS/vphone-cli"
         bin_ = self.stub / "bin"
         (bin_ / "xcodebuild").rename(bin_ / "xcodebuild-sim")
@@ -520,6 +523,7 @@ class GateTest(unittest.TestCase):
         (self.library / self.machine / "photos").write_text("2")
         (self.library / self.machine / "restore-info.json").write_text('{"ios": {"version": "26.6.2", "build": "23G90"}}')
         self.env.update(VPHONE_LIBRARY_ROOT=str(self.library), VERIFY_VPHONE_MACHINE=self.machine, VERIFY_VPHONE_TIMEOUT="10",
+                        VERIFY_LOCK_DIR=str(self.tmp / "locks"),
                         STUB_PYTHON=sys.executable, STUB_GUEST=str(REPO / "e2e/test_vphone.py"))
         (self.repo / "e2e/flows/home.yaml").write_text(HOME_FLOW)
         self.journeys([HOME])
@@ -619,6 +623,22 @@ class GateTest(unittest.TestCase):
         self.assertNotIn("vphone-cli", self.calls())
         os.kill(int((self.stub / f"vm-{self.machine}.pid").read_text()), 0)  # still running
 
+    def test_a_machine_that_is_coming_up_falls_back_and_is_left_alone(self):
+        fd = os.open(self.library / self.machine, os.O_RDONLY)  # vphone-cli's launch lock; no process, no socket yet
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        self.ios()
+        self.assertIn("is in use", self.check("journey home@ios")["fallback"])
+        self.assertNotIn("vphone-cli", self.calls())
+
+    def test_the_lock_of_another_run_is_found_whatever_its_tmpdir(self):
+        (self.tmp / "locks").mkdir()
+        with open(self.tmp / f"locks/vphone-{self.machine}.lock", "a+") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            self.ios(TMPDIR=tempfile.mkdtemp(dir=self.tmp))
+        self.assertIn("is in use", self.check("journey home@ios")["fallback"])
+        self.assertNotIn("vphone-cli", self.calls())
+
     def test_start_is_retried_once(self):
         self.ios(STUB_VPHONE_START_FAILS="1")
         self.assertEqual((self.check("journey home@vphone")["status"], self.launches()), ("pass", 2))
@@ -660,6 +680,17 @@ class GateTest(unittest.TestCase):
         self.assertEqual((self.check("journey home@vphone")["status"], self.launches()), ("not-run", 0))
         self.assertNotIn("simctl create", self.calls())
 
+    def test_a_failed_signature_fails_with_and_without_a_build(self):
+        for args in ((), ("--skip-build",)):
+            with self.subTest(args):
+                self.assertEqual(self.ios(*args, STUB_CODESIGN_FAILS="1"), 1, self.out)
+                self.assertEqual([c["status"] for c in self.report["checks"] if c["name"] == "build vphone"], ["fail"])
+                self.assertEqual((self.check("journey home@vphone")["status"], self.launches()), ("not-run", 0))
+
+    def test_skip_build_without_a_built_app_is_not_run(self):
+        self.assertEqual(self.ios("--skip-build"), 2, self.out)
+        self.assertEqual(self.check("build vphone")["status"], "not-run")
+
     def test_the_device_build_takes_the_gradle_lock(self):
         self.ios(VERIFY_GRADLE_LOCK=str(self.tmp / "lock"))
         self.assertRegex(self.calls(), r"lockf \S+/lock xcodebuild\nxcodebuild .*-sdk iphoneos ")
@@ -682,6 +713,76 @@ class GateTest(unittest.TestCase):
                            env=self.env, capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stdout.count(": pass "), self.launches()), (0, 3, 1), r.stdout + r.stderr)
         self.assert_stopped()
+
+
+class MachineTest(unittest.TestCase):
+    """Whose machine it is, and which app is on it: in this process, `vm` and the guest replaced."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.folder = self.tmp / "machines/m"
+        (self.folder / "Snapshots/photos").mkdir(parents=True)
+        self.calls, self.held, self.pushed = [], [], []
+        env = {"VPHONE_LIBRARY_ROOT": str(self.tmp / "machines"), "VERIFY_LOCK_DIR": str(self.tmp / "locks")}
+        for p in (mock.patch.dict(os.environ, env), mock.patch.object(vphone, "vm", self.vm),
+                  mock.patch.object(vphone, "cli", lambda: "/x/vphone/9.8.7/vphone-cli"), mock.patch.object(vphone, "Guest", self.guest),
+                  mock.patch.object(vphone, "INSTALLED", self.tmp / "installed")):
+            p.start(); self.addCleanup(p.stop)
+        self.addCleanup(lambda: [os.close(fd) for fd in self.held])
+        self.on, self.log = {}, self.tmp / "log"
+        self.log.write_text("pid 1\n")  # of an earlier start
+        self.phone = vphone.Vphone([], self.log, "m")
+        self.addCleanup(lambda: self.phone.lock and self.phone.lock.close())
+
+    def vm(self, *args, log=None, timeout=0):
+        self.calls.append(" ".join(map(str, args[:2])))
+        return self.on.get(args[0], lambda: 0)(), ""
+
+    def guest(self, machine):
+        g = mock.Mock()
+        g.rpc.return_value, g.call.return_value = {"locked": False}, {"ok": False}
+        g.ask.side_effect = lambda r: self.pushed.append(Path(r["local"]).read_text())
+        return g
+
+    def someone_starts_it(self):
+        self.held.append(os.open(self.folder, os.O_RDONLY))
+        fcntl.flock(self.held[-1], fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return 1
+
+    def test_started_by_someone_after_the_check(self):
+        self.assertIsNone(self.phone.check())
+        self.someone_starts_it()
+        self.assertIn("is in use", self.phone.start())
+        self.phone.stop()
+        self.assertEqual(self.calls, [])
+
+    def test_a_launch_that_is_refused_stops_nothing(self):
+        self.on["launch"] = self.someone_starts_it
+        self.assertIn("is in use", self.phone.start())
+        self.phone.stop()
+        self.assertEqual(self.calls, ["snapshot revert", "launch m"])
+
+    def test_nobody_can_start_it_during_the_revert(self):
+        self.on["snapshot"] = lambda: self.assertRaises(BlockingIOError, self.someone_starts_it) and 0
+        self.assertIsNone(self.phone.start())
+        self.assertTrue(self.phone.started)
+
+    def test_a_launch_that_gets_no_answer_is_ours_to_stop(self):
+        self.on["launch"] = lambda: self.log.write_text(self.log.read_text() + "pid 7\nvphoned did not answer\n") and 1
+        self.assertIn("it did not boot, twice", self.phone.start())
+        self.assertEqual(self.calls, ["snapshot revert", "launch m", "stop m"] * 2)
+
+    def test_every_reset_brings_back_the_app_that_was_installed(self):
+        ipa = self.tmp / "app.ipa"
+        ipa.write_text("this run")
+        self.assertIsNone(self.phone.install(ipa))
+        ipa.write_text("another build")
+        self.assertIsNone(vphone.reset("vphone:m"))
+        ipa.unlink()
+        self.assertIsNone(vphone.reset("vphone:m"))
+        self.assertEqual(self.pushed, ["this run"] * 3)
+        self.assertNotIn(vphone.IPA.parent, (INSTALLED, *INSTALLED.parents))  # package() deletes that folder
 
 
 if __name__ == "__main__":

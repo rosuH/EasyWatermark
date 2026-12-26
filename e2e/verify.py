@@ -45,6 +45,7 @@ Env: VERIFY_GRADLEW (wrapper path), VERIFY_BOOT_TIMEOUT (s, default 300), VERIFY
 serialise Gradle / xcodebuild with lockf/flock), VERIFY_EMULATOR_ARGS (extra emulator flags, CI),
 VERIFY_DROIDSIM_PORT (default 5611), VERIFY_DROIDSIM_TIMEOUT (s per start, default 30),
 VERIFY_VPHONE_MACHINE (default ewm-verify), VERIFY_VPHONE_TIMEOUT (s per start, default 60),
+VERIFY_LOCK_DIR (vphone's lock file; default ~/.cache/easywatermark-verify),
 VERIFY_PERF_SAMPLES / VERIFY_PERF_BASELINE / VERIFY_PERF_HOST (see e2e/perf/verify_perf.py).
 
   PASS       everything the diff needs ran and passed (flaky = passed on the one retry; listed).
@@ -400,8 +401,15 @@ def build_app(run, plat, dev, skip_build):
     if not skip_build and run.check(f"build {plat}", cmd, f"build-{plat}.log", "setup")["status"] == "fail":
         return None
     if plat == "vphone":
-        ipa = vphone.package(LOGS / "build-vphone.log")
-        return ipa or run.skip("build vphone", f"no signed device app from {vphone.DERIVED}", "setup")
+        if skip_build and not vphone.built_apps():
+            return run.skip("build vphone", f"no built app in {vphone.DERIVED} (--skip-build)", "setup")
+        log = LOGS / "build-vphone.log"
+        ipa = vphone.package(log)
+        if not ipa:  # the build's own check passed, or there is none with --skip-build
+            run.checks = [c for c in run.checks if c["name"] != "build vphone"] + [
+                {"name": "build vphone", "layer": "setup", "status": "fail", "log": str(log.relative_to(ROOT)),
+                 "reason": "the device app is missing or could not be signed and packaged"}]
+        return ipa
     found = sorted((p for p in glob.glob(str(ROOT / APPS[plat])) if "UITests" not in p), key=os.path.getmtime)
     if not found:
         run.skip(f"build {plat}", f"no built app at {APPS[plat]}" + (" (--skip-build)" if skip_build else ""), "setup")
