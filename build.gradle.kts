@@ -1,7 +1,9 @@
 buildscript {
     repositories {
-        mavenCentral()
         google()
+        // See settings.gradle.kts.
+        if (System.getenv("GITHUB_ACTIONS") != null) maven("https://maven-central.storage-download.googleapis.com/maven2")
+        mavenCentral()
         gradlePluginPortal()
     }
 
