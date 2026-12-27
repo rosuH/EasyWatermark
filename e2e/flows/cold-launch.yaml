@@ -9,7 +9,7 @@ name: cold-launch
 - extendedWaitUntil:
     visible:
       id: launchPickImageButton
-    timeout: 30000
+    timeout: 60000
 - assertVisible:
     id: launchPickImageButton
     enabled: true

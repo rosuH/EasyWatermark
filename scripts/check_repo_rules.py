@@ -428,7 +428,8 @@ PROSE_DATA_FILES = {
 # GitHub Release body text; a new one lands with every release.
 RELEASE_NOTES_RX = re.compile(r"^docs/release/\d+\.\d+\.\d+-release-notes\.md$")
 # Prose the owner wrote after the 2026-12 audit. The owner chose to keep ADRs 0041-0047
-# (2026-12-07); the verify-gate docs and skill arrived with master and are kept the same way.
+# (2026-12-07) and ADR-0050 (share without saving, 2026-12-26); the verify-gate docs and skill
+# arrived with master and are kept the same way.
 # Their citations of deleted ADRs are left as written (docs-links-resolve skips them).
 OWNER_KEPT_PROSE = {
     "docs/adr/0041-reusable-sticker-asset-library.md",
@@ -440,6 +441,8 @@ OWNER_KEPT_PROSE = {
     "docs/adr/0047-macos-traffic-lights-on-toolbar-line.md",
     "docs/adr/0048-verify-gate-replaces-testmap-confirm.md",
     "docs/adr/0049-droidsim-fast-android-device.md",
+    "docs/adr/0050-share-without-saving.md",
+    "docs/adr/0053-vphone-ios-device.md",
     "docs/agents/e2e-redesign-proposal.md",
     "docs/testmap/coverage-audit.md",
 }
@@ -657,6 +660,17 @@ def _launch_screen(repo: Repo):
 def _dorny(repo: Repo):
     files = repo.select(r"^\.github/(workflows|actions)/.*\.ya?ml$")
     return scan(repo, files, r"^\s*-?\s*uses:\s*['\"]?dorny/", "no-dorny-actions")
+
+
+@rule("privileged-workflow-no-pr-code",
+      "A workflow that starts on `workflow_run` or `pull_request_target` has a token that can write, "
+      "also for fork PRs: do not check out, download or run anything from the triggering run in it. "
+      "Read what it needs from the GitHub API and put the script inline.")
+def _privileged_workflow(repo: Repo):
+    files = [f for f in repo.select(r"^\.github/workflows/.*\.ya?ml$")
+             if any(re.match(r"\s*(on:.*\b)?(workflow_run|pull_request_target)\b", line) for line in repo.lines(f))]
+    return scan(repo, files, r"\buses:|\bgit (clone|fetch|pull)\b|\bgh (repo clone|pr checkout|run download)\b",
+                "privileged-workflow-no-pr-code")
 
 
 def _step_run_block(text: str, step_id: str) -> str | None:

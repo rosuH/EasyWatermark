@@ -6,13 +6,14 @@ import me.rosuh.easywatermark.render.DesktopPreviewRaster
 import me.rosuh.easywatermark.render.DesktopRenderRequest
 import me.rosuh.easywatermark.render.DesktopRenderSaveSpine
 import me.rosuh.easywatermark.render.DesktopWatermarkComposer
+import me.rosuh.easywatermark.render.PreviewSourceReuseProbe
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.UserPreferences
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
-import kotlin.test.assertFalse
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.TimeSource
@@ -33,6 +34,8 @@ class ClampDragH01FixDesktopTest {
     @AfterTest
     fun silence() {
         ClampDragBench.enabled = false
+        PreviewSourceReuseProbe.enabled = false
+        PreviewSourceReuseProbe.reset()
     }
 
     private fun tempDir(name: String): File =
@@ -42,7 +45,7 @@ class ClampDragH01FixDesktopTest {
         }
 
     @Test
-    fun desktop_offsetLightPreview_noDebounce_noSaveFlow_beatsBaseline() {
+    fun desktop_offsetLightPreview_decodesAndComposesOnce_atPreviewSize() {
         val dir = tempDir("light")
         val sourceBytes = DesktopWatermarkComposer.sampleBackgroundPng(width = 1280, height = 960)
         val sourceFile = File(dir, "source.png").apply { writeBytes(sourceBytes) }
@@ -64,6 +67,8 @@ class ClampDragH01FixDesktopTest {
         )
 
         // --- After: light path (production DesktopPreviewRaster for offset) ---
+        PreviewSourceReuseProbe.enabled = true
+        PreviewSourceReuseProbe.reset()
         val lightBench = ClampDragBench.previewScope("desktop_offset_preview")
         val t0 = TimeSource.Monotonic.markNow()
         lightBench.mark("read")
@@ -75,6 +80,7 @@ class ClampDragH01FixDesktopTest {
         )
         lightBench.mark("compose")
         val lightTotal = t0.elapsedNow().inWholeMilliseconds
+        val lightWork = PreviewSourceReuseProbe.snapshot()
         lightBench.finish(
             mapOf(
                 "debounceMs" to 0,
@@ -124,17 +130,12 @@ class ClampDragH01FixDesktopTest {
 
         assertTrue(composed.width <= DesktopPreviewRaster.PREVIEW_MAX_EDGE_PX)
         assertTrue(composed.height <= DesktopPreviewRaster.PREVIEW_MAX_EDGE_PX)
-        // Must beat baseline end→visible (drop fixed 250ms at minimum).
-        assertTrue(
-            endToVisibleAfter < endToVisibleBefore,
-            "after=$endToVisibleAfter must be < before=$endToVisibleBefore",
-        )
-        // Light path must not include the fixed debounce term.
-        assertTrue(endToVisibleAfter < fixedDebounce, "light path must be under fixed 250ms debounce alone")
-        val line = assertNotNull(ClampDragBench.lastLine)
-        // last line is baseline_ref; check light finished earlier — assert from dump contract
-        assertFalse(dump.readText().contains("AFTER_endToVisibleApproxMs=250"))
-        assertTrue(dump.readText().contains("debounce=0"))
+        // The timings above are evidence only. The light path is cheaper because it does less work.
+        assertEquals(1, lightWork.sourceDecodes, "got $lightWork")
+        assertEquals(1, lightWork.composes, "got $lightWork")
+        assertEquals(1280 to 960, saved.width to saved.height)
+        assertTrue(composed.width < saved.width && composed.height < saved.height)
+        assertNotNull(ClampDragBench.lastLine)
     }
 
     @Test
@@ -150,9 +151,5 @@ class ClampDragH01FixDesktopTest {
         )
         val after = dir.listFiles()?.map { it.name }?.toSet().orEmpty()
         assertEquals(before, after)
-    }
-
-    private fun assertEquals(a: Set<String>, b: Set<String>) {
-        kotlin.test.assertEquals(a, b)
     }
 }

@@ -168,6 +168,23 @@ class ExportRunSessionTest {
         assertTrue(f.applies())
     }
 
+    /**
+     * ADR-0050: a run to the other target (Save to gallery after a share run) resets the batch first.
+     * The last run still matches, but its outputs went elsewhere, so every photo is written again.
+     */
+    @Test
+    fun aResetBatch_isExportedInFull_thoughTheLastRunMatches() = runBlocking {
+        val port = Port()
+        val f = fixture(port)
+        f.session.exportAndAwait(f.images)
+        f.session.resetJobStatus()
+        assertTrue(f.applies())
+        f.session.exportAndAwait(f.images)
+        assertEquals(6, port.drawn.size)
+        assertEquals(3, f.session.exportJobState.value.successCount)
+        assertTrue(f.applies())
+    }
+
     @Test
     fun retryWithNothingChanged_stillSkipsWhatSucceeded() = runBlocking {
         val port = Port(failAt = 1)

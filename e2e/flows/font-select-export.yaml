@@ -25,6 +25,8 @@ name: font-select-export
 - tapOn:
     id: editorFontSearch
 - inputText: Georgia
+# Search key: hides the on-screen keyboard, which covers the result row on a small iPhone.
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: "editorFontEntry-system:ios:Georgia"

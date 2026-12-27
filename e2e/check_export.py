@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Host-side oracle: the journey exported a real, watermarked, metadata-free image.
 
-usage: check_export.py android|ios|desktop <serial|udid|folder> <unix-start-time> [--format jpeg|png]
+usage: check_export.py android|ios|desktop <serial|udid|vphone:machine|folder> <unix-start-time> [--format jpeg|png]
                        [--count N|android=N,ios=M] [--any-colour]
        check_export.py --stats <image> [<image> ...]   (calibration: print the numbers per image)
 
 Candidates are images created at/after <start> (host clock; emulator and simulator share it):
   android: MediaStore rows in Pictures/EasyWaterMark/ (date_added), pulled with adb.
   ios:     files in the simulator's Photos library DCIM folder (mtime), minus byte copies of the
-           fixtures (prepare_media.py / addMedia put those there too).
+           fixtures (prepare_media.py / addMedia put those there too); on vphone, the same folder of the
+           guest, pulled over its socket (the fixtures are in the snapshot, so older than <start>).
   desktop: files in <folder> (mtime), where the :desktopApp --headless run wrote its export.
 Every candidate must pass, and there must be at least one (exactly N with --count):
   0. with --format: the file is that format by its magic bytes (PNG signature / JPEG SOI);
@@ -174,7 +175,11 @@ def android(serial, start, tmp):
     return files
 
 
-def ios(udid, start, _tmp):
+def ios(udid, start, tmp):
+    if udid.startswith("vphone:"):
+        sys.path.insert(0, HERE)  # python3 -I does not add the script dir
+        import vphone
+        return vphone.exports(udid, start, tmp)
     dcim = os.path.expanduser(f"~/Library/Developer/CoreSimulator/Devices/{udid}/data/Media/DCIM")
     return [p for p in glob.glob(os.path.join(dcim, "*", "*")) if os.path.isfile(p) and os.path.getmtime(p) >= start]
 
