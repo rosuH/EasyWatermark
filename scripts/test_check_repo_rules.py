@@ -331,6 +331,9 @@ NEGATIVE = [
                                             '          changed="$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA" || true)"\n')),
     ("pr-classifier-fails-closed", _replace(".github/workflows/pr_pre_check.yml", "id: classify", "id: paths")),
     ("no-dorny-actions", _append(".github/workflows/repo_rules.yml", "      - uses: dorny/paths-filter@v3\n")),
+    ("privileged-workflow-no-pr-code", seed(".github/workflows/after.yml",
+                                            "on:\n  workflow_run:\n    workflows: [PR Checks]\njobs:\n  a:\n"
+                                            "    steps:\n      - uses: actions/checkout@v4\n")),
     ("no-themecompat", seed("app/src/main/java/me/rosuh/easywatermark/ui/Theme.kt",
                             "val c = ThemeCompat.colorScheme()\n")),
     ("no-themecompat", seed(f"shared/src/commonMain/{PKG}/ui/theme/ThemeCompat.kt",

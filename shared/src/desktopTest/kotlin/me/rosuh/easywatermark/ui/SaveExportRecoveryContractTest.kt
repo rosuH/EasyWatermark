@@ -78,9 +78,28 @@ class SaveExportRecoveryContractTest {
         val ios = read("shared/src/iosMain/kotlin/me/rosuh/easywatermark/ui/IosProductRootHost.kt")
         val panel = read("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/export/EditorExportViews.kt")
         assertTrue(panel.contains("sharedComposeExportRetryFailed"))
-        assertTrue(android.contains("onRetryFailed = startExport"))
+        // ADR-0050: a share-without-saving run retries as a share run, a gallery run as an export.
+        assertTrue(android.contains("onRetryFailed = if (shareRun) startShareWithoutSaving else startExport"))
         assertTrue(desktop.contains("onRetryFailed = runBatchExport"))
-        assertTrue(ios.contains("onRetryFailed = { runIosExportBatch(true) }"))
+        assertTrue(ios.contains("onRetryFailed = { if (shareRun) runIosShareBatch() else runIosExportBatch(true) }"))
+    }
+
+    /** ADR-0050: Export and Share sit side by side, so a second tap in one frame must not change the running run's target. */
+    @Test
+    fun hostsStartNoSecondRunWhileOneIsSaving() {
+        val android = androidViewModel.substringAfter("private fun startExportRun(", "").substringBefore("\n    }\n")
+        assertGuardBefore("if (exportJobState.value.isSaving) return", "exportTarget = target", android, "Android")
+        val iosExport = iosHost.substringAfter("val runIosExportBatch: (Boolean) -> Unit = start@{", "")
+            .substringBefore("val runIosShareBatch:")
+        assertGuardBefore("if (isSaving) return@launch", "shareWithoutSaving.beginRun(", iosExport, "iOS Export")
+        val iosShare = iosHost.substringAfter("internal suspend fun runShareWithoutSaving(", "").substringBefore("\n    }\n")
+        assertGuardBefore("if (disposed || isSaving ||", "shareWithoutSaving.beginRun(", iosShare, "iOS Share")
+    }
+
+    private fun assertGuardBefore(guard: String, start: String, source: String, host: String) {
+        val at = source.indexOf(guard)
+        assertTrue(at >= 0, "$host: no check for a running export")
+        assertTrue(source.indexOf(start) > at, "$host: the run starts after the check")
     }
 
     /** I0 — the export panel exposes destination / counts / outcome detail. */

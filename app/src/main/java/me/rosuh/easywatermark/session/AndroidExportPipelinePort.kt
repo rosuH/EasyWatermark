@@ -50,6 +50,9 @@ import java.util.concurrent.atomic.AtomicLong
  * Android [ExportPipelinePort]: decode → commonMain raster ([AndroidCommonRaster]) → MediaStore /
  * Pre-Q file path. Production path (always common; no rollout flag).
  *
+ * ADR-0050: when [target] says [ExportTarget.ShareCache] the same render and encode write to
+ * app-private cache ([shareCache]) instead, and the result is a FileProvider URI for sharing only.
+ *
  * D1: typed [ExportOutcome] with [ExportedMedia] facts.
  * D3: transactional persistence — Q+ pending rows deleted on failure; pre-Q temp+rename so
  * failed writes never leave a scannable final name; success only after publish/rename.
@@ -62,6 +65,13 @@ class AndroidExportPipelinePort(
      */
     private val hooks: PersistenceHooks = PersistenceHooks.Default,
     private val fontAccess: AndroidWatermarkFontAccess = AndroidWatermarkFontAccess.shared(appContext),
+    /** Read once per photo, as it starts; the host sets it before a run (the export is locked while it runs). */
+    private val target: () -> ExportTarget = { ExportTarget.Gallery },
+    private val shareCache: ShareCacheStore = ShareCacheStore.inCacheDir(appContext.cacheDir),
+    /** The URI a share output is handed out by (FileProvider in production). */
+    private val shareUriFor: (File) -> Uri = { file ->
+        FileProvider.getUriForFile(appContext, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+    },
 ) : ExportPipelinePort {
 
     /**
@@ -105,13 +115,14 @@ class AndroidExportPipelinePort(
         config: WaterMark,
         prefs: UserPreferences,
     ): ExportOutcome {
+        val photoTarget = target()
         // Kept outside the switch back: withContext drops its result when a cancel arrived meanwhile,
         // and a photo that is already in the album would be exported again by a retry.
         var outcome: ExportOutcome? = null
         try {
             withContext(Dispatchers.IO) {
                 outcome = try {
-                    exportOneInternal(imageInfo, config, prefs)
+                    exportOneInternal(imageInfo, config, prefs, photoTarget)
                 } catch (_: FileNotFoundException) {
                     ExportOutcome.failure(ExportFailure.SourceDecode())
                 } catch (e: OutOfMemoryError) {
@@ -128,6 +139,7 @@ class AndroidExportPipelinePort(
         imageInfo: ImageInfo,
         config: WaterMark,
         prefs: UserPreferences,
+        photoTarget: ExportTarget,
     ): ExportOutcome {
         val fontFamily: FontFamily? = if (config.markMode == WatermarkMode.Text) {
             when (val resolution = fontAccess.resolve(config.fontRef)) {
@@ -200,12 +212,14 @@ class AndroidExportPipelinePort(
         val stamp = reservedStamps.remove(imageInfo.uri) ?: nextNameStamp()
         val displayName = "ewm_$stamp.${outputFormat.fileExtension}"
         try {
-            // JPEG has no alpha: opaque white behind the photo (Q+ and pre-Q). PNG keeps alpha as-is.
+            // JPEG has no alpha: opaque white behind the photo, for every target. PNG keeps alpha as-is.
             if (outputFormat == ImageFormat.JPEG) composed.paintWhiteBehind()
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                persistQPlus(composed, outputFormat, compressLevel, displayName)
-            } else {
-                persistPreQ(composed, outputFormat, compressLevel, displayName)
+            return when {
+                photoTarget == ExportTarget.ShareCache ->
+                    persistShareCache(composed, outputFormat, compressLevel, stamp)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                    persistQPlus(composed, outputFormat, compressLevel, displayName)
+                else -> persistPreQ(composed, outputFormat, compressLevel, displayName)
             }
         } finally {
             // H2: composed export buffer is fully owned by this stack — free after encode/write.
@@ -403,6 +417,69 @@ class AndroidExportPipelinePort(
             } else {
                 runCatching { if (tempFile.exists()) tempFile.delete() }
             }
+        }
+    }
+
+    /**
+     * ADR-0050 share without saving: encode into a reserved file of [shareCache] (app-private, never
+     * scanned) and return its FileProvider URI. Same encoder as the gallery paths, so the output has
+     * no EXIF either. Any failure deletes the file: a part-written output is never handed out.
+     */
+    private suspend fun persistShareCache(
+        encodeBitmap: Bitmap,
+        outputFormat: ImageFormat,
+        compressLevel: Int,
+        stamp: Long,
+    ): ExportOutcome {
+        val file = try {
+            shareCache.newFile(outputFormat.fileExtension, stamp)
+        } catch (e: Exception) {
+            return ExportOutcome.failure(
+                ExportFailure.Io(message = e.message ?: "share cache unavailable"),
+            )
+        }
+        var committed = false
+        try {
+            val byteCount = file.outputStream().use { stream ->
+                val counting = CountingOutputStream(stream)
+                val ok = hooks.compress(
+                    encodeBitmap,
+                    outputFormat.toCompressFormat(),
+                    compressLevel,
+                    counting,
+                )
+                if (!ok) {
+                    return ExportOutcome.failure(
+                        ExportFailure.Encode(message = "Bitmap.compress returned false"),
+                    )
+                }
+                counting.flush()
+                counting.count
+            }
+            if (byteCount <= 0L) {
+                return ExportOutcome.failure(
+                    ExportFailure.Persistence(message = "share output is empty"),
+                )
+            }
+            val uri = shareUriFor(file)
+            committed = true
+            return ExportOutcome.success(
+                ExportedMedia(
+                    ref = uri.toMediaRef(),
+                    width = encodeBitmap.width,
+                    height = encodeBitmap.height,
+                    format = outputFormat,
+                    byteCount = byteCount,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return ExportOutcome.failure(
+                ExportFailure.Io(message = e.message ?: "share cache write failed"),
+            )
+        } finally {
+            if (!committed) runCatching { file.delete() }
         }
     }
 

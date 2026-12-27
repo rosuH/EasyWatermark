@@ -178,6 +178,12 @@ jobs:
         if: env.RUN_PRODUCT == 'true'
         run: ./gradlew :shared:desktopTest --rerun
 
+      # Type-checks the iOS main and test sources without a Mac: Kotlin/Native writes Apple klibs on Linux
+      # x86_64 as long as :shared has no cinterop. Linking and running them stays in the ios job.
+      - name: Compile :shared iOS sources (klib only, no Mac needed)
+        if: env.RUN_PRODUCT == 'true'
+        run: ./gradlew :shared:compileTestKotlinIosSimulatorArm64
+
       # Desktop packaging left the PR gate; this first-party compile step is
       # the remaining PR-time desktop net (peers gate PRs on compile/test, not installers).
       - name: Compile :desktopApp (PR-time desktop net, no packaging)
@@ -223,8 +229,9 @@ jobs:
         run: ./gradlew :app:lintDebug --max-workers=4
 
   # J1 — permanent iOS PR gate (issue 13 §J1 / plan 52).
-  # Ubuntu cannot build Kotlin/Native iOS or the Swift host; this job is the non-local-only compile
-  # net so iOS breakage cannot merge on Linux-only green. XCUITest stays residual (nightly/release).
+  # Ubuntu can only compile the iOS Kotlin; linking Shared.framework, the simulator tests and the Swift
+  # host need this job, so iOS breakage cannot merge on Linux-only green. XCUITest stays residual
+  # (nightly/release). When GitHub has no Mac for it, retry_unacquired_mac.yml starts it again.
   ios:
     name: iOS simulator tests + host build (macos)
     needs: classify

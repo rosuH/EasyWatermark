@@ -86,10 +86,12 @@ import me.rosuh.easywatermark.render.PreviewWorkingSetBudget
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
 import me.rosuh.easywatermark.render.neighborIndices
 import me.rosuh.easywatermark.session.AppIntent
+import me.rosuh.easywatermark.session.ExportTarget
 import me.rosuh.easywatermark.session.IosAppServices
 import me.rosuh.easywatermark.session.IosAssetIdentityRegistry
 import me.rosuh.easywatermark.session.IosPhotoLibraryAccess
 import me.rosuh.easywatermark.session.IosPickGenerationGate
+import me.rosuh.easywatermark.session.IosShareExportRouting
 import me.rosuh.easywatermark.session.IosSourceStager
 import me.rosuh.easywatermark.session.defaultIosAppServices
 import me.rosuh.easywatermark.shared.generated.resources.Res
@@ -155,7 +157,12 @@ class IosProductRootHost(
     private val onPickPhoto: () -> Unit,
     private val onPickIcon: () -> Unit,
     private val onPickFontFolder: () -> Unit = {},
-    private val onShare: (filePath: String) -> Unit,
+    /**
+     * Share edge for Swift: one `UIActivityViewController` with every file in [filePaths]; Swift
+     * calls `onComplete` once the sheet is done (completed, cancelled or failed) or could not show.
+     * ADR-0050: share-only files are deleted then.
+     */
+    private val onShare: (filePaths: List<String>, onComplete: () -> Unit) -> Unit,
     /**
      * D4: Photos persistence edge for Swift.
      * Signature: `(filePath, checkAccess) { success, message -> … }` — must call the completion
@@ -173,6 +180,12 @@ class IosProductRootHost(
 ) {
     private val photosSaveEdge: IosPhotosSaveEdge =
         IosPhotosSaveEdge { path, checkAccess, onComplete -> onSaveToPhotos(path, checkAccess, onComplete) }
+    /** ADR-0050: export target routing, the share sheet's files and their removal. */
+    private val shareWithoutSaving = IosShareWithoutSaving(
+        files = IosShareExportRouting.files,
+        setTarget = { IosShareExportRouting.target = it },
+        present = { paths, onComplete -> onShare(paths, onComplete) },
+    )
     private val templateRepo by lazy {
         TemplateRepository(
             buildTemplateDatabase().templateDao(),
@@ -1091,6 +1104,13 @@ class IosProductRootHost(
                 val exportItems = services.session.launchScreenUiStateFlow.value.selectedImageList
                 // Retry and Export run the same: the Session keeps the outputs that are still right.
                 scope.launch {
+                    // Export and Share sit side by side: a second tap must not turn a running run to the other target.
+                    if (isSaving) return@launch
+                    // ADR-0050: back to the gallery target; after a share run the batch renders
+                    // again (Save to gallery), so the share-only results do not stand in for it.
+                    shareWithoutSaving.beginRun(ExportTarget.Gallery, exportItems) {
+                        services.session.resetJobStatus()
+                    }
                     isSaving = true
                     sheetExportFinished = false
                     sheetExportCancelRequested = false
@@ -1141,6 +1161,13 @@ class IosProductRootHost(
                     }
                 }
             }
+            val runIosShareBatch: () -> Unit = {
+                scope.launch { runShareWithoutSaving(exportingLabel, exportErrorGeneric) }
+            }
+            // The result's Share after its files went: render again and share what rendered.
+            val reshareIosBatch: () -> Unit = {
+                scope.launch { runShareWithoutSaving(exportingLabel, exportErrorGeneric, requested = true) }
+            }
             val exportBinding = me.rosuh.easywatermark.ui.export.EditorExportBinding(
                 open = showSaveSheet,
                 running = isSaving,
@@ -1174,9 +1201,11 @@ class IosProductRootHost(
                         .coerceAtLeast(exportJob.successCount + exportJob.failureCount),
                     totalCount = exportJob.totalCount.takeIf { it > 0 } ?: images.size,
                 )
-                val sharePath = sessionImages.asReversed().firstNotNullOfOrNull { info ->
-                    if (info.jobState is JobState.Success) (info.result?.data as? MediaRef)?.value else null
+                val hasRendered = sessionImages.any { info ->
+                    info.jobState is JobState.Success && (info.result?.data as? MediaRef)?.value != null
                 }
+                // ADR-0050: the last run was share without saving (its outputs are for sharing only).
+                val shareRun = shareWithoutSaving.shareRun
                 val persistedResult = sheetPhotosResult
                 val persistedPaths = persistedResult?.persistedPaths
                 me.rosuh.easywatermark.ui.export.EditorExportPanel(
@@ -1187,7 +1216,7 @@ class IosProductRootHost(
                         // reached Photos is done; one Photos refused failed (the permission reason
                         // only when the edge said access was not granted, else the storage one);
                         // after a cancel the rest has no mark.
-                        if (raw is JobState.Success && finished && (persistedPaths != null || sheetExportCancelRequested)) {
+                        if (!shareRun && raw is JobState.Success && finished && (persistedPaths != null || sheetExportCancelRequested)) {
                             val outPath = (raw.result.data as? MediaRef)?.value ?: (info.result?.data as? MediaRef)?.value
                             when {
                                 outPath != null && persistedPaths?.contains(outPath) == true -> raw
@@ -1225,10 +1254,18 @@ class IosProductRootHost(
                         sheetExportCancelRequested = true
                         services.session.cancelExport()
                     },
-                    onRetryFailed = { runIosExportBatch(true) },
+                    onRetryFailed = { if (shareRun) runIosShareBatch() else runIosExportBatch(true) },
+                    // Every exported file of the batch in one sheet. A share run whose files went
+                    // with an earlier sheet renders them again, then opens the sheet with what rendered.
                     share = me.rosuh.easywatermark.ui.export.EditorExportAction(
-                        recovery.canShare && sharePath != null && !sheetExportCancelRequested,
-                    ) { sharePath?.let(onShare) },
+                        recovery.canShare && hasRendered && (shareRun || !sheetExportCancelRequested),
+                    ) {
+                        if (shareRun && !shareWithoutSaving.outputsPresent(sessionImages)) {
+                            reshareIosBatch()
+                        } else {
+                            shareWithoutSaving.share(sessionImages)
+                        }
+                    },
                     startEnabled = !isBusy && !progressiveImport.importInProgress,
                     // The Session drops its job when the batch changes, but the Photos result is kept
                     // here: without that job it no longer applies. The fixture's "preview" row has none.
@@ -1237,6 +1274,11 @@ class IosProductRootHost(
                             me.rosuh.easywatermark.ui.export.editorExportResultApplies(exportRun, waterMark, sessionImages)
                         ),
                     hasMark = waterMark.hasExportableMark(),
+                    shareWithoutSaving = me.rosuh.easywatermark.ui.export.EditorExportAction(true, runIosShareBatch),
+                    shareOnly = shareRun,
+                    saveCopy = me.rosuh.easywatermark.ui.export.EditorExportAction(finished && !exporting && hasRendered) {
+                        runIosExportBatch(false)
+                    },
                 )
             }
 
@@ -2959,6 +3001,54 @@ class IosProductRootHost(
     private suspend fun reexportCurrent() {
         renderPreviewForCurrentSelection(gen = previewGen)
     }
+
+    /**
+     * ADR-0050 share without saving: render the batch through the Session's export into the share
+     * folder ([IosShareExportRouting]), never Photos, and open one activity sheet with every file
+     * when all rendered (a cancel or a failure stays on the export). Also the retry of a share run:
+     * the Session redoes the failed and never-done photos only. [requested]: the result's Share
+     * started it, so the sheet opens with what rendered even after a part result.
+     */
+    internal suspend fun runShareWithoutSaving(
+        exportingLabel: String,
+        errorLabel: String,
+        requested: Boolean = false,
+    ) {
+        if (disposed || isSaving || progressiveImport.importInProgress) return
+        val images = services.session.launchScreenUiStateFlow.value.selectedImageList
+        if (images.isEmpty()) return
+        shareWithoutSaving.beginRun(ExportTarget.ShareCache, images) {
+            services.session.resetJobStatus()
+        }
+        isSaving = true
+        sheetExportFinished = false
+        sheetExportCancelRequested = false
+        sheetPhotosResult = null
+        statusLine = exportingLabel
+        try {
+            // Started on this thread, as an export is: the Session has the run to cancel before the next tap.
+            services.exportAndAwait(images)
+            sheetExportFinished = true
+            isSaving = false
+            statusLine = ""
+            ensureEditorPreviewAfterExport()
+            shareWithoutSaving.finishShareRun(
+                images = images,
+                state = services.session.exportJobState.value,
+                cancelled = sheetExportCancelRequested,
+                requested = requested,
+            )
+        } catch (_: Throwable) {
+            // I0: never surface raw Throwable.message in product chrome.
+            statusLine = errorLabel
+            isSaving = false
+            sheetExportFinished = true
+            ensureEditorPreviewAfterExport()
+        }
+    }
+
+    /** The share run's target state, for tests. */
+    internal fun shareRunForTests(): Boolean = shareWithoutSaving.shareRun
 
     /**
      * After export sheet work: if the main canvas lost its watermarked bitmap (joint budget

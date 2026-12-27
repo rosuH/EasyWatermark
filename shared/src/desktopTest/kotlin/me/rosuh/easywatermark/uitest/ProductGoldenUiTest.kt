@@ -23,8 +23,10 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
  * Roborazzi goldens for the main product surfaces, driven through the same in-memory tree as the
  * L1 cases ([L1ProductTree]): light system appearance, motion off, density 1, the window exactly
  * the composed size, a solid fixture photo. Desktop only (uiTest is also compiled for iOS, which
- * has no Roborazzi). Goldens: `shared/src/desktopTest/roborazzi/`, recorded on macOS; fonts are the
- * host's system default, so another OS needs its own goldens.
+ * has no Roborazzi). Goldens: `shared/src/desktopTest/roborazzi/`, recorded on macOS 27; fonts are the
+ * host's system default and their edges differ between macOS major versions, so another
+ * OS needs its own goldens. When re-recording on another major version, change `GOLDEN_MACOS` in
+ * `e2e/verify.py`: the gate compares them only on that version.
  *
  * Record: `:shared:recordRoborazziDesktop`. Compare: `:shared:verifyRoborazziDesktop --rerun`.
  * A golden proves the pixels did not move; the behaviour of each surface is asserted in

@@ -372,7 +372,7 @@ class IosPreviewFastPathTest {
         val host = IosProductRootHost(
             onPickPhoto = {},
             onPickIcon = {},
-            onShare = {},
+            onShare = { _, _ -> },
             onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
             services = services,
         )

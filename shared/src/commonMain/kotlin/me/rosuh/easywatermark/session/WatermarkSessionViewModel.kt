@@ -347,7 +347,7 @@ open class WatermarkSessionViewModel(
      * Does not wait for a Default-dispatcher dispatch hop; the job is cancelled immediately so
      * cooperative cancel is observed at the next suspend point in the export loop.
      */
-    fun cancelExport() {
+    open fun cancelExport() {
         exportJob?.cancel()
         exportJob = null
     }
