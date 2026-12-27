@@ -889,8 +889,10 @@ internal fun DesktopProductWindow(
                     title = chooseFolderTitle,
                     current = outputDir,
                 )?.let { picked ->
+                    // The port reads the folder for every photo: a change now would split the batch.
+                    if (session.exportJobState.value.isSaving) return@let
                     // As after a new format: what was exported is in the old folder, so Export returns.
-                    if (picked != outputDir && !session.exportJobState.value.isSaving) session.resetJobStatus()
+                    if (picked != outputDir) session.resetJobStatus()
                     outputDir = picked
                     status = "Export folder: ${picked.path}"
                 }

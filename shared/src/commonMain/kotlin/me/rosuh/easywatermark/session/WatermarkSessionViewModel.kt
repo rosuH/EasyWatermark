@@ -317,19 +317,29 @@ open class WatermarkSessionViewModel(
         val resolved = resolveExportImages(images)
         // Eager isSaving on the caller's frame (UI thread) so the export sheet cannot dismiss
         // and bottom actions cannot unmount under the Retry finger before Default dispatch runs.
-        val priorSuccess = resolved.count { it.jobState is JobState.Success }
+        showExportStarted(resolved)
+        dispatch(AppIntent.RequestExport(resolved))
+    }
+
+    /**
+     * Shows a run as saving before it has a thread: it may first wait for the photos of a cancelled
+     * one, and the hosts lock the export's settings on `isSaving`.
+     */
+    private fun showExportStarted(images: List<ImageInfo>) {
+        // No run would end this progress, or it has nothing to show.
+        if (exportPipeline == null || images.isEmpty()) return
+        val priorSuccess = images.count { it.jobState is JobState.Success }
         setExportJobState(
             ExportJobState(
                 isSaving = true,
                 isFinished = false,
                 completedCount = priorSuccess,
-                totalCount = resolved.size,
+                totalCount = images.size,
                 successCount = priorSuccess,
                 failureCount = 0,
                 processedCount = priorSuccess,
             ),
         )
-        dispatch(AppIntent.RequestExport(resolved))
     }
 
     /**
@@ -486,9 +496,11 @@ open class WatermarkSessionViewModel(
         val pipeline = exportPipeline ?: return null
         val generation = ++exportGeneration
         exportJob?.cancel()
+        // After the new generation, so that a cancelled run cannot end this progress.
+        showExportStarted(images)
         val previousRun = lastExportJob
         // Atomic: a run that is cancelled before it got a thread still waits for the one before it, as
-        // the next run relies on, and still ends the progress that [requestExport] has shown.
+        // the next run relies on, and still ends the progress that [showExportStarted] has shown.
         @OptIn(DelicateCoroutinesApi::class)
         val job = viewModelScope.launch(Dispatchers.Default.limitedParallelism(1), CoroutineStart.ATOMIC) {
             if (images.isEmpty()) {
@@ -578,7 +590,8 @@ open class WatermarkSessionViewModel(
                 // write the same file; clear stuck Ing; re-queue Failure as Ready so retry can re-run
                 // failed items only. Decided here, not when the export was asked for: a photo of a
                 // cancelled run may have succeeded since, with the watermark or placement of that run.
-                // Nothing is published before it: iOS saves the successes it sees to Photos.
+                // Before it only [showExportStarted] is published. iOS saves the successes it sees to
+                // Photos, but none until a photo is Ing or has a new output, which comes after this.
                 val run = ExportRun(config, exportPlacements(images))
                 val output = ExportOutput(prefs.outputFormat, prefs.compressLevel, jobResets)
                 if (_exportRun.value?.let { it != run || exportOutput != output } == true) requeueExported(images)

@@ -73,7 +73,8 @@ internal fun photosPersistFailureCode(outPath: String?, result: PhotosPersistBat
  *   `exportJobState`); only the job states themselves are read.
  * @param alreadyPersistedPaths outputs that Photos has from an earlier run: they are not saved again,
  *   and count only while they are still the output of one of [images].
- * @param onPersisted the paths saved so far, after each save: the record a retry needs even when
+ * @param onPersisted after each save, the outputs Photos has: those of [alreadyPersistedPaths] that
+ *   were still in use at the start, and the ones saved since. The record a retry needs even when
  *   [render] throws.
  */
 internal suspend fun renderAndPersistToPhotos(
@@ -115,7 +116,6 @@ private class PhotosPersistQueue(
     private val fileExists: (String) -> Boolean,
     private val onPersisted: (Set<String>) -> Unit,
 ) {
-    private val persisted = alreadyPersistedPaths.toMutableSet()
     private val failed = mutableSetOf<String>()
     private val failures = mutableListOf<String>()
     private val denied = mutableSetOf<String>()
@@ -126,6 +126,9 @@ private class PhotosPersistQueue(
      * reads asks; it has decided by the time it works on its first photo. Until then none is saved.
      */
     private val earlier = images.mapNotNullTo(mutableSetOf()) { it.renderedPath() }
+
+    /** Without the outputs no photo has any more: a render never gets their paths again. */
+    private val persisted = alreadyPersistedPaths.intersect(earlier).toMutableSet()
     private var decided = false
 
     private fun hasDecided(): Boolean {

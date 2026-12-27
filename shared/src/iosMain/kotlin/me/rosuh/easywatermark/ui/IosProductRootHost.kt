@@ -430,8 +430,9 @@ class IosProductRootHost(
     private var sheetExportCancelRequested by mutableStateOf(false)
     private var sheetPhotosResult by mutableStateOf<PhotosPersistBatchResult?>(null)
     /**
-     * Every output the exports have put into Photos. Kept across a retry, an edit, a cancel and a new
-     * export: a photo that keeps its output is not saved again, one rendered again has a new path.
+     * The outputs that Photos has, as far as a photo may still have them. Kept across a retry, an edit,
+     * a cancel and a new export: a photo that keeps its output is not saved again, one rendered again
+     * has a new path.
      */
     private var exportPersistedPaths: Set<String> = emptySet()
     /** Open-source licenses overlay (Android showOpenSource parity). */

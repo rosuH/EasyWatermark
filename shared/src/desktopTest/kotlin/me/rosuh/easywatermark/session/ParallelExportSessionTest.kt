@@ -84,7 +84,7 @@ class ParallelExportSessionTest {
         ExportOutcome.success(ExportedMedia(MediaRef("/out/$index"), 10 + index, 20 + index, ImageFormat.JPEG, 1L))
 
     private suspend fun sessionOf(
-        port: ExportPipelinePort,
+        port: ExportPipelinePort?,
         count: Int,
         users: UserConfigRepository = UserConfigRepository(createUserConfigDataStore(File(dir, "user-${System.nanoTime()}"))),
     ): Pair<WatermarkSessionViewModel, List<ImageInfo>> {
@@ -257,6 +257,38 @@ class ParallelExportSessionTest {
             collector.cancel()
             assertEquals(6 to 0, session.exportJobState.value.let { it.successCount to it.inFlightCount })
         }
+    }
+
+    /** Desktop locks the folder and the panel on `isSaving`: the run may not have read its preferences yet. */
+    @Test
+    fun exportAndAwait_showsItsProgressInTheCall() = runBlocking {
+        val port = Port(2) { success(it) }
+        val userStore = GatedPreferencesStore()
+        val (session, photos) = sessionOf(port, 2, UserConfigRepository(userStore))
+        session.exportAndAwait(photos)
+        assertTrue(session.exportJobState.value.isFinished)
+
+        userStore.readsOpen.value = false
+        val next = async(start = CoroutineStart.UNDISPATCHED) { session.exportAndAwait(photos) }
+        assertEquals(
+            ExportJobState(isSaving = true, completedCount = 2, totalCount = 2, successCount = 2, processedCount = 2),
+            session.exportJobState.value,
+        )
+        userStore.readsOpen.value = true
+        withTimeout(5_000) { next.await() }
+        assertFalse(session.exportJobState.value.isSaving)
+
+        session.exportAndAwait(emptyList())
+        assertEquals(ExportJobState(), session.exportJobState.value)
+    }
+
+    @Test
+    fun withoutAPipeline_noProgressIsLeftBehind() = runBlocking {
+        val (session, photos) = sessionOf(null, 2)
+        session.requestExport(photos)
+        assertEquals(ExportJobState(), session.exportJobState.value)
+        session.exportAndAwait(photos)
+        assertEquals(ExportJobState(), session.exportJobState.value)
     }
 
     @Test

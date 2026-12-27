@@ -52,6 +52,7 @@ class IosPhotosPersistTest {
         fileExists: (String) -> Boolean = { true },
         shouldStop: () -> Boolean = { false },
         alreadyPersistedPaths: Set<String> = emptySet(),
+        onPersisted: (Set<String>) -> Unit = {},
     ) = renderAndPersistToPhotos(
         images = images,
         photosSave = photosSave,
@@ -59,6 +60,7 @@ class IosPhotosPersistTest {
         shouldStop = shouldStop,
         alreadyPersistedPaths = alreadyPersistedPaths,
         fileExists = fileExists,
+        onPersisted = onPersisted,
         render = {},
     )
 
@@ -305,6 +307,21 @@ class IosPhotosPersistTest {
         )
         assertEquals(0, result.persistedCount)
         assertEquals(1, result.photosFailureMessages.size)
+    }
+
+    /** The host's record must not grow with every export, nor forget an output a photo still has. */
+    @Test
+    fun theRecordOfSavedOutputs_dropsThoseNoPhotoHasAnyMore() = runBlocking {
+        val images = listOf(successItem("/tmp/kept.png"), successItem("/tmp/new.png"))
+        var record = setOf("/tmp/replaced.png", "/tmp/kept.png")
+        val submitted = mutableListOf<String>()
+        val edge = IosPhotosSaveEdge { path, _, complete -> submitted += path; complete(true, null) }
+        persist(images, edge, alreadyPersistedPaths = record, onPersisted = { record = it })
+        assertEquals(setOf("/tmp/kept.png", "/tmp/new.png"), record)
+
+        val retried = persist(images, edge, alreadyPersistedPaths = record, onPersisted = { record = it })
+        assertEquals(listOf("/tmp/new.png"), submitted, "nothing is saved twice")
+        assertEquals(2, retried.persistedCount)
     }
 
     /**

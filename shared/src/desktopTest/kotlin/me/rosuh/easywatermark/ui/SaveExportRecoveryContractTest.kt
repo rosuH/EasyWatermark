@@ -169,7 +169,18 @@ class SaveExportRecoveryContractTest {
         listOf("fun updateOutputFormat(", "fun updateOutputQuality(").forEach { start ->
             assertTrue("resetJobStatus()" in androidViewModel.substringAfter(start).substringBefore("\n    }\n"), "Android $start")
         }
-        assertTrue("if (picked != outputDir && !session.exportJobState.value.isSaving) session.resetJobStatus()" in desktopHost)
+        assertTrue("if (picked != outputDir) session.resetJobStatus()" in desktopHost)
+    }
+
+    /** One batch goes to one folder: a folder that comes back during an export changes nothing. */
+    @Test
+    fun desktopIgnoresAFolderChosenDuringAnExport() {
+        val pick = desktopHost.substringAfter("val pickExportFolder: () -> Unit = {").substringBefore("val runBatchExport:")
+        val guard = pick.indexOf("if (session.exportJobState.value.isSaving) return@let")
+        assertTrue(guard >= 0, "no check for a running export")
+        listOf("session.resetJobStatus()", "outputDir = picked", "status = ").forEach {
+            assertTrue(pick.indexOf(it) > guard, "$it comes after the check")
+        }
     }
 
     /** The job writes to the Session's entries: a host reads its results from those, not from its last composition's. */
