@@ -6,7 +6,7 @@ Runs in a throwaway git repo (copy of the files verify needs, plus a fixed test 
 perf baseline); no real device, build or network. macOS (the export stand-in is encoded with sips).
 usage: python3 -I e2e/test_verify.py [-v]
 """
-import contextlib, fcntl, fnmatch, itertools, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, unittest
+import contextlib, fcntl, fnmatch, itertools, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time, unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -569,7 +569,9 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(manifest(JOURNEYS[:2] + [dict(JOURNEYS[2], exportCheckArgs=["--count", "1"]),
                                                   dict(JOURNEYS[0], id="new")]), ["pick-edit-export", "new"])
         self.assertIn("e2e/journeys.json: entries added or changed: pick-edit-export, new", self.out)
+        self.assertIn('"perf android_export_ms",\n  "perf ios_export_ms"\n', self.out)  # what that entry's "perf" feeds
         self.assertEqual(manifest(JOURNEYS[::-1] + [dict(JOURNEYS[0], id="new")]), ["new"])  # order is no change
+        self.assertNotIn("export_ms", self.out)
         self.assertEqual(manifest(JOURNEYS[:1]), [])
         (self.repo / "e2e/journeys.json").write_text("not json"); self.git("commit", "-qam", "broken")
         self.git("branch", "-f", "master")
@@ -593,6 +595,25 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(self.verify(STUB_GATE_FAIL="1"), 1, self.out)
         c = self.check("gate unit tests"); self.assertEqual(c["tests"]["failures"], 2)
         self.assertIn("AssertionError: '1' is not false : stub gate test", (self.repo / c["log"]).read_text())
+
+    def test_sigterm_ends_the_whole_process_tree_of_a_host_check(self):
+        slow = "import os, subprocess, unittest\nclass S(unittest.TestCase):\n    def test_s(self):\n" \
+               "        p = subprocess.Popen(['sleep', '60'])\n" \
+               "        open(os.environ['STUB_DIR'] + '/pids', 'a').write(f'{os.getpid()} {p.pid} '); p.wait()\n"
+        for name, body in (("lockf", 'shift; "$@"; exit $?'),  # like the real one: a process of its own beside gradlew
+                           ("gradlew", 'sleep 60 & echo "$$ $! " >> "$STUB_DIR/pids"; wait')):
+            (self.stub / "bin" / name).write_text(f"#!/usr/bin/env bash\n{body}\n")
+        for what, path, text in (("gate tests", "e2e/test_slow.py", slow), ("gradle", L1_ONLY, "// x\n")):
+            with self.subTest(what):
+                self.git("clean", "-qfd"); (self.stub / "pids").unlink(missing_ok=True)
+                self.change(path, text=text)
+                p = self.start("--tier", "quick", VERIFY_GRADLE_LOCK=str(self.tmp / "gradle.lock"))
+                pids = lambda: [int(n) for n in (self.stub / "pids").read_text().split()] \
+                    if (self.stub / "pids").exists() else []  # noqa: E731
+                self.until(lambda: len(pids()) == 2)
+                p.send_signal(signal.SIGTERM)
+                self.assertEqual(p.wait(30), 143, p.text()); self.assertNotIn("VERDICT", p.text())
+                self.until(lambda: not any(map(is_alive, pids())), 5)
 
     # --- droidsim (ADR-0049) ---------------------------------------------------------------------------
     def droidsim(self, *entries, pack="1.2.3"):
@@ -984,7 +1005,7 @@ class VerifyTest(unittest.TestCase):
                                   {"id": "ui", "kind": "xcuitest", "platforms": ["ios"], "target": "T/C/m", "covers": []}])
         self.change("build.gradle.kts")
         let_end = self.hold("emulator-5584", "NEW-SIM")
-        p = self.start()
+        p = self.start("--tier", "merge")
         self.until(self.in_both_lanes)  # neither flow can end: the lanes overlap
         for lock in ("android", "ios"):
             self.assertEqual(json.loads((self.locks / f"{lock}.lock").read_text())["pid"], p.pid)
@@ -1377,6 +1398,38 @@ sys.exit(verify.main())
         for args in (["--status"], ["--status", "--tier", "merge"]):
             self.assertEqual(self.verify(*args), 3, self.out)
 
+    def test_a_perf_journeys_file_owes_the_timings_it_feeds(self):
+        exports = ["android_export_ms", "ios_export_ms"]
+        self.change("e2e/flows/pick-edit-export.yaml")
+        self.assertEqual(self.verify(), 0, self.out)
+        self.assertEqual(self.report["selected"]["deferred"], [f"perf {m}" for m in exports])
+        self.assertEqual((self.verify("--status"), self.verify("--status", "--tier", "merge")), (0, 3))
+        self.assertIn(f"but not its device timings: {', '.join(exports)}\n", self.out)
+        self.assertEqual(self.verify("--tier", "merge"), 0, self.out)
+        self.assertEqual(self.ran(), [f"perf {m}" for m in exports])
+        self.assertEqual(self.verify("--status", "--tier", "merge"), 0, self.out)
+
+    def test_an_edit_during_the_selection_is_not_vouched_for(self):
+        # git with an edit right after select() has read the diff.
+        (self.stub / "bin/git").write_text(f"""#!/usr/bin/env bash
+{shutil.which("git")} "$@"; rc=$?
+case "$*" in *"ls-files --others"*) [ -n "$STUB_EDIT" ] && echo "// edit" >> "$STUB_EDIT" ;; esac; exit $rc
+""")
+        (self.stub / "bin/git").chmod(0o755)
+        self.change(L1_ONLY)
+        self.assertEqual(self.verify(STUB_EDIT=L1_ONLY), 0, self.out)
+        self.assertNotEqual(self.report["tree"], self.report["tree_end"])
+        self.assertEqual(self.verify("--status"), 3, self.out)
+        self.assertEqual((self.verify(), self.verify("--status")), (0, 0), self.out)
+        self.assertEqual(self.verify("--tier", "merge", STUB_EDIT=L1_ONLY), 2, self.out)
+        self.assertIn("the tree changed while the checks were selected; run it again\nVERDICT: UNCOVERED\n", self.out)
+        # The timings that are left run for the tree they were selected for, not for the edited one.
+        self.change("build.gradle.kts")
+        self.assertEqual(self.verify(), 0, self.out)
+        self.assertEqual(self.verify("--tier", "merge", STUB_EDIT="build.gradle.kts"), 0, self.out)
+        self.assertEqual(self.ran(), [f"perf {m}" for m in self.TIMINGS])
+        self.assertEqual(self.verify("--status", "--tier", "merge"), 3, self.out)
+
     def test_failed_timings_leave_the_tree_verified_but_owed(self):
         self.change("build.gradle.kts")
         self.assertEqual(self.verify(), 0, self.out)
@@ -1424,6 +1477,7 @@ sys.exit(verify.main())
         self.assertEqual(self.report["base"], "--all")
         self.assertEqual(len(self.report["selected"]["journeys"]), 6)
         self.assertEqual(self.report["selected"]["perf"], sorted(PROFILES))
+        self.assertEqual(self.check("gate unit tests")["status"], "pass")
 
     def test_release_only_journey_waits_for_release_tier(self):
         self.journeys(JOURNEYS + [dict(JOURNEYS[0], id="slow-soak", tier="release")])
@@ -1573,6 +1627,13 @@ class LivePagesTest(unittest.TestCase):
         core = next(j for j in json.loads((REPO / "e2e/journeys.json").read_text()) if j["id"] == verify.CORE)
         self.assertEqual((core["platforms"], core.get("tier", "change")), (["android", "ios"], "change"))
 
+    def test_adjust_runs_the_ios_slider_journey(self):
+        sys.path[:0] = [str(REPO / "e2e"), str(REPO / "e2e/perf")]
+        import verify
+        with mock.patch.object(verify, "changed_paths", lambda base: ("base", [UI + "editor/tools/adjust/X.kt"])):
+            plan = verify.select(mock.Mock(tier="change"), verify.load_edges(), json.loads(verify.JOURNEYS.read_text()))
+        self.assertIn(("preview-gestures-ios", "ios"), [(j["id"], p) for j, p in plan["runs"]])
+
 
 class SelectTest(unittest.TestCase):
     """select() on made-up diffs and a made-up tree: which edges, journeys and checks a change needs (0048-D10)."""
@@ -1593,9 +1654,9 @@ class SelectTest(unittest.TestCase):
             for name, text in files.items():
                 p = self.tmp / d.replace("_", "/") / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
 
-    def plan(self, *paths, journeys=(), tier="change"):
+    def plan(self, *paths, journeys=(), tier="change", platforms=("android", "ios", "desktop")):
         with mock.patch.object(self.v, "changed_paths", lambda base: ("base", sorted(paths))):
-            return self.v.select(mock.Mock(tier=tier, base="master"), self.edges, list(journeys))
+            return self.v.select(mock.Mock(tier=tier, base="master", platforms=platforms), self.edges, list(journeys))
 
     def runs(self, *paths, journeys):
         return [f"{j['id']}@{p}" for j, p in self.plan(*paths, journeys=journeys)["runs"]]
@@ -1666,6 +1727,27 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(self.runs("e2e/flows/short.yaml", "iosApp/iosApp/X.swift", journeys=js + JOURNEYS[1:2]),
                          ["s@android", "s@ios", "pick-to-editor@ios"])
 
+    def test_e2e_file_owes_the_metrics_of_the_perf_journeys_that_use_it(self):
+        self.files(e2e_flows={"perf.yaml": "- runFlow: sub/open.yaml\n", "other.yaml": "- back\n"},
+                   e2e_flows_sub={"open.yaml": "- back\n"})
+        entry = {"flow": "e2e/flows/perf.yaml", "covers": [], "tier": "release", "perf": {"metric": "export_ms"}}
+        js = [dict(entry, id="p", platforms=["android", "ios"]), dict(entry, id="o", platforms=["android"],
+              flow="e2e/flows/other.yaml"), dict(entry, id="x", platforms=["ios"], flow="e2e/x.yaml", perf={"metric": "y"})]
+        both = ["android_export_ms", "ios_export_ms"]
+        for path, want in (("flows/perf.yaml", both), ("flows/sub/open.yaml", both), ("flows/other.yaml", both[:1]),
+                           ("x.yaml", []), ("new_tool.py", both), ("verify_record.py", [])):
+            self.assertEqual(self.plan("e2e/" + path, journeys=js)["deferred"], [f"perf {m}" for m in want], path)
+            merge = self.plan("e2e/" + path, journeys=js, tier="merge")
+            self.assertEqual((merge["perf"], merge["deferred"], merge["runs"]), (want, [], []), path)
+
+    def test_release_tier_runs_the_gate_unit_tests_with_the_desktop_platform_only(self):
+        for platforms, want in ((["android", "ios", "desktop"], True), (["desktop"], True), (["android"], False), (["ios"], False)):
+            self.assertIs(self.plan(tier="release", platforms=platforms)["gate_tests"], want, platforms)
+        run = self.v.Run()
+        with mock.patch.object(self.v.sys, "platform", "linux"):
+            self.v.gate_tests(run)
+        self.assertEqual(run.uncovered, ["gate unit tests: need a macOS host (sips)"])
+
     def test_runner_change_selects_one_journey_for_each_way_to_run_one(self):
         self.files(e2e_flows={"long.yaml": "- back\n- back\n", "short.yaml": "- back\n"})
         flow = {"flow": "e2e/flows/long.yaml", "platforms": ["android", "ios"], "covers": []}
@@ -1733,6 +1815,34 @@ class RunTestsTest(unittest.TestCase):
         self.assertEqual(self.run_tests(test_a="import os\nclass T: pass\n")[0], 1)  # nothing discovered
         rc, out, _ = self.run_tests(test_a=STUB_TESTS.replace("pass", "os._exit(0)", 1))  # exit code 0, but not run
         self.assertEqual(rc, 1); self.assertIn("GATE TESTS: 2 run, 0 failed, 1 skipped, 3 discovered", out)
+
+
+def is_alive(pid):
+    try:
+        os.kill(pid, 0); return True
+    except ProcessLookupError:
+        return False
+
+
+class ShTest(unittest.TestCase):
+    """verify_lib.sh ends the descendants of a command that it gives up on."""
+
+    def test_a_timeout_ends_the_process_tree_even_after_stop_children(self):
+        sys.path[:0] = [str(REPO / "e2e")]
+        import verify_lib
+        for stopped in (False, True):
+            with self.subTest(stopped=stopped), tempfile.NamedTemporaryFile("r") as f, \
+                    mock.patch.object(verify_lib, "_stop", threading.Event()) as stop:
+                # The stop comes once the command runs, as in a lane whose command times out at that moment.
+                timer = threading.Timer(0.5, stop.set) if stopped else threading.Timer(0, lambda: None)
+                timer.start()
+                try:
+                    self.assertEqual(verify_lib.sh(["bash", "-c", f"sleep 60 & echo $! > {f.name}; wait"], os.devnull, 1.5)[0], 127)
+                finally:
+                    timer.join()
+                pid, deadline = int(f.read()), time.time() + 5
+                while is_alive(pid):
+                    self.assertLess(time.time(), deadline, "the command's child is still there"); time.sleep(0.05)
 
 
 def re_edge_ids(text):

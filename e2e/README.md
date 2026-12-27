@@ -29,8 +29,8 @@ Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the
 |---|---|
 | Shared UI page (`PAGES` in `verify.py`) | All in-process tests, the journeys on the page's edges and on those of the pages that import it, and `pick-edit-export` |
 | Other shared UI (theme, icons, kit, editor hosts) | All in-process tests and the journeys on every shared UI edge |
-| A flow, subflow, setup script or fixture | The journeys that use it. No known user: every journey |
-| `journeys.json` | The entries that were added or changed |
+| A flow, subflow, setup script or fixture | The journeys that use it, and the timings of those with `perf`. No known user: every journey |
+| `journeys.json` | The entries that were added or changed, and their timings |
 | `verify.py`, `verify_lib.py`, `run_journey.py` | One journey for each way to run one |
 | `verify_record.py`, `run_tests.py`, `test_*.py`, `perf/` | No journey (`perf/`: all performance metrics) |
 | `values-<language>/strings.xml` | In-process tests only |
@@ -49,7 +49,7 @@ same package, is not.
 | `quick` | In-process tests and droidsim. The rest of the selection is `UNCOVERED` |
 | `change` (default) | Everything the change selects except device timings (cold start, export time). The report names the ones still owed |
 | `merge` | `change` plus those timings. Run it once, before the merge |
-| `release` | Everything on every platform |
+| `release` | Everything on every platform; the gate's own unit tests only when `--platform` includes `desktop` (the default) |
 
 If a `PASS` run already covers the tree, `merge` runs only the owed timings and names that run in its report. If
 nothing is owed, it ends at once. A failed timing leaves the tree verified for `--status`; `--status --tier merge`

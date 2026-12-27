@@ -23,8 +23,9 @@ Tiers:
            export) are deferred: the report names them, and they do not change the verdict.
   merge    change + those timings; run it once, before the merge. On a tree that a PASS run covers (see Records) it
            runs only the timings that are still owed, or ends at once with PASS when there are none; --rerun runs all.
+           A changed e2e/ file that a "perf" entry uses owes the metrics of that entry.
   release  (= --all) every check on every platform, including journeys marked "tier": "release"; droidsim
-           entries run on droidsim and on the emulator.
+           entries run on droidsim and on the emulator. With desktop in --platform also the gate's own unit tests.
 --rerun forces the selected Gradle test tasks to execute (default: up-to-date / from-cache is accepted
 and reported as such per task, with the test counts from build/test-results; a cached test task that left
 no JUnit XML is executed again, since its XML is the coverage evidence).
@@ -185,8 +186,9 @@ PAGES = {
     "export": (["export/*"], ["editor-to-save-export-sheet", "export-save-success", "export-system-share",
                               "export-failure-recovery", "export-format-jpeg-png", "export-cancel",
                               "editor-style-then-export"]),
-    # No edge of its own: this one's in-process test drags the Size and Opacity sliders and then exports.
-    "adjust": (["editor/tools/adjust/*"], ["editor-style-then-export"]),
+    # No edge of its own. The first one's in-process test drags the Size and Opacity sliders and then exports; the iOS
+    # journey of the second one moves the Size slider too.
+    "adjust": (["editor/tools/adjust/*"], ["editor-style-then-export", "editor-preview-gestures"]),
     "color": (["editor/tools/color/*"], ["editor-to-custom-color-sheet", "editor-style-then-export"]),
     "content": (["editor/tools/content/*"], ["editor-to-template-sheet", "editor-to-text-edit-sheet",
                                              "editor-style-then-export"]),
@@ -356,7 +358,9 @@ def runner_sample(journeys):
 
 
 def journey_users(path, journeys, base):
-    """(the (journey, platform) pairs a changed e2e/ file selects, or None: every journey; why, for the report)."""
+    """(the (journey id, platform) pairs a changed e2e/ file selects; why, for the report)."""
+    def pairs(js):
+        return {(j["id"], p) for j in js for p in j["platforms"]}
     if any(fnmatch.fnmatch(path, g) for g in NO_JOURNEY):
         return set(), "no journey"
     if path in RUNNER:
@@ -366,18 +370,26 @@ def journey_users(path, journeys, base):
         try:
             old = {j["id"]: j for j in json.loads(sh(["git", "show", f"{base}:{path}"])[1])}
         except (ValueError, TypeError, KeyError):
-            return None, "every journey (no readable version in the merge base)"
+            return pairs(journeys), "every journey (no readable version in the merge base)"
         js, why = [j for j in journeys if old.get(j["id"]) != j], "entries added or changed"
     else:
         js, why = [j for j in journeys if path in journey_files(j)], "journeys that use it"
         if not js:
-            return None, "every journey (no known user)"
-    return {(j["id"], p) for j in js for p in j["platforms"]}, f"{why}: {', '.join(j['id'] for j in js) or 'none'}"
+            return pairs(journeys), "every journey (no known user)"
+    return pairs(js), f"{why}: {', '.join(j['id'] for j in js) or 'none'}"
 
 
-def classify(paths, journeys=()):
+def fed_metrics(pairs, journeys):
+    """The metrics whose samples come from these (journey id, platform) pairs: the entry has "perf"."""
+    fed = {((j.get("perf") or {}).get("metric"), p) for j in journeys for p in j["platforms"] if (j["id"], p) in pairs}
+    return {m for m, d in perf.METRICS.items() if "journey_metric" in d and (d["journey_metric"], d["platform"]) in fed}
+
+
+def classify(paths, journeys=(), base=None):
+    """What the changed paths need. The journeys, and the metrics they feed, only with the manifest and the merge base."""
     need = {"gradle": set(), "platforms": set(), "owners": set(), "all_j": False, "skipped": {}, "entries": set(),
-            "tags": set(), "perf": set(), "credit": {}, "e2e": [], "pages": set(), "translated": 0}
+            "tags": set(), "perf": set(), "credit": {}, "gate": False, "pairs": set(), "notes": [],
+            "pages": set(), "translated": 0}
     for p in paths:
         g, eff = next((g, e) for g, e in RULES if fnmatch.fnmatch(p, g))
         if TRANSLATION.fullmatch(p):
@@ -393,7 +405,10 @@ def classify(paths, journeys=()):
                 continue
         need["gradle"].update(eff.get("gradle", [])); need["platforms"].update(eff.get("platforms", []))
         need["all_j"] |= eff.get("journeys") == "all"
-        need["e2e"] += [p] * ("gate" in eff)
+        if "gate" in eff:
+            need["gate"] = True
+            users, why = journey_users(p, journeys, base) if journeys else (set(), "no journey")
+            need["pairs"] |= users; need["perf"] |= fed_metrics(users, journeys); need["notes"].append(f"{p}: {why}")
         if page_of(p):
             need["pages"].add(page_of(p))
         else:
@@ -408,7 +423,7 @@ def classify(paths, journeys=()):
 
 def needs_nothing(paths):
     n = classify(paths)
-    return not (n["gradle"] or n["platforms"] or n["skipped"] or n["tags"] or n["perf"] or n["e2e"])
+    return not (n["gradle"] or n["platforms"] or n["skipped"] or n["tags"] or n["perf"] or n["gate"])
 
 
 def select(args, edges, journeys):
@@ -418,27 +433,24 @@ def select(args, edges, journeys):
     if args.tier == "release":
         need = {"gradle": set(GRADLE), "platforms": set(PLATFORMS), "all_j": True, "tags": set(),
                 "perf": sorted(perf.METRICS)}
+        plan["gate_tests"] = "desktop" in args.platforms  # host checks: not in the nightly jobs, one device platform each
         plan["edges"] = {e["id"]: e["owners"] for e in edges}
     else:
         got = changed_paths(args.base)
         if got is None:
             return None
         plan["merge_base"], plan["paths"] = got
-        need = classify(plan["paths"], journeys)
+        need = classify(plan["paths"], journeys, plan["merge_base"])
+        pairs = need["pairs"]
         plan["uncovered"] = [f"{g} ({n} changed): {dict(RULES)[g]['uncovered']}" for g, n in need["skipped"].items()]
-        plan["gate_tests"] = bool(need["e2e"])
+        plan["gate_tests"] = need["gate"]
         for page in sorted(need["pages"]):
             users = page_users(page)
             ids = [e["id"] for e in edges if any(e["id"] in PAGES[u][1] for u in users)]
             page_edges.update(ids); pairs.update((CORE, p) for p in PLATFORMS)
             plan["notes"].append(f"shared UI page {page}" + (f" (imported by {', '.join(users[1:])})" if users[1:] else "")
                                  + f": edges {', '.join(ids)}, and journey {CORE}")
-        for path in need["e2e"]:
-            users, why = journey_users(path, journeys, plan["merge_base"])
-            plan["notes"].append(f"{path}: {why}")
-            if users is None:
-                need["all_j"] = True; need["platforms"].update(PLATFORMS)
-            pairs |= users or set()
+        plan["notes"] += need["notes"]
         if need["translated"]:
             plan["notes"].append(f"translated strings, {need['translated']} changed: in-process checks only")
         hit = {e["id"]: sorted((need["owners"] | ({"shared/ui"} if e["id"] in page_edges else set())) & set(e["owners"]))
@@ -473,9 +485,9 @@ def device_timings(metrics):
     return [m for m in metrics if perf.METRICS[m]["needs"] == "device"]
 
 
-def reuse(plan):
-    """--tier merge on a tree that earlier runs cover: only the device timings they still owe are left in the plan."""
-    runs = list(rec.covering_runs(rec.git_tree(), plan["merge_base"], needs_nothing))
+def reuse(plan, tree):
+    """--tier merge on a tree (its stamp) that earlier runs cover: only the device timings they owe stay in the plan."""
+    runs = list(rec.covering_runs(tree, plan["merge_base"], needs_nothing))
     if runs:
         owed = rec.owed_timings(device_timings(plan["perf"]), runs)
         plan.update(gate_tests=False, gradle=[], edges={}, runs=[], uncovered=[], perf=owed, reused=runs[0][0], notes=[
@@ -1034,6 +1046,7 @@ def main():
         return status(args)
     for k in ("MAESTRO_CLI_NO_ANALYTICS", "MAESTRO_DISABLE_UPDATE_CHECK", "MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED"):
         os.environ[k] = "1"
+    tree = rec.git_tree()  # before anything is read from it: the run vouches for this stamp only
     edges, journeys = load_edges(), json.loads(JOURNEYS.read_text())
     if args.perf_record:
         wanted = args.metrics.split(",") if args.metrics else sorted(perf.METRICS)
@@ -1051,7 +1064,7 @@ def main():
     plan["notes"] += [f"journeys.json: {j['id']} covers unknown edge {c}"
                       for j in journeys for c in j["covers"] if c not in ids]
     if args.tier == "merge" and not args.rerun:
-        reuse(plan)
+        reuse(plan, tree)
     if DRY:
         print(json.dumps({k: plan[k] for k in ("tier", "gate_tests", "gradle", "edges", "perf", "deferred", "uncovered",
                                                "notes")}, indent=1))
@@ -1059,10 +1072,13 @@ def main():
               "\nDRY RUN: nothing executed, no verdict")
         return 0
     if plan.get("reused") and not plan["perf"]:
+        if rec.git_tree() != tree:
+            print("the tree changed while the checks were selected; run it again\nVERDICT: UNCOVERED")
+            return 2
         print("\n".join(plan["notes"]) + "\nVERDICT: PASS")
         return 0
     global LOGS
-    started, tree = time.time(), rec.git_tree()
+    started = time.time()
     run_dir = rec.new_run_dir(rec.head_short(), rec.is_dirty())
     LOGS = run_dir / "logs"
     run, cleanups, pdata = Run(), [], perf.load()
@@ -1175,7 +1191,8 @@ def status(args):
         print("VERIFIED: " + ("no changes vs " if not paths else "docs/assets-only diff vs ") + args.base +
               ": nothing to verify")
         return 0
-    timings = device_timings(sorted(classify(paths)["perf"])) if args.tier == "merge" else ()
+    timings = device_timings(sorted(classify(paths, json.loads(JOURNEYS.read_text()), mb)["perf"])) \
+        if args.tier == "merge" else ()  # as in select()
     code, lines = rec.status(rec.git_tree(), mb, needs_nothing, timings)
     print("\n".join(lines))
     return code

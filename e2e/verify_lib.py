@@ -38,9 +38,15 @@ def stop_children():
     _stop.set()
     with _children_lock:  # none starts between the flag and this look
         pids = [p.pid for p, cleanup in list(_children.items()) if not cleanup and p.poll() is None]
-    for pid in (d for p in pids for d in process_tree(p)):
+    for pid in pids:
+        kill_tree(pid)
+
+
+def kill_tree(pid):
+    """SIGKILL a child of this process and its descendants. Only in a cleanup: else stop_children() can refuse the `ps`."""
+    for p in process_tree(pid):
         try:
-            os.kill(pid, signal.SIGKILL)
+            os.kill(p, signal.SIGKILL)
         except OSError:
             pass
 
@@ -59,7 +65,11 @@ def sh(cmd, log=None, timeout=None, env=None):
             try:
                 out = p.communicate(timeout=timeout)[0]
             except BaseException:  # a timeout, or a signal in the main thread
-                p.kill(); p.wait(); raise
+                try:
+                    unwind([lambda: kill_tree(p.pid)])  # not only p: `lockf gradlew` and run_tests.py are not the worker
+                finally:
+                    p.kill(); p.wait()
+                raise
             finally:
                 _children.pop(p, None)
             if stopping():
