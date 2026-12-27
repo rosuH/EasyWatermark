@@ -1,6 +1,6 @@
 # ADR-0053: vphone is the gate's standard iOS device; the simulator is its fallback
 
-**Status:** Proposed
+**Status:** Accepted (owner 2026-12-27; proposed 2026-12-26)
 **Date:** 2026-12-26
 **Owner direction:** “作为我们 e2e 验证的标准容器环境” (vphone-cli and droidsim), then “写 ADR 并接入”
 **Amends:** ADR-0048 (D3 layer L2, D5 devices, D9 device locks, D10 selection, D12 lanes)
