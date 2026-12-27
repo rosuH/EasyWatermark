@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkMode
@@ -43,7 +44,7 @@ class WatermarkExportReleaseTest {
         "one decal" to (mark.copy(tileMode = WatermarkTileMode.CLAMP) to 1),
         "scaled sticker" to (mark.copy(textSize = size(.5f)) to 2),
         "cropped cell" to (mark.copy(textSize = size(.5f), hGap = 150) to 3),
-        "stitched tile, in one pass and in two" to (mark.copy(textSize = size(1f / 14)) to 4),
+        "stitched tile, in one pass and in two" to (mark.copy(textSize = size(1f / 14)) to 7),
         "wide gaps" to (mark.copy(textSize = size(13f / 14), hGap = 300, vGap = 300) to 2),
         "cell above the size limit" to (mark.copy(textSize = size(60f / 14)) to 2),
     )
@@ -134,6 +135,47 @@ class WatermarkExportReleaseTest {
             }
         }
         assertFalse(sticker.isReleased())
+    }
+
+    /** A sticker many times larger than it is drawn is reduced in steps, and each is freed by the next. */
+    @Test
+    fun aStickerReducedInSteps_keepsTwoOfThemAtMost() {
+        val sizes = mutableListOf<IntSize>()
+        drawnBitmapForTests = { next ->
+            // [next] is not drawn yet, so the one it is made from is still needed.
+            val alive = made.filterNot { it.isReleased() }
+            assertTrue(alive.size <= 1 && alive.all { it === made.last() }, "${alive.size} kept for ${next.width}x${next.height}")
+            made += next
+            sizes += IntSize(next.width, next.height)
+        }
+        val cell = CommonWatermarkPipeline.composeIconCellRaster(1600, mark.copy(textSize = size(1f / 14)), sticker)
+        assertEquals(listOf(300, 150, 84, 42), sizes.dropLast(1).map { it.width })
+        assertEquals(listOf(cell.bitmap), made.filterNot { it.isReleased() })
+        assertFalse(sticker.isReleased())
+    }
+
+    @Test
+    fun theStepsOfAReduction_skipNoPixelAndStaySmall() {
+        val limit = 4L * WatermarkCellComposer.MAX_CELL_RASTER_EDGE_PX * WatermarkCellComposer.MAX_CELL_RASTER_EDGE_PX
+        for (from in listOf(IntSize(4096, 4096), IntSize(4001, 2999), IntSize(1000, 1000), IntSize(4096, 7), IntSize(3, 900))) {
+            for (percent in 1..100) {
+                val to = IntSize((from.width * percent / 100).coerceAtLeast(1), (from.height * percent / 100).coerceAtLeast(1))
+                var at = from
+                var steps = 0
+                while (at != to) {
+                    val next = WatermarkCellComposer.iconScaleStep(at, to)
+                    val case = "$from to $to: $at to $next"
+                    assertTrue(at.width <= 2 * next.width && at.height <= 2 * next.height, case)
+                    assertTrue(next.width in to.width..at.width && next.height in to.height..at.height, case)
+                    val bytes = 4L * next.width * next.height
+                    // Half of an odd edge is rounded up.
+                    assertTrue(next == to || bytes <= limit || bytes <= (at.width + 1L) * (at.height + 1L), "$case: $bytes bytes")
+                    at = next
+                    assertTrue(++steps < 20, "$case: no end")
+                }
+            }
+        }
+        assertEquals(IntSize(512, 300), WatermarkCellComposer.iconScaleStep(IntSize(100, 100), IntSize(512, 300)), "enlarged at once")
     }
 
     @Test

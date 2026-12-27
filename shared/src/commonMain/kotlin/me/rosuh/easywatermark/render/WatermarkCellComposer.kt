@@ -525,21 +525,50 @@ object WatermarkCellComposer {
         }
     }
 
-    /** Filtered, because a sticker is almost never drawn at its own size ([WatermarkGeometry.iconScale]). */
+    /**
+     * Filtered, because a sticker is almost never drawn at its own size ([WatermarkGeometry.iconScale]).
+     * In steps ([iconScaleStep]), of which only the last two are in memory at a time.
+     */
     private fun scaleIcon(icon: ImageBitmap, targetWidth: Int, targetHeight: Int): ImageBitmap {
-        if (targetWidth == icon.width && targetHeight == icon.height) return icon
-        val tmp = drawnBitmap(targetWidth, targetHeight) {
-            drawImage(
-                image = icon,
-                srcOffset = IntOffset.Zero,
-                srcSize = IntSize(icon.width, icon.height),
-                dstOffset = IntOffset.Zero,
-                dstSize = IntSize(targetWidth, targetHeight),
-                filterQuality = FilterQuality.Medium,
-            )
+        val target = IntSize(targetWidth, targetHeight)
+        var scaled = icon
+        while (scaled.width != targetWidth || scaled.height != targetHeight) {
+            val from = scaled
+            val size = iconScaleStep(IntSize(from.width, from.height), target)
+            scaled = try {
+                drawnBitmap(size.width, size.height) {
+                    drawImage(
+                        image = from,
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(from.width, from.height),
+                        dstOffset = IntOffset.Zero,
+                        dstSize = size,
+                        filterQuality = FilterQuality.Medium,
+                    )
+                }
+            } finally {
+                // The first one is the caller's icon.
+                if (from !== icon) from.releasePixels()
+            }
+            scaled.freezePixels()
         }
-        tmp.freezePixels()
-        return tmp
+        return scaled
+    }
+
+    /**
+     * The next size on the way of a sticker [from] its size [to] the drawn one, never less than half:
+     * Android filters between neighbouring pixels only, so a larger step passes over some, and thin
+     * lines are gone. The uneven step comes before the last halving, while a line still has more pixels,
+     * unless that needs more than a cell may have. So a step takes at most 16 MiB or a quarter of its source.
+     */
+    internal fun iconScaleStep(from: IntSize, to: IntSize): IntSize {
+        val twiceFits = 4L * to.width * to.height <= MAX_CELL_RASTER_EDGE_PX.toLong() * MAX_CELL_RASTER_EDGE_PX
+        fun next(from: Int, to: Int) = when {
+            from <= 2 * to -> to
+            from <= 4 * to && twiceFits -> 2 * to
+            else -> (from + 1) / 2
+        }
+        return IntSize(next(from.width, to.width), next(from.height, to.height))
     }
 
     /**

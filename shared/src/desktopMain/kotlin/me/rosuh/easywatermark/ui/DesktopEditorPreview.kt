@@ -510,5 +510,4 @@ fun desktopPreviewChrome(layers: DesktopPreviewLayers?, selected: MediaRef?): Ov
         photoWidth = layers?.photo?.width,
         cellReadyForWidth = layers?.overlay?.builtForWidth,
         hasThumb = !selected?.value.isNullOrBlank(),
-        // The mode the overlay was made for: right after a switch the config is already in the other one.
     )
