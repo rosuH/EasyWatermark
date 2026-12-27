@@ -428,7 +428,8 @@ PROSE_DATA_FILES = {
 # GitHub Release body text; a new one lands with every release.
 RELEASE_NOTES_RX = re.compile(r"^docs/release/\d+\.\d+\.\d+-release-notes\.md$")
 # Prose the owner wrote after the 2026-12 audit. The owner chose to keep ADRs 0041-0047
-# (2026-12-07); the verify-gate docs and skill arrived with master and are kept the same way.
+# (2026-12-07) and ADR-0050 (share without saving, 2026-12-26); the verify-gate docs and skill
+# arrived with master and are kept the same way.
 # Their citations of deleted ADRs are left as written (docs-links-resolve skips them).
 OWNER_KEPT_PROSE = {
     "docs/adr/0041-reusable-sticker-asset-library.md",
@@ -440,6 +441,7 @@ OWNER_KEPT_PROSE = {
     "docs/adr/0047-macos-traffic-lights-on-toolbar-line.md",
     "docs/adr/0048-verify-gate-replaces-testmap-confirm.md",
     "docs/adr/0049-droidsim-fast-android-device.md",
+    "docs/adr/0050-share-without-saving.md",
     "docs/agents/e2e-redesign-proposal.md",
     "docs/testmap/coverage-audit.md",
 }
