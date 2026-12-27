@@ -63,6 +63,7 @@ import me.rosuh.easywatermark.render.MarkSpots
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
 import me.rosuh.easywatermark.render.heldMarkCenter
 import me.rosuh.easywatermark.render.repeatOffsetFor
+import me.rosuh.easywatermark.render.STORED_PLACE_MARGIN_PX
 import me.rosuh.easywatermark.render.shownSingleOffset
 import me.rosuh.easywatermark.render.singleStart
 import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
@@ -466,11 +467,11 @@ private data class PreviewDraft(
     }
 }
 
-/** Of a drop at [offset]: where the mark shows, which is what gets committed. */
-private fun RasteredWatermarkCell.shownSingleOffset(photo: IntSize, offset: Offset): Offset {
+/** Of a drop at [offset]: where the mark shows clearly, which is what gets committed. */
+internal fun RasteredWatermarkCell.shownSingleOffset(photo: IntSize, offset: Offset): Offset {
     val width = photo.width.toFloat()
     val height = photo.height.toFloat()
-    return shownSingleOffset(width, height, offset, singleStart(width, height, offset))
+    return shownSingleOffset(width, height, offset, singleStart(width, height, offset, STORED_PLACE_MARGIN_PX))
 }
 
 /** The cell rastered for a draft's [config], with the stitched tile if one was built with it. */

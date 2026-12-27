@@ -52,6 +52,9 @@ class MarkSpots internal constructor(
     /** All visible pixels of [cell], the raster these spots belong to. Read once, when first needed. */
     internal fun inkOf(cell: ImageBitmap): MarkInk = ink ?: MarkInk.of(cell).also { ink = it }
 
+    /** Whether [inkOf] is read already. */
+    internal val hasInk: Boolean get() = ink != null
+
     /** Whether the photo has one of them with all that belongs to it, when the cell's centre is at [center]. */
     internal fun anyWhollyInside(photoWidth: Float, photoHeight: Float, center: Offset): Boolean {
         for (i in 0 until at.size / 2) {

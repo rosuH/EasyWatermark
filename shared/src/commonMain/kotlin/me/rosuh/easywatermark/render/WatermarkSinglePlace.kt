@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.render
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -19,6 +20,7 @@ import kotlin.math.min
  *
  * @param cell the raster, drawn [drawWidth] × [drawHeight] in the middle of the cell.
  * @param spots of [cell]; null: nothing is known of the mark, and it stays at the offset.
+ * @param margin the mark comes in unless it shows at least this far from the edges of the photo.
  */
 internal fun singleStart(
     photoWidth: Float,
@@ -31,38 +33,37 @@ internal fun singleStart(
     offsetX: Float,
     offsetY: Float,
     spots: MarkSpots?,
+    margin: Float = 0f,
 ): Offset {
     val start = Offset(offsetX * photoWidth, offsetY * photoHeight)
     if (spots == null || !start.x.isFinite() || !start.y.isFinite()) return start
     val middle = Offset(cellWidth / 2f, cellHeight / 2f)
-    if (spots.anyWhollyInside(photoWidth, photoHeight, start + middle)) return start
+    val inMargin = start + middle - Offset(margin, margin)
+    if (spots.anyWhollyInside(photoWidth - 2 * margin, photoHeight - 2 * margin, inMargin)) return start
     val ink = spots.inkOf(cell)
     if (ink.isEmpty) return start
 
     val scaleX = drawWidth / cell.width.toFloat()
     val scaleY = drawHeight / cell.height.toFloat()
-    val padX = (cellWidth - drawWidth) / 2f
-    val padY = (cellHeight - drawHeight) / 2f
-    fun shows(at: Offset): Boolean {
-        val x = at.x + padX
-        val y = at.y + padY
-        return ink.anyIn(
-            firstPixelIn(-x / scaleX), firstPixelIn(-y / scaleY),
-            firstPixelOut((photoWidth - x) / scaleX), firstPixelOut((photoHeight - y) / scaleY),
-        )
-    }
-    if (shows(start)) return start
+    val pad = Offset((cellWidth - drawWidth) / 2f, (cellHeight - drawHeight) / 2f)
+    fun shows(at: Offset, margin: Float) =
+        ink.showsIn(cell, at + pad, scaleX, scaleY, photoWidth, photoHeight, margin)
+    if (shows(start, margin)) return start
 
     // Rounding must not make an exact fit too large.
     val fitsX = (ink.right - ink.left) * scaleX <= photoWidth + .01f
     val fitsY = (ink.bottom - ink.top) * scaleY <= photoHeight + .01f
     val near = Offset(
-        if (fitsX) wholeInside(photoWidth, start.x, padX + ink.left * scaleX, padX + ink.right * scaleX) else start.x,
-        if (fitsY) wholeInside(photoHeight, start.y, padY + ink.top * scaleY, padY + ink.bottom * scaleY) else start.y,
+        if (fitsX) wholeInside(photoWidth, start.x, pad.x + ink.left * scaleX, pad.x + ink.right * scaleX) else start.x,
+        if (fitsY) wholeInside(photoHeight, start.y, pad.y + ink.top * scaleY, pad.y + ink.bottom * scaleY) else start.y,
     )
-    if ((fitsX && fitsY) || shows(near)) return near
+    // A piece that comes in shows clearly, not by one pixel that another resolution does not have. All
+    // parts of this grow with the photo, so that the preview and the export choose the same place.
+    val side = min(photoWidth, photoHeight)
+    val clear = min(side / 100f, min(spots.reachX, spots.reachY) / 2f)
+    if ((fitsX && fitsY) || shows(near, clear)) return near
 
-    var place = near
+    var place: Offset? = null
     var least = Float.MAX_VALUE
     for (i in 0 until spots.at.size / 2) {
         val wayX = if (fitsX) 0f else wayInto(photoWidth, near.x + middle.x + spots.at[2 * i], spots.reachX)
@@ -73,18 +74,30 @@ internal fun singleStart(
         if (way >= least) continue
         val candidate = near + Offset(wayX, wayY)
         // A spot can be the empty middle of a letter.
-        if (!shows(candidate)) continue
+        if (!shows(candidate, clear)) continue
         least = way
         place = candidate
     }
-    return place
+    // Every spot can be one: a low photo between the two strokes of a large letter.
+    return place ?: (near + ink.wayIn(near + pad, scaleX, scaleY, photoWidth, photoHeight, fitsX, fitsY, side / 25f))
 }
 
+/**
+ * The preview stores a place only if the mark shows this many of its pixels from the edges of the
+ * photo. The export has its own raster of the mark: where one pixel shows, there may be none in it.
+ * Text widths round differently in the two: the default text reaches up to 4 px further in the preview.
+ */
+internal const val STORED_PLACE_MARGIN_PX = 5f
+
 /** [singleStart] of this cell. */
-internal fun RasteredWatermarkCell.singleStart(photoWidth: Float, photoHeight: Float, offset: Offset): Offset =
-    singleStart(
-        photoWidth, photoHeight, bitmap, logicalWidth, logicalHeight, drawWidth, drawHeight, offset.x, offset.y, spots,
-    )
+internal fun RasteredWatermarkCell.singleStart(
+    photoWidth: Float,
+    photoHeight: Float,
+    offset: Offset,
+    margin: Float = 0f,
+): Offset = singleStart(
+    photoWidth, photoHeight, bitmap, logicalWidth, logicalHeight, drawWidth, drawHeight, offset.x, offset.y, spots, margin,
+)
 
 /**
  * The offset of the place where [singleStart] shows a mark with [offset]: [offset] itself unless the
@@ -96,18 +109,6 @@ internal fun shownSingleOffset(photoWidth: Float, photoHeight: Float, offset: Of
     } else {
         Offset(start.x / photoWidth, start.y / photoHeight)
     }
-
-/**
- * How much of a pixel must lie in the photo. Between whole pixels its edge row is drawn that much
- * fainter, and it is seen down to [VISIBLE_ALPHA].
- */
-private const val SEEN_PART = VISIBLE_ALPHA / 255f
-
-/** The first pixel that is seen when the photo starts at [edge]. */
-private fun firstPixelIn(edge: Float): Int = ceil(edge - 1f + SEEN_PART).toInt()
-
-/** The first pixel that is no longer seen when the photo ends at [edge]. */
-private fun firstPixelOut(edge: Float): Int = floor(edge - SEEN_PART).toInt() + 1
 
 /** The start nearest to [start] with all from [first] to [last] after it in the photo, where that fits. */
 private fun wholeInside(photo: Float, start: Float, first: Float, last: Float): Float =
@@ -129,29 +130,134 @@ internal class MarkInk private constructor(
     val top: Int,
     val right: Int,
     val bottom: Int,
+    /** The alpha from which a drawn pixel is seen. */
+    private val seenAlpha: Float,
 ) {
     val isEmpty: Boolean get() = right <= left
 
-    /** Whether a visible pixel lies in the rectangle; [toX] and [toY] are not part of it. */
-    fun anyIn(fromX: Int, fromY: Int, toX: Int, toY: Int): Boolean {
-        val x0 = maxOf(fromX, left)
-        val x1 = minOf(toX, right)
-        val y0 = maxOf(fromY, top)
-        val y1 = minOf(toY, bottom)
-        if (x0 >= x1 || y0 >= y1) return false
-        val firstWord = x0 shr 6
-        val lastWord = (x1 - 1) shr 6
-        val firstMask = -1L shl (x0 and 63)
-        val lastMask = -1L ushr (63 - ((x1 - 1) and 63))
-        for (y in y0 until y1) {
-            for (word in firstWord..lastWord) {
-                var found = bits[y * wordsPerRow + word]
-                if (word == firstWord) found = found and firstMask
-                if (word == lastWord) found = found and lastMask
-                if (found != 0L) return true
+    /**
+     * Whether anything is seen of [cell], drawn from [at], more than [margin] inside the photo. Between
+     * whole pixels each pixel drawn is a mix of its neighbours, and at an edge the strong one can be
+     * outside. So this mixes them like the drawing does (bilinear), around the visible pixels only.
+     */
+    fun showsIn(
+        cell: ImageBitmap,
+        at: Offset,
+        scaleX: Float,
+        scaleY: Float,
+        photoWidth: Float,
+        photoHeight: Float,
+        margin: Float,
+    ): Boolean {
+        val columns = ceil(margin).toInt()..floor(photoWidth - margin).toInt() - 1
+        val rows = ceil(margin).toInt()..floor(photoHeight - margin).toInt() - 1
+        if (columns.isEmpty() || rows.isEmpty()) return false
+        // Where the middle of a drawn pixel lies in the cell; whole numbers are middles of cell pixels.
+        fun cellX(column: Int) = (column + .5f - at.x) / scaleX - .5f
+        fun cellY(row: Int) = (row + .5f - at.y) / scaleY - .5f
+        val fromX = maxOf(floor(cellX(columns.first)).toInt(), left)
+        val toX = minOf(floor(cellX(columns.last)).toInt() + 2, right)
+        val fromY = maxOf(floor(cellY(rows.first)).toInt(), top)
+        val toY = minOf(floor(cellY(rows.last)).toInt() + 2, bottom)
+        if (fromX >= toX) return false
+
+        val readX = maxOf(fromX - 1, 0)
+        val readWidth = minOf(toX + 1, cell.width) - readX
+        var pixels: IntArray? = null
+        for (y in fromY until toY) {
+            var x = nextIn(y, fromX)
+            if (x < 0 || x >= toX) continue
+            val readY = maxOf(y - 1, 0)
+            val readHeight = minOf(y + 2, cell.height) - readY
+            val read = pixels ?: IntArray(readWidth * 3).also { pixels = it }
+            cell.readPixels(read, startX = readX, startY = readY, width = readWidth, height = readHeight)
+            fun alpha(cellX: Int, cellY: Int): Int {
+                val column = cellX - readX
+                val row = cellY - readY
+                return if (column in 0 until readWidth && row in 0 until readHeight) read[row * readWidth + column] ushr 24 else 0
+            }
+            fun drawn(column: Int, row: Int): Float {
+                val mixX = cellX(column)
+                val mixY = cellY(row)
+                val x0 = floor(mixX).toInt()
+                val y0 = floor(mixY).toInt()
+                val partX = mixX - x0
+                val partY = mixY - y0
+                return (alpha(x0, y0) * (1f - partX) + alpha(x0 + 1, y0) * partX) * (1f - partY) +
+                    (alpha(x0, y0 + 1) * (1f - partX) + alpha(x0 + 1, y0 + 1) * partX) * partY
+            }
+            val row = floor(at.y + (y + .5f) * scaleY - .5f).toInt()
+            while (x in 0 until toX) {
+                val column = floor(at.x + (x + .5f) * scaleX - .5f).toInt()
+                for (r in row..row + 1) {
+                    for (c in column..column + 1) {
+                        // Half a step: the drawing rounds.
+                        if (drawn(c.coerceIn(columns), r.coerceIn(rows)) >= seenAlpha - .5f) return true
+                    }
+                }
+                x = nextIn(y, x + 1)
             }
         }
         return false
+    }
+
+    /**
+     * The shortest way that brings a visible pixel [margin] into the photo, when the cell is drawn from
+     * [at]. On an axis where the mark fits it stays.
+     */
+    fun wayIn(
+        at: Offset,
+        scaleX: Float,
+        scaleY: Float,
+        photoWidth: Float,
+        photoHeight: Float,
+        fitsX: Boolean,
+        fitsY: Boolean,
+        margin: Float,
+    ): Offset {
+        var way = Offset.Zero
+        var least = Float.MAX_VALUE
+        // The first cell pixel whose middle is far enough in the photo.
+        val inner = ceil((margin - at.x) / scaleX - .5f).coerceIn(left.toFloat(), right.toFloat()).toInt()
+        for (y in top until bottom) {
+            val wayY = if (fitsY) 0f else wayInto(photoHeight, at.y + (y + .5f) * scaleY, margin)
+            if (abs(wayY) >= least) continue
+            fun take(x: Int) {
+                if (x < 0) return
+                val wayX = if (fitsX) 0f else wayInto(photoWidth, at.x + (x + .5f) * scaleX, margin)
+                val length = hypot(wayX, wayY)
+                if (length >= least) return
+                least = length
+                way = Offset(wayX, wayY)
+            }
+            take(nextIn(y, inner))
+            take(previousIn(y, inner))
+        }
+        return way
+    }
+
+    /** The first visible pixel of row [y] at [from] or after it; -1: none. */
+    private fun nextIn(y: Int, from: Int): Int {
+        if (from >= right) return -1
+        var word = from shr 6
+        var found = bits[y * wordsPerRow + word] and (-1L shl (from and 63))
+        while (found == 0L) {
+            if (++word >= wordsPerRow) return -1
+            found = bits[y * wordsPerRow + word]
+        }
+        return (word shl 6) + found.countTrailingZeroBits()
+    }
+
+    /** The last visible pixel of row [y] before [until]; -1: none. */
+    private fun previousIn(y: Int, until: Int): Int {
+        if (until <= 0) return -1
+        var word = (until - 1) shr 6
+        var found = bits[y * wordsPerRow + word] and (-1L ushr (63 - ((until - 1) and 63)))
+        while (found == 0L) {
+            if (--word < 0) return -1
+            found = bits[y * wordsPerRow + word]
+        }
+        return (word shl 6) + 63 - found.countLeadingZeroBits()
     }
 
     companion object {
@@ -188,7 +294,9 @@ internal class MarkInk private constructor(
                         bottom = y + 1
                     }
                 }
-                return MarkInk(wordsPerRow, bits, left, top, right, bottom) to strongest
+                // In a mark that is faint all over, a pixel is seen wherever it lies between whole ones.
+                val seen = if (threshold < VISIBLE_ALPHA) threshold / 4f else threshold.toFloat()
+                return MarkInk(wordsPerRow, bits, left, top, right, bottom, seen) to strongest
             }
             val (ink, strongest) = read(VISIBLE_ALPHA)
             return if (ink.isEmpty && strongest > 0) read(strongest).first else ink

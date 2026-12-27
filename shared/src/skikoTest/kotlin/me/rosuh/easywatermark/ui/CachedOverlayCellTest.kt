@@ -98,6 +98,18 @@ class CachedOverlayCellTest {
         assertNotNull(assertNotNull(cached(text)).previewRepeatTile)
     }
 
+    /** Placing a Single mark near the edge reads all pixels of its cell: milliseconds for a large one. */
+    @Test
+    fun aLargeCellLastDrawnInRepeat_isNotReadyForSingle() = runTest {
+        val large = text.copy(textSize = 100f)
+        val single = large.copy(tileMode = WatermarkTileMode.CLAMP)
+        rendered(large)
+        assertNotNull(cached(large))
+        assertNull(cached(single), "reading its pixels belongs off the UI thread")
+        val slow = rendered(single)
+        assertEquals(slow, cached(single))
+    }
+
     @Test
     fun aRasterInProgress_doesNotHoldUpTheLookup() {
         runBlocking { rendered(text) }
