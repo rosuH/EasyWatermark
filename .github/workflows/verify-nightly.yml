@@ -1,8 +1,8 @@
 name: Verify nightly
 
 # Release-tier run of the verify gate (scripts/verify.sh, e2e/verify.py) on CI emulators/simulators.
-# Never a PR required check: no pull_request trigger. A FAIL or a device that did not boot turns the job
-# red; UNCOVERED is a warning (each job covers one platform, so the other platform's items are always
+# Never a PR required check: no pull_request trigger. A FAIL or a device check that did not run turns
+# the job red; other UNCOVERED is a warning (each job covers one platform, so the other platform's items are always
 # listed as not run).
 # Perf (L4) baselines are per device profile: a CI profile has none until a manual run with
 # perf-record=true stores one in the Actions cache; until then L4 shows UNCOVERED here.
@@ -29,7 +29,6 @@ env:
   MAESTRO_VERSION: '2.13.0' # what the local P1 runs used
   MAESTRO_CLI_NO_ANALYTICS: '1'
   MAESTRO_DISABLE_UPDATE_CHECK: '1'
-  MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' # ms; the iOS default of 120 s was too short on the hosted Mac
   VERIFY_BOOT_TIMEOUT: '900'
 
 jobs:
@@ -163,8 +162,9 @@ jobs:
         run: |
           case "${{ steps.verify.outputs.rc }}" in
             0) echo "PASS" ;;
-            2) if grep -q 'did not boot' build/verify/latest.json; then
-                 echo "::error::the android device did not boot, so its checks did not run (logs/device-android.log in the run record artifact)"; exit 1
+            2) missed=$(python3 -I -c 'import json; print(", ".join(c["name"] for c in json.load(open("build/verify/latest.json"))["checks"] if c["layer"] == "L2" and c["name"].endswith("@android") and c["status"] == "not-run"))') || missed="unknown, the report cannot be read"
+               if [ -n "$missed" ]; then
+                 echo "::error::android device checks did not run: $missed (see the run record artifact)"; exit 1
                fi
                echo "::warning::verify UNCOVERED on android (see the run record artifact)" ;;
             *) echo "::error::verify FAIL on android (rc=${{ steps.verify.outputs.rc }})"; exit 1 ;;
@@ -175,6 +175,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 180
     env:
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' # ms; the default of 120 s was too short here (Android's is 15 s)
       VERIFY_PERF_BASELINE: ${{ github.workspace }}/build/ci-perf/baseline-ios.json
     steps:
       - name: Checkout
@@ -268,8 +269,9 @@ jobs:
         run: |
           case "${{ steps.verify.outputs.rc }}" in
             0) echo "PASS" ;;
-            2) if grep -q 'did not boot' build/verify/latest.json; then
-                 echo "::error::the ios device did not boot, so its checks did not run (logs/device-ios.log in the run record artifact)"; exit 1
+            2) missed=$(python3 -I -c 'import json; print(", ".join(c["name"] for c in json.load(open("build/verify/latest.json"))["checks"] if c["layer"] == "L2" and c["name"].endswith("@ios") and c["status"] == "not-run"))') || missed="unknown, the report cannot be read"
+               if [ -n "$missed" ]; then
+                 echo "::error::ios device checks did not run: $missed (see the run record artifact)"; exit 1
                fi
                echo "::warning::verify UNCOVERED on ios (see the run record artifact)" ;;
             *) echo "::error::verify FAIL on ios (rc=${{ steps.verify.outputs.rc }})"; exit 1 ;;
