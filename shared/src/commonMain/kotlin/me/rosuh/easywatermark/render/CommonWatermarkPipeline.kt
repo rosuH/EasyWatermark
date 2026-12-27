@@ -358,13 +358,14 @@ object CommonWatermarkPipeline {
             // A tile that is not kept could not be found again.
             repeatTileFor(cell.bitmap, onUnkept = { it.releasePixels() })
         }
-        if (config.drawnTileMode() == WatermarkTileMode.CLAMP &&
-            cell.bitmap.width.toLong() * cell.bitmap.height > MAX_UI_THREAD_INK_PX
-        ) {
-            // A mark near the edge needs it to be placed, and that happens on the UI thread.
-            cell.spots?.inkOf(cell.bitmap)
-        }
+        // A mark near the edge needs it to be placed, and that happens on the UI thread.
+        if (!isReadyToPlace(cell, config)) cell.spots?.inkOf(cell.bitmap)
     }
+
+    /** False for a large Single cell whose pixels are not read yet, as after a switch from Repeat. */
+    internal fun isReadyToPlace(cell: RasteredWatermarkCell, config: WaterMark): Boolean =
+        config.drawnTileMode() != WatermarkTileMode.CLAMP || cell.spots?.hasInk != false ||
+            cell.bitmap.width.toLong() * cell.bitmap.height <= MAX_UI_THREAD_INK_PX
 
     /**
      * The cell [composeCellRaster] would return for the same inputs if it is finished and memoised,

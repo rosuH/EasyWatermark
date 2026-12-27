@@ -16,10 +16,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
+import me.rosuh.easywatermark.ui.clampSingleWatermarkCenter
 import me.rosuh.easywatermark.ui.drawOverlayTiles
 import me.rosuh.easywatermark.ui.overlayCellFrom
+import me.rosuh.easywatermark.ui.shownSingleOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -86,6 +89,8 @@ class SingleMarkVisibleTest {
 
     /** Pixels of a red mark on white that anybody would see: [VISIBLE_ALPHA] and more. */
     private fun visible(pixels: IntArray) = pixels.count { 255 - ((it shr 8) and 0xFF) >= VISIBLE_ALPHA }
+
+    private fun strongest(pixels: IntArray) = pixels.maxOf { 255 - ((it shr 8) and 0xFF) }
 
     private val single = WaterMark.default.copy(tileMode = WatermarkTileMode.CLAMP, alpha = 255, hGap = 0, vGap = 0, textColor = 0xFFFF0000.toInt())
 
@@ -179,6 +184,105 @@ class SingleMarkVisibleTest {
             val again = cell.singleStart(width, height, shownSingleOffset(width, height, it.offset, start))
             (again - start).getDistance() > .01f
         }
+
+    /**
+     * The preview and the export have different rasters of a mark. A place that a drag stores shows the
+     * mark at the same place in both, also where the drag stops with next to nothing of it in the photo.
+     */
+    @Test
+    fun aPlaceStoredByADrag_isTheSameInTheExport() {
+        val failed = mutableListOf<String>()
+        var stops = 0
+        for (shown in listOf(IntSize(1440, 1080), IntSize(1080, 1440))) {
+            val scale = 2.8f
+            val saved = IntSize(shown.width * 14 / 5, shown.height * 14 / 5)
+            for (text in listOf(WaterMark.default.text, "For bank use only", "SAMPLE")) {
+                for (degree in listOf(0f, 30f, 315f)) {
+                    val wm = single.copy(markMode = WatermarkMode.Text, text = text, textSize = 14f, degree = degree)
+                    val preview = CommonWatermarkPipeline.composeCellRaster(shown.width, wm, env)
+                    val export = CommonWatermarkPipeline.composeCellRaster(saved.width, wm, env)
+                    val half = Offset(preview.logicalWidth / 2f, preview.logicalHeight / 2f)
+                    val places = mutableSetOf(Offset(-0.12514408f, -0.02037037f))
+                    // All around the photo, from outside it: the clamp decides where each drag stops.
+                    for (i in 0..500) {
+                        val along = -.2f + 1.4f * i / 500
+                        for (to in listOf(Offset(along, -.3f), Offset(along, 1.3f), Offset(-.3f, along), Offset(1.3f, along))) {
+                            val stop = clampSingleWatermarkCenter(
+                                Offset(to.x * shown.width, to.y * shown.height), shown, preview.contentWidth, preview.contentHeight, degree,
+                            ) - half
+                            places += Offset(stop.x / shown.width, stop.y / shown.height)
+                        }
+                    }
+                    for (stop in places) {
+                        stops++
+                        val stored = preview.shownSingleOffset(shown, stop)
+                        val inPreview = preview.singleStart(shown.width.toFloat(), shown.height.toFloat(), stored) + half
+                        val inExport = export.singleStart(saved.width.toFloat(), saved.height.toFloat(), stored) +
+                            Offset(export.logicalWidth / 2f, export.logicalHeight / 2f)
+                        val apart = (inExport / scale - inPreview).getDistance()
+                        // The cells differ by a few pixels in size, so their middles do too.
+                        if (apart > 6f) failed += "$shown '$text' $degree $stop: $apart px"
+                    }
+                }
+            }
+        }
+        assertTrue(failed.isEmpty(), "${failed.size} of $stops stops differ: ${failed.take(8)}")
+    }
+
+    /** The outermost pixels of a letter are faint, and one that is only partly in the photo is fainter. */
+    @Test
+    fun whatCountsAsShown_isSeenInThePhoto() {
+        val bank = single.copy(markMode = WatermarkMode.Text, text = "For bank use only", textSize = 30f, degree = 315f)
+        val photo = IntSize(1440, 1080)
+        assertTrue(visible(export(photo, bank, null, Offset(-0.024170198f, -0.25309247f))) > 0, "nothing of the text is seen")
+
+        val small = IntSize(240, 180)
+        val cases = listOf(0f, 30f, 315f).flatMap { degree ->
+            val wm = bank.copy(degree = degree)
+            val cell = CommonWatermarkPipeline.composeCellRaster(small.width, wm, env)
+            val ink = assertNotNull(cell.spots).inkOf(cell.bitmap)
+            val pad = Offset((cell.logicalWidth - cell.drawWidth) / 2f, (cell.logicalHeight - cell.drawHeight) / 2f)
+            // From all out to a few pixels in, over each edge in steps of a part of a pixel.
+            (0..40).flatMap { step ->
+                val inside = step * .13f - .5f
+                listOf(
+                    Offset(inside - pad.x - ink.right, 20f),
+                    Offset(small.width - inside - pad.x - ink.left, 20f),
+                    Offset(20f, inside - pad.y - ink.bottom),
+                    Offset(20f, small.height - inside - pad.y - ink.top),
+                ).map { Case("$degree $it", small, wm, null, Offset(it.x / small.width, it.y / small.height)) }
+            }
+        }
+        // The drawing rounds its mix of pixels, so a pixel this close to the limit may count or not.
+        val rounding = 4
+        assertNone(cases, "show nothing") { strongest(export(it.photo, it.wm, null, it.offset)) < VISIBLE_ALPHA - rounding }
+        assertNone(cases, "moved") {
+            val before = atTheOffset(it.photo, it.wm, null, it.offset)
+            strongest(before) >= VISIBLE_ALPHA + rounding && !before.contentEquals(export(it.photo, it.wm, null, it.offset))
+        }
+    }
+
+    /** A sticker can be faint all over. Half in the photo, at a part of a pixel, it stays. */
+    @Test
+    fun aFaintMark_staysWhereItShows() {
+        val photo = IntSize(200, 150)
+        val icon = bitmap(64, 64) { drawRect(Color.Red.copy(alpha = .15f)) }
+        val wm = single.copy(markMode = WatermarkMode.Image, textSize = 14f, degree = 0f)
+        val offset = Offset(-32.5f / 200, 40.5f / 150)
+        assertTrue(atTheOffset(photo, wm, icon, offset).contentEquals(export(photo, wm, icon, offset)))
+    }
+
+    /** All spots of a mark can lie in its empty parts, as between the strokes of these. */
+    @Test
+    fun aMarkThatIsEmptyAtItsSpots_comesInWithAPiece() {
+        val cases = listOf("二", "=", ":").flatMap { text ->
+            listOf(IntSize(4000, 100), IntSize(1000, 25)).map { photo ->
+                val wm = single.copy(markMode = WatermarkMode.Text, text = text, textSize = 100f, degree = 0f)
+                Case("'$text' $photo", photo, wm, null, default)
+            }
+        }
+        assertNone(cases, "show nothing") { visible(export(it.photo, it.wm, null, it.offset)) == 0 }
+    }
 
     /** A mark exactly as wide as the photo has one place on that axis, and rounding must not leave it none. */
     @Test

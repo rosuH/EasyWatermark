@@ -23,6 +23,7 @@ import me.rosuh.easywatermark.render.CommonWatermarkPipeline
 import me.rosuh.easywatermark.render.MarkSpots
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
+import me.rosuh.easywatermark.render.STORED_PLACE_MARGIN_PX
 import me.rosuh.easywatermark.render.TextRasterEnv
 import me.rosuh.easywatermark.render.drawWatermarkTiles
 import me.rosuh.easywatermark.render.repeatOrigin
@@ -186,8 +187,8 @@ private fun WaterMark.hasNoSticker(): Boolean = when (markMode) {
 }
 
 /**
- * The overlay [renderOverlayCell] would return, from memory only: null when its cell or stitched tile
- * is not there yet. For the UI thread, to publish a cached photo and its overlay in one frame, and
+ * The overlay [renderOverlayCell] would return, from memory only: null when its cell, its stitched tile
+ * or what a large Single cell needs to be placed is not there yet. For the UI thread, to publish a cached photo and its overlay in one frame, and
  * for edits that move or fade the cell without changing its pixels.
  *
  * [icon] and [fontFamily] must be the ones that [renderOverlayCell] got.
@@ -207,6 +208,7 @@ fun cachedOverlayCell(
     val raster = CommonWatermarkPipeline.cachedCellRaster(imageWidth, config, env, icon, fontFamily) ?: return null
     val overlay = photoOverlayCell(raster, config, imageWidth, offsetX, offsetY)
     if (overlay.alpha <= 0f) return overlay
+    if (!CommonWatermarkPipeline.isReadyToPlace(raster, config)) return null
     val tile = CommonWatermarkPipeline.repeatTileOrNull(raster.bitmap).takeIf { overlay.drawsWholeCells() }
     if (tile == null && overlay.drawsWholeCells() && stitchesRepeatTile(overlay.cell.width, overlay.cell.height)) {
         return null
@@ -337,20 +339,24 @@ internal fun DrawScope.drawOverlayTiles(overlay: OverlayCell, destWidth: Float, 
     )
 }
 
-/** Top-left of the overlay's cell in photo pixels, as [drawOverlayTiles] draws it: of one cell in REPEAT. */
-internal fun OverlayCell.cellStart(photoWidth: Int, photoHeight: Int): Offset =
+/**
+ * Top-left of the overlay's cell in photo pixels, as [drawOverlayTiles] draws it: of one cell in REPEAT.
+ * [singleMargin]: the margin of [singleStart].
+ */
+internal fun OverlayCell.cellStart(photoWidth: Int, photoHeight: Int, singleMargin: Float = 0f): Offset =
     if (tileMode == WatermarkTileMode.REPEAT) {
         repeatOrigin(photoWidth.toFloat(), photoHeight.toFloat(), logicalWidth, logicalHeight, offsetX, offsetY, spots)
     } else {
         singleStart(
             photoWidth.toFloat(), photoHeight.toFloat(), cell, logicalWidth, logicalHeight, drawWidth, drawHeight,
-            offsetX, offsetY, spots,
+            offsetX, offsetY, spots, singleMargin,
         )
     }
 
-/** The offset of a Single overlay as it shows ([shownSingleOffset]). */
+/** The offset to store for a Single overlay: its own, or where the mark comes in ([STORED_PLACE_MARGIN_PX]). */
 internal fun OverlayCell.shownSingleOffset(photoWidth: Int, photoHeight: Int): Offset = shownSingleOffset(
-    photoWidth.toFloat(), photoHeight.toFloat(), Offset(offsetX, offsetY), cellStart(photoWidth, photoHeight),
+    photoWidth.toFloat(), photoHeight.toFloat(), Offset(offsetX, offsetY),
+    cellStart(photoWidth, photoHeight, STORED_PLACE_MARGIN_PX),
 )
 
 internal fun fitDestRect(
