@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """One-command verification gate. Run through scripts/verify.sh; prints one verdict.
 
-usage: scripts/verify.sh [--tier quick|change|release] [--all] [--platform android,ios,desktop] [--skip-device]
-                         [--skip-build] [--reuse-device] [--rerun] [--base REF]
+usage: scripts/verify.sh [--tier quick|change|merge|release] [--all] [--platform android,ios,desktop]
+                         [--skip-device] [--skip-build] [--reuse-device] [--rerun] [--base REF]
        scripts/verify.sh --status       is the current tree verified? no builds, < 2 s. exit 0 yes, 3 no
+                                        with --tier merge: and are its device timings measured too?
        scripts/verify.sh --perf-record [--platform ..] [--metrics a,b]    re-record L4 baselines (explicit only)
 exit:  0 PASS, 1 FAIL, 2 UNCOVERED (3: --status unverified).  VERIFY_DRY_RUN=1 prints the plan, runs nothing.
 
@@ -18,7 +19,10 @@ Tiers:
   quick    L1 + the diff's droidsim entries, no emulator or simulator. Whatever else the diff needs is listed
            UNCOVERED, so never a PASS then.
   change   (default) L1 + the diff's L2/L3 journeys (droidsim entries first, before the emulator boots) + the
-           L4 metrics whose PERF_RULES match the diff.
+           L4 metrics whose PERF_RULES match the diff and that need no device. The device timings (cold start,
+           export) are deferred: the report names them, and they do not change the verdict.
+  merge    change + those timings; run it once, before the merge. On a tree that a PASS run covers (see Records) it
+           runs only the timings that are still owed, or ends at once with PASS when there are none; --rerun runs all.
   release  (= --all) every check on every platform, including journeys marked "tier": "release"; droidsim
            entries run on droidsim and on the emulator.
 --rerun forces the selected Gradle test tasks to execute (default: up-to-date / from-cache is accepted
@@ -56,7 +60,8 @@ VERIFY_PERF_SAMPLES / VERIFY_PERF_BASELINE / VERIFY_PERF_HOST (see e2e/perf/veri
 Records: build/verify/runs/<UTC time>-<sha>[-dirty]/{report.json, summary.md, logs/} (newest 20 kept)
 and build/verify/latest.{json,md}. --status: VERIFIED when the diff needs no checks, or a PASS run
 (full build, same base, tree unchanged while it ran) has this tree's stamp or differs from it only in
-docs/assets paths. See e2e/verify_record.py.
+docs/assets paths; with --tier merge, such runs must also have measured the diff's device timings. See
+e2e/verify_record.py.
 
 Journey manifest e2e/journeys.json: a JSON list of
   {"id": "pick-edit-export",                    unique name, used in log/report names
@@ -445,11 +450,28 @@ def select(args, edges, journeys):
             plan["notes"].append(f"journey {j['id']} runs only in --tier release"); continue
         plan["runs"] += runs
     plan["perf"] = sorted(need["perf"])
-    if args.tier == "quick":
+    if args.tier == "change":
+        plan["deferred"] = [f"perf {m}" for m in device_timings(plan["perf"])]
+        plan["perf"] = [m for m in plan["perf"] if f"perf {m}" not in plan["deferred"]]
+    elif args.tier == "quick":
         plan["deferred"] = [f"journey {j['id']}@{p}" for j, p in plan["runs"] if not on_droidsim(j, p)] \
             + [f"perf {m}" for m in plan["perf"]]
         plan["runs"], plan["perf"] = [(j, p) for j, p in plan["runs"] if on_droidsim(j, p)], []
     return plan
+
+
+def device_timings(metrics):
+    return [m for m in metrics if perf.METRICS[m]["needs"] == "device"]
+
+
+def reuse(plan):
+    """--tier merge on a tree that earlier runs cover: only the device timings they still owe are left in the plan."""
+    runs = list(rec.covering_runs(rec.git_tree(), plan["merge_base"], needs_nothing))
+    if runs:
+        owed = rec.owed_timings(device_timings(plan["perf"]), runs)
+        plan.update(gate_tests=False, gradle=[], edges={}, runs=[], uncovered=[], perf=owed, reused=runs[0][0], notes=[
+            f"{runs[0][2]}; " + (f"only its owed device timings run: {', '.join(owed)}" if owed else
+                                 "no device timing is owed")])
 
 
 class Run:
@@ -867,7 +889,7 @@ def platform(run, args, plan, plat, cleanups, journeys, pdata, record):
 
 def main():
     ap = argparse.ArgumentParser(prog="scripts/verify.sh", description="see e2e/verify.py")
-    ap.add_argument("--tier", choices=("quick", "change", "release"), default=None)
+    ap.add_argument("--tier", choices=("quick", "change", "merge", "release"), default=None)
     ap.add_argument("--all", action="store_true", help="= --tier release")
     ap.add_argument("--skip-device", action="store_true"); ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--base", default=None); ap.add_argument("--platform", default="android,ios,desktop")
@@ -905,11 +927,16 @@ def main():
     ids = {e["id"] for e in edges}
     plan["notes"] += [f"journeys.json: {j['id']} covers unknown edge {c}"
                       for j in journeys for c in j["covers"] if c not in ids]
+    if args.tier == "merge" and not args.rerun:
+        reuse(plan)
     if DRY:
         print(json.dumps({k: plan[k] for k in ("tier", "gate_tests", "gradle", "edges", "perf", "deferred", "uncovered",
                                                "notes")}, indent=1))
         print("journeys:", [f"{j['id']}@{p}" + (" (droidsim)" if on_droidsim(j, p) else "") for j, p in plan["runs"]],
               "\nDRY RUN: nothing executed, no verdict")
+        return 0
+    if plan.get("reused") and not plan["perf"]:
+        print("\n".join(plan["notes"]) + "\nVERDICT: PASS")
         return 0
     global LOGS
     started, tree = time.time(), rec.git_tree()
@@ -917,7 +944,9 @@ def main():
     LOGS = run_dir / "logs"
     run, cleanups, pdata = Run(), [], perf.load()
     sim = Droidsim(LOGS / "device-droidsim.log")
-    run.uncovered += plan["uncovered"] + [f"{d}: not run in --tier quick (L1 and droidsim only)" for d in plan["deferred"]]
+    run.uncovered += plan["uncovered"]
+    if args.tier == "quick":
+        run.uncovered += [f"{d}: not run in --tier quick (L1 and droidsim only)" for d in plan["deferred"]]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         if plan["gate_tests"]:
@@ -1013,7 +1042,8 @@ def status(args):
         print("VERIFIED: " + ("no changes vs " if not paths else "docs/assets-only diff vs ") + args.base +
               ": nothing to verify")
         return 0
-    code, lines = rec.status(rec.git_tree(), mb, needs_nothing)
+    timings = device_timings(sorted(classify(paths)["perf"])) if args.tier == "merge" else ()
+    code, lines = rec.status(rec.git_tree(), mb, needs_nothing, timings)
     print("\n".join(lines))
     return code
 
@@ -1040,7 +1070,7 @@ def report(args, plan, run, verdict, run_dir, tree, started, sim):
             "base": sel["base"], "verdict": verdict, "selection": sel,
             "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "duration_s": round(time.time() - started, 1),
-            "changed_files": len(plan["paths"]) if "paths" in plan else "all",
+            "changed_files": len(plan["paths"]) if "paths" in plan else "all", "reused": plan.get("reused"),
             "selected": {"gate_tests": plan["gate_tests"], "gradle": plan["gradle"], "edges": plan["edges"],
                          "perf": plan["perf"], "journeys": [f"{j['id']}@{p}" for j, p in plan["runs"]], "deferred": plan["deferred"]},
             "layers": layers, "checks": run.checks, "edge_coverage": run.coverage, "flaky": flaky,
@@ -1058,6 +1088,9 @@ def report(args, plan, run, verdict, run_dir, tree, started, sim):
     md += [f"- droidsim unavailable: {run.fallback}"] if run.fallback else []
     md += [f"- waited {w['waited_s']} s for the {w['lock']} device lock, {w['holder']}" for w in run.waits]
     md += [f"- note: {n}" for n in plan["notes"]]
+    if args.tier == "change" and plan["deferred"]:
+        md += [f"- device timings owed before the merge: {', '.join(d.removeprefix('perf ') for d in plan['deferred'])}; "
+               "run scripts/verify.sh --tier merge"]
     md += ["", "| layer | check | device | status | executed | tests | time | log / reason |", "|---|---|---|---|---|---|---|---|"]
     md += [f"| {c['layer']} | {c['name']} | {c.get('device', '')} | {c['status']} | {c.get('execution', '')} | "
            f"{fmt_tests(c.get('tests'))} | {c.get('duration_s', '')} | "

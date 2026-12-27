@@ -42,6 +42,19 @@ To register a page: add its files and its `docs/testmap/map.yaml` edges to `PAGE
 nothing but its host screens uses. Imports between pages are found by themselves; use without an import, from the
 same package, is not.
 
+## Tiers
+
+| Tier | Runs |
+|---|---|
+| `quick` | In-process tests and droidsim. The rest of the selection is `UNCOVERED` |
+| `change` (default) | Everything the change selects except device timings (cold start, export time). The report names the ones still owed |
+| `merge` | `change` plus those timings. Run it once, before the merge |
+| `release` | Everything on every platform |
+
+If a `PASS` run already covers the tree, `merge` runs only the owed timings and names that run in its report. If
+nothing is owed, it ends at once. A failed timing leaves the tree verified for `--status`; `--status --tier merge`
+says whether timings are still owed.
+
 ## Run one journey
 
 The app must already be built and installed on the device (`scripts/verify.sh` does both; or
@@ -122,7 +135,7 @@ Google's Android CLI: our app on the Android 17 framework as a host process, rea
 | Tier | Where these entries run |
 |---|---|
 | `quick` | droidsim. Not available: `UNCOVERED` |
-| `change` | droidsim, before the emulator boots. Not available: the emulator |
+| `change`, `merge` | droidsim, before the emulator boots. Not available: the emulator |
 | `release` | droidsim and the emulator |
 
 - "Not available" means that the pack `~/.android/cli/packs/<android --version>/apksim` is missing, port

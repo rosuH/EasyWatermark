@@ -17,8 +17,10 @@ Name this skill when used. Decision records: `docs/adr/0048-verify-gate-replaces
 ```bash
 scripts/verify.sh                 # default tier "change": checks selected from the diff
 scripts/verify.sh --tier quick    # in-process and droidsim checks, for fast iteration
+scripts/verify.sh --tier merge    # before a merge: "change" plus the device timings; only those when the tree already passed
 scripts/verify.sh --tier release  # everything on every platform
 scripts/verify.sh --status        # is the current tree already verified? (no builds)
+scripts/verify.sh --status --tier merge   # ... and are its device timings measured?
 ```
 
 - Exit code and last line are the verdict: `0 PASS`, `1 FAIL`, `2 UNCOVERED`.
@@ -40,6 +42,7 @@ What runs it without anyone asking:
 - **PASS:** every selected check ran and passed. Report it with the run folder.
 - **FAIL:** open the failing check's log from the summary. Fix the product code when the change caused it. Only change a flow, golden or baseline when the behaviour changed on purpose, and say so in your report.
 - **UNCOVERED:** nothing failed, but something the diff needs has no assertion or could not run. List every item to the owner. Do not describe the change as verified.
+- The line `device timings owed before the merge` is not a gap in the verdict. Report it, and run `scripts/verify.sh --tier merge` before the merge.
 - A check marked `flaky` passed on its one retry; mention it.
 - A test that fails on droidsim is a `FAIL`. Do not move it to the emulator to get a pass.
 
@@ -55,7 +58,7 @@ What runs it without anyone asking:
 | L2 device journeys | Maestro flows for cross-process paths, plus the exported-file check; on desktop, the `:desktopApp` `--headless` export with the same check | `e2e/flows/`, `e2e/journeys.json`, `e2e/check_export.py` |
 | L2 instrumented tests | Render and codec tests, editor smoke test, preview gestures: on droidsim, in the release tier on the emulator too | `app/src/androidTest`, entries with `"kind": "instrumented"` in `e2e/journeys.json` |
 | L3 released-version regression | Install the last release, create state, install the current build over it | journeys with `baseline` in `e2e/journeys.json` |
-| L4 performance tripwire | Cold start, export time, pipeline throughput, package size against baselines | `e2e/perf/` |
+| L4 performance tripwire | Cold start and export time (tiers `merge` and `release` only), pipeline throughput, package size against baselines | `e2e/perf/` |
 
 `docs/testmap/map.yaml` is the inventory of paths (edges) with owners and test refs. A path is covered when a passing journey lists it in `covers`, or a test it references passed (not skipped) in this run's JUnit results of a task that compiles the changed code. A platform shell (`app`, `iosApp`, `desktopApp`) counts only journeys on its own platform and refs tagged `platform:` with it.
 

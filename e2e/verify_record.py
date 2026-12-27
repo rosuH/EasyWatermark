@@ -1,7 +1,9 @@
 """Run records for e2e/verify.py: tree stamp, one directory per run, summary, latest copies, --status.
 
 build/verify/runs/<UTC yyyymmddThhmmssZ>-<sha>[-dirty]/{report.json, summary.md, logs/}; the newest KEEP
-are kept. build/verify/latest.json / latest.md copy the newest finished run.
+are kept. build/verify/latest.json / latest.md copy the newest finished run. A --tier merge run on a tree that an
+earlier run covers holds only the owed device timings and names that run in "reused"; its PASS vouches for the tree
+like that run's (which may be pruned by then), its FAIL takes nothing away from it.
 
 Tree stamp: the git tree id of the working tree as `git add -A` would stage it (tracked edits, staged
 or not, plus untracked non-ignored files), built in a throwaway copy of the index, so it is a content
@@ -107,23 +109,42 @@ def covering(rep, merge_base):
     return None
 
 
-def status(tree, merge_base, docs_only):
-    """(exit code, lines). docs_only(paths) -> True when those paths need no checks."""
-    if tree is None:
-        return 3, ["UNVERIFIED: cannot compute the tree stamp (not a git work tree?)", "run: scripts/verify.sh"]
-    reasons = []
-    for name, rep in reports():
+def covering_runs(tree, merge_base, docs_only, reasons=None):
+    """(run dir name, report, how) of every PASS run that vouches for this tree, newest first. docs_only(paths) -> True
+    when those paths need no checks. Why the other runs do not count goes to reasons."""
+    reasons = [] if reasons is None else reasons
+    for name, rep in reports() if tree else []:
         why = covering(rep, merge_base)
         if rep.get("tree") == tree:
             if why is None:
-                return 0, [f"VERIFIED: run {name} ({rep['selection'].get('tier')} tier, PASS) verified this exact tree"]
-            reasons.append(f"run {name} on this tree does not count: {why}")
+                yield name, rep, f"run {name} ({rep['selection'].get('tier')} tier, PASS) verified this exact tree"
+            else:
+                reasons.append(f"run {name} on this tree does not count: {why}")
         elif why is None:
             diff = changed_between(rep["tree"], tree)
             if diff is not None and docs_only(diff):
-                return 0, [f"VERIFIED: run {name} passed; since then only docs/assets changed ({len(diff)} files)"]
-            if diff is not None and not reasons:
+                yield name, rep, f"run {name} passed; since then only docs/assets changed ({len(diff)} files)"
+            elif diff is not None and not reasons:
                 reasons.append(f"product files changed since the last PASS run {name} ({len(diff)} files differ)")
+
+
+def owed_timings(metrics, runs):
+    """The metrics that no run of covering_runs() measured. Those runs are a PASS, so what they measured passed."""
+    done = {c.get("metric") for _, rep, _ in runs for c in rep.get("checks", [])}
+    return [m for m in metrics if m not in done]
+
+
+def status(tree, merge_base, docs_only, timings=()):
+    """(exit code, lines). timings: the device metrics that --tier merge needs for this tree."""
+    cmd, reasons = "run: scripts/verify.sh" + (" --tier merge" if timings else ""), []
+    if tree is None:
+        return 3, ["UNVERIFIED: cannot compute the tree stamp (not a git work tree?)", cmd]
+    runs = covering_runs(tree, merge_base, docs_only, reasons)
+    first = next(runs, None)
+    if first:
+        owed = owed_timings(timings, [first, *runs]) if timings else []
+        return (3, [f"UNVERIFIED: {first[2]}, but not its device timings: {', '.join(owed)}", cmd]) if owed else \
+            (0, [f"VERIFIED: {first[2]}"])
     if not reasons:
         reasons.append("no verify run recorded for this tree" if RUNS.is_dir() else "no verify runs recorded yet")
-    return 3, [f"UNVERIFIED: {reasons[0]}", "run: scripts/verify.sh"]
+    return 3, [f"UNVERIFIED: {reasons[0]}", cmd]

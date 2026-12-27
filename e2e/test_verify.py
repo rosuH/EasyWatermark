@@ -358,7 +358,7 @@ class VerifyTest(unittest.TestCase):
 
     def test_build_change_all_stubs_pass_on_reused_devices(self):
         self.change("build.gradle.kts")
-        self.assertEqual(self.verify("--reuse-device"), 0, self.out)
+        self.assertEqual(self.verify("--reuse-device", "--tier", "merge"), 0, self.out)
         self.assertEqual({c["status"] for c in self.report["checks"]}, {"pass"})
         self.assertEqual(sorted(c["name"] for c in self.report["checks"] if c["layer"] == "L4"),
                          sorted(f"perf {m}" for m in PROFILES))
@@ -407,7 +407,7 @@ class VerifyTest(unittest.TestCase):
 
     def test_skip_device_on_product_diff_is_uncovered(self):
         self.change("app/src/main/java/me/rosuh/easywatermark/ui/MainActivity.kt")
-        self.assertEqual(self.verify("--skip-device"), 2)
+        self.assertEqual(self.verify("--skip-device", "--tier", "merge"), 2)
         self.assertIn("journey pick-edit-export@android: --skip-device", self.report["uncovered"])
         self.assertIn("perf android_cold_start_ms: --skip-device", self.report["uncovered"])
         self.assertEqual(self.check("perf android_apk_bytes")["status"], "pass")  # build-only metric still runs
@@ -457,7 +457,7 @@ class VerifyTest(unittest.TestCase):
             "passing ios journey lists it; no in-process task runs this platform shell's code)"), self.edge_gap("ios-library-read-upsell"))
         self.assertFalse(any(u.startswith("edge pick-to-editor:") for u in edges))
         self.assertEqual(self.report["selected"]["journeys"], ["pick-to-editor@ios", "pick-edit-export@ios"])
-        self.assertEqual(self.report["selected"]["perf"], ["ios_cold_launch_ms"])
+        self.assertEqual((self.report["selected"]["perf"], self.report["selected"]["deferred"]), ([], ["perf ios_cold_launch_ms"]))
 
     def test_boots_and_shuts_down_only_its_own_devices(self):
         self.change("build.gradle.kts")
@@ -854,7 +854,7 @@ class VerifyTest(unittest.TestCase):
         self.journeys(JOURNEYS + [instr, {"id": "ui", "kind": "xcuitest", "platforms": ["ios"], "target": "T/C/m", "covers": []}])
         self.change("build.gradle.kts")
         with self.held("android", "ios"):
-            self.assertEqual(self.verify(VERIFY_DEVICE_WAIT="1", STUB_OWN_OFF="1"), 2, self.out)
+            self.assertEqual(self.verify("--tier", "merge", VERIFY_DEVICE_WAIT="1", STUB_OWN_OFF="1"), 2, self.out)
         want = {f"journey {j['id']}@{p}": p for j in JOURNEYS for p in j["platforms"]} | {
             "instrumented gestures@android": "android", "xcuitest ui@ios": "ios", "perf android_cold_start_ms": "android",
             "perf android_export_ms": "android", "perf ios_cold_launch_ms": "ios", "perf ios_export_ms": "ios"}
@@ -1214,7 +1214,8 @@ class VerifyTest(unittest.TestCase):
         for never in ("maestro", "emulator ", "xcrun", "assembleDebug", "PipelinePerfProbeTest"):
             self.assertNotIn(never, calls)
         self.assertIn("journey pick-edit-export@ios: not run in --tier quick (L1 and droidsim only)", self.report["uncovered"])
-        self.assertIn("perf jvm_pipeline_ms: not run in --tier quick (L1 and droidsim only)", self.report["uncovered"])
+        for m in ("jvm_pipeline_ms", "android_cold_start_ms"):
+            self.assertIn(f"perf {m}: not run in --tier quick (L1 and droidsim only)", self.report["uncovered"])
         self.assertEqual(self.report["selection"]["tier"], "quick")
         self.assertEqual({c["layer"] for c in self.report["checks"]}, {"L1"})
 
@@ -1222,6 +1223,80 @@ class VerifyTest(unittest.TestCase):
         self.change(L1_ONLY)
         self.assertEqual(self.verify("--tier", "quick"), 0, self.out)
         self.assertEqual(self.verify("--status"), 0, self.out)
+
+    TIMINGS = ["android_cold_start_ms", "android_export_ms", "ios_cold_launch_ms", "ios_export_ms"]
+
+    def ran(self):
+        """What the last run checked, builds and installs aside."""
+        return [c["name"] for c in self.report["checks"] if c["layer"] != "setup"]
+
+    def test_change_tier_defers_device_timings_and_merge_tier_runs_only_those(self):
+        self.change("build.gradle.kts")
+        self.assertEqual(self.verify(), 0, self.out)
+        self.assertEqual(self.report["selected"]["deferred"], [f"perf {m}" for m in self.TIMINGS])
+        self.assertEqual([n for n in self.ran() if n.startswith("perf ")],
+                         ["perf jvm_pipeline_ms", "perf android_apk_bytes", "perf android_dex_method_refs"])
+        self.assertIn(f"- device timings owed before the merge: {', '.join(self.TIMINGS)}; run scripts/verify.sh --tier merge\n", self.out)
+        self.assertNotIn("am start -W", self.calls())
+        first = self.report["run"]
+        self.assertEqual(self.verify("--status"), 0, self.out)
+        self.assertEqual(self.verify("--status", "--tier", "merge"), 3)
+        self.assertIn(f"but not its device timings: {', '.join(self.TIMINGS)}\nrun: scripts/verify.sh --tier merge\n", self.out)
+        (self.stub / "calls.log").unlink(); self.change("docs/x.md")  # still the same tree but for docs
+        self.assertEqual(self.verify("--tier", "merge", VERIFY_DRY_RUN="1"), 0)
+        self.assertIn("only its owed device timings run: ", self.out); self.assertIn("journeys: [] \n", self.out)
+        self.assertEqual(self.verify("--tier", "merge"), 0, self.out)
+        self.assertEqual(self.ran(), [f"perf {m}" for m in self.TIMINGS])
+        self.assertEqual((self.report["reused"], self.report["edge_coverage"]), (first, {}))
+        self.assertIn(f"- note: run {first} passed; since then only docs/assets changed (1 files); only its owed device", self.out)
+        self.assertNotIn(":shared:desktopTest", self.calls()); self.assertNotIn("owed before the merge", self.out)
+        self.change("docs/y.md"); (self.stub / "calls.log").unlink()
+        for args in (["--status"], ["--status", "--tier", "merge"], ["--tier", "merge"]):
+            self.assertEqual(self.verify(*args), 0, self.out)
+        self.assertIn("no device timing is owed\nVERDICT: PASS\n", self.out)
+        self.assertEqual(self.calls(), ""); self.assertEqual(len(list((self.repo / "build/verify/runs").iterdir())), 2)
+        self.change("build.gradle.kts", text="// again\n")
+        for args in (["--status"], ["--status", "--tier", "merge"]):
+            self.assertEqual(self.verify(*args), 3, self.out)
+
+    def test_failed_timings_leave_the_tree_verified_but_owed(self):
+        self.change("build.gradle.kts")
+        self.assertEqual(self.verify(), 0, self.out)
+        self.assertEqual(self.verify("--tier", "merge", STUB_COLD_MS="900"), 1, self.out)
+        self.assertEqual(self.check("perf android_cold_start_ms")["status"], "fail")
+        self.assertEqual(self.verify("--status"), 0, self.out); self.assertEqual(self.verify("--status", "--tier", "merge"), 3)
+        self.assertEqual(self.verify("--tier", "merge", "--skip-device"), 2)  # not measured is no pass either
+        self.assertEqual(self.verify("--status", "--tier", "merge"), 3, self.out)
+        self.assertEqual(self.verify("--tier", "merge"), 0, self.out)
+        self.assertEqual(self.ran(), [f"perf {m}" for m in self.TIMINGS])
+        self.assertEqual(self.verify("--status", "--tier", "merge"), 0, self.out)
+
+    def test_merge_tier_runs_everything_on_a_tree_no_run_covers(self):
+        self.change("build.gradle.kts")
+        self.assertEqual(self.verify("--status", "--tier", "merge"), 3); self.assertIn("--tier merge", self.out)
+        self.assertEqual(self.verify("--tier", "merge"), 0, self.out)
+        self.assertIsNone(self.report["reused"]); self.assertEqual(self.report["selected"]["deferred"], [])
+        for name in ["gradle :shared:desktopTest", "journey pick-edit-export@ios"] + [f"perf {m}" for m in PROFILES]:
+            self.assertEqual(self.check(name)["status"], "pass")
+        for args in (["--status"], ["--status", "--tier", "merge"]):
+            self.assertEqual(self.verify(*args), 0, self.out)
+        self.assertEqual(self.verify("--skip-build", "--tier", "merge"), 0); self.assertIn("no device timing is owed", self.out)
+        self.assertEqual(self.verify(), 0, self.out)  # a newer run without timings owes none: the older one measured them
+        self.assertEqual(self.verify("--status", "--tier", "merge"), 0, self.out)
+        # Selected against another merge base, the run does not count.
+        self.git("stash", "-q"); self.git("commit", "-q", "--allow-empty", "-m", "base 2"); self.git("branch", "-f", "master")
+        self.git("stash", "pop", "-q")
+        self.assertEqual(self.verify("--tier", "merge", "--skip-device"), 2); self.assertIsNone(self.report["reused"])
+
+    def test_merge_status_of_a_diff_without_device_timings(self):
+        self.change("docs/x.md")
+        self.assertEqual((self.verify("--status", "--tier", "merge"), self.verify("--tier", "merge")), (0, 0), self.out)
+        self.change(L1_ONLY)
+        self.assertEqual(self.verify("--status", "--tier", "merge"), 3)
+        self.assertEqual(self.verify(), 0, self.out); self.assertNotIn("owed", self.out)
+        self.assertEqual(self.verify("--status", "--tier", "merge"), 0, self.out)
+        self.assertEqual(self.verify("--tier", "merge", "--rerun"), 0, self.out)  # --rerun runs everything again
+        self.assertIn("gradle :shared:desktopTest", self.ran()); self.assertTrue(self.report["selection"]["rerun"])
 
     def test_release_tier_runs_everything_even_on_docs_only(self):
         self.change("docs/x.md")
@@ -1280,7 +1355,7 @@ class VerifyTest(unittest.TestCase):
 
     def test_perf_regression_fails_after_one_remeasure(self):
         self.change("app/src/main/java/me/rosuh/easywatermark/MyApp.kt")
-        self.assertEqual(self.verify("--platform", "android", STUB_COLD_MS="900"), 1)
+        self.assertEqual(self.verify("--platform", "android", "--tier", "merge", STUB_COLD_MS="900"), 1)
         c = self.check("perf android_cold_start_ms")
         self.assertEqual((c["status"], c["median"], c["remeasured"]["median"]), ("fail", 900, 900))
         self.assertEqual(c["threshold"], 625.0)  # 500 * (1 + max(0.25, 3 * 0.02))
@@ -1288,19 +1363,20 @@ class VerifyTest(unittest.TestCase):
 
     def test_perf_breach_that_recovers_is_flaky(self):
         self.change("app/src/main/java/me/rosuh/easywatermark/MyApp.kt")
-        self.assertNotEqual(self.verify("--platform", "android", STUB_COLD_SLOW="900", STUB_COLD_SLOW_N="3"), 1, self.out)
+        self.assertNotEqual(self.verify("--platform", "android", "--tier", "merge", STUB_COLD_SLOW="900",
+                                        STUB_COLD_SLOW_N="3"), 1, self.out)
         self.assertEqual(self.check("perf android_cold_start_ms")["status"], "flaky")
         self.assertFalse([u for u in self.report["uncovered"] if not u.startswith("edge ")])  # only map.yaml gaps
         self.assertIn("perf android_cold_start_ms", self.report["flaky"])
 
     def test_export_metric_reads_maestro_command_timestamps(self):
         self.change("app/src/main/java/me/rosuh/easywatermark/render/R.kt")
-        self.assertEqual(self.verify("--platform", "android", STUB_EXPORT_MS="2800"), 2)  # ios_export_ms excluded
+        self.assertEqual(self.verify("--platform", "android", "--tier", "merge", STUB_EXPORT_MS="2800"), 2)  # ios_export_ms excluded
         self.assertIn("perf ios_export_ms: excluded by --platform android", self.report["uncovered"])
         c = self.check("perf android_export_ms")
         self.assertEqual((c["status"], c["median"], c["values"]), ("pass", 2800, [2800, 2800, 2800]))
         self.journeys(JOURNEYS[:2])
-        self.assertEqual(self.verify("--platform", "android"), 2)
+        self.assertEqual(self.verify("--platform", "android", "--tier", "merge"), 2)
         self.assertIn("no journey in e2e/journeys.json declares", self.check("perf android_export_ms")["reason"])
 
     def test_size_regression_fails_without_remeasure(self):

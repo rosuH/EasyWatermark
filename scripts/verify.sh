@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One command, one verdict: PASS (exit 0) / FAIL (1) / UNCOVERED (2).
-# usage: scripts/verify.sh [--tier quick|change|release] [--all] [--platform android,ios,desktop] [--skip-device]
-#                          [--skip-build] [--reuse-device] [--rerun] [--base <ref>]
-#        scripts/verify.sh --status        verified tree? exit 0 yes / 3 no; no builds
+# usage: scripts/verify.sh [--tier quick|change|merge|release] [--all] [--platform android,ios,desktop]
+#                          [--skip-device] [--skip-build] [--reuse-device] [--rerun] [--base <ref>]
+#        scripts/verify.sh --status [--tier merge]   verified tree (merge: device timings too)? exit 0 yes / 3 no; no builds
 #        scripts/verify.sh --perf-record [--platform ..] [--metrics a,b]
 # Contract, tiers, layers, selection rules and the journey manifest schema: e2e/verify.py.
 set -euo pipefail
