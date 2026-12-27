@@ -32,17 +32,20 @@ class WatermarkExportReleaseTest {
 
     /** Too large for the memo, so every photo draws its own cell. */
     private val sticker = picture(600, 450)
-    private val mark = WaterMark.default.copy(markMode = WatermarkMode.Image, textSize = 14f, hGap = 0, vGap = 0, degree = 315f)
+    private val mark = WaterMark.default.copy(markMode = WatermarkMode.Image, textSize = size(1f), hGap = 0, vGap = 0, degree = 315f)
+
+    /** The text size for a sticker at [scale] times its own pixels. */
+    private fun size(scale: Float) = textSizeForIconScale(scale, 1600, sticker)
 
     /** Every way a sticker cell is made and drawn, with the number of bitmaps that takes. */
     private val largeStickerExports = mapOf(
         "sticker at its own size" to (mark to 1),
         "one decal" to (mark.copy(tileMode = WatermarkTileMode.CLAMP) to 1),
-        "scaled sticker" to (mark.copy(textSize = 7f) to 2),
-        "cropped cell" to (mark.copy(textSize = 7f, hGap = 150) to 3),
-        "stitched tile, in one pass and in two" to (mark.copy(textSize = 1f) to 4),
-        "wide gaps" to (mark.copy(textSize = 13f, hGap = 300, vGap = 300) to 2),
-        "cell above the size limit" to (mark.copy(textSize = 60f) to 2),
+        "scaled sticker" to (mark.copy(textSize = size(.5f)) to 2),
+        "cropped cell" to (mark.copy(textSize = size(.5f), hGap = 150) to 3),
+        "stitched tile, in one pass and in two" to (mark.copy(textSize = size(1f / 14)) to 4),
+        "wide gaps" to (mark.copy(textSize = size(13f / 14), hGap = 300, vGap = 300) to 2),
+        "cell above the size limit" to (mark.copy(textSize = size(60f / 14)) to 2),
     )
 
     @BeforeTest

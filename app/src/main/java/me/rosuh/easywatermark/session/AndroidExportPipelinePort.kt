@@ -28,6 +28,7 @@ import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.font.AndroidWatermarkFontAccess
 import me.rosuh.easywatermark.font.FontResolution
 import me.rosuh.easywatermark.render.AndroidCommonRaster
+import me.rosuh.easywatermark.render.WatermarkGeometry
 import me.rosuh.easywatermark.render.png.PngEncoder
 import androidx.compose.ui.text.font.FontFamily
 import me.rosuh.easywatermark.utils.FileUtils.Companion.outPutFolderName
@@ -159,8 +160,9 @@ class AndroidExportPipelinePort(
                 val iconBitmapRect = decodeSampledBitmapFromResource(
                     contentResolver,
                     config.iconUri.toUri(),
-                    imageInfo.width,
-                    imageInfo.height,
+                    // Never below the size a sticker counts with: on a tiny photo it would come out smaller.
+                    imageInfo.width.coerceAtLeast(WatermarkGeometry.ICON_BASE_EDGE_PX),
+                    imageInfo.height.coerceAtLeast(WatermarkGeometry.ICON_BASE_EDGE_PX),
                 )
                 iconBitmapRect.data?.bitmap ?: run {
                     recycleOwnedQuietly(sourceBitmap)

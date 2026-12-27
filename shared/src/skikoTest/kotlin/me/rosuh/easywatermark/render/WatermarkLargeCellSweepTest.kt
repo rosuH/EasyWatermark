@@ -56,6 +56,7 @@ class WatermarkLargeCellSweepTest {
         drawRect(Color.Red, Offset(line / 2, line / 2), Size(width - line, height - line), style = Stroke(line))
     }
 
+    /** Sizes count from the sticker's own pixels on every photo: what matters here is how large the cell is. */
     private fun sticker(name: String, icon: ImageBitmap): Mark {
         val ink = iconInk(icon)
         val diagonal = WatermarkGeometry.diagonal(icon.height.toFloat(), icon.width.toFloat())
@@ -119,7 +120,8 @@ class WatermarkLargeCellSweepTest {
         for (degree in listOf(0f, 30f, 315f)) for (gap in listOf(0, 60)) {
             val wm = WaterMark.default.copy(text = texts[0].name, textSize = 40f, degree = degree, hGap = gap, vGap = gap)
             for ((mode, mark) in listOf(WatermarkMode.Text to texts[0], WatermarkMode.Image to stickers[2])) {
-                val real = CommonWatermarkPipeline.composeCellRaster(1000, wm.copy(markMode = mode), env, icon)
+                val size = if (mode == WatermarkMode.Image) textSizeForIconScale(40f / 14f, 1000, icon) else 40f
+                val real = CommonWatermarkPipeline.composeCellRaster(1000, wm.copy(markMode = mode, textSize = size), env, icon)
                 val here = mark.cell(1000, 40f, degree, gap)
                 assertEquals(IntSize(real.logicalWidth, real.logicalHeight), IntSize(here.width, here.height), "$mode $degree $gap")
                 assertEquals(real.spots, here.spots, "$mode $degree $gap")

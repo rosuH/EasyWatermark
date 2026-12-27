@@ -450,7 +450,6 @@ private fun WaterMarkCanvas(
                     photoPath = req.uri,
                     photoWidth = photo.width,
                     cellReadyForWidth = cell.builtForWidth,
-                    isTextMode = req.wm.markMode == WatermarkMode.Text,
                 )
             ) {
                 return
@@ -557,7 +556,6 @@ private fun WaterMarkCanvas(
             photoWidth = layers.photo?.width,
             cellReadyForWidth = shownOverlay?.builtForWidth,
             hasThumb = selectedUri.isNotBlank(),
-            isTextMode = isTextMode,
         )
         val live = chrome == OverlayPreviewChrome.LiveLayers
         val photo = if (live) layers.photo else null

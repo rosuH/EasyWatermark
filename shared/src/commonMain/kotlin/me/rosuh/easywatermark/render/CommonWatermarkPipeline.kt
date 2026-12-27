@@ -75,7 +75,7 @@ object CommonWatermarkPipeline {
 
     private data class IconCellKey(
         val icon: IconPixels,
-        val textSize: Float,
+        val scale: Float,
         val degree: Float,
         val hGap: Int,
         val vGap: Int,
@@ -232,7 +232,7 @@ object CommonWatermarkPipeline {
             require(icon != null && icon.width > 0 && icon.height > 0) {
                 "CommonWatermarkPipeline: Image mode requires a decoded non-empty icon"
             }
-            composeIconCellRaster(config, icon)
+            composeIconCellRaster(imageWidth, config, icon)
         }
     }
 
@@ -303,8 +303,11 @@ object CommonWatermarkPipeline {
         )
     }
 
-    private fun iconCellKey(config: WaterMark, icon: ImageBitmap) =
-        IconCellKey(IconPixels(icon), config.textSize, config.degree, config.hGap, config.vGap)
+    private fun iconScale(imageWidth: Int, config: WaterMark, icon: ImageBitmap) =
+        WatermarkGeometry.iconScale(config.textSize, imageWidth, icon.width, icon.height)
+
+    private fun iconCellKey(imageWidth: Int, config: WaterMark, icon: ImageBitmap) =
+        IconCellKey(IconPixels(icon), iconScale(imageWidth, config, icon), config.degree, config.hGap, config.vGap)
 
     /**
      * Raster one text cell for [config].
@@ -319,29 +322,30 @@ object CommonWatermarkPipeline {
         fontFamily: FontFamily? = null,
     ): ImageBitmap = composeTextCellRaster(imageWidth, config, env, fontFamily).bitmap
 
-    fun composeIconCellRaster(config: WaterMark, icon: ImageBitmap): RasteredWatermarkCell {
-        if (!icon.isMemoised()) return rasterIconCell(config, icon)
+    /** Raster one sticker cell for a photo [imageWidth] px wide ([WatermarkGeometry.iconScale]). */
+    fun composeIconCellRaster(imageWidth: Int, config: WaterMark, icon: ImageBitmap): RasteredWatermarkCell {
+        if (!icon.isMemoised()) return rasterIconCell(imageWidth, config, icon)
         return iconRasterLock.withLock {
-            val key = iconCellKey(config, icon)
-            cellMemo.get(key) ?: rasterIconCell(config, icon).also { cellMemo.put(key, it, icon.byteSize()) }
+            val key = iconCellKey(imageWidth, config, icon)
+            cellMemo.get(key) ?: rasterIconCell(imageWidth, config, icon).also { cellMemo.put(key, it, icon.byteSize()) }
         }
     }
 
     /** Whether a cell of this icon goes into the memo; otherwise every raster is a new bitmap. */
     private fun ImageBitmap.isMemoised(): Boolean = byteSize() <= MAX_MEMO_ICON_BYTES
 
-    private fun rasterIconCell(config: WaterMark, icon: ImageBitmap): RasteredWatermarkCell =
+    private fun rasterIconCell(imageWidth: Int, config: WaterMark, icon: ImageBitmap): RasteredWatermarkCell =
         WatermarkCellComposer.composeIconCellRaster(
             icon = icon,
             degree = config.degree,
             hGapPercent = config.hGap,
             vGapPercent = config.vGap,
-            scaleRatio = config.textSize / WatermarkCellComposer.ICON_SCALE_REFERENCE_TEXT_SIZE,
+            scaleRatio = iconScale(imageWidth, config, icon),
             alpha = 1f, // alpha applied once at composition (iOS rule)
         ).let { it.copy(spots = iconSpots(iconInk(icon), it.contentWidth, it.contentHeight, config.degree)) }
 
-    fun composeIconCell(config: WaterMark, icon: ImageBitmap): ImageBitmap =
-        composeIconCellRaster(config, icon).bitmap
+    fun composeIconCell(imageWidth: Int, config: WaterMark, icon: ImageBitmap): ImageBitmap =
+        composeIconCellRaster(imageWidth, config, icon).bitmap
 
     /**
      * One overlay cell raster + logical dims for the live editor preview (not a baked photo).
@@ -386,7 +390,7 @@ object CommonWatermarkPipeline {
                 ?.let { cellMemo.get(textCellKey(imageWidth, config, env, fontFamily, it.face.value)) }
         }
         WatermarkMode.Image ->
-            icon?.takeUnless { it.isReleased() }?.let { cellMemo.get(iconCellKey(config, it)) }
+            icon?.takeUnless { it.isReleased() }?.let { cellMemo.get(iconCellKey(imageWidth, config, it)) }
     }
 
     /**

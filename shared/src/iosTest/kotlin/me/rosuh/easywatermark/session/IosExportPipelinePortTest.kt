@@ -27,6 +27,7 @@ import me.rosuh.easywatermark.render.IosFinalRenderSpine
 import me.rosuh.easywatermark.render.IosImageDecoder
 import me.rosuh.easywatermark.render.IosRenderRequest
 import me.rosuh.easywatermark.render.IosWatermarkRenderer
+import me.rosuh.easywatermark.render.WatermarkGeometry
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
@@ -402,7 +403,8 @@ class IosExportPipelinePortTest {
         val base = WaterMark.default.copy(
             markMode = WatermarkMode.Image,
             iconUri = MediaRef(iconPath),
-            textSize = 14f,
+            // At its own pixels, to show its small white corner.
+            textSize = 1.00001f / WatermarkGeometry.iconScale(1f, w, 48, 32),
             hGap = 0,
             vGap = 0,
             degree = 0f,

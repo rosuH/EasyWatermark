@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.data.model.*
 import me.rosuh.easywatermark.render.CommonWatermarkPipeline
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
+import me.rosuh.easywatermark.render.WatermarkGeometry
 import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
 import me.rosuh.easywatermark.ui.editor.StageNudgeStep
 import me.rosuh.easywatermark.ui.editor.StageSelectionSink
@@ -164,9 +165,10 @@ class PreviewGestureUiTest {
         }
         val config = WaterMark.default.copy(
             markMode = WatermarkMode.Image, tileMode = WatermarkTileMode.CLAMP, iconUri = MediaRef("/tmp/ring.png"),
-            textSize = 42f, degree = 0f, hGap = 0, vGap = 0,
+            // Three times its own pixels on this small photo; the slider ends sooner.
+            textSize = 3f / WatermarkGeometry.iconScale(1f, photo.width, icon.width, icon.height), degree = 0f, hGap = 0, vGap = 0,
         )
-        val raster = CommonWatermarkPipeline.composeIconCellRaster(config, icon)
+        val raster = CommonWatermarkPipeline.composeIconCellRaster(photo.width, config, icon)
         // The photo's middle is the ring's.
         val hollow = Offset(.5f - raster.logicalWidth / 600f, .5f - raster.logicalHeight / 600f)
         var overlay by mutableStateOf(overlayCellFrom(raster, config, hollow.x, hollow.y, 300))
