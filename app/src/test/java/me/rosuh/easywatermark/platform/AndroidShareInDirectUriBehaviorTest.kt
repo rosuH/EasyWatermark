@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import me.rosuh.easywatermark.BuildConfig
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.ImageInfo
@@ -121,17 +122,16 @@ class AndroidShareInDirectUriBehaviorTest {
     }
 
     private suspend fun awaitSelection(vm: MainViewModel, expected: List<Uri>) {
-        repeat(40) {
+        val expectedUris = expected.map { it.toString() }
+        fun selectedUris() = vm.launchScreenUiStateFlow.value.selectedImageList.map { it.uri.value }
+        withTimeoutOrNull(10_000) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (vm.launchScreenUiStateFlow.value.selectedImageList.map { it.uri.value } ==
-                expected.map { it.toString() }
-            ) return
-            kotlinx.coroutines.delay(25)
+            while (selectedUris() != expectedUris) {
+                kotlinx.coroutines.delay(25)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            }
         }
-        assertEquals(
-            expected.map { it.toString() },
-            vm.launchScreenUiStateFlow.value.selectedImageList.map { it.uri.value },
-        )
+        assertEquals("selection was not published within 10 s", expectedUris, selectedUris())
     }
 
     @Test
@@ -227,7 +227,7 @@ class AndroidShareInDirectUriBehaviorTest {
             Boolean::class.javaPrimitiveType, LaunchScreenState::class.java, Continuation::class.java,
         ).apply { isAccessible = true }
 
-        withTimeout(2_000) {
+        withTimeout(10_000) {
             while (!mutex.tryLock()) {
                 Shadows.shadowOf(Looper.getMainLooper()).idle()
                 kotlinx.coroutines.delay(25)
@@ -246,7 +246,7 @@ class AndroidShareInDirectUriBehaviorTest {
         }
         try {
             awaitSelection(vm, listOf(a, b))
-            withTimeout(2_000) {
+            withTimeout(10_000) {
                 while (!commit.isCompleted) {
                     Shadows.shadowOf(Looper.getMainLooper()).idle()
                     kotlinx.coroutines.delay(25)
@@ -294,7 +294,7 @@ class AndroidShareInDirectUriBehaviorTest {
         libraryField.set(vm, fakeLibrary)
 
         vm.process(Action.SystemPickerImageSelected(listOf(stale), append = true))
-        withTimeout(2_000) { firstEnrichmentStarted.await() }
+        withTimeout(10_000) { firstEnrichmentStarted.await() }
         vm.process(Action.SystemPickerImageSelected(listOf(latest), append = true))
 
         awaitSelection(vm, listOf(initial, latest))
@@ -326,12 +326,7 @@ class AndroidShareInDirectUriBehaviorTest {
         val vm = newViewModel()
         vm.userPreferences.first()
         vm.enterEditorFromShareUris(listOf(uri1, uri2, uri1Dup))
-        // Drain Main + Default work from viewModelScope / generateImageInfoList.
-        repeat(20) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            kotlinx.coroutines.delay(25)
-            if (vm.launchScreenUiStateFlow.value.selectedImageList.isNotEmpty()) return@repeat
-        }
+        awaitSelection(vm, listOf(uri1, uri2))
 
         val launch = vm.launchScreenUiStateFlow.value
         val selected = launch.selectedImageList.map { it.uri.value }

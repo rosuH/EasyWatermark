@@ -63,7 +63,7 @@ class IosProductRootDisposeTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -119,7 +119,7 @@ class IosProductRootDisposeTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -141,7 +141,7 @@ class IosProductRootDisposeTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )
@@ -182,7 +182,7 @@ class IosProductRootDisposeTest {
             val host = IosProductRootHost(
                 onPickPhoto = {},
                 onPickIcon = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
                 services = services,
             )

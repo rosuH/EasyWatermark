@@ -4,7 +4,7 @@
 usage: vphone.py test <device> -e APP_ID=<id> [-e K=V ..] --test-output-dir <dir> <flow.yaml>   one flow; exit 0 / 1
        vphone.py check [<flow.yaml> ..]     can the gate use vphone here; do these flows parse and are they supported
        vphone.py build                      the device build, signed ad hoc: build/verify/vphone/EasyWatermark.ipa
-A device is named "vphone:<machine>". verify.py and run_journey.py start and stop it (class Vphone).
+A device is named "vphone:<machine>". verify.py and run_journey.py lock, start and stop it (class Vphone).
 
 Maestro cannot drive a physical iPhone, which is what the guest looks like, so `Runner` runs the same flow files over
 the machine's socket. Its rules are those of Maestro 2.14 (Orchestra.kt, Filters.kt, ViewHierarchy.kt, IOSDriver.kt):
@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "fixtures")]  # python3 -I does not add the script dir
 from check_export import decode  # noqa: E402
 from make_fixture import BLOCKS  # noqa: E402
-from verify_lib import APP_IDS, ROOT, locked, sh  # noqa: E402
+from verify_lib import APP_IDS, ROOT, Stopped, locked, pause, sh, stopping  # noqa: E402
 
 MACHINE, SNAPSHOT = "ewm-verify", "photos"
 PREFIX = "vphone:"
@@ -166,10 +166,12 @@ COMMANDS = {
     "extendedWaitUntil": {"visible": object, "notVisible": object, "timeout": int, "optional": bool},
     "scrollUntilVisible": {"element": object, "direction": str, "timeout": int, "optional": bool},
     "swipe": {"from": dict, "direction": str},
-    "inputText": {},
+    "inputText": {}, "pressKey": {},
+    "copyTextFrom": dict(SELECTOR, optional=bool),
     "runFlow": {"file": str, "commands": list, "when": dict, "env": dict},
 }
 WHEN = {"platform": str, "visible": object, "true": object}
+COPIED = re.compile(r"\$\{\s*maestro\.copiedText\s*==\s*'([^']*)'\s*\}")  # known only while the flow runs
 FIXTURE_A, FIXTURE_B = "ewm-e2e-fixture.jpg", "ewm-e2e-fixture-b.jpg"
 YEARS = {"2099": FIXTURE_A, "2098": FIXTURE_B}  # the picker's label on the simulator
 
@@ -187,7 +189,9 @@ class Selector:
                                         for p in (self.text, self.id))
         except re.error as e:
             raise Unsupported(f"{where}: bad regular expression: {e}")
-        self.fixture = next((f for y, f in YEARS.items() if self.text == f".*{y}.*"), None)
+        self.fixture = next((f for y, f in YEARS.items() if f".*{y}.*" in (self.text or "").split("|")), None)
+        # Can an alert's text match, so that wait() looks for one at once? Not a selector for a photo and nothing else.
+        self.alert_text = self.text is not None and self.id is None and not (self.fixture and "|" not in self.text)
 
     def __str__(self):
         return ", ".join([f"{k} {v!r}" for k, v in (("text", self.text), ("id", self.id)) if v is not None]
@@ -236,6 +240,11 @@ def compile_commands(commands, env, path):
             if not text.isascii():
                 raise Unsupported(f"{where}: only ASCII text can be typed")
             steps.append((name, {"text": text}))
+            continue
+        if name == "pressKey":
+            if spec != "Enter":
+                raise Unsupported(f"{where}: only Enter is supported")
+            steps.append((name, {}))
             continue
         if isinstance(spec, str):
             if name in ("launchApp", "extendedWaitUntil", "scrollUntilVisible", "swipe"):
@@ -286,7 +295,10 @@ def compile_run_flow(spec, env, path, where):
         steps = compile_flow(path.parent / expand(spec["file"], env, where), inner)
     else:
         steps = compile_commands(spec["commands"], inner, path)
-    if "true" in when and str(expand(when["true"], env, where)).lower() in ("false", "", "0", "undefined", "null"):
+    copied = COPIED.fullmatch(str(when.get("true")))
+    if copied:
+        steps = [("whenCopied", {"text": copied[1], "steps": steps})]
+    elif "true" in when and str(expand(when["true"], env, where)).lower() in ("false", "", "0", "undefined", "null"):
         return []
     if "visible" in when:
         return [("when", {"selector": Selector(when["visible"], env, where), "steps": steps})]
@@ -306,9 +318,17 @@ class Guest:
             s.settimeout(timeout)
             s.connect(str(self.sock))
             s.sendall(json.dumps(request).encode() + b"\n")
-            data = b""
+            data, end = b"", time.time() + timeout
+            s.settimeout(0.5)  # short reads: a lane that stop_children() ends must not wait for the reply
             while not data.endswith(b"\n"):
-                chunk = s.recv(1 << 16)
+                try:
+                    chunk = s.recv(1 << 16)
+                except socket.timeout:
+                    if stopping():
+                        raise Stopped
+                    if time.time() > end:
+                        raise
+                    continue
                 if not chunk:
                     break
                 data += chunk
@@ -326,7 +346,7 @@ class Guest:
                 return reply.get("result") or {}
             if "not connected" not in str(reply.get("error")) or time.time() > deadline:
                 raise FlowError(f"vphone {name}: {reply.get('error')}")
-            time.sleep(0.3)
+            pause(0.3)
 
     def rpc(self, method, **params):
         return self.ask({"t": "rpc", "method": method, "params": params})
@@ -486,6 +506,7 @@ class Runner:
         self.g, self.env, self.out = guest, env, Path(out)
         self.grant, self.pid, self.last, self.t0 = True, None, time.time(), time.time()
         self.depth, self.granted = 0, 0  # granted: alerts answered here
+        self.copied = None  # maestro.copiedText
         self.rest, self.restless = None, False  # the last image of the screen; it did not come to rest since the last action
 
     def log(self, text):
@@ -586,7 +607,7 @@ class Runner:
             if hit:
                 return hit
             now = time.time()
-            if now - checked >= 1 and (now - begin >= 1 or sel.text is not None and sel.id is None and not sel.fixture):
+            if now - checked >= 1 and (now - begin >= 1 or sel.alert_text):
                 a, checked = self.alert(), time.time()
                 hit = a and a.find(sel)
                 if hit:
@@ -613,7 +634,7 @@ class Runner:
 
     def run(self, steps):
         for name, opts in steps:
-            self.log(f"{name} {opts.get('selector') or opts}")
+            self.log(f"{name} {opts.get('selector') or opts.get('text') or opts}")
             self.depth += 1
             try:
                 getattr(self, f"do_{name}")(**opts)
@@ -693,6 +714,24 @@ class Runner:
     def do_inputText(self, text):
         self.g.rpc("input.type", text=text)
         self.acted()
+
+    def do_pressKey(self):
+        self.g.rpc("input.key", name="return")
+        self.acted()
+
+    def do_copyTextFrom(self, selector, optional=False):
+        """The value, else the label, as Maestro reads it; of a fixture photo its file name, since a cell has no date."""
+        hit = self.wait(selector, self.left(OPTIONAL_LOOKUP if optional else LOOKUP))
+        if not hit:
+            raise FlowError(f"copyTextFrom: no element with {selector}")
+        self.copied = hit.get("value") or hit["label"]
+        self.log(f"copied {self.copied!r}")
+
+    def do_whenCopied(self, text, steps):
+        if self.copied == text:
+            self.run(steps)
+        else:
+            self.log("condition not met, skipped")
 
     def do_when(self, selector, steps):
         if self.wait(selector, self.left(OPTIONAL_LOOKUP)):
@@ -785,6 +824,12 @@ def hold(machine):
         os.close(fd)
 
 
+def let_go(fd):
+    """Unlock, not only close: a process that the other lane is starting has a copy of fd until it runs its program."""
+    fcntl.flock(fd, fcntl.LOCK_UN)
+    os.close(fd)
+
+
 def running(machine):
     """Is it up, or coming up?"""
     try:
@@ -792,7 +837,7 @@ def running(machine):
     except FileNotFoundError:
         return False
     if fd is not None:
-        os.close(fd)
+        let_go(fd)
     return fd is None
 
 
@@ -806,7 +851,7 @@ def restore(machine, log):
         if vm("snapshot", "revert", machine, SNAPSHOT, "--force", log=log)[0]:
             return f"snapshot {SNAPSHOT} could not be restored"
     finally:
-        os.close(fd)
+        let_go(fd)
 
 
 def boot(machine, log):
@@ -825,7 +870,7 @@ def boot(machine, log):
                 return None
         except FlowError:
             pass
-        time.sleep(0.5)
+        pause(0.5)
     return "it did not unlock"
 
 
@@ -888,33 +933,32 @@ def exports(device, start, folder):
 
 
 class Vphone:
-    """The gate's own machine. check() and start() return why it cannot be used, or None; that reason is final for the
-    run. Nothing is downloaded: a missing machine is only cloned from a template that is on disk, by its id."""
+    """The gate's own machine. check() says before the builds whether it is on disk at all; start() needs the device lock
+    `lock` (verify_lib.lock_device). Both return why it cannot be used, or None; that reason is final for the run.
+    Nothing is downloaded: a missing machine is only cloned from a template that is on disk, by its id."""
 
-    def __init__(self, cleanups, log, machine=None):
+    def __init__(self, log, machine=None):
         self.machine, self.log = machine or os.environ.get("VERIFY_VPHONE_MACHINE", MACHINE), log
-        self.device = PREFIX + self.machine
+        self.device, self.lock = PREFIX + self.machine, f"vphone-{self.machine}"
         self.why = self.version = self.ios = self.template = None
-        self.ok = self.started = False
-        self.lock = None
-        cleanups.append(self.stop)
+        self.started = False
 
     def check(self):
-        if self.why or self.ok:
+        if self.why or self.version:
             return self.why
-        found, folder = cli(), library() / self.machine
+        found = cli()
         if not found:
             self.why = f"vphone is not installed ({NEVER})"
-        elif running(self.machine):
-            self.why = f"vphone machine {self.machine} is in use (another gate run, or one that was killed: " \
-                       f"`vphone-cli vm stop {self.machine}`)"
-        elif not (folder / "Snapshots" / SNAPSHOT).is_dir():
+        elif not self.seeded():
             self.template = self.newest_template()
             if not self.template:
                 self.why = f"no vphone machine {self.machine} with snapshot {SNAPSHOT}, and no template on disk ({NEVER})"
         if not self.why:
-            self.ok, self.version = True, found.split("/vphone/")[1].split("/")[0]
+            self.version = found.split("/vphone/")[1].split("/")[0]
         return self.why
+
+    def seeded(self):
+        return (library() / self.machine / "Snapshots" / SNAPSHOT).is_dir()
 
     @staticmethod
     def newest_template():
@@ -929,20 +973,18 @@ class Vphone:
         """The machine in its snapshot's state; a start that does not come up is retried once."""
         if self.check() or self.started:
             return self.why
-        locks = Path(os.environ.get("VERIFY_LOCK_DIR") or Path.home() / ".cache/easywatermark-verify")
-        locks.mkdir(parents=True, exist_ok=True)
-        self.lock = open(locks / f"vphone-{self.machine}.lock", "a+")  # held until this process ends
-        try:
-            fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            self.why = f"vphone machine {self.machine} is in use (another gate run is starting it)"
+        if running(self.machine):  # not a gate run: that would hold the device lock
+            self.why = f"vphone machine {self.machine} is in use (started by hand, or left by a run that was killed: " \
+                       f"`vphone-cli vm stop {self.machine}`)"
             return self.why
+        if self.seeded():  # maybe by the run that had the lock before
+            self.template = None
         for _ in (1, 2):
             why = self.seed() if self.template else restore(self.machine, self.log) or self.launch()
             if not why:
                 self.ios = self.ios_version()
                 return None
-            if not self.started and running(self.machine):  # by hand, after check(): leave it alone
+            if not self.started and running(self.machine):  # by hand, just now: leave it alone
                 self.why = f"vphone machine {self.machine} is in use"
                 return self.why
             self.stop()
@@ -1015,7 +1057,7 @@ def import_photo(guest, photo):
             hit = get()
             if hit:
                 return hit
-            time.sleep(0.5)
+            pause(0.5)
         raise FlowError(f"{photo.name}: no {what}")
     before, drop = len(photos(guest)), f"/private/var/tmp/{photo.name}"
     guest.ask({"t": "push", "local": str(photo), "path": drop})
@@ -1033,7 +1075,7 @@ def import_photo(guest, photo):
         if canvas:  # the bars are hidden: a tap on the picture shows them
             guest.rpc("input.tap", x=canvas["x"], y=canvas["y"])
     e = until("Share button", share)
-    time.sleep(1)
+    pause(1)
     guest.rpc("input.tap", x=e["x"], y=e["y"])
     b = until("Save Image action", lambda: next((b for b in guest.rpc("ui.ocr")["blocks"]
                                                  if b["text"].startswith("Save Image")), None))
@@ -1100,7 +1142,8 @@ def main():
     if args[:1] == ["check"]:
         for flow in args[1:]:
             print(f"{flow}: {len(compile_flow(flow, {'APP_ID': APP}))} steps, supported")
-        why = Vphone([], os.devnull).check()
+        phone = Vphone(os.devnull)
+        why = phone.check() or (f"machine {phone.machine} is in use" if running(phone.machine) else None)
         print(f"vphone: {why or 'available'}")
         return 1 if why else 0
     sys.exit(__doc__)

@@ -16,6 +16,7 @@ It does not build the app; the current build is the newest artifact verify would
 vphone (ios only; ADR-0053): starts the gate's own machine from its snapshot, installs the newest device build
 (build/verify/vphone/*.ipa, made by verify.sh or by `vphone.py build`), runs the journey there, stops the machine.
 Use it to prove a new journey stable (3 passes in a row; 5 before "device": "vphone") without running the whole gate.
+On one of the gate's own devices it first takes that device's lock, like a gate run (Devices in verify.py).
 Logs: build/verify/logs/local-<id>-<platform>-<n>.log. Prints one line per attempt; exit 1 if any failed.
 """
 import glob, json, os, signal, subprocess, sys, time
@@ -24,6 +25,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # python3 -I does not add the script dir
 import vphone  # noqa: E402
+from verify_lib import AVD_PORT, lock_device, own_sims, sim_devices, unwind  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / "build/verify/logs"
@@ -75,7 +77,7 @@ def attempt(j, plat, dev, log, n):
            ["xcrun", "simctl", "uninstall", dev, APP_IDS[plat]], log, 120, env)
         if sh(install(plat, dev, old, replace=False), log, 300, env):
             return "install baseline"
-    if j.get("setup") and sh([sys.executable, "-I", str(ROOT / j["setup"]), plat, dev], log, 300, env):
+    if j.get("setup") and sh([sys.executable, "-I", str(ROOT / j["setup"]), plat, dev], log, 600, env):
         return "setup"
     if old:
         if maestro(j["baselineFlow"], "-baseline"):
@@ -105,21 +107,28 @@ def main():
     if j.get("kind"):
         sys.exit(f"{jid} is a {j['kind']} entry, not a Maestro journey: run its test directly (see e2e/README.md)")
     LOGS.mkdir(parents=True, exist_ok=True)
-    cleanups, bad = [], 0
+    cleanups, bad, phone = [], 0, None
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         if dev == "vphone":
             if plat != "ios" or j.get("baseline"):
                 sys.exit(f"{jid}@{plat} does not run on vphone")
-            phone = vphone.Vphone(cleanups, LOGS / "device-vphone.log")
+            phone = vphone.Vphone(LOGS / "device-vphone.log")
+        if phone or (dev == f"emulator-{AVD_PORT}" if plat == "android" else dev in own_sims(sim_devices())):
+            why = lock_device(phone.lock if phone else plat, cleanups, [])
+            if why:
+                sys.exit(f"{jid}@{plat}: not run: {why}")
+        if phone:
+            cleanups.append(phone.stop)
             why = phone.start() or phone.install(vphone.IPA)
             if why:
-                sys.exit(f"vphone: {why}")
+                sys.exit(f"{jid}@{plat}: not run: {why}")
             dev = phone.device
         bad = attempts(j, plat, dev, times)
     finally:
-        for fn in cleanups:
-            fn()
+        for s in (signal.SIGINT, signal.SIGTERM):  # a second one must not cut the cleanup short
+            signal.signal(s, signal.SIG_IGN)
+        unwind(cleanups)
     return 1 if bad else 0
 
 

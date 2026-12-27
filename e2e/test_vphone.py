@@ -8,7 +8,6 @@ usage: python3 -I e2e/test_vphone.py [-v]
 import fcntl, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
-from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
@@ -76,6 +75,8 @@ class StubGuest:
 
     def answer(self, r):
         self.requests.append(r)
+        if r.get("method") == os.environ.get("STUB_GUEST_HANGS", "-"):
+            time.sleep(300)
         if self.down:
             self.down -= 1
             raise Exception("guest not connected")
@@ -154,7 +155,9 @@ class FlowFileTest(unittest.TestCase):
 
     def test_unsupported_commands_and_options_are_refused(self):
         self.refused("- back\n", "command 1 \\(back\\): unsupported command")
-        self.refused("- tapOn: a\n- pressKey: Enter\n", "command 2 \\(pressKey\\): unsupported command")
+        self.refused("- tapOn: a\n- hideKeyboard: x\n", "command 2 \\(hideKeyboard\\): unsupported command")
+        self.refused("- pressKey: Home\n", "only Enter is supported")
+        self.refused("- tapOn: ${maestro.copiedText}\n", "unsupported expression")
         self.refused("- tapOn:\n    id: a\n    index: 1\n", "unsupported option index")
         self.refused("- assertVisible:\n    id: a\n    checked: true\n", "unsupported option checked")
         self.refused("- assertVisible:\n    id: a\n    enabled: 1\n", "enabled must be bool")
@@ -264,6 +267,22 @@ class MatchingTest(GuestCase):
         for bad in ("from:\n      id: sheet\n    direction: UP", "direction: DOWN", "from:\n      id: sheet\n    direction: DOWN\n    duration: 9"):
             with self.subTest(bad), self.assertRaises(vphone.Unsupported):
                 self.run_flow(f"- swipe:\n    {bad}\n")
+
+    def test_press_enter_is_the_return_key(self):
+        self.run_flow("- pressKey: Enter\n")
+        self.assertEqual([r["params"] for r in self.g.requests if r.get("method") == "input.key"], [{"name": "return"}])
+
+    def test_copied_text_decides_a_condition_while_the_flow_runs(self):
+        flow = "- copyTextFrom: One|Two\n- runFlow:\n    when:\n      true: ${maestro.copiedText == 'Two'}\n" \
+               "    commands:\n      - tapOn:\n          id: b\n"
+        for element, taps in ((el("a", "One"), 0), (el("a", "Two"), 1), (el("a", "One", "Two"), 1), (el("a", "Two", "One"), 0)):
+            self.g.requests.clear(); self.g.elements = [element, el("b", frame=(0, 300, 100, 40))]
+            self.run_flow(flow)
+            self.assertEqual(len(self.taps()), taps, element)  # the value comes before the label, as in Maestro
+        self.fails("- copyTextFrom: Three\n", "copyTextFrom: no element")
+        self.r.copied = None  # nothing was copied yet
+        self.run_flow(flow[flow.index("- runFlow"):])
+        self.assertEqual(len(self.taps()), 0)
 
     def test_the_tree_is_not_read_while_the_screen_changes(self):
         self.g.elements, frames = [el("a")], iter(range(5))
@@ -425,6 +444,18 @@ class FixtureTest(GuestCase):
         self.run_flow("- tapOn: '.*2099.*'\n- tapOn: '.*2098.*'\n")
         self.assertEqual(self.taps(), [(327, 365), (196, 365)])
 
+    def test_a_fixture_or_the_button_of_an_alert(self):
+        """subflows/pick-ios.yaml waits for whichever comes first."""
+        either = "'.*2099.*|Allow Full Access'"
+        self.show({self.LEFT: (self.B, False, False)})
+        self.fails(f"- assertVisible: {either}\n", "no element")
+        self.show({self.LEFT: (self.B, False, False), self.RIGHT: (self.A, False, False)})
+        self.run_flow(f"- copyTextFrom: {either}\n")
+        self.assertEqual(self.r.copied, vphone.FIXTURE_A)
+        self.g.elements, self.g.alert, self.r.grant = [el("behind")], READ_ALERT, False
+        self.run_flow(f"- extendedWaitUntil:\n    visible: {either}\n    timeout: 5000\n- copyTextFrom: {either}\n")
+        self.assertEqual(self.r.copied, "Allow Full Access")
+
     def test_a_watermarked_export_is_not_the_fixture(self):
         self.show({self.LEFT: (self.A, True, False), self.MID: (self.A, True, True), self.RIGHT: (self.B, True, False)})
         self.fails("- tapOn: '.*2099.*'\n", "no element")
@@ -479,7 +510,7 @@ HOME = {"id": "home", "flow": "e2e/flows/home.yaml", "device": "vphone", "platfo
 
 def guest_process(sock, state):
     """The guest for the gate: the app's first screen (missing on the first $STUB_FLOW_FAILS launches); every launch
-    adds an export. The Files app imports a photo as import_photo() expects it."""
+    adds an export, and takes as long as $STUB_DIR/hold-vphone exists. The Files app imports a photo as import_photo() expects it."""
     lock = os.open(Path(sock).parent, os.O_RDONLY)  # as the real one, as long as it runs
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     g, state, photos = StubGuest(sock), Path(state), Path(sock).parent / "photos"
@@ -491,8 +522,8 @@ def guest_process(sock, state):
     def launched():
         n = int((state / "flow-n").read_text()) if (state / "flow-n").exists() else 0
         (state / "flow-n").write_text(str(n + 1))
-        if os.environ.get("STUB_FLOW_HANGS"):
-            time.sleep(300)
+        while (state / "hold-vphone").exists():
+            time.sleep(0.05)
         g.elements = [] if n < int(os.environ.get("STUB_FLOW_FAILS", "0")) else [el("launchPickImageButton", "Choose images")]
         photo(f"IMG_1{n}.JPG", time.time())
 
@@ -509,11 +540,17 @@ def guest_process(sock, state):
     signal.sigwait([signal.SIGTERM])
 
 
+# On the simulator only: beside HOME in the iOS lane.
+PLAIN = {"id": "plain", "flow": "e2e/flows/cold-launch.yaml", "platforms": ["android", "ios"], "exportCheck": False, "covers": []}
+
+
 class GateTest(unittest.TestCase):
     """scripts/verify.sh with vphone entries, in test_verify.py's repo (its helpers, not its tests)."""
-    journeys, write_baseline, write_results, git, change, verify, calls, check = (
+    BUILDS, DEVICE_USE = test_verify.VerifyTest.BUILDS, test_verify.VerifyTest.DEVICE_USE
+    journeys, write_baseline, write_results, git, change, verify, calls, check, held, is_free, start, until = (
         getattr(test_verify.VerifyTest, n)
-        for n in ("journeys", "write_baseline", "write_results", "git", "change", "verify", "calls", "check"))
+        for n in ("journeys", "write_baseline", "write_results", "git", "change", "verify", "calls", "check", "held", "is_free",
+                  "start", "until"))
 
     def setUp(self):
         test_verify.VerifyTest.setUp(self)
@@ -531,8 +568,8 @@ class GateTest(unittest.TestCase):
         (self.library / self.machine / "Snapshots/photos").mkdir(parents=True)
         (self.library / self.machine / "photos").write_text("2")
         (self.library / self.machine / "restore-info.json").write_text('{"ios": {"version": "26.6.2", "build": "23G90"}}')
-        self.env.update(VPHONE_LIBRARY_ROOT=str(self.library), VERIFY_VPHONE_MACHINE=self.machine, VERIFY_VPHONE_TIMEOUT="10",
-                        VERIFY_LOCK_DIR=str(self.tmp / "locks"),
+        self.lock = f"vphone-{self.machine}"
+        self.env.update(VPHONE_LIBRARY_ROOT=str(self.library), VERIFY_VPHONE_MACHINE=self.machine, VERIFY_VPHONE_TIMEOUT="30",
                         STUB_PYTHON=sys.executable, STUB_GUEST=str(REPO / "e2e/test_vphone.py"))
         (self.repo / "e2e/flows/home.yaml").write_text(HOME_FLOW)
         self.journeys([HOME])
@@ -572,6 +609,110 @@ class GateTest(unittest.TestCase):
         self.assertIn("instead of vphone: " + c["fallback"], self.out)
         self.assertEqual((self.names(), self.launches()), (["journey home@ios"], launches))
         self.assert_stopped()
+        self.assert_builds_come_first()
+
+    def assert_builds_come_first(self):
+        calls = self.calls()
+        builds, uses = ([m.start() for m in re.finditer(r, calls, re.M)] for r in (
+            self.BUILDS + r"|^codesign .*$", self.DEVICE_USE + r"|^vphone-cli vm (?:launch|snapshot|create) .*$"))
+        self.assertLess(max(builds), min(uses), calls)
+
+    def hold(self, *devices):
+        """Every flow on these devices runs until release(device); "vphone" is the machine."""
+        for d in devices:
+            (self.stub / f"hold-{d}").touch()
+
+    def release(self, device):
+        (self.stub / f"hold-{device}").unlink()
+
+    def in_flow(self, device):
+        """A flow is running there."""
+        return (self.stub / "flow-n").exists() if device == "vphone" else f"maestro --device {device}" in self.calls()
+
+    def is_up(self):
+        return bool(list(self.stub.glob("vm-*.pid")))
+
+    # --- the iOS lane: vphone, then the simulator ---------------------------------------------------------
+    def test_the_ios_lane_gives_vphone_back_before_it_takes_the_simulator(self):
+        self.journeys([PLAIN, HOME])
+        self.hold("vphone", "NEW-SIM")
+        p = self.start("--tier", "release", "--platform", "ios")
+        self.until(lambda: self.in_flow("vphone"))
+        self.assertEqual(json.loads((self.locks / f"{self.lock}.lock").read_text())["pid"], p.pid)
+        self.assertFalse(self.is_free(self.lock)); self.assertTrue(self.is_free("ios")); self.assertTrue(self.is_up())
+        self.assertNotIn("simctl boot", self.calls())
+        self.release("vphone")
+        self.until(lambda: self.in_flow("NEW-SIM"))
+        self.assertTrue(self.is_free(self.lock)); self.assertFalse(self.is_free("ios")); self.assertFalse(self.is_up())
+        self.release("NEW-SIM")
+        self.assertIn(p.wait(60), (0, 2), p.text())
+        self.assertLess(self.calls().index("vphone-cli vm stop"), self.calls().index("simctl boot"))
+        self.assertTrue(self.is_free("ios")); self.assert_builds_come_first()
+        self.report = json.loads((self.repo / "build/verify/latest.json").read_text())
+        self.assertEqual(self.names(), ["journey home@vphone", "journey plain@ios", "journey home@ios"])
+
+    def test_vphone_runs_beside_the_android_lane_after_every_build(self):
+        self.journeys([PLAIN, HOME])
+        self.change("build.gradle.kts")
+        self.hold("vphone", "emulator-5584")
+        p = self.start()
+        self.until(lambda: self.in_flow("vphone") and self.in_flow("emulator-5584"))  # neither can end: they overlap
+        self.assertFalse(self.is_free(self.lock)); self.assertFalse(self.is_free("android")); self.assertTrue(self.is_free("ios"))
+        self.assertEqual(self.calls().count("-sdk iphoneos "), 1)
+        self.release("vphone")
+        self.until(lambda: "simctl shutdown NEW-SIM" in self.calls() and self.is_free("ios"))  # the whole iOS lane
+        self.assertFalse(self.is_free("android"))
+        self.release("emulator-5584")
+        p.wait(60)
+        self.report = json.loads((self.repo / "build/verify/latest.json").read_text())
+        ran = {c["name"]: c["status"] for c in self.report["checks"] if c.get("journey")}
+        self.assertEqual(ran, dict.fromkeys(["journey plain@android", "journey home@android", "journey home@vphone",
+                                             "journey plain@ios"], "pass"), p.text())
+        self.assert_builds_come_first(); self.assert_stopped()
+
+    def test_a_run_waits_for_the_machine_and_then_falls_back(self):
+        why = f"{self.lock} device lock not free after 1 s, {test_verify.HELD}"
+        self.env["VERIFY_DEVICE_WAIT"] = "1"
+        with self.held(self.lock):
+            self.assert_fell_back(why)
+        self.assertNotIn("vphone-cli", self.calls())
+        self.assertIn(f"verify: waiting for the {self.lock} device lock, {test_verify.HELD}; waited 0 s of 1 s", self.out)
+        self.assertEqual([w["lock"] for w in self.report["device_waits"]], [self.lock])
+
+    def test_a_run_uses_the_machine_once_the_run_before_it_has_finished(self):
+        shutil.rmtree(self.library / self.machine); self.templates(["75ad2f4d2440"])  # the other run makes it
+        with self.held(self.lock):
+            p = self.start("--platform", "ios")
+            self.until(lambda: f"waiting for the {self.lock} device lock" in p.text())
+            (self.library / self.machine / "Snapshots/photos").mkdir(parents=True)
+            (self.library / self.machine / "photos").write_text("2")
+        p.wait(60)
+        self.report = json.loads((self.repo / "build/verify/latest.json").read_text())
+        self.assertEqual(self.check("journey home@vphone")["status"], "pass", p.text())
+        self.assertNotIn("vm create", self.calls()); self.assert_stopped()
+
+    def test_a_signal_during_a_vphone_step_stops_every_device(self):
+        self.journeys([PLAIN, HOME])
+        self.change("build.gradle.kts")
+        # In a flow (a process of its own), and while this process waits for the guest: it unlocks, it installs the app.
+        for hangs in (None, "screen.unlock", "apps.install"):
+            with self.subTest(hangs=hangs):
+                for f in ("calls.log", "flow-n", "pids", "devices.log"):
+                    (self.stub / f).unlink(missing_ok=True)
+                self.hold("emulator-5584", "vphone")
+                p = self.start(**{"STUB_GUEST_HANGS": hangs} if hangs else {})
+                self.until(lambda: self.in_flow("emulator-5584") and (self.is_up() if hangs else self.in_flow("vphone")))
+                if hangs:
+                    time.sleep(1)  # into the request
+                begin = time.time()
+                p.send_signal(signal.SIGTERM)
+                self.assertEqual(p.wait(30), 143, p.text())
+                self.assertLess(time.time() - begin, 20)
+                self.assert_stopped(); self.assertIn("vphone-cli vm stop", self.calls())
+                self.assertIn("emulator-5584 kill", (self.stub / "devices.log").read_text())
+                for lock in (self.lock, "android", "ios"):
+                    self.assertTrue(self.is_free(lock), lock)
+                self.assertNotIn("simctl boot", self.calls()); self.assertNotIn("VERDICT", p.text())
 
     def test_change_tier_runs_the_entry_on_vphone_and_boots_no_simulator(self):
         self.ios(STUB_NO_SIM="1")
@@ -583,9 +724,10 @@ class GateTest(unittest.TestCase):
         log = (self.repo / c["log"]).read_text()
         self.assertIn("FLOW PASS", log); self.assertIn("EXPORT CHECK PASS: 1 watermarked", log)
         calls = self.calls()
-        for absent in ("simctl create", "simctl boot", "maestro", "-sdk iphonesimulator"):
+        for absent in ("simctl boot", "simctl install", "maestro"):
             self.assertNotIn(absent, calls)
-        self.assertEqual((calls.count("-sdk iphoneos "), self.launches()), (1, 1))
+        # The simulator's app too: the lane cannot build it when vphone does not start.
+        self.assertEqual((calls.count("-sdk iphoneos "), calls.count("-sdk iphonesimulator "), self.launches()), (1, 1, 1))
         self.assertLess(calls.index("snapshot revert"), calls.index("vm launch"))
         self.assertRegex(calls, r"codesign -f -s - \S+Shared.framework\ncodesign -f -s - --entitlements \S+ \S+EasyWatermark.app\n")
         self.assert_stopped()
@@ -640,14 +782,6 @@ class GateTest(unittest.TestCase):
         self.assertIn("is in use", self.check("journey home@ios")["fallback"])
         self.assertNotIn("vphone-cli", self.calls())
 
-    def test_the_lock_of_another_run_is_found_whatever_its_tmpdir(self):
-        (self.tmp / "locks").mkdir()
-        with open(self.tmp / f"locks/vphone-{self.machine}.lock", "a+") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
-            self.ios(TMPDIR=tempfile.mkdtemp(dir=self.tmp))
-        self.assertIn("is in use", self.check("journey home@ios")["fallback"])
-        self.assertNotIn("vphone-cli", self.calls())
-
     def test_start_is_retried_once(self):
         self.ios(STUB_VPHONE_START_FAILS="1")
         self.assertEqual((self.check("journey home@vphone")["status"], self.launches()), ("pass", 2))
@@ -676,7 +810,7 @@ class GateTest(unittest.TestCase):
         (self.stub / "flow-n").unlink()
         self.assertEqual(self.ios(STUB_FLOW_FAILS="2"), 1, self.out)
         self.assertEqual((self.check("journey home@vphone")["status"], self.names()), ("fail", ["journey home@vphone"]))
-        self.assertNotIn("simctl create", self.calls())
+        self.assertNotIn("simctl boot", self.calls())
         self.assert_stopped()
 
     def test_an_export_without_a_watermark_fails(self):
@@ -688,6 +822,10 @@ class GateTest(unittest.TestCase):
         self.assertEqual((self.check("build vphone")["status"], self.names()), ("fail", ["journey home@vphone"]))
         self.assertEqual((self.check("journey home@vphone")["status"], self.launches()), ("not-run", 0))
         self.assertNotIn("simctl create", self.calls())
+
+    def test_what_vphone_settles_is_not_settled_for_android(self):
+        self.assertEqual(self.verify(STUB_DEVICE_BUILD_FAILS="1"), 1, self.out)
+        self.assertEqual([self.check(f"journey home@{on}")["status"] for on in ("android", "vphone")], ["pass", "not-run"])
 
     def test_a_failed_signature_fails_with_and_without_a_build(self):
         for args in ((), ("--skip-build",)):
@@ -704,24 +842,23 @@ class GateTest(unittest.TestCase):
         self.ios(VERIFY_GRADLE_LOCK=str(self.tmp / "lock"))
         self.assertRegex(self.calls(), r"lockf \S+/lock xcodebuild\nxcodebuild .*-sdk iphoneos ")
 
-    def test_sigterm_stops_the_machine(self):
-        p = subprocess.Popen([str(self.repo / "scripts/verify.sh"), "--platform", "ios"], cwd=self.repo,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(self.env, STUB_FLOW_HANGS="1"))
-        deadline = time.time() + 60
-        while not (self.stub / "flow-n").exists() and time.time() < deadline:
-            time.sleep(0.1)
-        self.assertTrue(list(self.stub.glob("vm-*.pid")))
-        p.send_signal(signal.SIGTERM)
-        self.assertEqual(p.wait(30), 143)
-        self.assert_stopped()
-
     def test_run_journey_repeats_on_vphone(self):
         ipa = self.repo / "build/verify/vphone/EasyWatermark.ipa"
         ipa.parent.mkdir(parents=True); ipa.write_text("x")
-        r = subprocess.run([sys.executable, "-I", "e2e/run_journey.py", "home", "ios", "vphone", "--times", "3"], cwd=self.repo,
-                           env=self.env, capture_output=True, text=True)
+        cmd = [sys.executable, "-I", "e2e/run_journey.py", "home", "ios", "vphone", "--times", "3"]
+        run = lambda **env: subprocess.run(cmd, cwd=self.repo, env=dict(self.env, **env), capture_output=True, text=True)  # noqa: E731
+        with self.held(self.lock):
+            r = run(VERIFY_DEVICE_WAIT="0")
+        self.assertEqual((r.returncode, self.launches()), (1, 0)); self.assertIn("device lock not free after 0 s", r.stderr)
+        r = run()
         self.assertEqual((r.returncode, r.stdout.count(": pass "), self.launches()), (0, 3, 1), r.stdout + r.stderr)
-        self.assert_stopped()
+        self.assert_stopped(); self.assertTrue(self.is_free(self.lock))
+        self.hold("vphone"); (self.stub / "flow-n").unlink()
+        p = subprocess.Popen(cmd, cwd=self.repo, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.until(lambda: self.in_flow("vphone"))
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(30), 143)
+        self.assert_stopped(); self.assertTrue(self.is_free(self.lock))
 
 
 class MachineTest(unittest.TestCase):
@@ -733,7 +870,7 @@ class MachineTest(unittest.TestCase):
         self.folder = self.tmp / "machines/m"
         (self.folder / "Snapshots/photos").mkdir(parents=True)
         self.calls, self.held, self.pushed = [], [], []
-        env = {"VPHONE_LIBRARY_ROOT": str(self.tmp / "machines"), "VERIFY_LOCK_DIR": str(self.tmp / "locks")}
+        env = {"VPHONE_LIBRARY_ROOT": str(self.tmp / "machines")}
         for p in (mock.patch.dict(os.environ, env), mock.patch.object(vphone, "vm", self.vm),
                   mock.patch.object(vphone, "cli", lambda: "/x/vphone/9.8.7/vphone-cli"), mock.patch.object(vphone, "Guest", self.guest),
                   mock.patch.object(vphone, "INSTALLED", self.tmp / "installed")):
@@ -741,8 +878,7 @@ class MachineTest(unittest.TestCase):
         self.addCleanup(lambda: [os.close(fd) for fd in self.held])
         self.on, self.log = {}, self.tmp / "log"
         self.log.write_text("pid 1\n")  # of an earlier start
-        self.phone = vphone.Vphone([], self.log, "m")
-        self.addCleanup(lambda: self.phone.lock and self.phone.lock.close())
+        self.phone = vphone.Vphone(self.log, "m")
 
     def vm(self, *args, log=None, timeout=0):
         self.calls.append(" ".join(map(str, args[:2])))
