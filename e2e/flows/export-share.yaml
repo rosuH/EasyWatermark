@@ -5,7 +5,8 @@
 #            deterministic on the emulator), and the preview's pixels are not compared;
 #            check_export.py proves the exported file itself.
 #   iOS:     the share sheet's link-preview caption names the app's export file (ewm_out_*) and a
-#            JPEG; dismissing it returns to the app. Its "Save Image" action was tried as a payload
+#            JPEG; swiping it down returns to the export sheet with the outcome intact, and that sheet
+#            still closes to the editor. Its "Save Image" action was tried as a payload
 #            round trip and saved nothing on the iOS 27 simulator, so the payload pixels are not
 #            asserted beyond that caption; check_export.py proves the exported file itself.
 appId: ${APP_ID}
@@ -58,12 +59,23 @@ name: export-share
       - assertVisible:
           id: LP.CaptionBar.BottomCaption
           text: "JPEG Image.*"
-      - tapOn:
-          id: PopoverDismissRegion
+      # The share sheet has no close button (iOS 26 and 27). A tap on PopoverDismissRegion also reaches
+      # the app and may close the export sheet too, depending on what is under the finger. A swipe that
+      # starts on the share sheet closes only that.
+      - swipe:
+          from:
+            id: ActivityListView
+          direction: DOWN
       - extendedWaitUntil:
           notVisible:
             id: ActivityListView
           timeout: 10000
+      - assertVisible:
+          id: sharedComposeExportCounts
+          text: "Processed 1 · Succeeded 1 · Failed 0"
+      - assertVisible: "Photo 1 of 1, 1200.×.900, Exported"
+      - tapOn:
+          id: sharedComposeExportClose
       - extendedWaitUntil:
           visible:
             id: sharedComposeSaveButton

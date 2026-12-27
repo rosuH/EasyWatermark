@@ -442,6 +442,7 @@ OWNER_KEPT_PROSE = {
     "docs/adr/0048-verify-gate-replaces-testmap-confirm.md",
     "docs/adr/0049-droidsim-fast-android-device.md",
     "docs/adr/0050-share-without-saving.md",
+    "docs/adr/0053-vphone-ios-device.md",
     "docs/agents/e2e-redesign-proposal.md",
     "docs/testmap/coverage-audit.md",
 }

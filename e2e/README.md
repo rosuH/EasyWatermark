@@ -3,7 +3,7 @@
 Device journeys and Android instrumented tests (L2), the desktop shell check (L2, host), released-version checks (L3) and performance
 tripwires (L4) of the verify gate.
 Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the decisions ADR-0048
-(D9: device locks) and ADR-0049 (droidsim).
+(D9: device locks), ADR-0049 (droidsim) and ADR-0053 (vphone).
 
 ## Layout
 
@@ -11,6 +11,7 @@ Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the
 |---|---|
 | `verify.py`, `verify_lib.py`, `verify_record.py` | The gate: selection from the diff, devices, runs, verdict, records. Schema of `journeys.json` in `verify.py`'s docstring. |
 | `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `android` / `maestro` / `xcrun` / `xcodebuild` / `sw_vers` (macOS). One of them: `python3 -I e2e/test_verify.py VerifyTest.<test>` |
+| `vphone.py`, `test_vphone.py` | The virtual iPhone: its machine, the device build, and the executor that runs the flow files there; its tests, with a stub guest and a stub `vphone-cli`. |
 | `run_tests.py` | Runs every `test_*.py` in up to 6 processes: `python3 -I e2e/run_tests.py`. The gate runs it when a file in `e2e/` changed. |
 | `journeys.json` | One entry per journey: flow, platforms, setup, export check, and the `docs/testmap/map.yaml` edges it `covers`. |
 | `flows/` | Maestro flows; `flows/subflows/` shared steps (pick, open editor, export); `flows/scripts/` host JS a flow calls. |
@@ -32,6 +33,7 @@ Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the
 | A flow, subflow, setup script or fixture | The journeys that use it, and the timings of those with `perf`. No known user: every journey |
 | `journeys.json` | The entries that were added or changed, and their timings |
 | `verify.py`, `verify_lib.py`, `run_journey.py` | One journey for each way to run one |
+| `vphone.py` | The same, of the iOS journeys on vphone only |
 | `verify_record.py`, `run_tests.py`, `test_*.py`, `perf/` | No journey (`perf/`: all performance metrics) |
 | `values-<language>/strings.xml` | In-process tests only |
 | Gradle files | Everything except release-only journeys |
@@ -63,6 +65,7 @@ The app must already be built and installed on the device (`scripts/verify.sh` d
 ```bash
 python3 -I e2e/run_journey.py pick-edit-export android emulator-5584 --times 3
 python3 -I e2e/run_journey.py pick-edit-export ios <EWM-Verify udid>
+python3 -I e2e/vphone.py build && python3 -I e2e/run_journey.py pick-edit-export ios vphone --times 5
 ```
 
 It runs setup, the flow and the export check like the gate, with no retry. Logs go to
@@ -77,9 +80,10 @@ on the emulator and on a droidsim started with `ANDROID_CLI_APKSIM=1 android apk
 ## Order of a run
 
 1. Gradle tests, and the JVM metric.
-2. Every build: the Android app and its test APK, the iOS app and its UI tests. Then the size metrics and the desktop check.
-3. Two lanes at the same time. Android: droidsim, then the emulator. iOS: the simulator. A lane with nothing to
-   run does not start.
+2. Every build: the Android app and its test APK, the iOS app for vphone (built and signed) and for the simulator, and its
+   UI tests. Then the size metrics and the desktop check.
+3. Two lanes at the same time. Android: droidsim, then the emulator. iOS: vphone, then the simulator. A lane with
+   nothing to run does not start.
 4. Timings on a device (cold start, export), after both lanes, with one device up at a time.
 
 Nothing is built while a lane runs. `--serial` runs the iOS lane after the Android lane, for debugging or a weak
@@ -96,6 +100,7 @@ per device, a file in `~/.cache/easywatermark-verify/`:
 | `android.lock` | the emulator (`emulator-5584`) |
 | `ios.lock` | the simulator `EWM-Verify` |
 | `droidsim.lock` | the droidsim instance `ewm-verify` |
+| `vphone-ewm-verify.lock` | the vphone machine `ewm-verify` |
 
 - A lane holds a lock only while it uses that device, including its shutdown, and never two at once. No lane
   waits for the other one, so two runs cannot block each other. The run builds before it queues; the first iOS
@@ -104,7 +109,7 @@ per device, a file in `~/.cache/easywatermark-verify/`:
   waited. The report lists each wait.
 - `VERIFY_DEVICE_WAIT` is the longest wait per lock in seconds (default 3600, `0` = do not wait). After that,
   the checks that need the device are `UNCOVERED` with the reason. droidsim entries then run on the emulator,
-  or are `UNCOVERED` in `quick`.
+  or are `UNCOVERED` in `quick`; vphone entries run on the simulator.
 - `--status`, `VERIFY_DRY_RUN=1`, `--skip-device` and checks without a device never wait. `quick` waits only for
   droidsim.
 - `--reuse-device` takes the same lock, whichever device it ends up on. The lock does not protect that device from
@@ -165,6 +170,35 @@ Google's Android CLI: our app on the Android 17 framework as a host process, rea
 - `"paths"` lists the changed paths, besides the test's own source, that select the entry: the code it
   checks and its helpers.
 - Timings on droidsim are not performance numbers.
+
+## iOS journeys on vphone
+
+An iOS journey with `"device": "vphone"` runs on vphone, a virtual iPhone with real iOS: the device build,
+the real picker, permission alerts and share sheet. Maestro cannot drive it, so `vphone.py` runs the same
+flow file over the machine's socket. The key applies to the entry's iOS run only.
+
+| Tier | Where these entries run |
+|---|---|
+| `quick` | nowhere: `UNCOVERED` |
+| `change`, `merge` | vphone, before the simulator boots. Not available: the simulator |
+| `release` | vphone and the simulator |
+
+- "Not available" means that `~/.local/share/vphone` has no CLI, there is neither the machine `ewm-verify` with
+  its snapshot `photos` nor a template (`vphone-cli vm template list`), another run held the machine for longer
+  than `VERIFY_DEVICE_WAIT`, it was started by hand, or two starts failed. The report gives the reason.
+  `python3 -I e2e/vphone.py check` says without a run whether it is on disk.
+- Only the lane finds out whether the machine starts, and it builds nothing. So the simulator's app is built before
+  the lanes too, also when every iOS journey of the run is on vphone.
+- The gate never downloads vphone, firmware or a template: set those up by hand. With a template on disk it
+  clones and seeds a missing machine itself, in about a minute. To seed it again: `vphone-cli vm delete ewm-verify`.
+- A journey that fails on vphone is retried once there, from the snapshot, then it is a `FAIL`.
+- The executor supports only the commands that our iOS flows use (`COMMANDS` in `vphone.py`). Anything else is an
+  error before the flow starts; add it there with Maestro's semantics and a test in `test_vphone.py`.
+- It finds the fixture photos by their colour blocks and system alerts by text recognition. A flow that reads an
+  alert must match the text of that iOS version.
+- To opt an entry in: five passes in a row with `run_journey.py <id> ios vphone --times 5`, and one failure on a
+  wrong expectation. It must pass on the simulator too, or the fallback loses coverage.
+- `kind` entries, `baseline` entries and every timing stay on the simulator.
 
 The desktop shell has no device: `"kind": "desktop-headless"` (platforms `["desktop"]`) runs
 `:desktopApp:run --args='--headless <fixture> <out>'` once and then `check_export.py desktop <out>`.

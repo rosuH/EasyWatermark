@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run one journey N times in a row, no retries: the stability check before registering it.
 
-usage: run_journey.py <journey-id> <android|ios> <serial|udid> [--times N]
+usage: run_journey.py <journey-id> <android|ios> <serial|udid|vphone> [--times N]
 
 Reads e2e/journeys.json. Per attempt, the same sequence
 as scripts/verify.sh's journey():
@@ -13,15 +13,18 @@ as scripts/verify.sh's journey():
                just before `flow`
 It does not build the app; the current build is the newest artifact verify would install
 (app/build/outputs/apk/debug, build/verify/ios-derived), and must already be on the device for L2.
-Use it to prove a new journey stable (3 passes in a row) without running the whole gate.
+vphone (ios only; ADR-0053): starts the gate's own machine from its snapshot, installs the newest device build
+(build/verify/vphone/*.ipa, made by verify.sh or by `vphone.py build`), runs the journey there, stops the machine.
+Use it to prove a new journey stable (3 passes in a row; 5 before "device": "vphone") without running the whole gate.
 On one of the gate's own devices it first takes that device's lock, like a gate run (Devices in verify.py).
 Logs: build/verify/logs/local-<id>-<platform>-<n>.log. Prints one line per attempt; exit 1 if any failed.
 """
-import glob, json, os, subprocess, sys, time
+import glob, json, os, signal, subprocess, sys, time
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # python3 -I does not add the script dir
+import vphone  # noqa: E402
 from verify_lib import AVD_PORT, lock_device, own_sims, sim_devices, unwind  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,7 +64,7 @@ def attempt(j, plat, dev, log, n):
                MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED="1")
 
     def maestro(flow, tag):
-        return sh(["maestro", "--device", dev, "test", "-e", f"APP_ID={APP_IDS[plat]}", "--test-output-dir",
+        return sh([*vphone.runner(dev), "-e", f"APP_ID={APP_IDS[plat]}", "--test-output-dir",
                    str(LOGS / f"maestro-local-{j['id']}-{plat}-{n}{tag}"), str(ROOT / flow)], log, 900, env)
     old = None
     if j.get("baseline"):
@@ -103,13 +106,34 @@ def main():
         sys.exit(f"{jid} does not run on {plat}")
     if j.get("kind"):
         sys.exit(f"{jid} is a {j['kind']} entry, not a Maestro journey: run its test directly (see e2e/README.md)")
-    cleanups = []
-    if dev == f"emulator-{AVD_PORT}" if plat == "android" else dev in own_sims(sim_devices()):
-        why = lock_device(plat, cleanups, [])
-        if why:
-            sys.exit(f"{jid}@{plat}: not run: {why}")
     LOGS.mkdir(parents=True, exist_ok=True)
-    bad = 0
+    cleanups, bad, phone = [], 0, None
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        if dev == "vphone":
+            if plat != "ios" or j.get("baseline"):
+                sys.exit(f"{jid}@{plat} does not run on vphone")
+            phone = vphone.Vphone(LOGS / "device-vphone.log")
+        if phone or (dev == f"emulator-{AVD_PORT}" if plat == "android" else dev in own_sims(sim_devices())):
+            why = lock_device(phone.lock if phone else plat, cleanups, [])
+            if why:
+                sys.exit(f"{jid}@{plat}: not run: {why}")
+        if phone:
+            cleanups.append(phone.stop)
+            why = phone.start() or phone.install(vphone.IPA)
+            if why:
+                sys.exit(f"{jid}@{plat}: not run: {why}")
+            dev = phone.device
+        bad = attempts(j, plat, dev, times)
+    finally:
+        for s in (signal.SIGINT, signal.SIGTERM):  # a second one must not cut the cleanup short
+            signal.signal(s, signal.SIG_IGN)
+        unwind(cleanups)
+    return 1 if bad else 0
+
+
+def attempts(j, plat, dev, times):
+    bad, jid = 0, j["id"]
     for n in range(1, times + 1):
         log = LOGS / f"local-{jid}-{plat}-{n}.log"; log.write_text("")
         t = time.time()
@@ -117,8 +141,7 @@ def main():
         bad += bool(why)
         print(f"{jid}@{plat} run {n}/{times}: {'FAIL at ' + why if why else 'pass'} "
               f"{time.time() - t:.1f}s  {log.relative_to(ROOT)}", flush=True)
-    unwind(cleanups)
-    return 1 if bad else 0
+    return bad
 
 
 if __name__ == "__main__":

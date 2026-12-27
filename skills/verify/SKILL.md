@@ -10,7 +10,7 @@ description: >
 
 # verify
 
-Name this skill when used. Decision records: `docs/adr/0048-verify-gate-replaces-testmap-confirm.md` (D9 for concurrent runs) and `docs/adr/0049-droidsim-fast-android-device.md` for droidsim.
+Name this skill when used. Decision records: `docs/adr/0048-verify-gate-replaces-testmap-confirm.md` (D9 for concurrent runs), `docs/adr/0049-droidsim-fast-android-device.md` for droidsim, and `docs/adr/0053-vphone-ios-device.md` for vphone.
 
 ## Run it
 
@@ -31,6 +31,7 @@ scripts/verify.sh --status --tier merge   # ... and are its device timings measu
 - Runs from other worktrees share the gate's devices, so a run may wait. It prints which run holds the device and for how long it has waited. Let it wait; do not stop the other run and do not delete the lock file. After `VERIFY_DEVICE_WAIT` seconds (default 3600) the affected checks are `UNCOVERED`: report that and run the gate again later. To drive a gate device by hand, take its lock first (`e2e/README.md`, "Several runs at once").
 - The gate boots and shuts down its own devices. Do not pass `--reuse-device` unless the owner asked: it clears the app's data on that device.
 - Entries with `"device": "droidsim"` run on droidsim (`android apksim`) when its pack is installed. The gate never installs or updates it. Without it they run on the emulator, or are `UNCOVERED` in `quick`; the report line `droidsim unavailable:` gives the reason. Report that line.
+- iOS journeys with `"device": "vphone"` run on a virtual iPhone (vphone, machine `ewm-verify`) with a device build when vphone and a machine template are on disk. The gate never downloads them. Without them they run on the simulator; the report line `vphone unavailable:` gives the reason. Report that line.
 
 What runs it without anyone asking:
 
@@ -45,7 +46,7 @@ What runs it without anyone asking:
 - **UNCOVERED:** nothing failed, but something the diff needs has no assertion or could not run. List every item to the owner. Do not describe the change as verified.
 - The line `device timings owed before the merge` is not a gap in the verdict. Report it, and run `scripts/verify.sh --tier merge` before the merge.
 - A check marked `flaky` passed on its one retry; mention it.
-- A test that fails on droidsim is a `FAIL`. Do not move it to the emulator to get a pass.
+- A test that fails on droidsim, or a journey that fails on vphone, is a `FAIL`. Do not move it to the emulator or the simulator to get a pass.
 
 ## What the diff selects
 

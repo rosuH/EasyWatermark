@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Put the e2e fixtures into the device's photo library before a picker journey.
 
-usage: prepare_media.py android|ios <serial|udid>       fixture A only
+usage: prepare_media.py android|ios <serial|udid|vphone:machine>       fixture A only
        (e2e/setup/*.py import this module: prepare(..., with_b=True), media_id(), adb(), sim_data())
 
 Fixtures (e2e/fixtures/make_fixture.py): A ewm-e2e-fixture.jpg (capture date 2099-01-01, the export
@@ -20,6 +20,7 @@ ios:     xcrun simctl addmedia A (and B) unless the simulator's Photos library a
          keeps one copy each instead of growing per run (PHPicker lists newest capture first, and a
          pile of 2099 copies would push 2098 off the first screen). Photos imports the EXIF; the
          PHPicker cell is labelled with it.
+vphone:  both fixtures are in the machine's snapshot already (e2e/vphone.py prepare; flows find them by picture).
 Both:    the device language must be English (flows match the app's and the system UI's English
          strings); the gate's own devices are en-US / en-*. A readable non-English locale fails here
          with the reason; an unreadable one is not blocked.
@@ -27,6 +28,7 @@ Prints one line; exit 1 with the reason on failure.
 """
 import os, plistlib, re, sqlite3, subprocess, sys, time
 
+sys.dont_write_bytecode = True  # no __pycache__ in e2e/
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "fixtures")
 # (local file, device path, MediaStore datetaken ms from the EXIF DateTimeOriginal + offset)
@@ -147,6 +149,10 @@ def ios(udid, with_b=False):
 
 
 def prepare(platform, device, with_b=False):
+    if device.startswith("vphone:"):
+        sys.path.insert(0, HERE)  # python3 -I does not add the script dir
+        import vphone
+        return vphone.prepare(device)
     return (android if platform == "android" else ios)(device, with_b)
 
 

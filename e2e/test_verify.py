@@ -147,6 +147,8 @@ exit 0''',
     # The droidsim serial answers while the android stub's adbd is up; there the count is $STUB_DROIDSIM_TEST_FAILS,
     # $STUB_SILENT_CLASS runs no test, and STUB_DROIDSIM_HANG makes the test run forever.
     "adb": r'''echo "adb $*" >> "$STUB_LOG"
+# The stub emulator is a process of its own: no answer for it before it has started.
+started() { for i in $(seq 100); do [ -f "$STUB_DIR/emu-up" ] || [ -n "${STUB_OWN_UP:-}" ] && return; sleep 0.1; done; }
 case "$*" in
   *"getprop ro.droidsim.instance"*) cat "$STUB_DIR/droidsim-up" 2>/dev/null; exit 0 ;;
   "-s 127.0.0.1:"*"am instrument"*) n=$(cat "$STUB_DIR/ds-n" 2>/dev/null || echo 0); echo $((n+1)) > "$STUB_DIR/ds-n"
@@ -166,7 +168,8 @@ case "$*" in
     if [ "$n" -lt "${STUB_INSTRUMENT_FAILS:-0}" ]; then printf 'There was 1 failure:\nFAILURES!!!\nTests run: 1,  Failures: 1\n'
     else a="$*"; a="${a#*-e class }"; for c in $(echo "${a%% *}" | tr , ' '); do echo "$c:."; done
       printf 'Time: 7.1\n\nOK (1 test)\n'; fi ;;
-  *"emu kill"*) sleep "${STUB_KILL_S:-0}"; echo "$2 kill $PWD" >> "$STUB_DIR/devices.log"; rm -f "$STUB_DIR/emu-up" ;;
+  *"emu kill"*) started; sleep "${STUB_KILL_S:-0}"; echo "$2 kill $PWD" >> "$STUB_DIR/devices.log"; rm -f "$STUB_DIR/emu-up" ;;
+  "-s emulator-5584 "*getprop*) started; echo 1 ;;
   *getprop*) echo 1 ;;
   *"settings get"*) echo 1.0 ;;
   *"content query"*) echo "Row: 0 _display_name=out.jpg, relative_path=Pictures/EasyWaterMark/, date_added=$(date +%s)" ;;
@@ -1597,7 +1600,9 @@ class LiveManifestTest(unittest.TestCase):
             self.assertTrue(j.get("flow") or j.get("kind") in ("xcuitest", "instrumented", "desktop-headless"), j["id"])
             self.assertFalse(set(j["covers"]) - edges, f"{j['id']}: unknown edges {set(j['covers']) - edges}")
             if "device" in j or "paths" in j:
-                self.assertEqual((j.get("kind"), j.get("device", "droidsim")), ("instrumented", "droidsim"), j["id"])
+                kind = (None, "vphone") if j.get("device") == "vphone" else ("instrumented", "droidsim")
+                self.assertEqual((j.get("kind"), j.get("device", "droidsim")), kind, j["id"])
+                self.assertFalse(j.get("device") == "vphone" and ("ios" not in j["platforms"] or j.get("baseline")), j["id"])
             if j.get("kind") == "instrumented":
                 for t in [j["target"]] if isinstance(j["target"], str) else j["target"]:
                     src = REPO / "app/src/androidTest/java" / (t.partition("#")[0].replace(".", "/") + ".kt")
@@ -1763,8 +1768,29 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(set(self.runs("e2e/verify.py", journeys=js[::-1])), set(want))
         self.assertEqual(len(self.plan("e2e/verify.py", journeys=js)["notes"]), 1)  # soak was not picked and then left out
 
+    def test_vphone_is_one_more_way_to_run_a_journey(self):
+        self.files(e2e={"vphone.py": "import verify_lib\n", "check_export.py": "import vphone\n", "prepare_media.py": "import vphone\n"},
+                   e2e_flows={"long.yaml": "- back\n- back\n", "short.yaml": "- back\n"})
+        flow = {"flow": "e2e/flows/long.yaml", "platforms": ["android", "ios"], "covers": [], "setup": "e2e/prepare_media.py"}
+        js = [dict(flow, id="simulator"), dict(flow, id="long", device="vphone"),
+              dict(flow, id="short", device="vphone", flow="e2e/flows/short.yaml"),
+              dict(flow, id="export", device="vphone", exportCheck=True, perf={"metric": "export_ms"}),
+              dict(flow, id="old", device="vphone", baseline="1"), dict(GESTURES)]
+        for f in ("verify.py", "verify_lib.py", "run_journey.py"):
+            self.assertEqual(self.runs("e2e/" + f, journeys=js), [
+                "simulator@ios", "short@android", "short@ios", "export@android", "export@ios", "old@android", "old@ios",
+                "gestures@android"], f)
+        plan = self.plan("e2e/vphone.py", journeys=js)
+        self.assertEqual([f"{j['id']}@{p}" for j, p in plan["runs"]], ["short@ios", "export@ios"])
+        self.assertTrue(all(self.v.on_vphone(j, p) for j, p in plan["runs"]))
+        self.assertEqual(plan["notes"], ["e2e/vphone.py: one journey for each way to run one on vphone: export@ios, short@ios"])
+        self.assertTrue(plan["gate_tests"]); self.assertEqual((plan["perf"], plan["deferred"]), ([], []))  # timed on the simulator
+        self.assertEqual(self.runs("e2e/vphone.py", journeys=js[:1]), [])
+        # A script that imports it does not use what it uses.
+        self.assertEqual(self.v.journey_files(js[3]), ["e2e/flows/long.yaml", "e2e/prepare_media.py", "e2e/check_export.py"])
+
     def test_gate_files_no_journey_runs_through_select_none(self):
-        for f in ("verify_record.py", "run_tests.py", "test_verify.py", "test_new.py", "perf/verify_perf.py", "perf/baseline.json"):
+        for f in ("verify_record.py", "run_tests.py", "test_verify.py", "test_vphone.py", "test_new.py", "perf/verify_perf.py", "perf/baseline.json"):
             plan = self.plan("e2e/" + f, journeys=JOURNEYS)
             self.assertEqual((plan["runs"], plan["edges"], plan["gate_tests"]), ([], {}, True), f)
             self.assertEqual(bool(plan["perf"] or plan["deferred"]), f.startswith("perf/"), f)
