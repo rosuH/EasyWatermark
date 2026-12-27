@@ -1,11 +1,11 @@
 name: Verify nightly
 
 # Release-tier run of the verify gate (scripts/verify.sh, e2e/verify.py) on CI emulators/simulators.
-# Never a PR required check: no pull_request trigger. A FAIL turns the job red; UNCOVERED is a warning
-# (each job covers one platform, so the other platform's items are always listed as not run).
+# Never a PR required check: no pull_request trigger. A FAIL or a device that did not boot turns the job
+# red; UNCOVERED is a warning (each job covers one platform, so the other platform's items are always
+# listed as not run).
 # Perf (L4) baselines are per device profile: a CI profile has none until a manual run with
 # perf-record=true stores one in the Actions cache; until then L4 shows UNCOVERED here.
-# UNTESTED until it has run on GitHub (it cannot run before it is pushed).
 
 on:
   schedule:
@@ -29,6 +29,7 @@ env:
   MAESTRO_VERSION: '2.13.0' # what the local P1 runs used
   MAESTRO_CLI_NO_ANALYTICS: '1'
   MAESTRO_DISABLE_UPDATE_CHECK: '1'
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' # ms; the iOS default of 120 s was too short on the hosted Mac
   VERIFY_BOOT_TIMEOUT: '900'
 
 jobs:
@@ -82,8 +83,13 @@ jobs:
       - name: Create AVD EWM_API35 (the gate's own emulator name)
         run: |
           set -euo pipefail
+          # The runner sets XDG_CONFIG_HOME: avdmanager follows it, the emulator only looks in ~/.android/avd.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --force -n EWM_API35 \
             -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x EWM_API35
           # The image's default locale is en-US, which the flows need (prepare_media.py checks it).
 
       - name: Install Maestro ${{ env.MAESTRO_VERSION }}
@@ -151,7 +157,10 @@ jobs:
         run: |
           case "${{ steps.verify.outputs.rc }}" in
             0) echo "PASS" ;;
-            2) echo "::warning::verify UNCOVERED on android (see the run record artifact)" ;;
+            2) if grep -q 'did not boot' build/verify/latest.json; then
+                 echo "::error::the android device did not boot, so its checks did not run (logs/device-android.log in the run record artifact)"; exit 1
+               fi
+               echo "::warning::verify UNCOVERED on android (see the run record artifact)" ;;
             *) echo "::error::verify FAIL on android (rc=${{ steps.verify.outputs.rc }})"; exit 1 ;;
           esac
 
@@ -238,11 +247,24 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      # golden | diff | actual, written only for the screenshots that differ.
+      - name: Upload screenshot diffs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-diffs-ios-${{ github.run_id }}
+          path: shared/build/outputs/roborazzi/**
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Verdict
         if: always()
         run: |
           case "${{ steps.verify.outputs.rc }}" in
             0) echo "PASS" ;;
-            2) echo "::warning::verify UNCOVERED on ios (see the run record artifact)" ;;
+            2) if grep -q 'did not boot' build/verify/latest.json; then
+                 echo "::error::the ios device did not boot, so its checks did not run (logs/device-ios.log in the run record artifact)"; exit 1
+               fi
+               echo "::warning::verify UNCOVERED on ios (see the run record artifact)" ;;
             *) echo "::error::verify FAIL on ios (rc=${{ steps.verify.outputs.rc }})"; exit 1 ;;
           esac
