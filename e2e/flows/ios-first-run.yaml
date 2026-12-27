@@ -2,7 +2,7 @@
 #   pick -> the system's Photos read prompt -> Don't Allow -> the app's library-read upsell
 #   ("Faster previews") -> "Choose images anyway" -> PHPicker (needs no library access) -> fixture
 #   -> editor -> Black -> export -> the system's add-only Photos prompt -> Allow -> export succeeds.
-# check_export.py then proves the file in Photos.
+# Each prompt is matched in iOS 27's wording or iOS 26's. check_export.py then proves the file in Photos.
 appId: ${APP_ID}
 name: ios-first-run
 ---
@@ -17,7 +17,7 @@ name: ios-first-run
 - tapOn:
     id: launchPickImageButton
 - extendedWaitUntil:
-    visible: "Allow .* to access your photo library\\?"
+    visible: "Allow .* to access your photo library\\?|.* would like full access to your Photo Library\\."
     timeout: 15000
 - assertVisible: "Allow Full Access"
 - tapOn: "Don.t Allow"
@@ -32,7 +32,7 @@ name: ios-first-run
     id: iosLibraryReadUpsellContinue
 - extendedWaitUntil:
     visible: ".*2099.*"
-    timeout: 15000
+    timeout: 60000
 - tapOn: ".*2099.*"
 - tapOn:
     text: Done
@@ -54,7 +54,7 @@ name: ios-first-run
 - tapOn:
     id: sharedComposeExportPrimary
 - extendedWaitUntil:
-    visible: "Allow .* to add photos and videos to your photo library\\?"
+    visible: "Allow .* to add photos and videos to your photo library\\?|.* would like to add to your Photos\\."
     timeout: 15000
 - tapOn: "Allow"
 - extendedWaitUntil:

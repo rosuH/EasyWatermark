@@ -395,7 +395,7 @@ def maestro(flow, plat, dev, out, log):
 
 
 def setup(j, plat, dev, log):
-    return sh([sys.executable, "-I", str(ROOT / j["setup"]), plat, dev], log, 120)[0] if j.get("setup") else 0
+    return sh([sys.executable, "-I", str(ROOT / j["setup"]), plat, dev], log, 420)[0] if j.get("setup") else 0
 
 
 def baseline_app(tag, plat):

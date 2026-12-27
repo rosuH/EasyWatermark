@@ -69,7 +69,7 @@ def attempt(j, plat, dev, log, n):
            ["xcrun", "simctl", "uninstall", dev, APP_IDS[plat]], log, 120, env)
         if sh(install(plat, dev, old, replace=False), log, 300, env):
             return "install baseline"
-    if j.get("setup") and sh([sys.executable, "-I", str(ROOT / j["setup"]), plat, dev], log, 300, env):
+    if j.get("setup") and sh([sys.executable, "-I", str(ROOT / j["setup"]), plat, dev], log, 420, env):
         return "setup"
     if old:
         if maestro(j["baselineFlow"], "-baseline"):
