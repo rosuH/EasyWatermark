@@ -37,7 +37,7 @@ ANDROID_MEDIA = [
 APP_IDS = {"android": "me.rosuh.easywatermark.debug", "ios": "me.rosuh.easywatermark.ios"}
 MEDIA_URI = "content://media/external/images/media"
 TIMEOUT_S = 30
-ADDMEDIA_TIMEOUT_S = 300  # Photos needs 4 to 5 minutes right after a new simulator's first boot on a slow Mac
+ADDMEDIA_TIMEOUT_S = 480  # Photos needs 4 to 5 minutes right after a new simulator's first boot on a slow Mac
 
 
 def run(cmd, timeout=60):
