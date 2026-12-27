@@ -10,7 +10,7 @@ and ADR-0049 (droidsim).
 | Path | What |
 |---|---|
 | `verify.py`, `verify_lib.py`, `verify_record.py` | The gate: selection from the diff, devices, runs, verdict, records. Schema of `journeys.json` in `verify.py`'s docstring. |
-| `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `android` / `maestro` / `xcrun` / `xcodebuild` (macOS). `python3 -I e2e/test_verify.py` |
+| `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `android` / `maestro` / `xcrun` / `xcodebuild` / `sw_vers` (macOS). `python3 -I e2e/test_verify.py` |
 | `journeys.json` | One entry per journey: flow, platforms, setup, export check, and the `docs/testmap/map.yaml` edges it `covers`. |
 | `flows/` | Maestro flows; `flows/subflows/` shared steps (pick, open editor, export); `flows/scripts/` host JS a flow calls. |
 | `setup/` | Per-journey setup scripts (device state before a flow). |
@@ -107,6 +107,8 @@ composition with only its OS edges (`DesktopWindowEdges`: native file dialogs, `
 - Flows match English UI strings; the gate's devices are en-US.
 - System picker and share-sheet ids can change with an OS update and break L2 without a product
   change; the gate retries once and reports a pass on retry as flaky.
+- The L1 Roborazzi goldens are compared only on the macOS major version they were recorded on (`GOLDEN_MACOS`
+  in `verify.py`), because text edges differ on others; elsewhere the comparison is `UNCOVERED`.
 - Android journeys need macOS `sips` or ImageMagick (`magick` / `convert`) on the host for the
   export check.
 - Simulator and emulator timings only catch gross regressions; a performance claim needs a
