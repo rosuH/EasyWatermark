@@ -1,6 +1,6 @@
 # ADR-0050: Share without saving renders into app-private storage, beside Export (Android, iOS)
 
-**Status:** Proposed
+**Status:** Accepted (owner 2026-12-27)
 **Date:** 2026-12-07
 **Issue:** rosuH/EasyWatermark#280 (also the open part of #193)
 **Related:** export strips all EXIF, Android exports through the common raster, and session and export are path-first (their ADRs were removed in the 2026-12 docs cleanup); ADR-0042 / ADR-0043 / ADR-0046 (export surface and button vocabulary)
@@ -43,12 +43,15 @@ Constraints: the receiving app reads a shared URI whenever it likes (a messenger
   - The completion handler is the receiver's signal on iOS: a share extension that kept the file URL to read after it closed would find it gone. Apple's extensions and the usual messengers copy the item before completing; a device run with the owner's apps confirms it.
 - **Desktop:** no follow-up. There is no gallery to pollute (export goes to a chosen folder) and no system share target in the product.
 
-## Assumptions awaiting the owner
+## Owner decisions (2026-12-27)
+
+The owner accepted these as built:
 
 - Placement: Share sits before the export beside Export, Export staying primary.
 - Wording: the button reuses "Share"; new strings "Destination: Share only, not saved", "Save to gallery", "Cancelled (%1$d of %2$d ready to share)". Other locales are left to Weblate.
 - The share sheet opens automatically only after a full success.
 - One hour as the prune age.
+- Save to gallery shows only when the share run rendered at least one photo.
 
 ## Evidence
 
