@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -29,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,6 +51,15 @@ import java.util.concurrent.TimeUnit
 class AndroidShareCacheExportTest {
 
     private val app: Application = RuntimeEnvironment.getApplication()
+
+    /** FileProvider keeps its roots in a static, but Robolectric gives each test a new cacheDir. */
+    @Before
+    fun clearFileProviderPathStrategyCache() {
+        val cacheField = FileProvider::class.java.getDeclaredField("sCache")
+        cacheField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (cacheField.get(null) as MutableMap<*, *>).clear()
+    }
 
     private fun source(name: String): ImageInfo {
         val f = File(app.cacheDir, name)
