@@ -39,7 +39,8 @@ jobs:
     timeout-minutes: 150
     env:
       VERIFY_PERF_BASELINE: ${{ github.workspace }}/build/ci-perf/baseline-android.json
-      VERIFY_EMULATOR_ARGS: -gpu swiftshader_indirect -accel on -no-metrics -camera-back none
+      # swiftshader_indirect is deprecated since emulator 36.4.9, and 37.3.10 died with it in the middle of a flow.
+      VERIFY_EMULATOR_ARGS: -gpu lavapipe -accel on -no-metrics -camera-back none
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -140,6 +141,11 @@ jobs:
         with:
           path: build/ci-perf
           key: verify-perf-android-${{ github.run_id }}
+
+      # Tells an emulator crash (segfault) from an out-of-memory kill; the emulator's own log ends without a word.
+      - name: Kernel log when the gate did not pass
+        if: always() && steps.verify.outputs.rc != '0'
+        run: sudo dmesg -T | grep -iE 'segfault|out of memory|oom|killed process|qemu|emulator' | tail -40 || true
 
       - name: Upload run records
         if: always()
