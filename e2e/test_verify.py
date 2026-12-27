@@ -147,6 +147,8 @@ exit 0''',
     # The droidsim serial answers while the android stub's adbd is up; there the count is $STUB_DROIDSIM_TEST_FAILS,
     # $STUB_SILENT_CLASS runs no test, and STUB_DROIDSIM_HANG makes the test run forever.
     "adb": r'''echo "adb $*" >> "$STUB_LOG"
+# The stub emulator is a process of its own: no answer for it before it has started.
+started() { for i in $(seq 100); do [ -f "$STUB_DIR/emu-up" ] || [ -n "${STUB_OWN_UP:-}" ] && return; sleep 0.1; done; }
 case "$*" in
   *"getprop ro.droidsim.instance"*) cat "$STUB_DIR/droidsim-up" 2>/dev/null; exit 0 ;;
   "-s 127.0.0.1:"*"am instrument"*) n=$(cat "$STUB_DIR/ds-n" 2>/dev/null || echo 0); echo $((n+1)) > "$STUB_DIR/ds-n"
@@ -166,7 +168,8 @@ case "$*" in
     if [ "$n" -lt "${STUB_INSTRUMENT_FAILS:-0}" ]; then printf 'There was 1 failure:\nFAILURES!!!\nTests run: 1,  Failures: 1\n'
     else a="$*"; a="${a#*-e class }"; for c in $(echo "${a%% *}" | tr , ' '); do echo "$c:."; done
       printf 'Time: 7.1\n\nOK (1 test)\n'; fi ;;
-  *"emu kill"*) sleep "${STUB_KILL_S:-0}"; echo "$2 kill $PWD" >> "$STUB_DIR/devices.log"; rm -f "$STUB_DIR/emu-up" ;;
+  *"emu kill"*) started; sleep "${STUB_KILL_S:-0}"; echo "$2 kill $PWD" >> "$STUB_DIR/devices.log"; rm -f "$STUB_DIR/emu-up" ;;
+  "-s emulator-5584 "*getprop*) started; echo 1 ;;
   *getprop*) echo 1 ;;
   *"settings get"*) echo 1.0 ;;
   *"content query"*) echo "Row: 0 _display_name=out.jpg, relative_path=Pictures/EasyWaterMark/, date_added=$(date +%s)" ;;
