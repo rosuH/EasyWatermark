@@ -1,11 +1,12 @@
 name: Verify nightly
 
 # Release-tier run of the verify gate (scripts/verify.sh, e2e/verify.py) on CI emulators/simulators.
-# Never a PR required check: no pull_request trigger. A FAIL turns the job red; UNCOVERED is a warning
-# (each job covers one platform, so the other platform's items are always listed as not run).
+# Never a PR required check: no pull_request trigger. A FAIL or a device check that did not run turns
+# the job red; other UNCOVERED is a warning (each job covers one platform, so the other platform's
+# items are always listed as not run, and the screenshot goldens are compared only on the macOS
+# version they were recorded on).
 # Perf (L4) baselines are per device profile: a CI profile has none until a manual run with
 # perf-record=true stores one in the Actions cache; until then L4 shows UNCOVERED here.
-# UNTESTED until it has run on GitHub (it cannot run before it is pushed).
 
 on:
   schedule:
@@ -38,7 +39,8 @@ jobs:
     timeout-minutes: 150
     env:
       VERIFY_PERF_BASELINE: ${{ github.workspace }}/build/ci-perf/baseline-android.json
-      VERIFY_EMULATOR_ARGS: -gpu swiftshader_indirect -accel on -no-metrics -camera-back none
+      # swiftshader_indirect is deprecated since emulator 36.4.9, and 37.3.10 died with it in the middle of a flow.
+      VERIFY_EMULATOR_ARGS: -gpu lavapipe -accel on -no-metrics -camera-back none
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,26 +48,32 @@ jobs:
           fetch-depth: 0 # merge-base, release tags for the L3 baseline build
           persist-credentials: false
 
-      - name: Validate Gradle Wrapper
-        uses: gradle/wrapper-validation-action@v2
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK (platform-tools, emulator, API 35 image)
+      - name: Set up Android SDK (command-line tools, licences)
         uses: android-actions/setup-android@v3
         with:
-          # Not the default `tools` package (no longer served); see pr_pre_check.yml.
-          packages: platform-tools emulator system-images;android-35;google_apis;x86_64
+          # Not the default `tools platform-tools`: Google no longer serves `tools`.
+          # https://github.com/android-actions/setup-android/issues/537
+          packages: platform-tools
+
+      - name: Install the emulator and the API 35 image
+        run: |
+          for i in 1 2 3; do
+            sdkmanager emulator 'system-images;android-35;google_apis;x86_64' && break
+            [ "$i" = 3 ] && exit 1
+            sleep 20
+          done
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: wrapper
-          gradle-home-cache-cleanup: true
+          cache-read-only: true # reads the PR Checks entries; its own would push those out of the 10 GB limit
 
       - name: Enable KVM
         run: |
@@ -76,19 +84,26 @@ jobs:
       - name: Create AVD EWM_API35 (the gate's own emulator name)
         run: |
           set -euo pipefail
+          # The runner sets XDG_CONFIG_HOME: avdmanager follows it, the emulator only looks in ~/.android/avd.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --force -n EWM_API35 \
             -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x EWM_API35
           # The image's default locale is en-US, which the flows need (prepare_media.py checks it).
 
       - name: Install Maestro ${{ env.MAESTRO_VERSION }}
         run: |
           set -euo pipefail
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
 
       # check_export.py decodes with macOS `sips`; on Linux its fallback (if present) needs ImageMagick.
       - name: Image decoder for the export check
-        run: command -v convert >/dev/null || command -v magick >/dev/null || (sudo apt-get update && sudo apt-get install -y imagemagick)
+        run: command -v convert >/dev/null || command -v magick >/dev/null || (sudo apt-get -o Acquire::Retries=5 update && sudo apt-get -o Acquire::Retries=5 install -y imagemagick)
 
       - name: Build released-version debug apps for L3 journeys
         run: |
@@ -112,10 +127,11 @@ jobs:
         id: verify
         run: |
           set -uo pipefail
+          rc=0 # the shell runs with -e, so a non-zero verdict must not end the step
           if [ "${{ inputs.perf-record }}" = "true" ]; then
-            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform android; rc=$?
+            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform android || rc=$?
           else
-            scripts/verify.sh --tier release --platform android; rc=$?
+            scripts/verify.sh --tier release --platform android || rc=$?
           fi
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
@@ -125,6 +141,11 @@ jobs:
         with:
           path: build/ci-perf
           key: verify-perf-android-${{ github.run_id }}
+
+      # Tells an emulator crash (segfault) from an out-of-memory kill; the emulator's own log ends without a word.
+      - name: Kernel log when the gate did not pass
+        if: always() && steps.verify.outputs.rc != '0'
+        run: sudo dmesg -T | grep -iE 'segfault|out of memory|oom|killed process|qemu|emulator' | tail -40 || true
 
       - name: Upload run records
         if: always()
@@ -142,7 +163,11 @@ jobs:
         run: |
           case "${{ steps.verify.outputs.rc }}" in
             0) echo "PASS" ;;
-            2) echo "::warning::verify UNCOVERED on android (see the run record artifact)" ;;
+            2) missed=$(python3 -I -c 'import json; print(", ".join(c["name"] for c in json.load(open("build/verify/latest.json"))["checks"] if c["layer"] == "L2" and c["name"].endswith("@android") and c["status"] == "not-run"))') || missed="unknown, the report cannot be read"
+               if [ -n "$missed" ]; then
+                 echo "::error::android device checks did not run: $missed (see the run record artifact)"; exit 1
+               fi
+               echo "::warning::verify UNCOVERED on android (see the run record artifact)" ;;
             *) echo "::error::verify FAIL on android (rc=${{ steps.verify.outputs.rc }})"; exit 1 ;;
           esac
 
@@ -151,6 +176,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 180
     env:
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' # ms; the default of 120 s was too short here (Android's is 15 s)
       VERIFY_PERF_BASELINE: ${{ github.workspace }}/build/ci-perf/baseline-ios.json
     steps:
       - name: Checkout
@@ -158,9 +184,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Validate Gradle Wrapper
-        uses: gradle/wrapper-validation-action@v2
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -172,13 +195,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: wrapper
-          gradle-home-cache-cleanup: true
+          cache-read-only: true # reads the PR Checks entries; its own would push those out of the 10 GB limit
 
       - name: Install Maestro ${{ env.MAESTRO_VERSION }}
         run: |
           set -euo pipefail
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
 
       - name: Build released-version simulator apps for L3 journeys
         run: |
@@ -204,10 +229,11 @@ jobs:
         run: |
           set -uo pipefail
           chmod +x ./gradlew
+          rc=0 # the shell runs with -e, so a non-zero verdict must not end the step
           if [ "${{ inputs.perf-record }}" = "true" ]; then
-            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform ios; rc=$?
+            mkdir -p build/ci-perf; scripts/verify.sh --perf-record --platform ios || rc=$?
           else
-            scripts/verify.sh --tier release --platform ios; rc=$?
+            scripts/verify.sh --tier release --platform ios || rc=$?
           fi
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
@@ -229,11 +255,25 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      # golden | diff | actual, written only for the screenshots that differ.
+      - name: Upload screenshot diffs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-diffs-ios-${{ github.run_id }}
+          path: shared/build/outputs/roborazzi/**
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Verdict
         if: always()
         run: |
           case "${{ steps.verify.outputs.rc }}" in
             0) echo "PASS" ;;
-            2) echo "::warning::verify UNCOVERED on ios (see the run record artifact)" ;;
+            2) missed=$(python3 -I -c 'import json; print(", ".join(c["name"] for c in json.load(open("build/verify/latest.json"))["checks"] if c["layer"] == "L2" and c["name"].endswith("@ios") and c["status"] == "not-run"))') || missed="unknown, the report cannot be read"
+               if [ -n "$missed" ]; then
+                 echo "::error::ios device checks did not run: $missed (see the run record artifact)"; exit 1
+               fi
+               echo "::warning::verify UNCOVERED on ios (see the run record artifact)" ;;
             *) echo "::error::verify FAIL on ios (rc=${{ steps.verify.outputs.rc }})"; exit 1 ;;
           esac

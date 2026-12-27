@@ -661,6 +661,17 @@ def _dorny(repo: Repo):
     return scan(repo, files, r"^\s*-?\s*uses:\s*['\"]?dorny/", "no-dorny-actions")
 
 
+@rule("privileged-workflow-no-pr-code",
+      "A workflow that starts on `workflow_run` or `pull_request_target` has a token that can write, "
+      "also for fork PRs: do not check out, download or run anything from the triggering run in it. "
+      "Read what it needs from the GitHub API and put the script inline.")
+def _privileged_workflow(repo: Repo):
+    files = [f for f in repo.select(r"^\.github/workflows/.*\.ya?ml$")
+             if any(re.match(r"\s*(on:.*\b)?(workflow_run|pull_request_target)\b", line) for line in repo.lines(f))]
+    return scan(repo, files, r"\buses:|\bgit (clone|fetch|pull)\b|\bgh (repo clone|pr checkout|run download)\b",
+                "privileged-workflow-no-pr-code")
+
+
 def _step_run_block(text: str, step_id: str) -> str | None:
     """Return the dedented `run: |` script of the workflow step whose `id:` is step_id."""
     lines = text.splitlines()

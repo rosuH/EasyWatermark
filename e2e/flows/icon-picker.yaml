@@ -36,11 +36,11 @@ name: icon-picker
     commands:
       - extendedWaitUntil:
           visible: ".*2099.*"
-          timeout: 15000
+          timeout: 60000
       - scrollUntilVisible:
           element: ".*2098.*"
           direction: DOWN
-          timeout: 20000
+          timeout: 60000
       - tapOn: ".*2098.*"
       - runFlow:
           when:

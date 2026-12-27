@@ -9,9 +9,6 @@ name: Publish Release to Play Store
 # - Normalization is idempotent: copies into a distinct upload/ dir (never cp self).
 # - Job uses the `release` GitHub Environment; upload action pinned to full commit SHA.
 
-env:
-  GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx3072m -Dfile.encoding=UTF-8 -XX:+HeapDumpOnOutOfMemoryError -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvm.options="-Xmx2560m" -Dkotlin.incremental=false
-
 on:
   release:
     types: [published]

@@ -37,6 +37,7 @@ ANDROID_MEDIA = [
 APP_IDS = {"android": "me.rosuh.easywatermark.debug", "ios": "me.rosuh.easywatermark.ios"}
 MEDIA_URI = "content://media/external/images/media"
 TIMEOUT_S = 30
+ADDMEDIA_TIMEOUT_S = 480  # Photos needs 4 to 5 minutes right after a new simulator's first boot on a slow Mac
 
 
 def run(cmd, timeout=60):
@@ -138,7 +139,10 @@ def ios(udid, with_b=False):
              if not ios_has_asset(udid, taken)]
     if not files:
         return None
-    r = run(["xcrun", "simctl", "addmedia", udid, *files])
+    try:
+        r = run(["xcrun", "simctl", "addmedia", udid, *files], timeout=ADDMEDIA_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return f"simctl addmedia did not finish within {ADDMEDIA_TIMEOUT_S}s (Photos may still import the files)"
     return None if r.returncode == 0 else f"simctl addmedia failed: {r.stderr.strip()}"
 
 

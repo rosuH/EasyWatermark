@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.font
 
 import androidx.compose.ui.graphics.asSkiaBitmap
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -151,10 +152,9 @@ class FontCommitSnapshotTest {
                 waterMarkRepo = waterRepo,
                 userConfigRepo = UserConfigRepository(createUserConfigDataStore(dir)),
             )
-            withTimeout(5_000) {
-                while (session.launchScreenUiStateFlow.value.waterMark.text.isBlank()) {
-                    yield()
-                }
+            // Only the store yields this text, so the collector's first emission is over once it shows.
+            withTimeout(10_000) {
+                while (session.launchScreenUiStateFlow.value.waterMark.text != "EasyWatermark") delay(5)
             }
             val access = DesktopWatermarkFontAccess(root = File(dir, "fonts").apply { mkdirs() })
             val candidate = access.listSystemFonts().firstOrNull {
@@ -165,8 +165,14 @@ class FontCommitSnapshotTest {
 
             val hold = CompletableDeferred<Unit>()
             val entered = CompletableDeferred<Unit>()
+            val heldPublished = CompletableDeferred<Unit>()
             val captured = AtomicReference<me.rosuh.easywatermark.data.model.WaterMark?>(null)
             session.beforeWaterMarkSyncLock = {
+                if (entered.isCompleted) {
+                    // The held emission has been published. Park the next one, or it would hide a stale publish.
+                    heldPublished.complete(Unit)
+                    awaitCancellation()
+                }
                 captured.set(waterRepo.currentConfig())
                 entered.complete(Unit)
                 hold.await()
@@ -195,8 +201,8 @@ class FontCommitSnapshotTest {
             assertEquals(candidate.ref, session.launchScreenUiStateFlow.value.waterMark.fontRef)
 
             hold.complete(Unit)
-            repeat(40) { yield() }
-            delay(80)
+            withTimeout(5_000) { heldPublished.await() }
+            yield() // lets seenJob record that publish
             val finalLaunch = session.launchScreenUiStateFlow.value.waterMark
             assertEquals(candidate.ref, finalLaunch.fontRef)
             assertEquals("StaleA", finalLaunch.text)

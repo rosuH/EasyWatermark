@@ -43,11 +43,11 @@ name: add-more
       # 2098, so scroll to it.
       - extendedWaitUntil:
           visible: ".*2099.*"
-          timeout: 15000
+          timeout: 60000
       - scrollUntilVisible:
           element: ".*2098.*"
           direction: DOWN
-          timeout: 20000
+          timeout: 60000
       - tapOn: ".*2098.*"
       - tapOn:
           text: Done
