@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.SemanticsNode
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.rosuh.easywatermark.data.model.*
+import me.rosuh.easywatermark.render.CommonWatermarkPipeline
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
 import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
 import me.rosuh.easywatermark.ui.editor.StageNudgeStep
@@ -146,6 +148,70 @@ class PreviewGestureUiTest {
         // Starting in blank space and crossing the watermark keeps the view target.
         onNodeWithTag("previewGestureSurface").performTouchInput { swipe(Offset(width * .1f, height * .1f), Offset(width * .8f, height * .8f)) }
         runOnIdle { assertEquals(1, commits) }
+    }
+
+    /**
+     * A Single ring larger than the photo with the photo in its empty middle: the preview brings a piece
+     * in and shows it there, and a drop commits the place that shows. An arrow step that would take the
+     * last piece out commits nothing.
+     */
+    @Test
+    fun singleMarkBroughtIntoThePhoto_isDraggedAndNudgedFromWhereItShows() = runComposeUiTest {
+        val photo = bitmap(300, 300, Color.White)
+        val icon = bitmap(256, 256, Color.Transparent)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(icon), Size(256f, 256f)) {
+            drawCircle(Color.Red, 121f, style = Stroke(13f))
+        }
+        val config = WaterMark.default.copy(
+            markMode = WatermarkMode.Image, tileMode = WatermarkTileMode.CLAMP, iconUri = MediaRef("/tmp/ring.png"),
+            textSize = 42f, degree = 0f, hGap = 0, vGap = 0,
+        )
+        val raster = CommonWatermarkPipeline.composeIconCellRaster(config, icon)
+        // The photo's middle is the ring's.
+        val hollow = Offset(.5f - raster.logicalWidth / 600f, .5f - raster.logicalHeight / 600f)
+        var overlay by mutableStateOf(overlayCellFrom(raster, config, hollow.x, hollow.y, 300))
+        val commits = mutableListOf<Offset>()
+        val sink = StageSelectionSink()
+        setContent {
+            AppTheme {
+                CompositionLocalProvider(
+                    LocalPreviewInteraction provides PreviewInteraction("photo", config, {}, {}),
+                    LocalStageSelectionSink provides sink,
+                ) {
+                    LiveOverlayPreview(OverlayPreviewChrome.LiveLayers, photo, overlay, null,
+                        modifier = Modifier.size(width = 300.dp, height = 348.dp),
+                        onOffsetCommit = { x, y -> commits += Offset(x, y); overlay = overlay.withOffset(x, y) },
+                        renderGestureCellRaster = { raster })
+                }
+            }
+        }
+        val shown = overlay.shownSingleOffset(300, 300)
+        assertNotEquals(hollow, shown, "nothing of the ring shows at its offset")
+        onNodeWithTag("previewGestureSurface").performTouchInput { click(center) }
+        waitForIdle()
+        // The step is the way the piece came in, back out.
+        val out = hollow - shown
+        val step = if (abs(out.x) > abs(out.y)) Offset(if (out.x > 0) .1f else -.1f, 0f) else Offset(0f, if (out.y > 0) .1f else -.1f)
+        runOnIdle { repeat(5) { assertNotNull(sink.nudge)(step.x, step.y) } }
+        runOnIdle {
+            assertTrue(commits.size < 5, "a step took the last piece out")
+            commits.forEach { assertEquals(it, overlay.withOffset(it.x, it.y).shownSingleOffset(300, 300)) }
+            commits.clear()
+            overlay = overlay.withOffset(hollow.x, hollow.y)
+        }
+        onNodeWithTag("previewGestureSurface").performTouchInput {
+            down(center)
+            moveTo(center + Offset(40f, 0f))
+            moveTo(center + Offset(3f, 0f))
+            up()
+        }
+        waitUntil { commits.size == 1 }
+        runOnIdle {
+            val dropped = commits.single()
+            assertEquals(dropped, overlay.withOffset(dropped.x, dropped.y).shownSingleOffset(300, 300), "a drop commits the place that shows")
+            assertEquals(shown.x, dropped.x, .06f, "the drag starts where the ring shows")
+            assertEquals(shown.y, dropped.y, .06f)
+        }
     }
 
     /**

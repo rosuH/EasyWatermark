@@ -47,6 +47,9 @@ object CommonWatermarkPipeline {
      */
     private const val MAX_MEMO_ICON_BYTES: Long = 1024L * 1024
 
+    /** Reading a larger cell ([MarkInk]) would cost the UI thread milliseconds of a frame. */
+    private const val MAX_UI_THREAD_INK_PX: Long = 256L * 256
+
     private val cellMemo = WatermarkCellMemo()
     private val iconRasterLock = IconCacheLock()
 
@@ -354,6 +357,12 @@ object CommonWatermarkPipeline {
         if (config.alpha > 0 && config.drawnTileMode() == WatermarkTileMode.REPEAT && cell.isExactPitch()) {
             // A tile that is not kept could not be found again.
             repeatTileFor(cell.bitmap, onUnkept = { it.releasePixels() })
+        }
+        if (config.drawnTileMode() == WatermarkTileMode.CLAMP &&
+            cell.bitmap.width.toLong() * cell.bitmap.height > MAX_UI_THREAD_INK_PX
+        ) {
+            // A mark near the edge needs it to be placed, and that happens on the UI thread.
+            cell.spots?.inkOf(cell.bitmap)
         }
     }
 

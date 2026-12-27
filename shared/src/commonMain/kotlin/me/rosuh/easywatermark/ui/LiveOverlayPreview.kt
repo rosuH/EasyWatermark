@@ -26,6 +26,8 @@ import me.rosuh.easywatermark.render.RasteredWatermarkCell
 import me.rosuh.easywatermark.render.TextRasterEnv
 import me.rosuh.easywatermark.render.drawWatermarkTiles
 import me.rosuh.easywatermark.render.repeatOrigin
+import me.rosuh.easywatermark.render.shownSingleOffset
+import me.rosuh.easywatermark.render.singleStart
 import me.rosuh.easywatermark.render.stitchesRepeatTile
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.editor_stage_preview
@@ -340,8 +342,16 @@ internal fun OverlayCell.cellStart(photoWidth: Int, photoHeight: Int): Offset =
     if (tileMode == WatermarkTileMode.REPEAT) {
         repeatOrigin(photoWidth.toFloat(), photoHeight.toFloat(), logicalWidth, logicalHeight, offsetX, offsetY, spots)
     } else {
-        Offset(offsetX * photoWidth, offsetY * photoHeight)
+        singleStart(
+            photoWidth.toFloat(), photoHeight.toFloat(), cell, logicalWidth, logicalHeight, drawWidth, drawHeight,
+            offsetX, offsetY, spots,
+        )
     }
+
+/** The offset of a Single overlay as it shows ([shownSingleOffset]). */
+internal fun OverlayCell.shownSingleOffset(photoWidth: Int, photoHeight: Int): Offset = shownSingleOffset(
+    photoWidth.toFloat(), photoHeight.toFloat(), Offset(offsetX, offsetY), cellStart(photoWidth, photoHeight),
+)
 
 internal fun fitDestRect(
     srcW: Float,

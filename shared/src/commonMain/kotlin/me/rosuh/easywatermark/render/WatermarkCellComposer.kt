@@ -37,7 +37,7 @@ data class RasteredWatermarkCell(
     val drawHeight: Int = logicalHeight,
     val contentWidth: Float = drawWidth.toFloat(),
     val contentHeight: Float = drawHeight.toFloat(),
-    /** For placing a cell larger than the photo ([repeatOrigin]); null: only its centre counts. */
+    /** For keeping the mark in the photo ([repeatOrigin], [singleStart]); null: only its offset counts. */
     val spots: MarkSpots? = null,
 ) {
     init {
@@ -707,7 +707,7 @@ object WatermarkCellComposer {
  * REPEAT shader specifically.
  * - [WatermarkTileMode.CLAMP] (the product "decal" mode): ONE cell is drawn at the fractional offset
  * `(offsetX*bgW, offsetY*bgH)` — mirrors `compose`'s CLAMP branch (`translate(offsetX*region,
- * offsetY*region)` + one cell-sized draw).
+ * offsetY*region)` + one cell-sized draw). A mark that would not show there comes in ([singleStart]).
  *
  * **Only REPEAT and CLAMP are supported.** [WatermarkTileMode.MIRROR] / [WatermarkTileMode.DECAL] are
  * legacy persisted ids that are **not** product-exposed; in the Android renderer the non-CLAMP branch
@@ -888,7 +888,7 @@ private inline fun forEachRepeat(
  *
  * @param pitchWidth pitch of a single watermark, when [cell] is a stitched tile of several.
  * @param pitchHeight like [pitchWidth].
- * @param spots where a single watermark has something to see ([repeatOrigin]).
+ * @param spots where a single watermark has something to see ([repeatOrigin], [singleStart]).
  */
 fun DrawScope.drawWatermarkTiles(
     cell: ImageBitmap,
@@ -948,7 +948,10 @@ fun DrawScope.drawWatermarkTiles(
     }
     when (tileMode) {
         WatermarkTileMode.CLAMP -> {
-            drawTileAt(offsetX * bgWidth, offsetY * bgHeight)
+            val start = singleStart(
+                bgWidth, bgHeight, cell, cellWidth, cellHeight, safeDrawW, safeDrawH, offsetX, offsetY, spots,
+            )
+            drawTileAt(start.x, start.y)
         }
         WatermarkTileMode.REPEAT -> {
             val start = repeatOrigin(

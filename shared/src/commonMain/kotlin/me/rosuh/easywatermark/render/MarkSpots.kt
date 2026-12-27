@@ -1,7 +1,9 @@
 package me.rosuh.easywatermark.render
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.TextLayoutResult
+import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.math.PI
 import kotlin.math.abs
@@ -20,7 +22,7 @@ private const val ICON_BLOCKS = 8
 private const val MAX_ICON_LINES = 128
 
 /** Fainter pixels of a sticker do not count as visible. */
-private const val VISIBLE_ALPHA = 48
+internal const val VISIBLE_ALPHA = 48
 
 /** How much heavier than the preferred spot of a mark the opposite one is. */
 private const val MAX_EXTRA_WEIGHT = 8f
@@ -44,6 +46,22 @@ class MarkSpots internal constructor(
     internal val reachX: Float,
     internal val reachY: Float,
 ) {
+    @Volatile
+    private var ink: MarkInk? = null
+
+    /** All visible pixels of [cell], the raster these spots belong to. Read once, when first needed. */
+    internal fun inkOf(cell: ImageBitmap): MarkInk = ink ?: MarkInk.of(cell).also { ink = it }
+
+    /** Whether the photo has one of them with all that belongs to it, when the cell's centre is at [center]. */
+    internal fun anyWhollyInside(photoWidth: Float, photoHeight: Float, center: Offset): Boolean {
+        for (i in 0 until at.size / 2) {
+            val x = center.x + at[2 * i]
+            val y = center.y + at[2 * i + 1]
+            if (x >= reachX && x <= photoWidth - reachX && y >= reachY && y <= photoHeight - reachY) return true
+        }
+        return false
+    }
+
     override fun equals(other: Any?): Boolean =
         other is MarkSpots && reachX == other.reachX && reachY == other.reachY &&
             at.contentEquals(other.at) && weight.contentEquals(other.weight)

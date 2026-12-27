@@ -63,6 +63,8 @@ import me.rosuh.easywatermark.render.MarkSpots
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
 import me.rosuh.easywatermark.render.heldMarkCenter
 import me.rosuh.easywatermark.render.repeatOffsetFor
+import me.rosuh.easywatermark.render.shownSingleOffset
+import me.rosuh.easywatermark.render.singleStart
 import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
 import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
 import me.rosuh.easywatermark.ui.editor.StageNudgeOrigin
@@ -463,6 +465,13 @@ private data class PreviewDraft(
     }
 }
 
+/** Of a drop at [offset]: where the mark shows, which is what gets committed. */
+private fun RasteredWatermarkCell.shownSingleOffset(photo: IntSize, offset: Offset): Offset {
+    val width = photo.width.toFloat()
+    val height = photo.height.toFloat()
+    return shownSingleOffset(width, height, offset, singleStart(width, height, offset))
+}
+
 /** The cell rastered for a draft's [config], with the stitched tile if one was built with it. */
 private class DraftRaster(
     val config: WaterMark,
@@ -639,7 +648,7 @@ internal fun InteractiveOverlayPreview(
                         cell.contentWidth,
                         cell.contentHeight,
                         cell.spots,
-                    )
+                    ).let { if (request.repeat) it else cell.shownSingleOffset(request.photoSize, it) }
                     val config = request.config.copy(
                         repeatOffsetX = if (request.repeat) offset.x else request.config.repeatOffsetX,
                         repeatOffsetY = if (request.repeat) offset.y else request.config.repeatOffsetY,
@@ -805,7 +814,7 @@ internal fun InteractiveOverlayPreview(
                     if (selected == null || dragging || transforming || draft != null || !current.watermarkGestures) return@nudge false
                     if (o.tileMode == WatermarkTileMode.REPEAT || o.alpha <= .01f || size.width <= 0 || size.height <= 0) return@nudge false
                     if (config.markMode == WatermarkMode.Text && config.text.isBlank()) return@nudge false
-                    val shown = Offset(o.offsetX, o.offsetY)
+                    val shown = o.shownSingleOffset(size.width, size.height)
                     val from = origin.start(current.identity, shown)
                     val half = Offset(o.logicalWidth / 2f, o.logicalHeight / 2f)
                     val center = Offset(from.x * size.width, from.y * size.height) + half
@@ -818,8 +827,10 @@ internal fun InteractiveOverlayPreview(
                     )
                     val x = (moved.x - half.x) / size.width
                     val y = (moved.y - half.y) / size.height
-                    // At the edge the clamp leaves it where it is: nothing to commit.
-                    if (abs(x - from.x) > 1e-6f || abs(y - from.y) > 1e-6f) {
+                    // At the edge the clamp leaves it where it is: nothing to commit. The same where the
+                    // step would take the last of the mark out: it would jump back in ([singleStart]).
+                    val stillShows = o.withOffset(x, y).shownSingleOffset(size.width, size.height) == Offset(x, y)
+                    if (stillShows && (abs(x - from.x) > 1e-6f || abs(y - from.y) > 1e-6f)) {
                         origin.committed(shown, Offset(x, y))
                         currentCommit(x, y)
                     }
