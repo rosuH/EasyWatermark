@@ -1,6 +1,6 @@
 # ADR-0048: One verification gate with a machine verdict replaces Testmap replay and Human Confirm
 
-**Status:** Accepted (owner 2026-12-26; proposed 2026-12-12). D9, the device locks: Accepted (owner 2026-12-27; proposed 2026-12-26).
+**Status:** Accepted (owner 2026-12-26; proposed 2026-12-12). D9, the device locks: Accepted (owner 2026-12-27; proposed 2026-12-26). D10 to D12, a faster gate: Accepted (owner 2026-12-27; proposed 2026-12-27).
 **Date:** 2026-12-12
 **Owner direction:** “现在的技术方案和思路已经完全过时，并且使用起来非常复杂/还需要我手工确认” and “每个改动都能够自动走到测试流程，而不是需要我手动去推进”
 **Supersedes:** ADR-0037 (Agent Device testmap adapter), ADR-0038 (continuous routes), ADR-0039 (model-directed journey), and the Testmap contract in `docs/testmap/historical-adr-0032-e2e-test-map-and-harness.md`
@@ -30,6 +30,12 @@ The Testmap chain replayed Agent Device scripts that ended at `review_required`:
   - A run builds first, then holds one lock at a time for that device's checks, cleanup included. So two runs cannot block each other for good, and the emulator is shut down before the iOS checks start. Only the first iOS run on a machine, which creates the simulator, builds under the lock.
   - Waiting is visible and ends: after `VERIFY_DEVICE_WAIT` seconds per lock (default 3600) the checks that need the device are `UNCOVERED` with that reason. A check that cannot get droidsim follows ADR-0049-D4: it runs on the emulator, and the report says why; in `--tier quick` it is `UNCOVERED`.
   - `--status`, a dry run, `--skip-device` and checks without a device never wait. `--reuse-device` and `e2e/run_journey.py` take the same locks.
+- **0048-D10 (Accepted 2026-12-27) — A change selects the journeys that can see it, not a whole folder's.** Measured before: one shared UI file selected 21 of 27 journeys, and any file in `e2e/` that is not Markdown selected all 27.
+  - Shared UI: a page (about, gallery, recovery, export, and each editor tool) has its files and its edges in one table in `e2e/verify.py`. A change inside a page selects that page's edges, plus those of any page that imports it, plus the core journey `pick-edit-export` on each platform. A shared UI file that belongs to no page (theme, icons, the component kit, editor hosts) still selects every shared UI edge. L1 is not narrowed: every shared UI change runs all of it.
+  - Gate files: a flow, subflow, setup script or manifest entry selects the journeys that use it. The runner itself (`verify.py`, `verify_lib.py`, `run_journey.py`) selects one journey for each way the runner can run one. Every change in `e2e/` runs the gate's own unit tests as a check. A file with no known user selects everything.
+  - Translated strings: `values-<locale>/strings.xml` selects L1 only, because the flows run in English.
+- **0048-D11 (Accepted 2026-12-27) — Device timings are measured once, before the merge.** Cold start and export time on a device took 8 minutes of a change run. The default tier now defers them and names them in its report. `--tier merge` is the default tier plus those timings; when the same tree already has a `PASS`, it runs only the timings. `--status --tier merge` says whether they are still owed. Metrics that need no device (package size, method count, JVM pipeline) stay in the default tier. This amends D3 for L4.
+- **0048-D12 (Accepted 2026-12-27) — Android and iOS checks run at the same time.** All builds finish first, one after the other. Then one lane per platform runs its own checks. Each lane holds at most one device lock and never waits for the other lane while it holds one, so two runs still cannot block each other. This amends D9 in two points: one lock per lane instead of one per run, and the first iOS run on a machine holds the lock only to create the simulator, not to build. Timings run after both lanes, alone, with one device up. `--serial` runs the lanes one after the other.
 
 ## Consequences
 
@@ -39,4 +45,8 @@ The Testmap chain replayed Agent Device scripts that ended at `review_required`:
 - D9: two runs that both need devices take about twice as long as one, and the order of waiting runs is not guaranteed. An older checkout without D9 still uses the devices without asking. The locks do not share out the CPU, so other work on the machine still slows device checks and performance metrics.
 - D9: after `kill -9` the lock is free, but the emulator and a running Maestro flow can outlive the run and disturb the next one. A plain `kill` cleans up first.
 - D9: the opt-in pre-push hook runs `--tier quick`, so a `git push` can wait for droidsim.
-- Rollback: the removed harness is in Git history before the commit that deletes it. D9 goes by removing the lock calls; nothing else in the gate depends on them.
+- D10 to D12, measured on 2026-12-27 on one Mac, all `PASS` without a flaky check: the same 27 journeys took 12.6 minutes in two lanes, 19.4 before. The change that brings D10 to D12 took 7.8 minutes, 55 seconds of them for the gate's own 108 unit tests. A one-line change in the color panel took about 7 minutes, 5 of them in Gradle tests. The export timings that it owed took 8.4 minutes in `--tier merge`. Single journeys are up to twice as slow while both devices start.
+- D10: a change can break a page it does not belong to, through shared state that no import shows. The default tier can then pass. L1, the core journey and the nightly release tier on `master` are what catches it, the last one only after the merge.
+- D11: a `PASS` of the default tier says nothing about device timings. Nothing forces `--tier merge`: `AGENTS.md` asks the agent that merges to run it, and the nightly run measures them on `master`.
+- D12: an emulator and a simulator run together, which costs more memory and CPU at one moment. Gradle never runs at the same time as the lanes.
+- Rollback: the removed harness is in Git history before the commit that deletes it. D9 goes by removing the lock calls; nothing else in the gate depends on them. D10 to D12 are independent: the page table, the `merge` tier and the lanes can each be removed alone.

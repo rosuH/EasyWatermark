@@ -10,7 +10,8 @@ Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the
 | Path | What |
 |---|---|
 | `verify.py`, `verify_lib.py`, `verify_record.py` | The gate: selection from the diff, devices, runs, verdict, records. Schema of `journeys.json` in `verify.py`'s docstring. |
-| `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `android` / `maestro` / `xcrun` / `xcodebuild` / `sw_vers` (macOS). `python3 -I e2e/test_verify.py` |
+| `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `android` / `maestro` / `xcrun` / `xcodebuild` / `sw_vers` (macOS). One of them: `python3 -I e2e/test_verify.py VerifyTest.<test>` |
+| `run_tests.py` | Runs every `test_*.py` in up to 6 processes: `python3 -I e2e/run_tests.py`. The gate runs it when a file in `e2e/` changed. |
 | `journeys.json` | One entry per journey: flow, platforms, setup, export check, and the `docs/testmap/map.yaml` edges it `covers`. |
 | `flows/` | Maestro flows; `flows/subflows/` shared steps (pick, open editor, export); `flows/scripts/` host JS a flow calls. |
 | `setup/` | Per-journey setup scripts (device state before a flow). |
@@ -19,6 +20,40 @@ Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the
 | `fixtures/` | The fixture JPEGs and `make_fixture.py`, which regenerates them. |
 | `perf/` | L4: `verify_perf.py` and the recorded `baseline.json`. |
 | `run_journey.py` | Runs one Maestro journey N times without the gate. |
+
+## What a change selects
+
+`VERIFY_DRY_RUN=1 scripts/verify.sh` prints the selection without running it, with one note for each rule below.
+
+| Change | Runs |
+|---|---|
+| Shared UI page (`PAGES` in `verify.py`) | All in-process tests, the journeys on the page's edges and on those of the pages that import it, and `pick-edit-export` |
+| Other shared UI (theme, icons, kit, editor hosts) | All in-process tests and the journeys on every shared UI edge |
+| A flow, subflow, setup script or fixture | The journeys that use it, and the timings of those with `perf`. No known user: every journey |
+| `journeys.json` | The entries that were added or changed, and their timings |
+| `verify.py`, `verify_lib.py`, `run_journey.py` | One journey for each way to run one |
+| `verify_record.py`, `run_tests.py`, `test_*.py`, `perf/` | No journey (`perf/`: all performance metrics) |
+| `values-<language>/strings.xml` | In-process tests only |
+| Gradle files | Everything except release-only journeys |
+
+Any change in `e2e/` other than Markdown also runs the gate's own unit tests.
+
+To register a page: add its files and its `docs/testmap/map.yaml` edges to `PAGES`. Do this only for code that
+nothing but its host screens uses. Imports between pages are found by themselves; use without an import, from the
+same package, is not.
+
+## Tiers
+
+| Tier | Runs |
+|---|---|
+| `quick` | In-process tests and droidsim. The rest of the selection is `UNCOVERED` |
+| `change` (default) | Everything the change selects except device timings (cold start, export time). The report names the ones still owed |
+| `merge` | `change` plus those timings. Run it once, before the merge |
+| `release` | Everything on every platform; the gate's own unit tests only when `--platform` includes `desktop` (the default) |
+
+If a `PASS` run already covers the tree, `merge` runs only the owed timings and names that run in its report. If
+nothing is owed, it ends at once. A failed timing leaves the tree verified for `--status`; `--status --tier merge`
+says whether timings are still owed.
 
 ## Run one journey
 
@@ -32,11 +67,24 @@ python3 -I e2e/run_journey.py pick-edit-export ios <EWM-Verify udid>
 
 It runs setup, the flow and the export check like the gate, with no retry. Logs go to
 `build/verify/logs/local-<id>-<platform>-<n>.log`. Entries with a `kind` are not Maestro journeys:
-run an `xcuitest` with `xcodebuild ... -only-testing:<target> test`, an `instrumented` one with
+run an `xcuitest` with `xcodebuild ... -only-testing:<target> test` (the gate builds the UI tests first and
+then uses `test-without-building`), an `instrumented` one with
 `adb shell am instrument -w -e class <target> me.rosuh.easywatermark.debug.test/androidx.test.runner.AndroidJUnitRunner`
 after installing `:app:assembleDebugAndroidTest` (several classes: separate them with commas). It works the same
 on the emulator and on a droidsim started with `ANDROID_CLI_APKSIM=1 android apksim -- adbd --port <port>
 --headless --instance <name>`; use another port and name than the gate's 5611 and `ewm-verify`.
+
+## Order of a run
+
+1. Gradle tests, and the JVM metric.
+2. Every build: the Android app and its test APK, the iOS app and its UI tests. Then the size metrics and the desktop check.
+3. Two lanes at the same time. Android: droidsim, then the emulator. iOS: the simulator. A lane with nothing to
+   run does not start.
+4. Timings on a device (cold start, export), after both lanes, with one device up at a time.
+
+Nothing is built while a lane runs. `--serial` runs the iOS lane after the Android lane, for debugging or a weak
+machine. The report lists Android before iOS, whichever was faster. When a lane breaks with an exception, or the run
+gets Ctrl-C or a plain `kill`, both lanes stop their device and give back their lock before the run exits.
 
 ## Several runs at once
 
@@ -49,8 +97,9 @@ per device, a file in `~/.cache/easywatermark-verify/`:
 | `ios.lock` | the simulator `EWM-Verify` |
 | `droidsim.lock` | the droidsim instance `ewm-verify` |
 
-- A run holds a lock only for that platform's checks, including the shutdown of the device, and never two at
-  once. It builds the app before it queues.
+- A lane holds a lock only while it uses that device, including its shutdown, and never two at once. No lane
+  waits for the other one, so two runs cannot block each other. The run builds before it queues; the first iOS
+  run on a machine takes the lock once more, briefly, to create the simulator.
 - A waiting run prints the holder's pid and worktree, since when it has the lock, and how long this run has
   waited. The report lists each wait.
 - `VERIFY_DEVICE_WAIT` is the longest wait per lock in seconds (default 3600, `0` = do not wait). After that,
@@ -100,7 +149,7 @@ Google's Android CLI: our app on the Android 17 framework as a host process, rea
 | Tier | Where these entries run |
 |---|---|
 | `quick` | droidsim. Not available: `UNCOVERED` |
-| `change` | droidsim, before the emulator boots. Not available: the emulator |
+| `change`, `merge` | droidsim, before the emulator boots. Not available: the emulator |
 | `release` | droidsim and the emulator |
 
 - "Not available" means that the pack `~/.android/cli/packs/<android --version>/apksim` is missing, port

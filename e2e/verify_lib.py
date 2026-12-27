@@ -1,5 +1,5 @@
 """Helpers for e2e/verify.py: process runner, build lock, Gradle output parsing, device locks and bring-up."""
-import fcntl, json, os, re, shutil, signal, socket, subprocess, sys, time
+import fcntl, json, os, re, shutil, signal, socket, subprocess, sys, threading, time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -11,14 +11,70 @@ DROIDSIM_PORT, DROIDSIM_INSTANCE = int(os.environ.get("VERIFY_DROIDSIM_PORT", "5
 ANIM_KEYS = ("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
 
 
+class Stopped(BaseException):
+    """Ends a lane's thread at its next step after stop_children(). Not an Exception: no check may take it for a result."""
+
+
+_stop, _children, _children_lock, _thread = threading.Event(), {}, threading.Lock(), threading.local()
+
+
+def stopping():
+    """Must this thread stop now? Not while it runs cleanups: those finish."""
+    return _stop.is_set() and not getattr(_thread, "unwinding", False)
+
+
+def pause(seconds):
+    """time.sleep that stop_children() ends."""
+    if getattr(_thread, "unwinding", False):
+        time.sleep(seconds)
+    elif _stop.wait(seconds):
+        raise Stopped
+
+
+def stop_children():
+    """End what sh() runs in any thread, with its descendants, except cleanups. From now on sh() and pause() raise
+    Stopped, but not in this thread: the caller has only cleanups left."""
+    _thread.unwinding = True
+    _stop.set()
+    with _children_lock:  # none starts between the flag and this look
+        pids = [p.pid for p, cleanup in list(_children.items()) if not cleanup and p.poll() is None]
+    for pid in pids:
+        kill_tree(pid)
+
+
+def kill_tree(pid):
+    """SIGKILL a child of this process and its descendants. Only in a cleanup: else stop_children() can refuse the `ps`."""
+    for p in process_tree(pid):
+        try:
+            os.kill(p, signal.SIGKILL)
+        except OSError:
+            pass
+
+
 def sh(cmd, log=None, timeout=None, env=None):
     """Run cmd in ROOT. With log: append output there, else capture stdout. Returns (rc, stdout)."""
     with open(log or os.devnull, "a") as f:
         f.write(f"$ {' '.join(map(str, cmd))}\n"); f.flush()
         try:
-            r = subprocess.run(cmd, cwd=ROOT, stdout=f if log else subprocess.PIPE, stderr=f if log else
-                               subprocess.DEVNULL, text=True, timeout=timeout, env=env)
-            return r.returncode, r.stdout or ""
+            with _children_lock:
+                if stopping():
+                    raise Stopped
+                p = subprocess.Popen(cmd, cwd=ROOT, stdout=f if log else subprocess.PIPE, stderr=f if log else
+                                     subprocess.DEVNULL, text=True, env=env)
+                _children[p] = getattr(_thread, "unwinding", False)
+            try:
+                out = p.communicate(timeout=timeout)[0]
+            except BaseException:  # a timeout, or a signal in the main thread
+                try:
+                    unwind([lambda: kill_tree(p.pid)])  # not only p: `lockf gradlew` and run_tests.py are not the worker
+                finally:
+                    p.kill(); p.wait()
+                raise
+            finally:
+                _children.pop(p, None)
+            if stopping():
+                raise Stopped
+            return p.returncode, out or ""
         except (OSError, subprocess.TimeoutExpired) as e:
             f.write(f"verify: {e}\n"); return 127, ""
 
@@ -148,9 +204,9 @@ def lock_device(name, cleanups, waits):
                 why = f"{name} device lock not free after {limit} s, {who}"; break
             if who != was or waited - told >= 60:
                 told = waited
-                print(f"verify: waiting for the {name} device lock, {who}; waited {waited:.0f} s of {limit} s",
-                      file=sys.stderr, flush=True)
-            time.sleep(1)
+                print(f"verify: waiting for the {name} device lock, {who}; waited {waited:.0f} s of {limit} s\n",
+                      end="", file=sys.stderr, flush=True)  # one write: the other lane may print too
+            pause(1)
         else:
             f.truncate(0)
             f.write(json.dumps({"pid": os.getpid(), "worktree": str(ROOT), "since": time.strftime("%Y-%m-%d %H:%M:%S")}))
@@ -171,9 +227,13 @@ def lock_device(name, cleanups, waits):
 
 def unwind(cleanups):
     """Run the cleanups, newest first. Each goes only after it ran, so the next unwind finishes an interrupted one."""
-    while cleanups:
-        cleanups[-1]()
-        cleanups.pop()
+    was, _thread.unwinding = getattr(_thread, "unwinding", False), True
+    try:
+        while cleanups:
+            cleanups[-1]()
+            cleanups.pop()
+    finally:
+        _thread.unwinding = was
 
 
 def android_device(cleanups, log, reuse=False):
@@ -212,7 +272,7 @@ def android_device(cleanups, log, reuse=False):
         while sh([adb, "-s", serial, "shell", "getprop", "sys.boot_completed"], timeout=15)[1].strip() != "1":
             if proc.poll() is not None or time.time() > deadline:
                 return None, f"emulator {AVD} did not boot (see {log})"
-            time.sleep(3)
+            pause(3)
     for k in ANIM_KEYS:
         sh([adb, "-s", serial, "shell", "settings", "put", "global", k, "0"])
     return serial, None
@@ -335,9 +395,38 @@ def own_sims(devs):
     return [d["udid"] for _, d in devs or [] if d["name"] == SIM_NAME and d.get("isAvailable", True)]
 
 
+def own_sim(devs):
+    """(udid, None) of the gate's simulator, which is created on the first run on this machine, or (None, why)."""
+    if own_sims(devs):
+        return own_sims(devs)[0], None
+    # Newest runtime that runs an iPhone (device-specific runtimes list no device types).
+    rts = [r for r in json.loads(sh(["xcrun", "simctl", "list", "runtimes", "-j"])[1] or "{}").get("runtimes", [])
+           if r.get("isAvailable") and "iOS" in r.get("identifier", "")
+           and any(t.get("productFamily") == "iPhone" for t in r.get("supportedDeviceTypes", []))]
+    rts.sort(key=lambda r: [int(x) for x in re.findall(r"\d+", r.get("version", "0"))])
+    types = [t for t in (rts[-1].get("supportedDeviceTypes", []) if rts else []) if t.get("productFamily") == "iPhone"]
+    if not types:
+        return None, "no iOS runtime with an iPhone device type installed"
+    rc, out = sh(["xcrun", "simctl", "create", SIM_NAME, types[-1]["identifier"], rts[-1]["identifier"]])
+    return (out.strip(), None) if rc == 0 else (None, f"could not create simulator {SIM_NAME}")
+
+
+def sim_to_build_for(cleanups, waits, reuse=False):
+    """(udid, None) of a simulator for xcodebuild to name; it need not be free or booted. Else (None, why). The first
+    run on a machine creates the gate's own here, under its lock, which is free again before the build."""
+    devs = sim_devices()
+    if devs is None:
+        return None, "simctl unavailable" if shutil.which("xcrun") else "xcrun not found"
+    have = own_sims(devs) or [d["udid"] for _, d in devs if reuse and d["state"] == "Booted"]
+    if have:
+        return have[0], None
+    why = lock_device("ios", cleanups, waits)
+    got = (None, why) if why else own_sim(sim_devices())  # again: the run we waited for may have created it
+    unwind(cleanups)
+    return got
+
+
 def ios_device(cleanups, log, reuse=False):
-    if not shutil.which("xcrun"):
-        return None, "xcrun not found"
     devs = sim_devices()
     if devs is None:
         return None, "simctl unavailable"
@@ -345,23 +434,9 @@ def ios_device(cleanups, log, reuse=False):
     own_up = [d["udid"] for _, d in devs if d["state"] == "Booted" and d["name"] == SIM_NAME]
     if own_up or (reuse and booted):
         return (own_up or booted)[0], None
-    mine = own_sims(devs)
-    if mine:
-        udid = mine[0]
-    else:
-        # Newest runtime that runs an iPhone (device-specific runtimes list no device types).
-        rts = [r for r in json.loads(sh(["xcrun", "simctl", "list", "runtimes", "-j"])[1] or "{}").get("runtimes", [])
-               if r.get("isAvailable") and "iOS" in r.get("identifier", "")
-               and any(t.get("productFamily") == "iPhone" for t in r.get("supportedDeviceTypes", []))]
-        rts.sort(key=lambda r: [int(x) for x in re.findall(r"\d+", r.get("version", "0"))])
-        types = [t for t in (rts[-1].get("supportedDeviceTypes", []) if rts else [])
-                 if t.get("productFamily") == "iPhone"]
-        if not types:
-            return None, "no iOS runtime with an iPhone device type installed"
-        rc, out = sh(["xcrun", "simctl", "create", SIM_NAME, types[-1]["identifier"], rts[-1]["identifier"]])
-        if rc != 0:
-            return None, f"could not create simulator {SIM_NAME}"
-        udid = out.strip()
+    udid, why = own_sim(devs)
+    if why:
+        return None, why
     cleanups.append(lambda: sh(["xcrun", "simctl", "shutdown", udid]))
     if sh(["xcrun", "simctl", "boot", udid], log)[0] or sh(["xcrun", "simctl", "bootstatus", udid, "-b"], log, 600)[0]:
         return None, f"simulator {SIM_NAME} did not boot (see {log})"

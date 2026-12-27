@@ -17,14 +17,17 @@ Name this skill when used. Decision records: `docs/adr/0048-verify-gate-replaces
 ```bash
 scripts/verify.sh                 # default tier "change": checks selected from the diff
 scripts/verify.sh --tier quick    # in-process and droidsim checks, for fast iteration
+scripts/verify.sh --tier merge    # before a merge: "change" plus the device timings; only those when the tree already passed
 scripts/verify.sh --tier release  # everything on every platform
 scripts/verify.sh --status        # is the current tree already verified? (no builds)
+scripts/verify.sh --status --tier merge   # ... and are its device timings measured?
 ```
 
 - Exit code and last line are the verdict: `0 PASS`, `1 FAIL`, `2 UNCOVERED`.
 - The report is `build/verify/latest.md` (and `latest.json`); each run keeps its own folder under `build/verify/runs/`.
-- Useful flags: `--platform android,ios,desktop`, `--skip-device`, `--skip-build`, `--rerun` (force Gradle tests to execute), `--base <ref>`.
-- When other Gradle work may be running, set `VERIFY_GRADLE_LOCK=<file>` so builds queue instead of overlapping. Keep to one Gradle build at a time (`AGENTS.md`, Machines).
+- Useful flags: `--platform android,ios,desktop`, `--skip-device`, `--skip-build`, `--rerun` (force Gradle tests to execute), `--serial` (Android and iOS checks one after the other), `--base <ref>`.
+- When other Gradle work may be running, set `VERIFY_GRADLE_LOCK=<file>` so builds queue instead of overlapping. Keep to one Gradle build at a time (`AGENTS.md`, Ask first).
+- Android and iOS checks run at the same time, after all builds. Do not start a build of your own next to them: it slows the device checks.
 - Runs from other worktrees share the gate's devices, so a run may wait. It prints which run holds the device and for how long it has waited. Let it wait; do not stop the other run and do not delete the lock file. After `VERIFY_DEVICE_WAIT` seconds (default 3600) the affected checks are `UNCOVERED`: report that and run the gate again later. To drive a gate device by hand, take its lock first (`e2e/README.md`, "Several runs at once").
 - The gate boots and shuts down its own devices. Do not pass `--reuse-device` unless the owner asked: it clears the app's data on that device.
 - Entries with `"device": "droidsim"` run on droidsim (`android apksim`) when its pack is installed. The gate never installs or updates it. Without it they run on the emulator, or are `UNCOVERED` in `quick`; the report line `droidsim unavailable:` gives the reason. Report that line.
@@ -40,18 +43,23 @@ What runs it without anyone asking:
 - **PASS:** every selected check ran and passed. Report it with the run folder.
 - **FAIL:** open the failing check's log from the summary. Fix the product code when the change caused it. Only change a flow, golden or baseline when the behaviour changed on purpose, and say so in your report.
 - **UNCOVERED:** nothing failed, but something the diff needs has no assertion or could not run. List every item to the owner. Do not describe the change as verified.
+- The line `device timings owed before the merge` is not a gap in the verdict. Report it, and run `scripts/verify.sh --tier merge` before the merge.
 - A check marked `flaky` passed on its one retry; mention it.
 - A test that fails on droidsim is a `FAIL`. Do not move it to the emulator to get a pass.
+
+## What the diff selects
+
+`VERIFY_DRY_RUN=1 scripts/verify.sh` prints the selection and why it is small; nothing runs. A change inside a shared UI page (about, gallery, recovery, export, an editor tool) runs that page's journeys and `pick-edit-export`; shared UI outside a page runs every shared UI journey. To register a new page, add its files and edges to `PAGES` in `e2e/verify.py`. The rules are in `e2e/README.md`, "What a change selects".
 
 ## Layers
 
 | Layer | What | Where |
 |---|---|---|
-| L1 in-process | Gradle tests, Roborazzi screenshot compare | `shared/src/*Test`, `app/src/test`, goldens in `shared/src/desktopTest/roborazzi/` |
+| L1 in-process | Gradle tests, Roborazzi screenshot compare; after a change in `e2e/`, the gate's own tests | `shared/src/*Test`, `app/src/test`, goldens in `shared/src/desktopTest/roborazzi/`, `e2e/test_*.py` |
 | L2 device journeys | Maestro flows for cross-process paths, plus the exported-file check; on desktop, the `:desktopApp` `--headless` export with the same check | `e2e/flows/`, `e2e/journeys.json`, `e2e/check_export.py` |
 | L2 instrumented tests | Render and codec tests, editor smoke test, preview gestures: on droidsim, in the release tier on the emulator too | `app/src/androidTest`, entries with `"kind": "instrumented"` in `e2e/journeys.json` |
 | L3 released-version regression | Install the last release, create state, install the current build over it | journeys with `baseline` in `e2e/journeys.json` |
-| L4 performance tripwire | Cold start, export time, pipeline throughput, package size against baselines | `e2e/perf/` |
+| L4 performance tripwire | Cold start and export time (tiers `merge` and `release` only), pipeline throughput, package size against baselines | `e2e/perf/` |
 
 `docs/testmap/map.yaml` is the inventory of paths (edges) with owners and test refs. A path is covered when a passing journey lists it in `covers`, or a test it references passed (not skipped) in this run's JUnit results of a task that compiles the changed code. A platform shell (`app`, `iosApp`, `desktopApp`) counts only journeys on its own platform and refs tagged `platform:` with it.
 
