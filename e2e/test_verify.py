@@ -34,6 +34,12 @@ def plain_export(path):
     subprocess.run(["sips", "-s", "format", "jpeg", str(bmp), "--out", str(path)], check=True, capture_output=True)
 
 
+def alone(test):
+    """This test limits its own wall time: e2e/run_tests.py runs it with no other test beside it."""
+    test.alone = True
+    return test
+
+
 def map_refs(text):
     """(Class, method) of every L0/L1 ref in a map.yaml text."""
     return sorted(set(re.findall(r"- layer: L[01]\n\s+ref: (\w+)\.(\w+)", text)))
@@ -89,6 +95,7 @@ JOURNEYS = [
      "perf": {"metric": "export_ms", "from": {"command": "tapOnElement", "contains": "sharedComposeExportPrimary"},
               "to": {"command": "assertConditionCommand", "contains": "sharedComposeExportCounts"}}},
 ]
+UI = "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/"
 GOLDEN_MACOS = int(re.search(r'^GOLDEN_MACOS = "(\d+)"', (REPO / "e2e/verify.py").read_text(), re.M).group(1))
 L1_ONLY = "shared/src/desktopTest/kotlin/X.kt"  # a product change that needs in-process checks only
 DESKTOP = {"id": "desktop-export", "kind": "desktop-headless", "platforms": ["desktop"], "exportCheck": True,
@@ -227,6 +234,14 @@ mkdir -p build/verify/ios-derived/Build/Products/Debug-iphonesimulator/iosApp.ap
     "sw_vers": r'''echo "$STUB_MACOS"; exit ${STUB_SW_VERS_FAIL:-0}''',
     "lockf": r'''echo "lockf $1 $2" >> "$STUB_LOG"; shift; exec "$@"''',
 }
+# Stands in for the gate's own unit tests in the throwaway repo; STUB_GATE_FAIL makes one of the three fail.
+STUB_TESTS = """import os, unittest
+class T(unittest.TestCase):
+    def test_a(self): self.assertFalse(os.environ.get("STUB_GATE_FAIL"), "stub gate test")
+    def test_b(self): pass
+    @unittest.skip("x")
+    def test_c(self): pass
+"""
 HOST = "testhost"
 PROFILES = {"jvm_pipeline_ms": [f"jvm @ {HOST}"], "android_apk_bytes": ["build"], "android_dex_method_refs": ["build"],
             "android_cold_start_ms": [f"android 1 api1 1 @ {HOST}"], "android_export_ms": [f"android 1 api1 1 @ {HOST}"],
@@ -248,6 +263,9 @@ class VerifyTest(unittest.TestCase):
                 continue
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__")) if src.is_dir() else shutil.copy2(src, dst)
+        for f in (self.repo / "e2e").glob("test_*.py"):  # a run on an e2e/ change would run these tests again
+            f.unlink()
+        (self.repo / "e2e/test_stub.py").write_text(STUB_TESTS)
         self.journeys(JOURNEYS)
         # The committed testmap, not edits in progress: edge expectations below are written against it.
         (self.repo / "docs/testmap").mkdir(parents=True)
@@ -522,6 +540,54 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(self.verify(), 2)
         self.assertTrue(any(u.startswith("app/src/androidTest/* (1 changed)") for u in self.report["uncovered"]),
                         self.report["uncovered"])
+
+    # --- what a change selects (0048-D10); the rules themselves: SelectTest --------------------------------
+    def test_page_change_covers_its_edges_only(self):
+        self.change("shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/editor/tools/color/ColorToolPanel.kt")
+        self.assertEqual(self.verify(), 0, self.out)
+        cov = self.report["edge_coverage"]
+        self.assertEqual(set(cov), {"editor-to-custom-color-sheet", "editor-style-then-export"})
+        self.assertEqual(cov["editor-style-then-export"], {"shared/ui": "journey pick-edit-export"})
+        self.assertTrue(cov["editor-to-custom-color-sheet"]["shared/ui"].startswith("in-process"))
+        self.assertEqual(self.report["selected"]["journeys"], ["pick-edit-export@android", "pick-edit-export@ios"])
+        self.assertIn("- note: shared UI page color: edges editor-to-custom-color-sheet, editor-style-then-export, and "
+                      "journey pick-edit-export\n", self.out)
+        self.write_results({("L1ProductUiTest", "customColorSheetUpdatesWatermark"): "missing"} | {
+            r: "missing" for r in self.refs if r[0] == "TextColorOptionTest"})
+        self.assertEqual(self.verify(), 2, self.out); self.assertIsNotNone(self.edge_gap("editor-to-custom-color-sheet"))
+
+    def test_manifest_change_selects_the_changed_entries(self):
+        def manifest(js):
+            self.git("checkout", "-q", "-f", "work"); self.journeys(js)
+            self.assertEqual(self.verify(VERIFY_DRY_RUN="1"), 0, self.out)
+            return re.findall(r"'([^']+)@android'", self.out.split("journeys: ", 1)[1])
+        self.assertEqual(manifest(JOURNEYS[:2] + [dict(JOURNEYS[2], exportCheckArgs=["--count", "1"]),
+                                                  dict(JOURNEYS[0], id="new")]), ["pick-edit-export", "new"])
+        self.assertIn("e2e/journeys.json: entries added or changed: pick-edit-export, new", self.out)
+        self.assertEqual(manifest(JOURNEYS[::-1] + [dict(JOURNEYS[0], id="new")]), ["new"])  # order is no change
+        self.assertEqual(manifest(JOURNEYS[:1]), [])
+        (self.repo / "e2e/journeys.json").write_text("not json"); self.git("commit", "-qam", "broken")
+        self.git("branch", "-f", "master")
+        self.assertEqual(manifest(JOURNEYS), [j["id"] for j in JOURNEYS])
+        self.assertIn("every journey (no readable version in the merge base)", self.out)
+
+    def test_e2e_change_runs_the_gates_own_unit_tests(self):
+        self.change("e2e/perf/README.md")
+        self.assertEqual((self.verify("--status"), self.verify()), (0, 0), self.out)
+        self.assertEqual(self.report["checks"], [])
+        self.change("e2e/verify_record.py", text=(self.repo / "e2e/verify_record.py").read_text() + "# changed\n")
+        self.change("e2e/test_other.py", text=STUB_TESTS.replace("test_c", "test_d"))  # another branch's test file
+        self.assertEqual(self.verify("--status"), 3)
+        self.assertEqual(self.verify("--tier", "quick"), 0, self.out)
+        self.assertEqual([c["name"] for c in self.report["checks"]], ["gate unit tests"])
+        c = self.check("gate unit tests")
+        self.assertEqual((c["layer"], c["status"], c["tests"]), ("L1", "pass", {"tests": 6, "failures": 0, "skipped": 2}))
+        log = (self.repo / c["log"]).read_text()
+        for name in ("test_stub.T.test_a", "test_other.T.test_d"):
+            self.assertIn(f"ok   {name} ", log)
+        self.assertEqual(self.verify(STUB_GATE_FAIL="1"), 1, self.out)
+        c = self.check("gate unit tests"); self.assertEqual(c["tests"]["failures"], 2)
+        self.assertIn("AssertionError: '1' is not false : stub gate test", (self.repo / c["log"]).read_text())
 
     # --- droidsim (ADR-0049) ---------------------------------------------------------------------------
     def droidsim(self, *entries, pack="1.2.3"):
@@ -923,6 +989,7 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual((self.repo / "build/verify/latest.md").read_text(), (runs / second / "summary.md").read_text())
         self.assertEqual(json.loads((runs / second / "report.json").read_text())["tree"], self.report["tree_end"])
 
+    @alone
     def test_status_follows_tree_content(self):
         t = time.time(); self.assertEqual(self.verify("--status"), 0)  # no changes: nothing to verify
         self.assertLess(time.time() - t, 2.0); self.assertIn("VERIFIED: no changes", self.out)
@@ -960,6 +1027,7 @@ class VerifyTest(unittest.TestCase):
         self.out = r.stdout + r.stderr
         return r.returncode
 
+    @alone
     def test_stop_hook_blocks_only_unverified_product_changes(self):
         self.change("docs/x.md")
         self.assertEqual((self.run_script("scripts/verify-stop-hook.sh"), self.out), (0, ""))
@@ -1264,6 +1332,8 @@ class LiveManifestTest(unittest.TestCase):
     """The real e2e/journeys.json: every path it names exists and every covers id is a map.yaml edge."""
 
     def test_live_manifest_resolves(self):
+        sys.path[:0] = [str(REPO / "e2e"), str(REPO / "e2e/perf")]
+        import verify
         js = json.loads((REPO / "e2e/journeys.json").read_text())
         edges = set(re_edge_ids((REPO / "docs/testmap/map.yaml").read_text()))
         ids = [j["id"] for j in js]
@@ -1286,9 +1356,189 @@ class LiveManifestTest(unittest.TestCase):
                     self.assertTrue(src.is_file(), f"{j['id']}: no test source {src}")
             for g in j.get("paths", []):
                 self.assertTrue(any(fnmatch.fnmatch(f, g) for f in files), f"{j['id']}: paths {g} matches no file")
+            uses = verify.journey_files(j)
+            self.assertFalse([f for f in uses if not (REPO / f).is_file()], j["id"])
             if j.get("baseline"):
                 self.assertNotIn("clearState: true", (REPO / j["flow"]).read_text(),
                                  f"{j['id']}: an L3 flow must keep the released build's data")
+
+
+class LivePagesTest(unittest.TestCase):
+    """The PAGES table of e2e/verify.py against the real tree, map.yaml and e2e/journeys.json."""
+
+    def test_pages_resolve(self):
+        sys.path[:0] = [str(REPO / "e2e"), str(REPO / "e2e/perf")]
+        import verify
+        self.assertEqual(verify.UI, UI)
+        files = [str(p.relative_to(REPO)) for p in (REPO / UI).rglob("*.kt")]
+        shared_ui = {e["id"] for e in verify.load_edges() if "shared/ui" in e["owners"]}
+        for page, (globs, edges) in verify.PAGES.items():
+            for g in globs:
+                self.assertTrue(any(fnmatch.fnmatch(f, UI + g) for f in files), f"{page}: {g} matches no file")
+            self.assertTrue(edges); self.assertFalse(set(edges) - shared_ui, page)
+        core = next(j for j in json.loads((REPO / "e2e/journeys.json").read_text()) if j["id"] == verify.CORE)
+        self.assertEqual((core["platforms"], core.get("tier", "change")), (["android", "ios"], "change"))
+
+
+class SelectTest(unittest.TestCase):
+    """select() on made-up diffs and a made-up tree: which edges, journeys and checks a change needs (0048-D10)."""
+
+    def setUp(self):
+        sys.path[:0] = [str(REPO / "e2e"), str(REPO / "e2e/perf")]
+        import verify
+        self.v, self.tmp = verify, Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.edges = verify.load_edges()
+        verify.e2e_refs.cache_clear()
+        p = mock.patch.multiple(verify, ROOT=self.tmp, JOURNEYS=self.tmp / "e2e/journeys.json",
+                                DESKTOP_FIXTURE=self.tmp / "e2e/fixtures/a.jpg")
+        p.start(); self.addCleanup(p.stop)
+
+    def files(self, **by_dir):
+        for d, files in by_dir.items():
+            for name, text in files.items():
+                p = self.tmp / d.replace("_", "/") / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
+
+    def plan(self, *paths, journeys=(), tier="change"):
+        with mock.patch.object(self.v, "changed_paths", lambda base: ("base", sorted(paths))):
+            return self.v.select(mock.Mock(tier=tier, base="master"), self.edges, list(journeys))
+
+    def runs(self, *paths, journeys):
+        return [f"{j['id']}@{p}" for j, p in self.plan(*paths, journeys=journeys)["runs"]]
+
+    def ui_edges(self):
+        return {e["id"] for e in self.edges if "shared/ui" in e["owners"]}
+
+    def test_page_selects_its_edges_and_the_core_journey(self):
+        js = JOURNEYS + [dict(JOURNEYS[0], id="crash", covers=["android-crash-recovery"]),
+                         dict(JOURNEYS[0], id="gallery", covers=["launch-to-gallery"])]
+        plan, host = self.plan(UI + "RecoveryScreen.kt", journeys=js), self.plan(UI + "EditorScreen.kt", journeys=js)
+        self.assertEqual(plan["edges"], {"android-crash-recovery": ["shared/ui"]})
+        self.assertEqual([f"{j['id']}@{p}" for j, p in plan["runs"]],
+                         ["pick-edit-export@android", "pick-edit-export@ios", "crash@android", "crash@ios"])
+        self.assertEqual((plan["gradle"], plan["perf"]), (host["gradle"], host["perf"])); self.assertEqual(len(plan["gradle"]), 5)
+        self.assertEqual(plan["notes"], ["shared UI page recovery: edges android-crash-recovery, and journey pick-edit-export"])
+        self.assertEqual(host["notes"], [])
+
+    def test_shared_ui_file_in_no_page_affects_every_shared_ui_edge(self):
+        for f in ("theme/Color.kt", "EditorScreen.kt", "editor/EditorPhoneToolSet.kt", "editor/tools/EditorToolPanels.kt",
+                  "kit/inputs/EwmSlider.kt", "save/ExportRecoveryUi.kt"):
+            self.assertEqual(set(self.plan(UI + f)["edges"]), self.ui_edges(), f)
+        both = self.plan(UI + "about/AboutPage.kt", UI + "theme/Color.kt", journeys=JOURNEYS)
+        self.assertEqual(set(both["edges"]), self.ui_edges()); self.assertEqual(len(both["runs"]), 4)  # all but cold-launch
+
+    def test_page_also_affects_the_pages_that_import_it(self):
+        pkg = "import me.rosuh.easywatermark.ui."
+        tools = "shared_src_commonMain_kotlin_me_rosuh_easywatermark_ui_editor_tools_"
+        self.files(**{tools + "tile": {"T.kt": f"package x\n\n{pkg}editor.tools.adjust.Slider\n"},
+                      tools + "font": {"F.kt": f"{pkg}editor.tools.tile.*\n"},  # through tile
+                      tools + "color": {"C.kt": f"// {pkg}editor.tools.adjust.Slider\n{pkg}editor.EditorTool\n"},
+                      tools[:-7]: {"Host.kt": f"{pkg}editor.tools.adjust.Slider\n{pkg}about.About\n"}})
+        edges = lambda *pages: {e for p in pages for e in self.v.PAGES[p][1]}  # noqa: E731
+        plan = self.plan(UI + "editor/tools/adjust/AdjustSliders.kt")
+        self.assertEqual(set(plan["edges"]), edges("adjust", "tile", "font"))
+        self.assertIn("shared UI page adjust (imported by tile, font): edges ", plan["notes"][0])
+        self.assertEqual(set(self.plan(UI + "editor/tools/font/X.kt")["edges"]), edges("font"))
+        self.assertEqual(set(self.plan(UI + "about/X.kt")["edges"]), edges("about"))
+        self.files(**{tools + "color": {"C.kt": f"{pkg}FontNameQuery\n"}})  # the font page's files outside its folder
+        self.assertEqual(set(self.plan(UI + "FontPanelUi.kt")["edges"]), edges("font", "color"))
+
+    def test_e2e_file_selects_the_journeys_that_use_it(self):
+        self.files(e2e={"prepare_media.py": 'A = "a.jpg"\n', "check_export.py": '"""See prepare_media.py."""\nfrom make import X\n'},
+                   e2e_setup={"two.py": "import sys\nfrom prepare_media import prepare\n"},
+                   e2e_fixtures={"a.jpg": "", "make.py": ""},
+                   e2e_flows={"short.yaml": "- runFlow: sub/open.yaml\n", "old.yaml": "- tapOn: x\n", "none.yaml": "- back\n",
+                              "long.yaml": "# not runFlow: sub/export.yaml\n- runFlow:\n    when: {platform: iOS}\n"
+                                           "    file: sub/pick.yaml\n- runScript: scripts/s.js\n"},
+                   e2e_flows_sub={"open.yaml": "- runFlow: pick.yaml\n", "pick.yaml": "- back\n", "export.yaml": "- back\n"},
+                   e2e_flows_scripts={"s.js": ""})
+        js = [{"id": "s", "flow": "e2e/flows/short.yaml", "platforms": ["android", "ios"], "covers": []},
+              {"id": "l", "flow": "e2e/flows/long.yaml", "platforms": ["ios"], "covers": [], "setup": "e2e/setup/two.py"},
+              {"id": "b", "flow": "e2e/flows/none.yaml", "baselineFlow": "e2e/flows/old.yaml", "baseline": "1",
+               "platforms": ["android"], "covers": [], "exportCheck": True},
+              {"id": "d", "kind": "desktop-headless", "platforms": ["desktop"], "covers": []}]
+        every = ["s@android", "s@ios", "l@ios", "b@android", "d@desktop"]
+        for path, want in (("flows/short.yaml", every[:2]), ("flows/sub/open.yaml", every[:2]), ("flows/sub/pick.yaml", every[:3]),
+                           ("flows/scripts/s.js", ["l@ios"]), ("flows/old.yaml", ["b@android"]), ("setup/two.py", ["l@ios"]),
+                           ("prepare_media.py", ["l@ios"]), ("check_export.py", ["b@android"]), ("fixtures/make.py", ["b@android"]),
+                           ("fixtures/a.jpg", ["l@ios", "d@desktop"]),
+                           ("flows/sub/export.yaml", every), ("flows/deleted.yaml", every), ("new_tool.py", every)):
+            plan = self.plan("e2e/" + path, journeys=js)
+            self.assertEqual([f"{j['id']}@{p}" for j, p in plan["runs"]], want, path)
+            self.assertTrue(plan["gate_tests"]); self.assertEqual((plan["gradle"], plan["edges"], plan["perf"]), ([], {}, []))
+            self.assertEqual(len(plan["notes"]), 1)
+        self.assertIn("every journey (no known user)", self.plan("e2e/new_tool.py", journeys=js)["notes"][0])
+        # Together with another platform's change, the entry's own platforms still count and no others are added.
+        self.assertEqual(self.runs("e2e/flows/short.yaml", "iosApp/iosApp/X.swift", journeys=js + JOURNEYS[1:2]),
+                         ["s@android", "s@ios", "pick-to-editor@ios"])
+
+    def test_runner_change_selects_one_journey_for_each_way_to_run_one(self):
+        self.files(e2e_flows={"long.yaml": "- back\n- back\n", "short.yaml": "- back\n"})
+        flow = {"flow": "e2e/flows/long.yaml", "platforms": ["android", "ios"], "covers": []}
+        js = [dict(flow, id="android-only", platforms=["android"]), dict(flow, id="long"),
+              dict(flow, id="short", flow="e2e/flows/short.yaml"), dict(flow, id="setup", setup="x"),
+              dict(flow, id="export", setup="x", exportCheck=True), dict(flow, id="soak", tier="release", exportCheck=True),
+              dict(flow, id="old", baseline="1", setup="x", exportCheck=True, platforms=["android"]), DESKTOP, RENDER, GESTURES,
+              dict(GESTURES, id="emulator", device=None)]
+        want = ["short@android", "short@ios", "setup@android", "setup@ios", "export@android", "export@ios", "old@android",
+                "desktop-export@desktop", "gestures@android", "emulator@android"]
+        for f in ("verify.py", "verify_lib.py", "run_journey.py"):
+            self.assertEqual(self.runs("e2e/" + f, journeys=js), want)
+        self.assertEqual(set(self.runs("e2e/verify.py", journeys=js[::-1])), set(want))
+        self.assertEqual(len(self.plan("e2e/verify.py", journeys=js)["notes"]), 1)  # soak was not picked and then left out
+
+    def test_gate_files_no_journey_runs_through_select_none(self):
+        for f in ("verify_record.py", "run_tests.py", "test_verify.py", "test_new.py", "perf/verify_perf.py", "perf/baseline.json"):
+            plan = self.plan("e2e/" + f, journeys=JOURNEYS)
+            self.assertEqual((plan["runs"], plan["edges"], plan["gate_tests"]), ([], {}, True), f)
+            self.assertEqual(bool(plan["perf"] or plan["deferred"]), f.startswith("perf/"), f)
+        for f in ("README.md", "perf/notes.md"):
+            self.assertTrue(self.v.needs_nothing(["e2e/" + f])); self.assertFalse(self.plan("e2e/" + f)["gate_tests"])
+
+    def test_translated_strings_need_in_process_checks_only(self):
+        shared, app = "shared/src/commonMain/composeResources/values", "app/src/main/res/values"
+        editor = dict(GESTURES, paths=["shared/src/commonMain/*", "app/src/main/*"])
+        for lang in ("-de-rDE", "-es", "-zh-rTW", "-fil", "-b+sr+Latn"):
+            for d, tasks in ((shared, 5), (app, 1)):
+                plan = self.plan(f"{d}{lang}/strings.xml", journeys=JOURNEYS + [editor])
+                self.assertEqual((len(plan["gradle"]), plan["edges"], plan["runs"], plan["perf"], plan["deferred"]),
+                                 (tasks, {}, [], [], []), d + lang)
+                self.assertEqual(plan["notes"], ["translated strings, 1 changed: in-process checks only"])
+        for f in ("/strings.xml", "-night/strings.xml", "-v31/strings.xml", "-sw600dp/strings.xml", "-car/strings.xml",
+                  "-de-night/strings.xml", "-de/plurals.xml"):
+            for d in (shared, app):
+                plan = self.plan(d + f, journeys=JOURNEYS + [editor])
+                self.assertTrue(plan["edges"] and plan["runs"] and plan["perf"], d + f)
+
+
+class RunTestsTest(unittest.TestCase):
+    """e2e/run_tests.py on made-up test files."""
+
+    def run_tests(self, **files):
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(REPO / "e2e/run_tests.py", d)
+            for name, body in files.items():
+                Path(d, name + ".py").write_text(body)
+            r = subprocess.run([sys.executable, "-I", f"{d}/run_tests.py"], capture_output=True, text=True, timeout=60)
+            plain = subprocess.run([sys.executable, "-m", "unittest"], cwd=d, capture_output=True, text=True, timeout=60)
+        ran = re.search(r"^Ran (\d+) test", plain.stderr, re.M)
+        return r.returncode, r.stdout, ran and int(ran[1])
+
+    def test_every_test_runs_once_as_in_a_plain_run(self):
+        slow = "import time, unittest\nclass S(unittest.TestCase):\n" + "".join(
+            f"    def test_{i}(self): time.sleep(0.2)\n" for i in range(8)) + "    test_3.alone = True\n"
+        rc, out, plain = self.run_tests(test_a=STUB_TESTS, test_b=slow)
+        self.assertEqual((rc, plain), (0, 11), out); self.assertIn("GATE TESTS: 11 run, 0 failed, 1 skipped, 11 discovered", out)
+        names = re.findall(r"^ok   (\S+)", out, re.M)
+        self.assertEqual(len(set(names)), 11); self.assertEqual((len(names), names[-1]), (11, "test_b.S.test_3"))
+
+    def test_a_failure_or_a_file_that_does_not_load_fails(self):
+        for bad in (STUB_TESTS.replace("pass", "self.fail('no')", 1), "import nothing_like_this\n"):
+            rc, out, _ = self.run_tests(test_a=STUB_TESTS, test_b=bad)
+            self.assertEqual(rc, 1, out); self.assertIn(", 1 failed, ", out)
+        self.assertEqual(self.run_tests(test_a="import os\nclass T: pass\n")[0], 1)  # nothing discovered
+        rc, out, _ = self.run_tests(test_a=STUB_TESTS.replace("pass", "os._exit(0)", 1))  # exit code 0, but not run
+        self.assertEqual(rc, 1); self.assertIn("GATE TESTS: 2 run, 0 failed, 1 skipped, 3 discovered", out)
 
 
 def re_edge_ids(text):

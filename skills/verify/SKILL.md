@@ -43,11 +43,15 @@ What runs it without anyone asking:
 - A check marked `flaky` passed on its one retry; mention it.
 - A test that fails on droidsim is a `FAIL`. Do not move it to the emulator to get a pass.
 
+## What the diff selects
+
+`VERIFY_DRY_RUN=1 scripts/verify.sh` prints the selection and why it is small; nothing runs. A change inside a shared UI page (about, gallery, recovery, export, an editor tool) runs that page's journeys and `pick-edit-export`; shared UI outside a page runs every shared UI journey. To register a new page, add its files and edges to `PAGES` in `e2e/verify.py`. The rules are in `e2e/README.md`, "What a change selects".
+
 ## Layers
 
 | Layer | What | Where |
 |---|---|---|
-| L1 in-process | Gradle tests, Roborazzi screenshot compare | `shared/src/*Test`, `app/src/test`, goldens in `shared/src/desktopTest/roborazzi/` |
+| L1 in-process | Gradle tests, Roborazzi screenshot compare; after a change in `e2e/`, the gate's own tests | `shared/src/*Test`, `app/src/test`, goldens in `shared/src/desktopTest/roborazzi/`, `e2e/test_*.py` |
 | L2 device journeys | Maestro flows for cross-process paths, plus the exported-file check; on desktop, the `:desktopApp` `--headless` export with the same check | `e2e/flows/`, `e2e/journeys.json`, `e2e/check_export.py` |
 | L2 instrumented tests | Render and codec tests, editor smoke test, preview gestures: on droidsim, in the release tier on the emulator too | `app/src/androidTest`, entries with `"kind": "instrumented"` in `e2e/journeys.json` |
 | L3 released-version regression | Install the last release, create state, install the current build over it | journeys with `baseline` in `e2e/journeys.json` |

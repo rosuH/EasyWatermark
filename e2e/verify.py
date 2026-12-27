@@ -8,7 +8,8 @@ usage: scripts/verify.sh [--tier quick|change|release] [--all] [--platform andro
 exit:  0 PASS, 1 FAIL, 2 UNCOVERED (3: --status unverified).  VERIFY_DRY_RUN=1 prints the plan, runs nothing.
 
 Layers (every check in the report names one; build/install steps are "setup"):
-  L1 in-process   Gradle unit / desktop tests, Roborazzi compare.
+  L1 in-process   Gradle unit / desktop tests, Roborazzi compare; for a change in e2e/ the gate's own unit tests
+                  (e2e/run_tests.py).
   L2 device       Maestro journeys and platform tests from e2e/journeys.json on the gate's own devices; on
                   desktop, the :desktopApp shell's --headless run plus the export check (host, no device).
   L3 released     journeys with "baseline": the released build first, then the current one over it.
@@ -94,10 +95,16 @@ Journey manifest e2e/journeys.json: a JSON list of
             "from": {"command": "tapOnElement", "contains": "sharedComposeExportPrimary"},
             "to": {"command": "assertConditionCommand", "contains": "sharedComposeExportCounts"}}}
                                                 start of `from` to end of `to` in Maestro's commands.json
-A journey is selected (tier permitting) when release, when a changed path selects all journeys (e2e/,
-build files), when its covers intersect the affected edges or its tags meet the diff's TAG_RULES, or
-when it is an instrumented entry and one of its test sources or "paths" changed; it runs on its platforms
-that the diff touches. Other app/src/androidTest changes are UNCOVERED: verify runs only registered classes.
+A journey is selected (tier permitting) when release, when a changed path selects all journeys (build files),
+when its covers intersect the affected edges or its tags meet the diff's TAG_RULES, or when it is an
+instrumented entry and one of its test sources or "paths" changed; it runs on its platforms that the diff
+touches. Other app/src/androidTest changes are UNCOVERED: verify runs only registered classes.
+Narrower (0048-D10; the report has one note for each):
+  shared UI page  (PAGES) the page's edges, those of the pages that import it, and journey pick-edit-export.
+  e2e/ file       the journeys that use it, on all their platforms; journeys.json: the entries that differ from the
+                  merge base; the runner (RUNNER): one journey for each way to run one; NO_JOURNEY: none. A file with no
+                  known user: every journey. Markdown: nothing.
+  translation     values-<language>/strings.xml: the Gradle tasks only.
 
 Edges: an edge is affected when a changed path's owners (RULES) meet its map.yaml owners. For
 each such owner it is covered by a passing journey that lists it in covers (platform-shell owners app,
@@ -108,7 +115,7 @@ per path by RULES "credit"). The XML is read right after the task ran and counts
 executed, was up-to-date or came from the build cache (SKIPPED / NO-SOURCE / failed: no evidence).
 Anything else is UNCOVERED, with the refs and what their results said.
 """
-import argparse, fnmatch, glob, json, os, re, shutil, signal, sys, time
+import argparse, ast, fnmatch, functools, glob, json, os, re, shutil, signal, sys, time
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
@@ -131,7 +138,7 @@ RULES = [(g, NONE) for g in (
     "*.md", "docs/*", "fastlane/*", "static/*", "captures/*", "skills/*", ".agents/*", ".claude/*", ".argent/*",
     "goldie/*", "goldie-play/*", ".github/*", "scripts/*", ".idea/*", ".impeccable/*", "sample-images/*", "tools/*",
     "LICENSE", "skills-lock.json", ".gitignore")] + [
-    ("e2e/*", {"platforms": PLATFORMS, "journeys": "all"}),
+    ("e2e/*", {"gate": True}),  # the gate's own unit tests, and the journeys journey_users() names
     ("shared/src/commonMain/*/ui/*", {"gradle": ["desktop", "app", "ios", "desktopApp"], "platforms": PLATFORMS,
                                       "owners": ["shared/ui"]}),
     ("shared/src/commonMain/*", {"gradle": ["desktop", "app", "ios", "desktopApp"], "platforms": PLATFORMS,
@@ -152,6 +159,34 @@ RULES = [(g, NONE) for g in (
     ("iosApp/*", {"gradle": ["ios"], "platforms": ["ios"], "owners": ["iosApp"]}),
     ("*", {"gradle": ["desktop", "app", "ios", "desktopApp"], "platforms": PLATFORMS, "journeys": "all"}),  # build files
 ]
+# Shared UI pages (0048-D10): page -> (its files under UI, the map.yaml edges that show it). A change inside a page
+# affects these edges, those of the pages that import it (page_users), and runs CORE; not every shared/ui edge. Only
+# for code that nothing but its hosts uses: a file in no page (theme, icons, kit, hosts) affects every shared/ui edge.
+UI, CORE = "shared/src/commonMain/kotlin/me/rosuh/easywatermark/ui/", "pick-edit-export"
+PAGES = {
+    "about": (["about/*"], ["launch-to-about", "editor-to-about", "about-in-app-gallery", "about-to-open-source",
+                            "about-wallpaper", "about-bounds"]),
+    "gallery": (["Gallery*.kt"], ["launch-to-gallery"]),
+    "recovery": (["RecoveryScreen.kt"], ["android-crash-recovery"]),
+    "export": (["export/*"], ["editor-to-save-export-sheet", "export-save-success", "export-system-share",
+                              "export-failure-recovery", "export-format-jpeg-png", "export-cancel",
+                              "editor-style-then-export"]),
+    # No edge of its own: this one's in-process test drags the Size and Opacity sliders and then exports.
+    "adjust": (["editor/tools/adjust/*"], ["editor-style-then-export"]),
+    "color": (["editor/tools/color/*"], ["editor-to-custom-color-sheet", "editor-style-then-export"]),
+    "content": (["editor/tools/content/*"], ["editor-to-template-sheet", "editor-to-text-edit-sheet",
+                                             "editor-style-then-export"]),
+    "font": (["editor/tools/font/*", "Font*.kt"], ["editor-typeface-style", "editor-font-system-select-export"]),
+    "sticker": (["editor/tools/sticker/*"], ["editor-to-icon-picker"]),
+    "tile": (["editor/tools/tile/*"], ["editor-tile-mode-clamp", "editor-clamp-drag"]),
+}
+# Translated strings need only their rule's Gradle tasks: the flows run in English. A language, with a region or a script
+# at most; values-night, values-v31, values-sw600dp and values-car (a UI mode) are not languages.
+TRANSLATION = re.compile(r"(shared/src/commonMain/composeResources|app/src/main/res)/values-(?!car/)"
+                         r"([a-z]{2,3}(-r[A-Z]{2})?|b(\+\w+)+)/strings\.xml")
+# e2e/ files that say how a journey runs, not what one does; and those that no journey runs through.
+RUNNER = ("e2e/verify.py", "e2e/verify_lib.py", "e2e/run_journey.py")
+NO_JOURNEY = ("e2e/verify_record.py", "e2e/run_tests.py", "e2e/test_*.py", "e2e/perf/*")
 # Changed path -> journey tags it selects (L3 upgrade journeys). Every matching glob applies.
 TAG_RULES = [(g, ["upgrade"]) for g in (
     "shared/src/*/data/*", "shared/schemas/*", "app/schemas/*", "*Migration*", "*DataStore*", "*/db/*",
@@ -235,19 +270,120 @@ def on_droidsim(j, plat="android"):
     return plat == "android" and j.get("kind") == "instrumented" and j.get("device") == "droidsim"
 
 
+def page_of(path):
+    return next((n for n, (globs, _) in PAGES.items() if any(fnmatch.fnmatch(path, UI + g) for g in globs)), None)
+
+
+def page_users(page):
+    """The page, then every page with a file that imports it, directly or through another page. From the import lines."""
+    imports, out = {}, [page]
+    for f in sorted((ROOT / UI).rglob("*.kt")):
+        user = page_of(f.relative_to(ROOT).as_posix())
+        if user:
+            imports.setdefault(user, set()).update(re.findall(r"^import ([\w.]+)", f.read_text(errors="ignore"), re.M))
+    for p in out:
+        names = tuple((UI.partition("/kotlin/")[2] + g.partition("*")[0].removesuffix(".kt")).replace("/", ".")
+                      for g in PAGES[p][0])
+        out += [q for q, used in imports.items() if q not in out and any(
+            i.startswith(names) or i.endswith(".") and any(n.startswith(i) for n in names) for i in used)]  # "a.b." is a.b.*
+    return out
+
+
+@functools.lru_cache(None)
+def e2e_refs(rel):
+    """The e2e/ files this one names: a flow's relative paths (runFlow, its file: form, runScript), a script's imports
+    and the file names among its strings."""
+    path, files = ROOT / rel, sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "e2e").rglob("*") if p.is_file())
+    if not path.is_file() or path.suffix not in (".yaml", ".yml", ".py"):
+        return []
+    text = path.read_text(errors="ignore")
+    if path.suffix != ".py":
+        words = re.findall(r"[\w./-]+\.\w+", re.sub(r"^\s*#.*", "", text, flags=re.M))
+        named = {os.path.normpath(f"{os.path.dirname(rel)}/{w}") for w in words}
+        return [f for f in files if f in named]
+    try:
+        nodes = list(ast.walk(ast.parse(text)))
+    except SyntaxError:
+        return []
+    named = {f"{a.name}.py" for n in nodes if isinstance(n, ast.Import) for a in n.names} \
+        | {f"{n.module}.py" for n in nodes if isinstance(n, ast.ImportFrom)} \
+        | {n.value.rpartition("/")[2] for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    return [f for f in files if os.path.basename(f) in named]
+
+
+def journey_files(j):
+    """Every e2e/ file the entry uses."""
+    out = [j[k] for k in ("flow", "baselineFlow", "setup") if j.get(k)] \
+        + ["e2e/check_export.py"] * bool(j.get("exportCheck")) \
+        + [DESKTOP_FIXTURE.relative_to(ROOT).as_posix()] * (j.get("kind") == "desktop-headless")
+    for f in out:
+        out += [r for r in e2e_refs(f) if r not in out]
+    return out
+
+
+def runner_sample(journeys):
+    """(journey, platform) pairs, one for each way the runner can run an entry: as few entries as possible, then the
+    ones with the fewest flow steps or test classes, then manifest order."""
+    ways, out = {}, set()
+    for j in (j for j in journeys if j.get("tier") != "release"):
+        for p in j["platforms"]:
+            way = (p, j.get("kind"), on_droidsim(j, p), *(bool(j.get(k)) for k in ("baseline", "exportCheck", "setup")))
+            ways.setdefault(way, []).append(j)
+
+    def cost(j):
+        steps = sum(len(re.findall(r"^\s*- ", (ROOT / f).read_text(errors="ignore"), re.M))
+                    for f in journey_files(j) if f.endswith(".yaml") and (ROOT / f).is_file())
+        return -sum(j in js for js in ways.values()), steps + len(targets(j)), journeys.index(j)
+    while ways:
+        j = min((j for js in ways.values() for j in js), key=cost)
+        out |= {(j["id"], way[0]) for way, js in ways.items() if j in js}
+        ways = {way: js for way, js in ways.items() if j not in js}
+    return out
+
+
+def journey_users(path, journeys, base):
+    """(the (journey, platform) pairs a changed e2e/ file selects, or None: every journey; why, for the report)."""
+    if any(fnmatch.fnmatch(path, g) for g in NO_JOURNEY):
+        return set(), "no journey"
+    if path in RUNNER:
+        out = runner_sample(journeys)
+        return out, "one journey for each way to run one: " + ", ".join(sorted(f"{j}@{p}" for j, p in out))
+    if path == JOURNEYS.relative_to(ROOT).as_posix():
+        try:
+            old = {j["id"]: j for j in json.loads(sh(["git", "show", f"{base}:{path}"])[1])}
+        except (ValueError, TypeError, KeyError):
+            return None, "every journey (no readable version in the merge base)"
+        js, why = [j for j in journeys if old.get(j["id"]) != j], "entries added or changed"
+    else:
+        js, why = [j for j in journeys if path in journey_files(j)], "journeys that use it"
+        if not js:
+            return None, "every journey (no known user)"
+    return {(j["id"], p) for j in js for p in j["platforms"]}, f"{why}: {', '.join(j['id'] for j in js) or 'none'}"
+
+
 def classify(paths, journeys=()):
     need = {"gradle": set(), "platforms": set(), "owners": set(), "all_j": False, "skipped": {}, "entries": set(),
-            "tags": {t for p in paths for g, ts in TAG_RULES if fnmatch.fnmatch(p, g) for t in ts},
-            "perf": perf.selected(paths, fnmatch.fnmatch), "credit": {}}
+            "tags": set(), "perf": set(), "credit": {}, "e2e": [], "pages": set(), "translated": 0}
     for p in paths:
         g, eff = next((g, e) for g, e in RULES if fnmatch.fnmatch(p, g))
+        if TRANSLATION.fullmatch(p):
+            need["gradle"].update(eff["gradle"]); need["translated"] += 1
+            continue
+        if eff is not NONE:
+            need["perf"].update(perf.selected([p], fnmatch.fnmatch))
+        need["tags"].update(t for g, ts in TAG_RULES if fnmatch.fnmatch(p, g) for t in ts)
         own = [j["id"] for j in journeys if instrumented_match(j, p)]
         if own:
             need["platforms"].add("android"); need["entries"].update(own)
             if p.startswith("app/src/androidTest/"):  # only its entries need it; product paths also follow RULES
                 continue
         need["gradle"].update(eff.get("gradle", [])); need["platforms"].update(eff.get("platforms", []))
-        need["owners"].update(eff.get("owners", [])); need["all_j"] |= eff.get("journeys") == "all"
+        need["all_j"] |= eff.get("journeys") == "all"
+        need["e2e"] += [p] * ("gate" in eff)
+        if page_of(p):
+            need["pages"].add(page_of(p))
+        else:
+            need["owners"].update(eff.get("owners", []))
         for o in eff.get("owners", []):
             ok = set(eff.get("credit", {}).get(o) or OWNER_TASKS.get(o, IN_PROCESS))
             need["credit"][o] = need["credit"].get(o, ok) & ok
@@ -258,12 +394,13 @@ def classify(paths, journeys=()):
 
 def needs_nothing(paths):
     n = classify(paths)
-    return not (n["gradle"] or n["platforms"] or n["skipped"] or n["tags"] or n["perf"])
+    return not (n["gradle"] or n["platforms"] or n["skipped"] or n["tags"] or n["perf"] or n["e2e"])
 
 
 def select(args, edges, journeys):
     plan = {"tier": args.tier, "gradle": [], "edges": {}, "runs": [], "perf": [], "deferred": [], "uncovered": [],
-            "notes": [], "credit": {}}
+            "notes": [], "credit": {}, "gate_tests": False}
+    page_edges, pairs = set(), set()  # what a change in a page affects; (journey id, platform) selected as such
     if args.tier == "release":
         need = {"gradle": set(GRADLE), "platforms": set(PLATFORMS), "all_j": True, "tags": set(),
                 "perf": sorted(perf.METRICS)}
@@ -275,7 +412,23 @@ def select(args, edges, journeys):
         plan["merge_base"], plan["paths"] = got
         need = classify(plan["paths"], journeys)
         plan["uncovered"] = [f"{g} ({n} changed): {dict(RULES)[g]['uncovered']}" for g, n in need["skipped"].items()]
-        hit = {e["id"]: sorted(need["owners"] & set(e["owners"])) for e in edges}
+        plan["gate_tests"] = bool(need["e2e"])
+        for page in sorted(need["pages"]):
+            users = page_users(page)
+            ids = [e["id"] for e in edges if any(e["id"] in PAGES[u][1] for u in users)]
+            page_edges.update(ids); pairs.update((CORE, p) for p in PLATFORMS)
+            plan["notes"].append(f"shared UI page {page}" + (f" (imported by {', '.join(users[1:])})" if users[1:] else "")
+                                 + f": edges {', '.join(ids)}, and journey {CORE}")
+        for path in need["e2e"]:
+            users, why = journey_users(path, journeys, plan["merge_base"])
+            plan["notes"].append(f"{path}: {why}")
+            if users is None:
+                need["all_j"] = True; need["platforms"].update(PLATFORMS)
+            pairs |= users or set()
+        if need["translated"]:
+            plan["notes"].append(f"translated strings, {need['translated']} changed: in-process checks only")
+        hit = {e["id"]: sorted((need["owners"] | ({"shared/ui"} if e["id"] in page_edges else set())) & set(e["owners"]))
+               for e in edges}
         plan["edges"] = {k: v for k, v in hit.items() if v}
         plan["credit"] = {o: [t for t in IN_PROCESS if t in ts] for o, ts in need["credit"].items()}
         if not plan["paths"]:
@@ -284,14 +437,14 @@ def select(args, edges, journeys):
             plan["notes"].append("docs/assets-only diff: no checks needed")
     plan["gradle"] = [t for k in GRADLE if k in need["gradle"] for t in GRADLE[k]]
     for j in journeys:
-        if not (need["all_j"] or set(j["covers"]) & set(plan["edges"]) or set(j.get("tags", [])) & need["tags"]
-                or j["id"] in need.get("entries", ())):
-            continue
-        runs = [(j, p) for p in PLATFORMS if p in j["platforms"] and p in need["platforms"]]
+        wide = (need["all_j"] or set(j["covers"]) & set(plan["edges"]) or set(j.get("tags", [])) & need["tags"]
+                or j["id"] in need.get("entries", ()))
+        runs = [(j, p) for p in PLATFORMS if p in j["platforms"]
+                and (wide and p in need["platforms"] or (j["id"], p) in pairs)]
         if runs and j.get("tier", "change") == "release" and args.tier != "release":
             plan["notes"].append(f"journey {j['id']} runs only in --tier release"); continue
         plan["runs"] += runs
-    plan["perf"] = list(need["perf"])
+    plan["perf"] = sorted(need["perf"])
     if args.tier == "quick":
         plan["deferred"] = [f"journey {j['id']}@{p}" for j, p in plan["runs"] if not on_droidsim(j, p)] \
             + [f"perf {m}" for m in plan["perf"]]
@@ -342,6 +495,17 @@ def golden_host_gap():
     if rc == 0 and major.isdigit() and major != GOLDEN_MACOS:
         return f"goldens are recorded on macOS {GOLDEN_MACOS}, this host is macOS {out.strip()} (text edges differ)"
     return None
+
+
+def gate_tests(run):
+    """The gate's own unit tests (e2e/run_tests.py), one check whatever their number."""
+    if sys.platform != "darwin":
+        return run.skip("gate unit tests", "need a macOS host (sips)", "L1")
+    c = run.check("gate unit tests", [sys.executable, "-I", str(_HERE / "run_tests.py")], "gate-tests.log", "L1", 1800)
+    text = (ROOT / c["log"]).read_text(errors="ignore")
+    n = re.search(r"^GATE TESTS: (\d+) run, (\d+) failed, (\d+) skipped", text, re.M)
+    if n:
+        c["tests"] = dict(zip(("tests", "failures", "skipped"), map(int, n.groups())))
 
 
 def gradle(run, task, rerun):
@@ -731,7 +895,8 @@ def main():
         if set(wanted) - set(perf.METRICS):
             ap.error(f"--metrics takes {', '.join(sorted(perf.METRICS))}")
         plan = {"tier": "perf-record", "gradle": [], "edges": {}, "runs": [], "deferred": [], "uncovered": [],
-                "notes": [], "perf": [m for m in wanted if perf.METRICS[m]["platform"] in args.platforms + ["jvm"]]}
+                "notes": [], "gate_tests": False,
+                "perf": [m for m in wanted if perf.METRICS[m]["platform"] in args.platforms + ["jvm"]]}
     else:
         plan = select(args, edges, journeys)
     if plan is None:
@@ -741,8 +906,8 @@ def main():
     plan["notes"] += [f"journeys.json: {j['id']} covers unknown edge {c}"
                       for j in journeys for c in j["covers"] if c not in ids]
     if DRY:
-        print(json.dumps({k: plan[k] for k in ("tier", "gradle", "edges", "perf", "deferred", "uncovered", "notes")},
-                         indent=1))
+        print(json.dumps({k: plan[k] for k in ("tier", "gate_tests", "gradle", "edges", "perf", "deferred", "uncovered",
+                                               "notes")}, indent=1))
         print("journeys:", [f"{j['id']}@{p}" + (" (droidsim)" if on_droidsim(j, p) else "") for j, p in plan["runs"]],
               "\nDRY RUN: nothing executed, no verdict")
         return 0
@@ -755,6 +920,8 @@ def main():
     run.uncovered += plan["uncovered"] + [f"{d}: not run in --tier quick (L1 and droidsim only)" for d in plan["deferred"]]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
+        if plan["gate_tests"]:
+            gate_tests(run)
         for task in plan["gradle"]:
             need = GRADLE_PLATFORM.get(task)
             if need and need not in args.platforms:
@@ -874,8 +1041,8 @@ def report(args, plan, run, verdict, run_dir, tree, started, sim):
             "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "duration_s": round(time.time() - started, 1),
             "changed_files": len(plan["paths"]) if "paths" in plan else "all",
-            "selected": {"gradle": plan["gradle"], "edges": plan["edges"], "perf": plan["perf"],
-                         "journeys": [f"{j['id']}@{p}" for j, p in plan["runs"]], "deferred": plan["deferred"]},
+            "selected": {"gate_tests": plan["gate_tests"], "gradle": plan["gradle"], "edges": plan["edges"],
+                         "perf": plan["perf"], "journeys": [f"{j['id']}@{p}" for j, p in plan["runs"]], "deferred": plan["deferred"]},
             "layers": layers, "checks": run.checks, "edge_coverage": run.coverage, "flaky": flaky,
             "uncovered": run.uncovered, "notes": plan["notes"], "device_waits": run.waits}
     data["droidsim"] = {"version": sim.version, "cli": sim.cli, "unavailable": run.fallback} \

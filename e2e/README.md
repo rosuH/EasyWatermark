@@ -10,7 +10,8 @@ Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the
 | Path | What |
 |---|---|
 | `verify.py`, `verify_lib.py`, `verify_record.py` | The gate: selection from the diff, devices, runs, verdict, records. Schema of `journeys.json` in `verify.py`'s docstring. |
-| `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `android` / `maestro` / `xcrun` / `xcodebuild` / `sw_vers` (macOS). `python3 -I e2e/test_verify.py` |
+| `test_verify.py` | Gate tests with stub `gradlew` / `adb` / `android` / `maestro` / `xcrun` / `xcodebuild` / `sw_vers` (macOS). One of them: `python3 -I e2e/test_verify.py VerifyTest.<test>` |
+| `run_tests.py` | Runs every `test_*.py` in up to 6 processes: `python3 -I e2e/run_tests.py`. The gate runs it when a file in `e2e/` changed. |
 | `journeys.json` | One entry per journey: flow, platforms, setup, export check, and the `docs/testmap/map.yaml` edges it `covers`. |
 | `flows/` | Maestro flows; `flows/subflows/` shared steps (pick, open editor, export); `flows/scripts/` host JS a flow calls. |
 | `setup/` | Per-journey setup scripts (device state before a flow). |
@@ -19,6 +20,27 @@ Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the
 | `fixtures/` | The fixture JPEGs and `make_fixture.py`, which regenerates them. |
 | `perf/` | L4: `verify_perf.py` and the recorded `baseline.json`. |
 | `run_journey.py` | Runs one Maestro journey N times without the gate. |
+
+## What a change selects
+
+`VERIFY_DRY_RUN=1 scripts/verify.sh` prints the selection without running it, with one note for each rule below.
+
+| Change | Runs |
+|---|---|
+| Shared UI page (`PAGES` in `verify.py`) | All in-process tests, the journeys on the page's edges and on those of the pages that import it, and `pick-edit-export` |
+| Other shared UI (theme, icons, kit, editor hosts) | All in-process tests and the journeys on every shared UI edge |
+| A flow, subflow, setup script or fixture | The journeys that use it. No known user: every journey |
+| `journeys.json` | The entries that were added or changed |
+| `verify.py`, `verify_lib.py`, `run_journey.py` | One journey for each way to run one |
+| `verify_record.py`, `run_tests.py`, `test_*.py`, `perf/` | No journey (`perf/`: all performance metrics) |
+| `values-<language>/strings.xml` | In-process tests only |
+| Gradle files | Everything except release-only journeys |
+
+Any change in `e2e/` other than Markdown also runs the gate's own unit tests.
+
+To register a page: add its files and its `docs/testmap/map.yaml` edges to `PAGES`. Do this only for code that
+nothing but its host screens uses. Imports between pages are found by themselves; use without an import, from the
+same package, is not.
 
 ## Run one journey
 
