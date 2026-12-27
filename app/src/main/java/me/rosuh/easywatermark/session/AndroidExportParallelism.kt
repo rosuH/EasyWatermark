@@ -6,7 +6,7 @@ import android.os.Build
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.utils.bitmap.getAvailableMemory
 
-/** How many photos of a batch export are held in memory at once (ADR-0051-D3). */
+/** How many photos of a batch export are held in memory at once: bounded by cores, free memory and photo size. */
 internal object AndroidExportParallelism {
     /** Every export decodes and encodes on one thread, and the UI and the PNG workers need cores too. */
     private const val MAX_PHOTOS = 4

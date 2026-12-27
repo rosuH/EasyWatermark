@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Android [ExportPipelinePort]: decode → commonMain raster ([AndroidCommonRaster]) → MediaStore /
- * Pre-Q file path. ADR-0018 production path (always common; no rollout flag).
+ * Pre-Q file path. Production path (always common; no rollout flag).
  *
  * D1: typed [ExportOutcome] with [ExportedMedia] facts.
  * D3: transactional persistence — Q+ pending rows deleted on failure; pre-Q temp+rename so

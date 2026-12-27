@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import java.awt.Color
 import java.awt.Dimension
+import java.awt.GraphicsEnvironment
 import java.awt.Insets
 import java.awt.Window
 import java.awt.event.ComponentAdapter
@@ -34,7 +35,7 @@ import me.rosuh.easywatermark.ui.theme.SystemChromeHost
 /**
  * The window's fill before any screen has composed (AWT pre-paint, the shell's letterbox): Launch's
  * dark `stage`, the colour Launch paints first, whatever the system setting (Launch is always
- * dark; ADR-0042-D3 as amended, ADR-0032-A3). Pinned by NativeLaunchFillTest.
+ * dark; ADR-0042-D3 as amended). Pinned by NativeLaunchFillTest.
  */
 internal fun launchWindowFill(): ComposeColor = EwmDarkColors.stage
 
@@ -152,7 +153,7 @@ internal fun desktopWindowMinimumSize(insets: Insets?): Dimension = Dimension(
 
 /**
  * The optional start size the E2E and capture launchers ask for (`-Dewm.desktop.widthDp` /
- * `-Dewm.desktop.heightDp`, ADR-0026): null unless both are positive, finite numbers (the default
+ * `-Dewm.desktop.heightDp`): null unless both are positive, finite numbers (the default
  * size then), else each clamped up to the content minimum ([DesktopMinContentWidth],
  * [DesktopMinContentHeight]) so a request below it opens at the minimum instead of below it. The
  * size is the window's, insets included; AWT then grows it by the frame's insets where there are
@@ -166,6 +167,23 @@ internal fun desktopStartSize(widthDp: Float?, heightDp: Float?): DpSize? {
         heightDp.dp.coerceAtLeast(DesktopMinContentHeight),
     )
 }
+
+/** The design's desktop frame: the inspector beside a stage that has room, and its groups without scrolling. */
+private val DesktopDefaultSize = DpSize(1280.dp, 800.dp)
+
+/**
+ * The size a run without a requested one starts at: [DesktopDefaultSize], no larger than the screen's
+ * [usable] area and never below the content minimum. Compose's own default (800 × 600) opens exactly
+ * on the dual-pane breakpoint, the inspector shell at its tightest.
+ */
+internal fun desktopDefaultSize(usable: DpSize): DpSize = DpSize(
+    DesktopDefaultSize.width.coerceAtMost(usable.width).coerceAtLeast(DesktopMinContentWidth),
+    DesktopDefaultSize.height.coerceAtMost(usable.height).coerceAtLeast(DesktopMinContentHeight),
+)
+
+/** The main screen without its menu bar, Dock or task bar; window units are dp ([desktopWindowMinimumSize]). */
+internal fun desktopUsableScreenSize(): DpSize =
+    GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.let { DpSize(it.width.dp, it.height.dp) }
 
 /** The minimum size to set given the one [current]ly set and the frame's [insets]; null when unchanged. */
 internal fun desktopMinimumSizeUpdate(current: Dimension?, insets: Insets?): Dimension? =

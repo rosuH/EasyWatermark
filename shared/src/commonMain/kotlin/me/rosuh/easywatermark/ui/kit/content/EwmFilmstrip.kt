@@ -40,9 +40,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -106,7 +108,8 @@ enum class EwmFilmstripExportMark { Busy, Done, Failed }
  * press in window coordinates (Menu 移除 at `EwmMenuAnchor.AtWindow`).
  * [exportMark] adds the mark disc at the thumbnail's lower end corner. [contentDescription] is the
  * position ("照片 2，共 3 张"); the state (preparing, import failed, exporting…) is added as the state
- * description. Switching photos is a hard cut: nothing here animates but the fill.
+ * description. [customActions] go on the node that carries both: a screen reader offers actions only
+ * on the element it reads out. Switching photos is a hard cut: nothing here animates but the fill.
  */
 @Composable
 fun EwmFilmstripCell(
@@ -121,6 +124,7 @@ fun EwmFilmstripCell(
     onContextMenu: ((Offset) -> Unit)? = null,
     thumbnail: (@Composable () -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
+    customActions: List<CustomAccessibilityAction> = emptyList(),
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val itemHover = remember { MutableInteractionSource() }
@@ -163,6 +167,7 @@ fun EwmFilmstripCell(
                     this.contentDescription = contentDescription
                     if (state != null) stateDescription = state
                     if (pending) disabled()
+                    if (customActions.isNotEmpty()) this.customActions = customActions
                 }
                 .size(if (vertical) metrics.cellLong else metrics.cellShort, if (vertical) metrics.cellShort else metrics.cellLong)
                 .ewmFocusRing(source, shape, inset = true)

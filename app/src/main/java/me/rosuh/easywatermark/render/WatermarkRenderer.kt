@@ -21,7 +21,7 @@ import kotlin.math.max
 /**
  * Android-only **legacy / measurement oracle** watermark renderer (CMP plan S2a extraction).
  *
- * **ADR-0018 / Option C2:** production preview and export use [AndroidCommonRaster] → commonMain
+ * **Option C2:** production preview and export use [AndroidCommonRaster] → commonMain
  * [CommonWatermarkPipeline] / [WatermarkCellComposer]. This object remains for dual-path measurement
  * And historical strict goldens — **not** the product path. *
  * Capabilities:

@@ -63,6 +63,8 @@ import me.rosuh.easywatermark.render.PreviewSourceReuseProbe
 import me.rosuh.easywatermark.render.PreviewWorkingSetBudget
 import me.rosuh.easywatermark.render.WatermarkIconCache
 import me.rosuh.easywatermark.render.neighborIndices
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.editor_stage_preview
 import me.rosuh.easywatermark.ui.DraftRenderConflator
 import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.OverlayCell
@@ -80,6 +82,7 @@ import me.rosuh.easywatermark.utils.bitmap.decodeSampledBitmapFromResourceSync
 import me.rosuh.easywatermark.utils.bitmap.maxSampledFrameBytes
 import me.rosuh.easywatermark.utils.ktx.obtainTileMode
 import me.rosuh.easywatermark.utils.ktx.toUri
+import org.jetbrains.compose.resources.stringResource
 import java.io.ByteArrayOutputStream
 import kotlin.math.min
 
@@ -208,7 +211,7 @@ fun AndroidEditorScreen(
                     )
                 }
             },
-            // ADR-0028: ProductThumb → MediaStore Fetcher (not bare content Uri).
+            // ProductThumb → MediaStore Fetcher (not bare content Uri).
             thumbnail = { imageInfo, contentDescription, thumbnailModifier ->
                 EditorFilmstripThumb(
                     imageInfo = imageInfo,
@@ -225,7 +228,7 @@ fun AndroidEditorScreen(
             onImageSelected = onImageSelected,
             // F2: typed WatermarkConfigChange from shared controls; no FuncType+Any / from().
             // Every edit goes straight to the Session, which shows it in this frame and conflates only the
-            // writes (ADR-0050): a queue here would let an edit of another kind replace a waiting one.
+            // writes: a queue here would let an edit of another kind replace a waiting one.
             onConfigChange = onWaterMrkChange,
             fontPanelState = fontSession.state,
             onFontPanelEvent = { event ->
@@ -262,13 +265,13 @@ fun AndroidEditorScreen(
 }
 
 /**
- * Filmstrip cell via product Coil path (ADR-0028). MediaStore Fetcher on Android.
+ * Filmstrip cell via product Coil path. MediaStore Fetcher on Android.
  */
 @TraceRecomposition(tag = "editor-filmstrip", threshold = 2)
 @Composable
 private fun EditorFilmstripThumb(
     imageInfo: ImageInfoUi,
-    contentDescription: String,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
 ) {
     ProductAsyncImage(
@@ -319,7 +322,7 @@ private class PreviewLayers(val path: String) {
 }
 
 /**
- * Android editor preview (ADR-0033): wait chrome (filmstrip thumb / empty) or atomic
+ * Android editor preview: wait chrome (filmstrip thumb / empty) or atomic
  * photo + overlay cell. Never paints Source or a baked [AndroidCommonRaster.composeToBitmap]
  * frame in this slot. Path change drops the previous live layers immediately; a photo and cell that are
  * in memory follow in the same frame, and so do edits that need no new cell (opacity, offset, tile mode).
@@ -601,7 +604,7 @@ private fun WaterMarkCanvas(
                             ref = selectedImage.uri,
                             maxEdgePx = ProductThumb.UI_THUMB_MAX_EDGE,
                         ),
-                        contentDescription = "Watermark preview",
+                        contentDescription = stringResource(Res.string.editor_stage_preview),
                         contentScale = ContentScale.Fit,
                         modifier = thumbMod,
                         // Main preview, not a thumbnail surface: stays a hard cut.

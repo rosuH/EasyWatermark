@@ -2,13 +2,10 @@ package me.rosuh.easywatermark.font
 
 /**
  * Presentation sanitizer for import failures. User-visible text must not include
- * original directory paths or SAF/content URIs (ADR-0035 / font-panel UI plan).
+ * original directory paths or SAF/content URIs.
  */
 object FontImportFailureText {
     const val GENERIC_SOURCE: String = "import"
-
-    private val CONTENT_URI = Regex("content://\\S+", RegexOption.IGNORE_CASE)
-    private val FILE_URI = Regex("file://\\S+", RegexOption.IGNORE_CASE)
 
     fun isUnsafeSource(fileName: String): Boolean {
         val n = fileName.trim()
@@ -26,20 +23,13 @@ object FontImportFailureText {
     fun visibleFileName(fileName: String): String =
         if (isUnsafeSource(fileName)) GENERIC_SOURCE else fileName
 
-    fun visibleReason(reason: String): String {
-        var s = CONTENT_URI.replace(reason, " ")
-        s = FILE_URI.replace(s, " ")
-        s = s.replace(Regex("\\s+"), " ").trim(' ', ':', '-', ',')
-        return s.ifBlank { "Import failed" }
-    }
-
-    fun visibleLine(fileName: String, reason: String, localizedSource: String): String {
+    /** One failed file: its name (or [localizedSource] when the name is no file name) and the worded reason. */
+    fun visibleLine(fileName: String, localizedReason: String, localizedSource: String): String {
         val name = if (isUnsafeSource(fileName)) localizedSource else fileName
-        return "$name: ${visibleReason(reason)}"
+        return "$name: $localizedReason"
     }
 
-    fun fromProviderException(errorMessage: String?): FontImportFailure = FontImportFailure(
-        fileName = GENERIC_SOURCE,
-        reason = visibleReason(errorMessage ?: "Import failed"),
-    )
+    /** The folder itself could not be read. Its exception may hold a SAF URI, so nothing of it is kept. */
+    fun sourceFailure(): FontImportFailure =
+        FontImportFailure(GENERIC_SOURCE, FontImportFailureReason.Unreadable)
 }

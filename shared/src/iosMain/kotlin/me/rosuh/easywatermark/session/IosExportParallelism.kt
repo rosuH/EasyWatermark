@@ -22,7 +22,7 @@ import platform.darwin.task_info
 import platform.darwin.task_vm_info_data_t
 
 /**
- * How many photos one export run may hold at full size at the same time (ADR-0051).
+ * How many photos one export run may hold at full size at the same time.
  *
  * The limit is memory first: iOS ends an app that passes its limit, without an error to catch. Then
  * the cores: decode, draw and JPEG encode keep one busy per photo, and half of them (3 on an iPhone)

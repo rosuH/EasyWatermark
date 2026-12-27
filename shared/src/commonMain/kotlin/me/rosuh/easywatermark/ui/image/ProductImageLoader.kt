@@ -7,7 +7,7 @@ import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 
 /**
- * Build the process singleton product [ImageLoader] (ADR-0028).
+ * Build the process singleton product [ImageLoader].
  * Registers [ProductThumb] Keyer + platform Fetcher; memory on, disk off.
  */
 expect fun buildProductImageLoader(context: PlatformContext): ImageLoader
@@ -18,7 +18,7 @@ fun installProductImageLoaderFactory() {
 }
 
 /**
- * Disk is off (ADR-0028), so every eviction costs a full re-decode. The in-app gallery is the
+ * Disk is off, so every eviction costs a full re-decode. The in-app gallery is the
  * worst case: a screen of cells is ~1 MB, and flinging back up through Coil's default budget
  * re-decoded rows the user had just seen.
  */

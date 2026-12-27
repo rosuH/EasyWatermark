@@ -7,7 +7,7 @@ package me.rosuh.easywatermark.render
  * frame a long edge allows ([bytesPerFrame]: a square), so it holds the working set for every
  * aspect ratio wherever the ceiling leaves room.
  *
- * Nothing writes [PreviewPurpose.Watermarked] since the editor paints live layers (ADR-0033), so
+ * Nothing writes [PreviewPurpose.Watermarked] since the editor paints live layers, so
  * Source gets the bytes first and Watermarked only what Source cannot use. The ceilings did not
  * move ([HIGH_MEMORY_JOINT_MAX], [LOW_MEMORY_JOINT_MAX]). What fits under them, as frames resident:
  *

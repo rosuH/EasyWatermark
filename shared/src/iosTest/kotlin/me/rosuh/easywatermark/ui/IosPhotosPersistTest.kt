@@ -1,16 +1,39 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package me.rosuh.easywatermark.ui
 
+import androidx.lifecycle.ViewModelStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import me.rosuh.easywatermark.data.datastore.createUserConfigDataStore
+import me.rosuh.easywatermark.data.datastore.createWaterMarkDataStore
+import me.rosuh.easywatermark.data.model.ExportedMedia
+import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.Result
+import me.rosuh.easywatermark.data.model.WatermarkConfigChange
+import me.rosuh.easywatermark.data.model.WatermarkTileMode
+import me.rosuh.easywatermark.data.repo.UserConfigRepository
+import me.rosuh.easywatermark.data.repo.WaterMarkRepository
+import me.rosuh.easywatermark.session.AppIntent
+import me.rosuh.easywatermark.session.ExportOutcome
+import me.rosuh.easywatermark.session.ExportPipelinePort
+import me.rosuh.easywatermark.session.WatermarkSessionViewModel
+import platform.Foundation.NSUUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -217,6 +240,107 @@ class IosPhotosPersistTest {
         assertFalse(rendered)
         assertEquals(0, result.persistedCount)
         assertTrue(images.single().jobState is JobState.Ready)
+    }
+
+    /** iPad: the mark moves beside the export page while Photos takes the first file; the rest is saved too. */
+    @Test
+    fun watermarkChangedBetweenTwoSaves_savesEveryPhoto() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val id = NSUUID().UUIDString()
+        val watermarks = WaterMarkRepository(
+            createWaterMarkDataStore(name = "photos_persist_wm_$id"),
+            defaultTextProvider = { "first" },
+            tileModeFromStorageId = { WatermarkTileMode.fromStorageId(it) },
+        )
+        val session = WatermarkSessionViewModel(
+            waterMarkRepo = watermarks,
+            userConfigRepo = UserConfigRepository(createUserConfigDataStore(name = "photos_persist_uc_$id")),
+            exportPipeline = ExportPipelinePort { info, _, _ ->
+                ExportOutcome.success(
+                    ExportedMedia(MediaRef("${info.uri.value}.out"), 8, 6, ImageFormat.JPEG, byteCount = 1L),
+                )
+            },
+        )
+        val store = ViewModelStore().also { it.put(id, session) }
+        suspend fun awaitText(text: String) = withTimeout(5_000) {
+            session.launchScreenUiStateFlow.first { it.waterMark.text == text }
+        }
+        try {
+            awaitText("first")
+            session.dispatchAndAwait(AppIntent.EnterEditor(selected = List(3) { ImageInfo(MediaRef("/p/$it")) }))
+            val images = session.launchScreenUiStateFlow.value.selectedImageList
+            session.exportAndAwait(images)
+            val saved = mutableListOf<String>()
+            val firstSave = CompletableDeferred<() -> Unit>()
+            val persisting = async {
+                persist(
+                    images = images,
+                    photosSave = IosPhotosSaveEdge { path, _, complete ->
+                        saved += path
+                        if (saved.size == 1) firstSave.complete { complete(true, null) } else complete(true, null)
+                    },
+                )
+            }
+            val finishFirstSave = firstSave.await()
+            session.dispatchAndAwait(AppIntent.ApplyConfig(WatermarkConfigChange.Text("second")))
+            awaitText("second")
+            finishFirstSave()
+
+            assertEquals(3, persisting.await().persistedCount)
+            assertEquals(List(3) { "/p/$it.out" }, saved)
+            assertTrue(images.all { it.jobState is JobState.Success }, "the rows still show what was saved")
+        } finally {
+            store.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
+    /** Retry as the watermark changed: the photo was drawn again, so its old save neither skips nor counts. */
+    @Test
+    fun retryAfterANewRender_ignoresTheOldSave() = runBlocking {
+        val result = persist(
+            images = listOf(successItem("/tmp/new.png")),
+            photosSave = IosPhotosSaveEdge { _, _, complete -> complete(false, "write failed") },
+            alreadyPersistedPaths = setOf("/tmp/old.png"),
+        )
+        assertEquals(0, result.persistedCount)
+        assertEquals(1, result.photosFailureMessages.size)
+    }
+
+    /**
+     * The run finds a newer watermark and renders again what an earlier one had left: neither the old
+     * output that Photos refused nor the one it took is this picture.
+     */
+    @Test
+    fun outputsTheRunRendersAgain_areNeitherSavedNorCounted() = runBlocking {
+        val images = listOf(successItem("/tmp/old-refused.png"), successItem("/tmp/old-saved.png"))
+        val ticks = MutableStateFlow(0)
+        val submitted = mutableListOf<String>()
+        val result = renderAndPersistToPhotos(
+            images,
+            IosPhotosSaveEdge { path, _, complete -> submitted += path; complete(true, null) },
+            ticks,
+            alreadyPersistedPaths = setOf("/tmp/old-saved.png"),
+            fileExists = { true },
+        ) {
+            ticks.value += 1
+            settle()
+            assertEquals(emptyList(), submitted, "the run has not decided about the old outputs yet")
+            images.forEach { it.jobState = JobState.Ready }
+            images.forEachIndexed { index, info ->
+                info.jobState = JobState.Ing
+                ticks.value += 1
+                settle()
+                val done = Result.success(MediaRef("/tmp/new-$index.png"))
+                info.result = done
+                info.jobState = JobState.Success(done)
+                ticks.value += 1
+                settle()
+            }
+        }
+        assertEquals(listOf("/tmp/new-0.png", "/tmp/new-1.png"), submitted)
+        assertEquals(submitted.toSet(), result.persistedPaths)
+        assertEquals(2, result.persistedCount)
     }
 
     /** The permission reason only when the edge refused for want of access; any other failure is the storage one. */

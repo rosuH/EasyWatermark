@@ -147,7 +147,7 @@ class WaterMarkRepository(
 
     /**
      * One stored edit: persist [fontRef] and keep or normalize the current typeface
-     * against [supportedStyles] (ADR-0035). [supportedStyles] must include at least Normal
+     * against [supportedStyles]. [supportedStyles] must include at least Normal
      * or the actual loaded face style.
      */
     suspend fun updateFontSelection(fontRef: WatermarkFontRef, supportedStyles: Set<TextTypeface>) {

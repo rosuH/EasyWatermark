@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * ADR-0018: shipped [AndroidExportPipelinePort.exportOne] always uses common compose
+ * Shipped [AndroidExportPipelinePort.exportOne] always uses common compose
  * ([AndroidCommonRaster]) and returns typed [ExportOutcome] with [ExportedMedia] (D1).
  *
  * Uses plain [Application] because the Android decode edge consumes its caller-provided resolver and

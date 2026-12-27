@@ -168,7 +168,7 @@ class ConfigEditPublishTest {
     }
 
     @Test
-    fun anEditResetsTheExportStatusOnce_andItsEchoLeavesALaterExportAlone() = runBlocking {
+    fun anEditLeavesTheExportedPhotosAlone_andItsEchoLeavesALaterExportAlone() = runBlocking {
         awaitInitialSync()
         session.dispatchAndAwait(AppIntent.EnterEditor(listOf(ImageInfo(MediaRef("/a")))))
         val photos = session.launchScreenUiStateFlow.value.selectedImageList
@@ -178,11 +178,15 @@ class ConfigEditPublishTest {
         store.writesOpen.value = false
         withContext(Dispatchers.Main) {
             session.applyConfig(WatermarkConfigChange.TextSize(50f))
-            assertEquals(ExportJobState(), session.exportJobState.value)
-            assertIs<JobState.Ready>(photos.single().jobState)
+            // Only the run says that the result is out of date: iOS may still be saving the photos.
+            assertTrue(session.exportJobState.value.isFinished)
+            assertIs<JobState.Success>(photos.single().jobState)
+            assertFalse(session.exportRun.value!!.matches(shown, photos))
         }
         withTimeout(5_000) { session.exportAndAwait(photos) }
+        assertEquals(2, exportedConfigs.size, "the photo is exported again")
         assertEquals(50f, exportedConfigs.last().textSize, "export must use the config on screen")
+        assertTrue(session.exportRun.value!!.matches(shown, photos))
 
         store.writesOpen.value = true
         repo.flush()
@@ -192,6 +196,26 @@ class ConfigEditPublishTest {
 
         withContext(Dispatchers.Main) { session.applyConfig(WatermarkConfigChange.TextSize(50f)) }
         assertTrue(session.exportJobState.value.isFinished, "the same value changes nothing")
+        assertTrue(session.exportRun.value!!.matches(shown, photos))
+    }
+
+    @Test
+    fun anEditTakenBack_makesTheResultCountAgain() = runBlocking {
+        awaitInitialSync()
+        session.dispatchAndAwait(AppIntent.EnterEditor(listOf(ImageInfo(MediaRef("/a")))))
+        val photos = session.launchScreenUiStateFlow.value.selectedImageList
+        session.exportAndAwait(photos)
+        store.writesOpen.value = false
+        withContext(Dispatchers.Main) {
+            val exported = shown.textSize
+            session.applyConfig(WatermarkConfigChange.TextSize(exported + 1f))
+            assertFalse(session.exportRun.value!!.matches(shown, photos))
+            session.applyConfig(WatermarkConfigChange.TextSize(exported))
+            assertTrue(session.exportRun.value!!.matches(shown, photos))
+        }
+        withTimeout(5_000) { session.exportAndAwait(photos) }
+        assertEquals(1, exportedConfigs.size, "nothing changed since: the photo is not exported twice")
+        assertEquals(1, session.exportJobState.value.successCount)
     }
 
     @Test
@@ -208,12 +232,12 @@ class ConfigEditPublishTest {
     }
 
     @Test
-    fun repositoryEditOutsideTheSession_isPublished_andResetsTheExportStatus() = runBlocking {
+    fun repositoryEditOutsideTheSession_isPublished_andLeavesTheExportStatus() = runBlocking {
         awaitInitialSync()
         session.markExportFinished(1, 1)
         repo.toggleBounds(true)
         eventually("the bounds") { shown.enableBounds }
-        assertEquals(ExportJobState(), session.exportJobState.value)
+        assertTrue(session.exportJobState.value.isFinished)
     }
 
     @Test

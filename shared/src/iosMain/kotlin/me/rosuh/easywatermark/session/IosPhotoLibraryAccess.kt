@@ -14,7 +14,7 @@ import platform.Photos.PHPhotoLibrary
 import kotlin.coroutines.resume
 
 /**
- * Optional Library Read (ADR-0029).
+ * Optional Library Read.
  *
  * Production requests once on first real PhotoKit need via [requestOnceIfNeeded].
  * Allow All is not required to pick, edit, or export. After a non-Allow-All

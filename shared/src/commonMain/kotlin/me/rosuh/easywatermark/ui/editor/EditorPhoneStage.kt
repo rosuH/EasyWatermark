@@ -65,8 +65,8 @@ import org.jetbrains.compose.resources.stringResource
  * low-resolution Hint, or a panel's [notice] in its place, centred in the bottom padding band, never
  * on the photo: a notice that wraps (two lines) makes the band taller and the photo gives way, as
  * the page's flex column does. The preview keeps everything it owns today: fit, gestures, selection
- * chrome and the Reset view / Done row above the photo (lead's ruling: ADR-0040-A1's phone part is
- * not implemented).
+ * chrome and the Reset view / Done row above the photo (lead's ruling: moving it on phone
+ * is not implemented).
  *
  * [hold]: while true the preview keeps the size it had just before (it is not measured again), and
  * the stage shows it scaled down, top-centred, whenever less room is left. The typing state and a
@@ -79,7 +79,7 @@ import org.jetbrains.compose.resources.stringResource
  * [onPress] observes any press on the stage without consuming it (the floating panel closes on a
  * stage tap); gestures still reach the preview.
  *
- * [selection] (phase 5, ADR-0040-A3 / A4): the stage hands it to the preview, which reports a
+ * [selection] (phase 5): the stage hands it to the preview, which reports a
  * selected Single watermark there. While one is selected the stage exposes it to screen readers as
  * one node ("Watermark, selected") over its bounds with Move up / down / left / right, each one
  * offset step ([StageNudgeStep]). On Pointer the stage is focusable (Tab reaches it; a press on it
@@ -235,7 +235,7 @@ internal fun EditorPhoneStage(
 private enum class StagePart { Preview, Band, Selection }
 
 /**
- * The selected Single watermark for screen readers (ADR-0040-A4, guide 11 "Watermark, selected"):
+ * The selected Single watermark for screen readers (guide 11 "Watermark, selected"):
  * one node over its bounds with the four moves, each one offset step through [StageSelectionSink.nudge].
  * Draws nothing and takes no pointer input.
  */
@@ -261,7 +261,7 @@ private fun SelectedWatermarkNode(selection: StageSelectionSink, modifier: Modif
 }
 
 /**
- * The stage's arrow keys (ADR-0040-A3, Desktop: [pointer] only): while a Single watermark is
+ * The stage's arrow keys (Desktop: [pointer] only): while a Single watermark is
  * selected, an arrow press that no focused control used (text fields, sliders, value fields and
  * segmented controls use theirs) moves it 1%, ⇧ 10%, one commit per press. Put it on the shell's
  * root so it hears arrows bubbling from the stage and from plain buttons alike.

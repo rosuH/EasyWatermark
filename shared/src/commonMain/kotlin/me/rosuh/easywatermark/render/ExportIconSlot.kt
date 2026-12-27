@@ -7,7 +7,7 @@ import kotlin.concurrent.Volatile
  * The full-size sticker of an export run, decoded once for all its photos. They may draw it at the same
  * time; the others wait for the first decode.
  *
- * The garbage collector does not see its pixels (ADR-0051), so they are freed by hand: once the slot has
+ * The garbage collector does not see its pixels (native memory), so they are freed by hand: once the slot has
  * let go of the sticker ([release], or another [K]) and the last photo that draws it is done. The end of
  * a run alone is not enough, because the next run may already draw the same sticker.
  *

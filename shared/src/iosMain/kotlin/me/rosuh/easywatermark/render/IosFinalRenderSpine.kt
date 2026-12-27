@@ -103,7 +103,7 @@ internal class IosEncodedFrame private constructor(
 }
 
 /**
- * iOS Final Export spine (C3, ADR-0051): full-resolution decode into one sRGB bitmap
+ * iOS Final Export spine (C3): full-resolution decode into one sRGB bitmap
  * ([IosExportFrameDecoder]) → [CommonWatermarkPipeline.composeInto] that bitmap → encode it (JPEG
  * white-flatten + quality; PNG alpha preserve). There is one full frame, plus a second one while a
  * photo with an EXIF rotation is turned.
@@ -111,7 +111,7 @@ internal class IosEncodedFrame private constructor(
  * [composeForExport] and [encodeExplicitSrgb] are the same steps on separate frames, for
  * [IosWatermarkRenderBridge] and as the reference in tests.
  *
- * Production Text passes [FontFamily.Default] (ADR-0025); Image does not load fonts.
+ * Production Text passes [FontFamily.Default]; Image does not load fonts.
  * Preview remains [IosPreviewRaster] (720 budget, in-memory, no encode).
  */
 /** J5: export pipeline implementation — not called from Swift. */
@@ -162,7 +162,7 @@ internal object IosFinalRenderSpine {
     /**
      * Full-resolution product compose+encode.
      *
-     * @param fontFamily optional injectable family; production Text uses [FontFamily.Default] (ADR-0025).
+     * @param fontFamily optional injectable family; production Text uses [FontFamily.Default].
      *   Image mode ignores fonts (pipeline Image path).
      */
     fun renderAndEncode(

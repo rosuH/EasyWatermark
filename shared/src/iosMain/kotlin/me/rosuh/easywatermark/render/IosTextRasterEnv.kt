@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.LayoutDirection
 /**
  * iOS (Skiko) text-raster environment — analogue of Desktop's shared resolver + image-space density.
  *
- * Production Text mode uses [FontFamily.Default] (ADR-0025). Bundled Noto face loading was removed
+ * Production Text mode uses [FontFamily.Default]. Bundled Noto face loading was removed
  * with the production font payloads; there is no byte-`Font` / NSBundle loader on the product path.
  *
  * Density is `Density(1f)` so `1.sp == 1px` in image space (S3a), matching other platforms.

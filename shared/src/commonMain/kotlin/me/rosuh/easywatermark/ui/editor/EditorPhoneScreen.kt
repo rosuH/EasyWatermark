@@ -100,6 +100,7 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarVariant
 import me.rosuh.easywatermark.ui.kit.containers.ewmDockLibraryHeight
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeOut
+import me.rosuh.easywatermark.ui.kit.foundation.ewmKeepNumbersTogether
 import me.rosuh.easywatermark.ui.kit.overlays.ewmInertWhile
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
@@ -135,7 +136,7 @@ internal fun EditorPhoneScreen(
     dock: EditorDockController,
     events: EditorToolEvents,
     preview: @Composable (Modifier) -> Unit,
-    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String?, modifier: Modifier) -> Unit,
     onBack: () -> Unit,
     onAddMoreImages: () -> Unit,
     onShowSaveDialog: () -> Unit,
@@ -200,7 +201,7 @@ private fun PhoneShell(
     dock: EditorDockController,
     events: EditorToolEvents,
     preview: @Composable (Modifier) -> Unit,
-    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String?, modifier: Modifier) -> Unit,
     onBack: () -> Unit,
     onAddMoreImages: () -> Unit,
     onShowSaveDialog: () -> Unit,
@@ -220,7 +221,7 @@ private fun PhoneShell(
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
     val hasPreviewContent = inputs.photoReady || inputs.hasProgressiveSlots
     val emptyText = stringResource(if (inputs.hasProgressiveSlots) Res.string.ios_import_preparing else Res.string.tips_no_image_selected)
-    val lowResolutionHint = inputs.lowResolutionSize?.let { (width, height) -> stringResource(Res.string.tips_low_resolution_source, width, height) }
+    val lowResolutionHint = inputs.lowResolutionSize?.let { (width, height) -> ewmKeepNumbersTogether(stringResource(Res.string.tips_low_resolution_source, width, height)) }
 
     // The Content panel's template chips need the list at rest: ask the host to load it while shown.
     DisposableEffect(Unit) {
@@ -356,7 +357,7 @@ private fun PhoneShell(
                         // Cancel; the remove target would clear the real watermark while a template is typed).
                         // Photo pan and zoom stay.
                         watermarkGestures = { dock.typing == null },
-                        // ADR-0040-A5 with 0043-D7 (lead's ruling): the second tap on a selected text watermark types.
+                        // With ADR-0043-D7 (lead's ruling): the second tap on a selected text watermark types.
                         onEditText = { dock.enterTyping(EditorTypingKind.EditWatermark, inputs.text) },
                         onClear = {
                             when {
@@ -403,7 +404,7 @@ private fun PhoneShell(
                             inputs,
                             thumbnail,
                             onImageSelected,
-                            // A selected Single watermark takes the arrows on Pointer (ADR-0040-A3).
+                            // A selected Single watermark takes the arrows on Pointer.
                             keysEnabled = { !(pointer && stageSelection?.single == true) },
                             remove = filmstripRemove?.takeIf { pointer && !exportOpen && inputs.severalPhotos },
                         )

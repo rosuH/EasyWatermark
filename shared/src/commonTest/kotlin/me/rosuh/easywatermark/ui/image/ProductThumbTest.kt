@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class ProductThumbTest {
     @Test
     fun uiThumbMaxEdge_isOneSharedEdge() {
-        // ADR-0028: one UI thumb edge so filmstrip and save-sheet thumbs share cache entries.
+        // One UI thumb edge so filmstrip and save-sheet thumbs share cache entries.
         assertEquals(128, ProductThumb.UI_THUMB_MAX_EDGE)
         assertEquals(ProductThumb.UI_THUMB_MAX_EDGE, ProductThumb(MediaRef("a.jpg")).maxEdgePx)
     }

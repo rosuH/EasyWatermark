@@ -56,8 +56,7 @@ object ProductShellNav {
     /**
      * The page the Session is on under About: About opened over Launch or the editor counts as
      * that page. A batch landing (pick, add more, share-in, remove) acts on this page and never
-     * closes About; only the user leaves About (Activity-stack semantics, CONTEXT "Product shell
-     * About overlay").
+     * closes About; only the user leaves About (Activity-stack semantics).
      */
     fun sessionBase(state: LaunchScreenState): LaunchScreenUiState =
         if (state.uiState == LaunchScreenUiState.About) {

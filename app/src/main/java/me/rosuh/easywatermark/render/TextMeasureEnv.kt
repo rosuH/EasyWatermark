@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.LayoutDirection
  * This file contains **only platform-neutral, commonMain-ready** declarations — no Android `Context` or
  * `TextPaint`, no `createFontFamilyResolver`/`sp`. It constructs `TextMeasurer` directly (not
  * `@Composable`), so it lifts to `:shared/commonMain` unchanged once `:shared` gains Compose (the
- * `org.jetbrains.compose` ui-text dependency decision flagged in `decisions.md`/ADR-0004 — that move is
+ * `org.jetbrains.compose` ui-text dependency decision — that move is
  * a later C4-era slice; S3b keeps it app-side, dependency-free).
  *
  * The Android-specific bootstrap (`androidTextMeasureEnv(context)`) and the `TextPaint → TextStyle`

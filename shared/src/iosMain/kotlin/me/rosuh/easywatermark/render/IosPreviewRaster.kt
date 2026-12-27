@@ -15,7 +15,7 @@ import me.rosuh.easywatermark.data.model.WatermarkMode
  *   (default [PREVIEW_MAX_EDGE_PX] = 720 for placeholder/draft; committed uses
  *   [PreviewResolutionPolicy.committedMaxEdgePx] from the measured preview box)
  * - [renderWatermarked] bakes a flattened frame (not the editor main-preview paint)
- * - editor main preview uses [composeCell] + display-time overlay (ADR-0033)
+ * - editor main preview uses [composeCell] + display-time overlay
  */
 /** J5: preview raster — not called from Swift. */
 internal object IosPreviewRaster {
@@ -78,7 +78,7 @@ internal object IosPreviewRaster {
         } else {
             null
         }
-        // ADR-0025: system default for Text; Image ignores family.
+        // System default for Text; Image ignores family.
         val family = if (waterMark.markMode == WatermarkMode.Text) {
             FontFamily.Default
         } else {
@@ -106,7 +106,7 @@ internal object IosPreviewRaster {
     }
 
     /**
-     * Overlay cell raster + logical dimensions (ADR-0033). Does not bake [background]. Editor main
+     * Overlay cell raster + logical dimensions. Does not bake [background]. Editor main
      * preview must not call [renderWatermarked].
      */
     fun composeCellRaster(
@@ -134,7 +134,7 @@ internal object IosPreviewRaster {
     }
 
     /**
-     * Overlay cell only (ADR-0033). Does not bake [background]. Editor main preview must not
+     * Overlay cell only. Does not bake [background]. Editor main preview must not
      * call [renderWatermarked].
      */
     fun composeCell(

@@ -7,7 +7,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Android wallpaper colour (ADR-0027-A2): the system dynamic colour replaces only the accent
+ * Android wallpaper colour: the system dynamic colour replaces only the accent
  * group of a colour set; surfaces, text, lines, status colours and watermark presets never
  * change (design system v21, guide 01). Pure, so the rule is pinned by a unit test and the host
  * only supplies the seeds. The same rule serves the dark and the light set: only the direction in

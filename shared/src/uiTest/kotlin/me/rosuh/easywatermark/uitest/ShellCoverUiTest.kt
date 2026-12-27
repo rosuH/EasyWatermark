@@ -36,7 +36,7 @@ import me.rosuh.easywatermark.uitest.kit.KitTheme
  * A covered page is out of the accessibility tree and takes no input, and comes back when the
  * cover leaves: Launch or the editor under About, About under Open source licences (device
  * acceptance, iOS VoiceOver reached "Choose images" behind About). The page underneath stays
- * composed throughout (docs/CONTEXT.md "Product shell About overlay").
+ * composed throughout.
  */
 @OptIn(ExperimentalTestApi::class)
 class ShellCoverUiTest {

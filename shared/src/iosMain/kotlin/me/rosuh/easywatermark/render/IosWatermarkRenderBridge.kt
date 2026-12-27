@@ -17,7 +17,7 @@ import androidx.compose.ui.text.font.FontFamily
  * format policy lives on [IosExportPipelinePort], not here.
  *
  * RENDER vs ENCODE mapping is **structural** (separate try/catch around compose vs encode), not
- * message-string heuristics. ADR-0025: Text uses [FontFamily.Default] (no bundled face load).
+ * message-string heuristics. Text uses [FontFamily.Default] (no bundled face load).
  */
 object IosWatermarkRenderBridge {
 

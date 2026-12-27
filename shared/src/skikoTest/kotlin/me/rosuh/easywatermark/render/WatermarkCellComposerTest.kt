@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
  *
  * Not part of `commonTest` / `:shared:testAndroidHostTest` (AGP Android host JVM has no Bitmap).
  * Executed by `:shared:desktopTest` and `:shared:iosSimulatorArm64Test`. Production Android/Desktop/iOS
- * All consume this primitive (ADR-0018); native `WatermarkRenderer` is measurement/golden oracle only. */
+ * All consume this primitive; native `WatermarkRenderer` is measurement/golden oracle only. */
 class WatermarkCellComposerTest {
 
     @Test

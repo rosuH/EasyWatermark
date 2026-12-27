@@ -16,6 +16,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -52,6 +53,8 @@ class ParallelExportSessionTest {
         val started = CopyOnWriteArrayList<Int>()
         val asked = CopyOnWriteArrayList<Int>()
         val configs = CopyOnWriteArrayList<WaterMark>()
+        val offsets = CopyOnWriteArrayList<Float>()
+        val formats = CopyOnWriteArrayList<ImageFormat>()
         val peak = AtomicInteger()
         private val running = AtomicInteger()
 
@@ -59,6 +62,8 @@ class ParallelExportSessionTest {
             val index = imageInfo.uri.value.removePrefix("/p/").toInt()
             started += index
             configs += config
+            offsets += imageInfo.offsetX
+            formats += prefs.outputFormat
             val now = running.incrementAndGet()
             peak.updateAndGet { maxOf(it, now) }
             try {
@@ -78,10 +83,14 @@ class ParallelExportSessionTest {
     private fun success(index: Int) =
         ExportOutcome.success(ExportedMedia(MediaRef("/out/$index"), 10 + index, 20 + index, ImageFormat.JPEG, 1L))
 
-    private suspend fun sessionOf(port: ExportPipelinePort, count: Int): Pair<WatermarkSessionViewModel, List<ImageInfo>> {
+    private suspend fun sessionOf(
+        port: ExportPipelinePort,
+        count: Int,
+        users: UserConfigRepository = UserConfigRepository(createUserConfigDataStore(File(dir, "user-${System.nanoTime()}"))),
+    ): Pair<WatermarkSessionViewModel, List<ImageInfo>> {
         val session = WatermarkSessionViewModel(
             waterMarkRepo = GatedPreferencesStore().repository(),
-            userConfigRepo = UserConfigRepository(createUserConfigDataStore(File(dir, "user-${System.nanoTime()}"))),
+            userConfigRepo = users,
             exportPipeline = port,
         )
         session.dispatchAndAwait(AppIntent.EnterEditor(List(count) { ImageInfo(MediaRef("/p/$it")) }))
@@ -288,6 +297,158 @@ class ParallelExportSessionTest {
         assertEquals(1, port.started.count { it == 0 })
         assertEquals(2, session.exportJobState.value.successCount)
         assertFalse(session.exportJobState.value.isSaving)
+    }
+
+    /** Photo 0 of the first run ignores the cancel until [release]; every call has an output of its own. */
+    private class LatePhoto {
+        private val release = CountDownLatch(1)
+        private val calls = AtomicInteger()
+
+        fun release() = release.countDown()
+
+        fun export(index: Int): ExportOutcome {
+            val call = calls.getAndIncrement()
+            if (index == 0 && call < 2) release.await(5, TimeUnit.SECONDS)
+            return ExportOutcome.success(ExportedMedia(MediaRef("/out/$index-$call"), 10, 20, ImageFormat.JPEG, 1L))
+        }
+    }
+
+    private val ImageInfo.output: String? get() = (result?.data as MediaRef?)?.value
+
+    /** The retry was asked for with nothing changed; the edit comes while it waits for the late photo. */
+    @Test
+    fun editWhileTheRetryWaits_exportsTheLatePhotoAndTheDoneOnesAgain() = runBlocking {
+        val late = LatePhoto()
+        lateinit var session: WatermarkSessionViewModel
+        val doneAtStart = CopyOnWriteArrayList<Int>()
+        val port = Port(2, prepare = { doneAtStart += session.exportJobState.value.successCount }) { late.export(it) }
+        val (opened, photos) = sessionOf(port, 2)
+        session = opened
+        val first = async { session.exportAndAwait(photos) }
+        eventually { photos[1].jobState is JobState.Success }
+        session.cancelExport()
+        val retry = async(start = CoroutineStart.UNDISPATCHED) { session.exportAndAwait(photos) }
+        session.dispatchAndAwait(AppIntent.ApplyConfig(WatermarkConfigChange.TextSize(66f)))
+        late.release()
+        withTimeout(5_000) { first.await(); retry.await() }
+
+        assertEquals(4, port.started.size, "both photos again, also the one that succeeded after the edit")
+        assertEquals(listOf(66f, 66f), port.configs.drop(2).map { it.textSize })
+        assertEquals(listOf(0, 0), doneAtStart.toList(), "no old success counts in the new progress")
+        assertTrue(photos.all { it.output!!.last() in "23" }, photos.map { it.output }.toString())
+        val job = session.exportJobState.value
+        assertEquals(Triple(2, 0, 2), Triple(job.successCount, job.failureCount, job.processedCount))
+        assertTrue(session.exportRun.value!!.matches(session.launchScreenUiStateFlow.value.waterMark, photos))
+    }
+
+    /** The export after an edit has queued the photo that the cancelled run still draws. */
+    @Test
+    fun latePhotoOfACancelledRun_doesNotWriteOverThePhotoTheNextRunQueued() = runBlocking {
+        val late = LatePhoto()
+        val port = Port(2) { late.export(it) }
+        val userStore = GatedPreferencesStore()
+        val (session, photos) = sessionOf(port, 2, UserConfigRepository(userStore))
+        val first = async { session.exportAndAwait(photos) }
+        eventually { photos[1].jobState is JobState.Success }
+        session.cancelExport()
+        session.dispatchAndAwait(AppIntent.ApplyConfig(WatermarkConfigChange.TextSize(66f)))
+
+        // Keeps the next run before its first photo, so that only the late one can write.
+        userStore.readsOpen.value = false
+        val next = async(start = CoroutineStart.UNDISPATCHED) { session.exportAndAwait(photos) }
+        late.release()
+        withTimeout(5_000) { first.await() }
+        delay(50)
+        assertTrue(photos.all { it.jobState is JobState.Ready && it.result == null }, photos.map { it.output }.toString())
+        assertTrue(session.exportJobState.value.isSaving)
+
+        userStore.readsOpen.value = true
+        withTimeout(5_000) { next.await() }
+        assertEquals(4, port.started.size)
+        assertEquals(2, session.exportJobState.value.successCount)
+    }
+
+    @Test
+    fun aPhotoMovedWhileItIsDrawn_isExportedAgainWhereItIsNow() = runBlocking {
+        val late = LatePhoto()
+        val port = Port(2) { late.export(it) }
+        val (session, photos) = sessionOf(port, 2)
+        val first = async { session.exportAndAwait(photos) }
+        eventually { photos[1].jobState is JobState.Success }
+        session.cancelExport()
+        session.applyOffset(photos[0].copy(offsetX = 0.1f))
+        val moved = session.launchScreenUiStateFlow.value.selectedImageList
+        val next = async(start = CoroutineStart.UNDISPATCHED) { session.exportAndAwait(moved) }
+        late.release()
+        withTimeout(5_000) { first.await(); next.await() }
+        assertEquals(4, port.started.size)
+        assertEquals(moved.map { it.offsetX }.sorted(), port.offsets.drop(2).sorted())
+        assertEquals(2, session.exportJobState.value.successCount)
+        assertTrue(session.exportRun.value!!.matches(session.launchScreenUiStateFlow.value.waterMark, moved))
+    }
+
+    /** The new format is stored while the retry waits: the Session sees it without a reset from the host. */
+    @Test
+    fun aNewFormat_exportsAPhotoOfTheOldFormatAgain() = runBlocking {
+        val late = LatePhoto()
+        val port = Port(2) { late.export(it) }
+        val users = UserConfigRepository(GatedPreferencesStore())
+        val (session, photos) = sessionOf(port, 2, users)
+        val first = async { session.exportAndAwait(photos) }
+        eventually { photos[1].jobState is JobState.Success }
+        session.cancelExport()
+        val retry = async(start = CoroutineStart.UNDISPATCHED) { session.exportAndAwait(photos) }
+        users.updateFormat(ImageFormat.PNG)
+        late.release()
+        withTimeout(5_000) { first.await(); retry.await() }
+        assertEquals(List(2) { ImageFormat.JPEG } + List(2) { ImageFormat.PNG }, port.formats.toList())
+        assertEquals(2, session.exportJobState.value.successCount)
+
+        users.updateCompressLevel(60)
+        session.exportAndAwait(photos)
+        assertEquals(6, port.started.size, "another quality writes other files")
+        session.exportAndAwait(photos)
+        assertEquals(6, port.started.size, "nothing changed: nothing is written twice")
+    }
+
+    /** A new folder: the Session only sees the host's reset. */
+    @Test
+    fun aResetWhileAPhotoIsDrawn_exportsItAgain() = runBlocking {
+        val late = LatePhoto()
+        val port = Port(2) { late.export(it) }
+        val (session, photos) = sessionOf(port, 2)
+        val first = async { session.exportAndAwait(photos) }
+        eventually { photos[1].jobState is JobState.Success }
+        session.cancelExport()
+        session.resetJobStatus()
+        late.release()
+        withTimeout(5_000) { first.await() }
+        assertTrue(photos.none { it.jobState is JobState.Success })
+        session.exportAndAwait(photos)
+        assertEquals(4, port.started.size)
+        assertEquals(2, session.exportJobState.value.successCount)
+    }
+
+    /** A run cancelled at once may not have begun: the one after it still waits for the photo before both. */
+    @Test
+    fun aRunCancelledBeforeItBegan_doesNotLetTheNextOneOvertakeALatePhoto() = runBlocking {
+        repeat(20) {
+            val late = LatePhoto()
+            val port = Port(1) { late.export(it) }
+            val (session, photos) = sessionOf(port, 1)
+            val first = async { session.exportAndAwait(photos) }
+            eventually { port.started.size == 1 }
+            session.cancelExport()
+            val second = async(start = CoroutineStart.UNDISPATCHED) { session.exportAndAwait(photos) }
+            session.cancelExport()
+            val third = async(start = CoroutineStart.UNDISPATCHED) { session.exportAndAwait(photos) }
+            delay(5)
+            assertEquals(1, port.started.size)
+            late.release()
+            withTimeout(5_000) { first.await(); second.await(); third.await() }
+            assertEquals(1, port.started.size, "the late photo was exported: nothing is left to do")
+            assertEquals(ExportJobState(isFinished = true, completedCount = 1, totalCount = 1, successCount = 1, processedCount = 1), session.exportJobState.value)
+        }
     }
 
     /** The real render and encode, several at a time, write the bytes the serial run writes. */

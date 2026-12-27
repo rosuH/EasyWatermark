@@ -524,7 +524,9 @@ private fun <T> InspectorGroup(
         )
         AnimatedVisibility(visible = expanded, enter = ewmFadeIn(), exit = ExitTransition.None, label = "EwmInspectorGroup") {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = density.gutter),
+                // Pointer: a way of working fills the title row to 2 dp from its bottom; without the
+                // room it runs into a field of the same fill below it.
+                Modifier.fillMaxWidth().padding(start = density.gutter, end = density.gutter, top = if (pointer) space.space4 else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(space.space4),
                 content = content,
             )

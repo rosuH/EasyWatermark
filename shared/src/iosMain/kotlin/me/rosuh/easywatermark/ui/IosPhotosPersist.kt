@@ -39,9 +39,9 @@ internal fun interface IosPhotosSaveEdge {
 internal data class PhotosPersistBatchResult(
     /** Items with Session [JobState.Success] and a non-blank result path. */
     val renderSuccessCount: Int,
-    /** Items where Photos edge reported success after await. */
+    /** Items whose present output Photos edge reported saved, after await. */
     val persistedCount: Int,
-    /** Successful Photos writes, retained for retry within the same sheet batch. */
+    /** Those outputs: a photo rendered again since has a new path, its old save is not this picture. */
     val persistedPaths: Set<String> = emptySet(),
     /** Per-item Photos failure messages (order of failed Photos attempts). */
     val photosFailureMessages: List<String> = emptyList(),
@@ -71,6 +71,8 @@ internal fun photosPersistFailureCode(outPath: String?, result: PhotosPersistBat
  * @param shouldStop the user cancelled: [render] is not started, nor is the next save.
  * @param renderTicks emits after [render] changed the job state of a photo (the Session's
  *   `exportJobState`); only the job states themselves are read.
+ * @param alreadyPersistedPaths outputs that Photos has from an earlier run: they are not saved again,
+ *   and count only while they are still the output of one of [images].
  * @param onPersisted the paths saved so far, after each save: the record a retry needs even when
  *   [render] throws.
  */
@@ -101,6 +103,10 @@ internal suspend fun renderAndPersistToPhotos(
     queue.result()
 }
 
+/** The output this photo has now; null while it has none. */
+private fun ImageInfo.renderedPath(): String? =
+    (result?.data as? MediaRef)?.value?.takeIf { jobState is JobState.Success && it.isNotBlank() }
+
 private class PhotosPersistQueue(
     private val images: List<ImageInfo>,
     private val photosSave: IosPhotosSaveEdge,
@@ -115,14 +121,28 @@ private class PhotosPersistQueue(
     private val denied = mutableSetOf<String>()
     private var accessChecked = false
 
+    /**
+     * The outputs of an earlier run. The new run keeps them or renders them again, as the watermark it
+     * reads asks; it has decided by the time it works on its first photo. Until then none is saved.
+     */
+    private val earlier = images.mapNotNullTo(mutableSetOf()) { it.renderedPath() }
+    private var decided = false
+
+    private fun hasDecided(): Boolean {
+        decided = decided || images.any { info ->
+            info.jobState is JobState.Ing || info.renderedPath().let { it != null && it !in earlier }
+        }
+        return decided
+    }
+
     suspend fun saveFinished(rendering: Boolean) {
+        if (rendering && !hasDecided()) return
         for (info in images) {
             // A submitted PhotoKit write must finish; cancellation stops the next submission.
             if (shouldStop()) return
             val job = info.jobState
             if (rendering && (job is JobState.Ready || job is JobState.Ing)) return
-            val path = (info.result?.data as? MediaRef)?.value
-            if (job !is JobState.Success || path.isNullOrBlank()) continue
+            val path = info.renderedPath() ?: continue
             if (path in persisted || path in failed) continue
             save(path)
         }
@@ -156,15 +176,17 @@ private class PhotosPersistQueue(
         if (message == IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE) denied += path
     }
 
-    fun result() = PhotosPersistBatchResult(
-        renderSuccessCount = images.count {
-            it.jobState is JobState.Success && !(it.result?.data as? MediaRef)?.value.isNullOrBlank()
-        },
-        persistedCount = persisted.size,
-        persistedPaths = persisted.toSet(),
-        photosFailureMessages = failures.toList(),
-        accessDeniedPaths = denied.toSet(),
-    )
+    fun result(): PhotosPersistBatchResult {
+        val rendered = images.mapNotNull { it.renderedPath() }
+        val saved = persisted.intersect(rendered.toSet())
+        return PhotosPersistBatchResult(
+            renderSuccessCount = rendered.size,
+            persistedCount = saved.size,
+            persistedPaths = saved,
+            photosFailureMessages = failures.toList(),
+            accessDeniedPaths = denied.toSet(),
+        )
+    }
 }
 
 internal suspend fun awaitPhotosSave(

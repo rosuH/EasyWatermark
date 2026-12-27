@@ -257,15 +257,22 @@ private fun sampledKey(uri: Uri, width: Int, height: Int, reqWidth: Int, reqHeig
     return BitmapCache.BitmapInfo(uri, width / inSampleSize, height / inSampleSize)
 }
 
-/** Bounds-only encoded size. Returns (-1, -1) if the stream cannot be read. */
-fun probeEncodedSize(resolver: ContentResolver, uri: Uri): Pair<Int, Int> {
+/**
+ * The size the photo has once decoded, from its header only: the EXIF rotation the decode bakes in is
+ * applied to the encoded bounds. Returns (-1, -1) if the stream cannot be read.
+ */
+fun probeUprightSize(resolver: ContentResolver, uri: Uri): Pair<Int, Int> {
     return try {
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri).use { stream ->
-            if (stream == null) return -1 to -1
-            BitmapFactory.decodeStream(stream, null, options)
+        EncodedImage(resolver, uri).use { image ->
+            val transform = image.readExifTransform(resolver, uri)
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            image.decode(options)
+            when {
+                options.outWidth <= 0 || options.outHeight <= 0 -> -1 to -1
+                transform.swapsDimensions -> options.outHeight to options.outWidth
+                else -> options.outWidth to options.outHeight
+            }
         }
-        options.outWidth to options.outHeight
     } catch (_: Exception) {
         -1 to -1
     }
@@ -446,21 +453,18 @@ fun calculateInSampleSize(
 }
 
 /**
- * The most bytes that [decodePreviewSourceBypassingCache] can return for a [width] x [height] photo.
- * Both orientations count: the stored size does not say whether EXIF turns the photo, and the sample
- * size depends on it. While the size is not known (a side of 1 or less) it is the largest frame that
- * [calculateInSampleSize] leaves for the pane.
+ * The most bytes that [decodePreviewSourceBypassingCache] can return for a [width] x [height] photo, by
+ * its upright size ([probeUprightSize]): the decode picks its sample size from the same one. While the
+ * size is not known (a side of 1 or less) it is the largest frame that [calculateInSampleSize] leaves
+ * for the pane.
  */
 internal fun maxSampledFrameBytes(width: Int, height: Int, reqWidth: Int, reqHeight: Int): Long {
-    fun sampledBytes(w: Int, h: Int): Long {
-        val sample = calculateInSampleSize(w, h, reqWidth, reqHeight)
-        // Decoders round a partial pixel up.
-        return ((w + sample - 1L) / sample) * ((h + sample - 1L) / sample) * 4L
-    }
     val bytes = if (width <= 1 || height <= 1) {
         2L * reqWidth * 2L * reqHeight * 4L
     } else {
-        maxOf(sampledBytes(width, height), sampledBytes(height, width))
+        val sample = calculateInSampleSize(width, height, reqWidth, reqHeight)
+        // Decoders round a partial pixel up.
+        ((width + sample - 1L) / sample) * ((height + sample - 1L) / sample) * 4L
     }
     return minOf(bytes, MAX_CANVAS_SAFE_BITMAP_BYTES)
 }

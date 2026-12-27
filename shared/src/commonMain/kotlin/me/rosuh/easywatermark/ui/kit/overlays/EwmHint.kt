@@ -13,12 +13,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.roundToInt
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_overlays_close
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
@@ -49,7 +52,7 @@ enum class EwmHintVariant {
 
 /**
  * A quiet one-sentence note beside what it is about (Hint page): no ground, no border, `caption`
- * in `ink-2`, an optional 16 [icon] (`note`, `warning`, or the subject's own glyph) aligned with
+ * in `ink-2`, an optional 16 [icon] (`note`, `warning`, or the subject's own glyph) centred on
  * the first line. It wraps, never truncates, and is not a warning.
  *
  * [onDismissRequest] non-null adds the bare 16 `close` glyph (`ink-2` → `ink` on hover and press) with
@@ -74,6 +77,9 @@ fun EwmHint(
     }
 }
 
+/** Above the baseline, in em: half a Latin cap height, and close to the middle of a CJK glyph. */
+private const val GlyphMiddleEm = 0.36f
+
 @Composable
 private fun HintRow(
     text: String,
@@ -85,6 +91,9 @@ private fun HintRow(
     val colors = EwmTheme.colors
     val space = EwmTheme.space
     val badge = EwmTheme.size.iconBadge
+    val style = EwmTheme.type.caption
+    // Measured from the first baseline: the glyphs' middle, whatever the font scale, the script or the wrapping.
+    val glyphMiddle = with(LocalDensity.current) { (style.fontSize.toPx() * GlyphMiddleEm).roundToInt() }
     val stage = variant == EwmHintVariant.Stage
     Row(
         if (stage) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
@@ -94,12 +103,12 @@ private fun HintRow(
         Row(
             Modifier.weight(1f, fill = false),
             horizontalArrangement = Arrangement.spacedBy(space.space4),
-            verticalAlignment = Alignment.Top,
         ) {
-            if (icon != null) EwmIcon(icon, badge, null, tint = colors.ink2)
+            if (icon != null) EwmIcon(icon, badge, null, Modifier.alignBy { it.measuredHeight / 2 + glyphMiddle }, tint = colors.ink2)
             EwmText(
                 text,
-                style = EwmTheme.type.caption,
+                Modifier.alignBy(FirstBaseline),
+                style = style,
                 color = colors.ink2,
                 textAlign = if (stage) TextAlign.Center else TextAlign.Start,
             )

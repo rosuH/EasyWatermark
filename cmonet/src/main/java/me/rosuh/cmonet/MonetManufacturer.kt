@@ -4,7 +4,7 @@ import android.content.Context
 import com.google.android.material.color.DynamicColors
 
 /**
- * Wallpaper Material You gate (ADR-0027).
+ * Wallpaper Material You gate.
  *
  * Availability = system [DynamicColors.isDynamicColorAvailable] **and** user
  * **follow wallpaper** preference. No OEM manufacturer allowlist.

@@ -18,7 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Per-tick cost of a Size / Angle slider sweep on the live overlay preview (ADR-0033), measured on
+ * Per-tick cost of a Size / Angle slider sweep on the live overlay preview, measured on
  * the desktop JVM as a **proxy for the phone** (owner, 2026-12-06: large Size / Angle sweeps drop
  * frames on iPhone). One tick of either slider builds a new overlay cell
  * ([CommonWatermarkPipeline.composeCellRaster], off the main thread on every host) and redraws the

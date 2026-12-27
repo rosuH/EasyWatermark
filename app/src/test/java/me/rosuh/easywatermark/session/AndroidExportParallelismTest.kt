@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** ADR-0051-D3: how many photos of a batch run at once, and that they never share a name. */
+/** How many photos of a batch run at once, and that they never share a name. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [28], application = Application::class)

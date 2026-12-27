@@ -68,7 +68,7 @@ import me.rosuh.easywatermark.session.WatermarkSessionViewModel
 import me.rosuh.easywatermark.utils.FileUtils
 import me.rosuh.easywatermark.utils.ktx.formatDate
 import me.rosuh.easywatermark.utils.ktx.launch
-import me.rosuh.easywatermark.utils.bitmap.probeEncodedSize
+import me.rosuh.easywatermark.utils.bitmap.probeUprightSize
 import me.rosuh.easywatermark.utils.ktx.toMediaRef
 import me.rosuh.easywatermark.utils.ktx.toUri
 import org.koin.java.KoinJavaComponent.inject
@@ -77,10 +77,10 @@ import org.koin.java.KoinJavaComponent.inject
 typealias SaveExportUiState = ExportJobState
 
 /**
- * Android product host over [WatermarkSessionViewModel] (ADR-0017).
+ * Android product host over [WatermarkSessionViewModel].
  *
  * Maps legacy [Action] to [AppIntent]; owns MediaStore gallery query and crash export.
- * Pre-compress recovery UI dropped (ADR-0022) — OOM/export failures use recovery copy only.
+ * Pre-compress recovery UI dropped — OOM/export failures use recovery copy only.
  */
 class MainViewModel (
     private val userRepo: UserConfigRepository,
@@ -552,7 +552,7 @@ class MainViewModel (
                 // Batch order: the first photo of a new batch is the one on screen.
                 val sizes = launchScreenUiStateFlow.value.selectedImageList
                     .filter { it.hasNoSize() }
-                    .mapInParallel { it.uri to probeEncodedSize(applicationContext.contentResolver, it.uri.toUri()) }
+                    .mapInParallel { it.uri to probeUprightSize(applicationContext.contentResolver, it.uri.toUri()) }
                     .filter { (_, size) -> size.first > 0 && size.second > 0 }
                     .toMap()
                 completePickedImages(sizes, snapshot.await(), append)

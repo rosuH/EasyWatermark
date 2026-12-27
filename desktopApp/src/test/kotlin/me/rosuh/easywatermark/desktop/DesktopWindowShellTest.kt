@@ -12,11 +12,15 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -37,9 +41,11 @@ import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
+import me.rosuh.easywatermark.data.repo.WaterMarkRepository
 import me.rosuh.easywatermark.font.DesktopWatermarkFontAccess
 import me.rosuh.easywatermark.session.WatermarkSessionViewModel
 import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_persistence
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_add
 import me.rosuh.easywatermark.shared.generated.resources.sticker_import
 import me.rosuh.easywatermark.shared.generated.resources.tips_pick_image
@@ -185,6 +191,18 @@ class DesktopWindowShellTest {
         waitForTag(EditorTestTags.panel(tool))
     }
 
+    /** Content's text row, the typing state, [text], Done. */
+    private fun ComposeUiTest.typeWatermarkText(text: String) {
+        openTool(EditorTool.Content)
+        click("watermarkTextContent")
+        waitForTag("watermarkTextEditField")
+        onNode(
+            hasSetTextAction() and (hasTestTag("watermarkTextEditField") or hasAnyAncestor(hasTestTag("watermarkTextEditField"))),
+            useUnmergedTree = true,
+        ).performTextReplacement(text)
+        click(EditorTestTags.TypingDone)
+    }
+
     /** Launch's pick with [files] as the dialog's answer; returns once the live preview layers show. */
     private fun ComposeUiTest.pickIntoEditor(edges: FakeEdges, vararg files: File) {
         edges.nextOpen = files.toList()
@@ -328,6 +346,65 @@ class DesktopWindowShellTest {
         assertEquals(exported.parentFile.canonicalFile, folder.canonicalFile)
         assertTrue(File(folder, exported.name).isFile)
         assertEquals(1, edges.exports().size, "showing the folder does not export again")
+    }
+
+    /**
+     * "View in folder" belongs to the export on show: a later run that wrote nothing offers no folder,
+     * not the one an earlier run wrote to.
+     */
+    @Test
+    fun exportThatWroteNothing_offersNoFolder() = runComposeUiTest {
+        val edges = FakeEdges()
+        val photo = solidPng("a.png", 400, 300, 0x14A05A)
+        showWindow(edges)
+        waitForTag("sharedComposeLaunchScreen")
+        pickIntoEditor(edges, photo)
+        exportOnce(edges)
+        click("sharedComposeExportClose")
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodes(hasTestTag("sharedComposeExportSheet"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
+        // Another watermark, so Export is offered again; a file where the folder was fails the write.
+        openTool(EditorTool.Color)
+        click("colorSwatch-FF000000")
+        waitUntil(timeoutMillis = 15_000) { edges.launch.waterMark.textColor == 0xFF000000.toInt() }
+        edges.out.deleteRecursively()
+        edges.out.writeText("not a folder")
+        click("sharedComposeSaveButton")
+        waitForTag("sharedComposeExportSheet")
+        click("sharedComposeExportPrimary")
+        waitForTag("sharedComposeExportRetryFailed", timeoutMillis = 30_000)
+        waitForIdle()
+        assertEquals(1, edges.session!!.exportJobState.value.failureCount)
+        onNodeWithTag("sharedComposeExportPrimary", useUnmergedTree = true).assertDoesNotExist()
+        assertTrue(edges.openedFolders.isEmpty())
+    }
+
+    /**
+     * Typed text the store refuses: the shell's persist says so in a toast and the watermark stays as
+     * it was; the next Done, with the store writable again, commits.
+     */
+    @Test
+    fun refusedTextWrite_saysSoAndKeepsTheWatermark() = runComposeUiTest {
+        val edges = FakeEdges()
+        val photo = solidPng("a.png", 400, 300, 0x14A05A)
+        showWindow(edges)
+        waitForTag("sharedComposeLaunchScreen")
+        pickIntoEditor(edges, photo)
+        val before = edges.launch.waterMark.text
+        // DataStore writes beside its file and renames; a folder with content there refuses that write.
+        val scratch = File(edges.appData, "${WaterMarkRepository.SP_NAME}.preferences_pb.tmp")
+        File(scratch, "in-the-way").apply { parentFile.mkdirs() }.writeText("x")
+        val refused = runBlocking { getString(Res.string.dialog_save_error_persistence) }
+        typeWatermarkText("refused")
+        waitUntil("the refused write is reported", timeoutMillis = 15_000) {
+            onAllNodes(hasText(refused), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(before, edges.launch.waterMark.text)
+
+        scratch.deleteRecursively()
+        typeWatermarkText("accepted")
+        waitUntil(timeoutMillis = 15_000) { edges.launch.waterMark.text == "accepted" }
     }
 
     /**

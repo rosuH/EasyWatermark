@@ -28,7 +28,7 @@ import javax.imageio.ImageIO
 import javax.imageio.stream.MemoryCacheImageInputStream
 
 /**
- * The **Desktop platform image-decode boundary** (ADR-0004): encoded bytes or a file in, an upright
+ * The **Desktop platform image-decode boundary**: encoded bytes or a file in, an upright
  * sRGB [ImageBitmap] out. commonMain only ever sees decoded bitmaps.
  *
  * Skia reads the file straight into the bitmap the caller gets, honouring an embedded colour profile.
@@ -188,11 +188,14 @@ object DesktopImageDecoder {
 
     // ---- EXIF orientation (tiny local JPEG APP1/TIFF reader — no dependency) ---------------------
 
-    /** [parseExifOrientation] of a file, from its beginning alone: APP1 comes first and is 64 KiB at most. */
+    /**
+     * [parseExifOrientation] of a file, from its beginning alone: APP1 is 64 KiB at most and has only a
+     * few segments before it, such as JFIF or a colour profile.
+     */
     internal fun exifOrientation(file: File): Int =
         parseExifOrientation(file.inputStream().use { it.readNBytes(EXIF_SEARCH_BYTES) })
 
-    private const val EXIF_SEARCH_BYTES = 128 * 1024
+    private const val EXIF_SEARCH_BYTES = 256 * 1024
 
     /**
  * Parse the JPEG EXIF Orientation tag (0x0112) from raw [bytes]. Returns 1..8 (1 = normal) or **1** for

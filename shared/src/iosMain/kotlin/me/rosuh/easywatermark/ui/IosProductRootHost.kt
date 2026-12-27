@@ -1,9 +1,14 @@
 package me.rosuh.easywatermark.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
@@ -88,7 +94,9 @@ import me.rosuh.easywatermark.session.IosSourceStager
 import me.rosuh.easywatermark.session.defaultIosAppServices
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_generic
+import me.rosuh.easywatermark.shared.generated.resources.dialog_save_error_persistence
 import me.rosuh.easywatermark.shared.generated.resources.dialog_save_exporting
+import me.rosuh.easywatermark.shared.generated.resources.editor_stage_preview
 import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_allow_all_photos
 import me.rosuh.easywatermark.shared.generated.resources.tips_ios_library_read_upsell_continue
@@ -103,7 +111,11 @@ import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
+import me.rosuh.easywatermark.ui.export.hasExportableMark
 import me.rosuh.easywatermark.ui.kit.overlays.EwmDialog
+import me.rosuh.easywatermark.ui.kit.overlays.EwmToastHost
+import me.rosuh.easywatermark.ui.kit.overlays.EwmToastKind
+import me.rosuh.easywatermark.ui.kit.overlays.EwmToastState
 import me.rosuh.easywatermark.ui.editorLayoutClass
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.theme.AppTheme
@@ -118,6 +130,7 @@ import platform.Foundation.NSLock
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSProcessInfo
 import platform.darwin.NSObjectProtocol
+import platform.UIKit.UIAccessibilityReduceMotionStatusDidChangeNotification
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationOpenSettingsURLString
@@ -300,12 +313,14 @@ class IosProductRootHost(
     private var sourceBytes by mutableStateOf<ByteArray?>(null)
     /** Live photo layer (Source or Library). Never assigned without a matching [overlayCell]. */
     private var previewBitmap by mutableStateOf<ImageBitmap?>(null)
-    /** Overlay cell tiled at display time (ADR-0033). */
+    /** Overlay cell tiled at display time. */
     private var overlayCell by mutableStateOf<OverlayCell?>(null)
     /** Source path that the current LiveLayers were published for. */
     private var previewSourcePath by mutableStateOf<String?>(null)
     private var outputPath by mutableStateOf<String?>(null)
+    /** A log nobody reads; what the user should see goes to [toasts]. */
     private var statusLine by mutableStateOf("")
+    private val toasts = EwmToastState()
     private var isBusy by mutableStateOf(false)
     private var stickers by mutableStateOf(IosIconPersistence.loadStickers())
     private val stickerCatalogMutex = Mutex()
@@ -329,7 +344,7 @@ class IosProductRootHost(
     }
     /** Current visible bitmap is not a second cache; identity marks whether it is watermarked. */
     private var watermarkedPreviewSourcePath by mutableStateOf<String?>(null)
-    /** Unwatermarked Library derivative underlay (ADR-0029 Q1=B). Not a cache identity. */
+    /** Unwatermarked Library derivative underlay. Not a cache identity. */
     private var libraryDerivativeBitmap by mutableStateOf<ImageBitmap?>(null)
     private var libraryDerivativePath by mutableStateOf<String?>(null)
     private var previewGen: Int = 0
@@ -414,9 +429,10 @@ class IosProductRootHost(
     private var sheetExportFinished by mutableStateOf(false)
     private var sheetExportCancelRequested by mutableStateOf(false)
     private var sheetPhotosResult by mutableStateOf<PhotosPersistBatchResult?>(null)
-    /** The photos the last export ran on: its result shows for that batch only. */
-    private var exportRanOn by mutableStateOf<List<MediaRef>?>(null)
-    /** What the last export has put into Photos so far; a retry must not save it again. */
+    /**
+     * Every output the exports have put into Photos. Kept across a retry, an edit, a cancel and a new
+     * export: a photo that keeps its output is not saved again, one rendered again has a new path.
+     */
     private var exportPersistedPaths: Set<String> = emptySet()
     /** Open-source licenses overlay (Android showOpenSource parity). */
     private var showOpenSource by mutableStateOf(false)
@@ -492,13 +508,29 @@ class IosProductRootHost(
             "templates" -> storeCaptureOpenTemplates += 1
             "export" -> {
                 if (progressiveImport.importInProgress) return
-                services.session.resetJobStatus()
-                sheetExportFinished = false
-                sheetExportCancelRequested = false
-                sheetPhotosResult = null
+                resetExportResult()
                 showSaveSheet = true
             }
         }
+    }
+
+    /** Back to the before-export moment: on opening the export, and when its settings make a result stale. */
+    private fun resetExportResult() {
+        services.session.resetJobStatus()
+        sheetExportFinished = false
+        sheetExportCancelRequested = false
+        sheetPhotosResult = null
+    }
+
+    /** Runs one [save] the user asked for; when the store refuses it, null and a toast that says [failed]. */
+    private suspend fun <T : Any> saveOrToast(failed: String, save: suspend () -> T?): T? = try {
+        save()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (t: Throwable) {
+        statusLine = "Failed: ${t.message}"
+        toasts.show(failed, EwmToastKind.Failure)
+        null
     }
 
     fun isInEditor(): Boolean {
@@ -804,8 +836,8 @@ class IosProductRootHost(
      * Swift should call from `UIApplication.didReceiveMemoryWarningNotification`.
      *
      * The photo on screen and its overlay stay, as on Android: dropping them saves nothing, they
-     * would have to be decoded and painted again at once, and nothing else asks for that paint
-     * (ADR-0033). For the same reason a paint already running for that photo goes on.
+     * would have to be decoded and painted again at once, and nothing else asks for that paint.
+     * For the same reason a paint already running for that photo goes on.
      *
      * Distinct from [dispose] (full teardown + temp delete + export cancel).
      */
@@ -994,7 +1026,7 @@ class IosProductRootHost(
         StartupTrace.markOnce("host_create_start")
         return ComposeUIViewController {
         StartupTrace.markOnce("host_set_content")
-        // ADR-0028: process-wide Coil ImageLoader (path ProductThumb Fetcher).
+        // Process-wide Coil ImageLoader (path ProductThumb Fetcher).
         me.rosuh.easywatermark.ui.image.installProductImageLoaderFactory()
         // ADR-0042-D4: the window appearance follows the screen on top (IosSystemChrome.kt).
         AppTheme(
@@ -1002,8 +1034,20 @@ class IosProductRootHost(
             systemIsDark = rememberIosSystemIsDark(),
             chromeHost = rememberIosWindowChromeHost(),
         ) {
-            // I3: UIAccessibility reduce motion → MotionPolicy.Reduced when enabled.
-            ProvideMotionPolicy(platformMotionPolicy()) {
+            // I3: UIAccessibility reduce motion → MotionPolicy.Reduced when enabled; read again when
+            // the setting changes, and on return in case it changed while the app was suspended.
+            var motionPolicy by remember { mutableStateOf(platformMotionPolicy()) }
+            DisposableEffect(Unit) {
+                val center = NSNotificationCenter.defaultCenter
+                val tokens = listOf(
+                    UIAccessibilityReduceMotionStatusDidChangeNotification,
+                    UIApplicationDidBecomeActiveNotification,
+                ).map { name ->
+                    center.addObserverForName(name, null, null) { _ -> motionPolicy = platformMotionPolicy() }
+                }
+                onDispose { tokens.forEach { center.removeObserver(it) } }
+            }
+            ProvideMotionPolicy(motionPolicy) {
             // ADR-0044-D10: the window's haptics (guide 05 table) straight from UIKit.
             me.rosuh.easywatermark.ui.haptics.ProvideEwmHaptics(remember { me.rosuh.easywatermark.ui.haptics.IosEwmHaptics() }) {
             val waterMark by services.waterMarkRepo.waterMark.collectAsState(WaterMark.default)
@@ -1037,24 +1081,19 @@ class IosProductRootHost(
             // Export: the phone Sheet, the iPad inspector's export page.
             val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
             val exportingLabel = stringResource(Res.string.dialog_save_exporting)
-            val runIosExportBatch: (Boolean) -> Unit = start@{ retryFailedOnly ->
+            val saveFailed = stringResource(Res.string.dialog_save_error_persistence)
+            val runIosExportBatch: (Boolean) -> Unit = start@{ _ ->
                 // As when opening the export: Pending photos are not in the Session yet, so an
                 // export now would run on the Ready ones alone. Checked when Export or Retry starts.
                 if (progressiveImport.importInProgress) return@start
-                val exportItems = sessionImages
-                // The fixture's empty batch (one "preview" row) records none.
-                exportRanOn = exportItems.map { it.uri }.ifEmpty { null }
+                // The live batch, not the last composition's: the job writes its results to these objects.
+                val exportItems = services.session.launchScreenUiStateFlow.value.selectedImageList
+                // Retry and Export run the same: the Session keeps the outputs that are still right.
                 scope.launch {
-                    val alreadyPersistedPaths = if (retryFailedOnly) {
-                        sheetPhotosResult?.persistedPaths.orEmpty() + exportPersistedPaths
-                    } else {
-                        emptySet()
-                    }
                     isSaving = true
                     sheetExportFinished = false
                     sheetExportCancelRequested = false
                     sheetPhotosResult = null
-                    exportPersistedPaths = alreadyPersistedPaths
                     statusLine = exportingLabel
                     try {
                         val images = exportItems.ifEmpty {
@@ -1068,7 +1107,7 @@ class IosProductRootHost(
                             photosSave = photosSaveEdge,
                             renderTicks = services.session.exportJobState,
                             shouldStop = { sheetExportCancelRequested },
-                            alreadyPersistedPaths = alreadyPersistedPaths,
+                            alreadyPersistedPaths = exportPersistedPaths,
                             onPersisted = { exportPersistedPaths = it },
                         ) {
                             // Started on this thread, where Cancel is tapped too: the Session has
@@ -1117,6 +1156,7 @@ class IosProductRootHost(
             ) {
                 // Collected here only: export ticks recompose the export, not the editor.
                 val exportJob by services.session.exportJobState.collectAsState()
+                val exportRun by services.session.exportRun.collectAsState()
                 val finished = sheetExportFinished || (exportJob.isFinished && !isSaving)
                 val exporting = isSaving || exportJob.isSaving
                 val images = sessionImages.ifEmpty {
@@ -1164,13 +1204,16 @@ class IosProductRootHost(
                     format = outputFormat,
                     quality = outputQuality,
                     destination = me.rosuh.easywatermark.ui.export.EditorExportDestination.Photos,
+                    // New settings make a finished result stale: back to Export (as on Android and Desktop).
                     onFormatChange = { fmt ->
+                        resetExportResult()
                         scope.launch {
                             services.userConfigRepo.updateFormat(fmt)
                             outputFormat = fmt
                         }
                     },
                     onQualityChange = { q ->
+                        resetExportResult()
                         scope.launch {
                             services.userConfigRepo.updateCompressLevel(q)
                             outputQuality = q
@@ -1186,7 +1229,13 @@ class IosProductRootHost(
                         recovery.canShare && sharePath != null && !sheetExportCancelRequested,
                     ) { sharePath?.let(onShare) },
                     startEnabled = !isBusy && !progressiveImport.importInProgress,
-                    ranOn = exportRanOn,
+                    // The Session drops its job when the batch changes, but the Photos result is kept
+                    // here: without that job it no longer applies. The fixture's "preview" row has none.
+                    resultApplies = sessionImages.isEmpty() || (
+                        exportJob.isFinished &&
+                            me.rosuh.easywatermark.ui.export.editorExportResultApplies(exportRun, waterMark, sessionImages)
+                        ),
+                    hasMark = waterMark.hasExportableMark(),
                 )
             }
 
@@ -1418,7 +1467,7 @@ class IosProductRootHost(
                                                 ref = dragItem.uri,
                                                 maxEdgePx = me.rosuh.easywatermark.ui.image.ProductThumb.UI_THUMB_MAX_EDGE,
                                             ),
-                                            contentDescription = "Watermark preview",
+                                            contentDescription = stringResource(Res.string.editor_stage_preview),
                                             contentScale = ContentScale.Fit,
                                             modifier = thumbMod,
                                             // Main preview, not a thumbnail surface: stays a hard cut.
@@ -1450,10 +1499,7 @@ class IosProductRootHost(
                             // (fresh pick no longer clears Session until first Ready publishes).
                             if (progressiveImport.importInProgress) return@EditorScreen
                             // Opens the editor's export (not an immediate Photos write).
-                            services.session.resetJobStatus()
-                            sheetExportFinished = false
-                            sheetExportCancelRequested = false
-                            sheetPhotosResult = null
+                            resetExportResult()
                             showSaveSheet = true
                         },
                         export = exportBinding,
@@ -1495,7 +1541,9 @@ class IosProductRootHost(
                                     previewGen += 1
                                     val gen = previewGen
                                     runCatching {
-                                        val committed = services.session.applyConfigIf({ !disposed }, change)
+                                        val committed = saveOrToast(saveFailed) {
+                                            services.session.applyConfigIf({ !disposed }, change)
+                                        }
                                         if (committed != null && gen == previewGen) {
                                             renderPreviewForCurrentSelection(gen = gen, forceWaterMark = committed)
                                         }
@@ -1515,9 +1563,11 @@ class IosProductRootHost(
                                 try {
                                     previewGen += 1
                                     val gen = previewGen
-                                    val committed = services.session.applyConfigIf(
-                                        { !disposed }, WatermarkConfigChange.Text(content),
-                                    )
+                                    val committed = saveOrToast(saveFailed) {
+                                        services.session.applyConfigIf(
+                                            { !disposed }, WatermarkConfigChange.Text(content),
+                                        )
+                                    }
                                     if (committed != null && gen == previewGen) {
                                         renderPreviewForCurrentSelection(gen = gen, forceWaterMark = committed)
                                     }
@@ -1528,31 +1578,13 @@ class IosProductRootHost(
                             }
                         },
                         onAddTemplate = { text ->
-                            scope.launch {
-                                try {
-                                    templateEditor.add(text)
-                                } catch (t: Throwable) {
-                                    statusLine = "Could not save template: ${t.message}"
-                                }
-                            }
+                            scope.launch { saveOrToast(saveFailed) { templateEditor.add(text) } }
                         },
                         onUpdateTemplate = { template ->
-                            scope.launch {
-                                try {
-                                    templateEditor.update(template)
-                                } catch (t: Throwable) {
-                                    statusLine = "Could not update template: ${t.message}"
-                                }
-                            }
+                            scope.launch { saveOrToast(saveFailed) { templateEditor.update(template) } }
                         },
                         onDeleteTemplate = { template ->
-                            scope.launch {
-                                try {
-                                    templateEditor.delete(template)
-                                } catch (t: Throwable) {
-                                    statusLine = "Could not delete template: ${t.message}"
-                                }
-                            }
+                            scope.launch { saveOrToast(saveFailed) { templateEditor.delete(template) } }
                         },
                         layoutClass = layoutClass,
                     )
@@ -1622,6 +1654,20 @@ class IosProductRootHost(
                 onBack = { showOpenSource = false },
                 onOpenLink = onOpenUrl,
             )
+
+            // Toast page: one host per window, `space-16` above the safe area, in the colours of the
+            // screen on top (as the Android root places it).
+            EwmTopScreenColors {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(bottom = EwmTheme.space.space16),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    EwmToastHost(toasts)
+                }
+            }
             } // ProvideEwmHaptics
             } // ProvideMotionPolicy
         } // AppTheme
@@ -1691,11 +1737,11 @@ class IosProductRootHost(
     }
 
     /**
-     * ADR-0028: Coil ProductThumb. JPEG/PNG = Skia; HEIC = IosHeifImageDecoder.
+     * Coil ProductThumb. JPEG/PNG = Skia; HEIC = IosHeifImageDecoder.
      * Shared max-edge with theme seed for memory-cache hits.
      */
     @Composable
-    private fun FilmstripThumbnail(image: ImageInfoUi, contentDescription: String, modifier: Modifier) {
+    private fun FilmstripThumbnail(image: ImageInfoUi, contentDescription: String?, modifier: Modifier) {
         val path = image.uri.value
         if (path.isNotBlank() && path != "preview" && !markedFirstFilmstripPixels) {
             SideEffect { markFirstFilmstripPixels() }
@@ -2304,7 +2350,7 @@ class IosProductRootHost(
     }
 
     /**
-     * Editor main preview (ADR-0033): decode Source, compose overlay cell, publish atomically.
+     * Editor main preview: decode Source, compose overlay cell, publish atomically.
      * Never paints [IosPreviewRaster.renderWatermarked]. Draft updates overlay offset only.
      * [gen] drops stale ImageIO results on rapid filmstrip taps.
      */
@@ -2752,7 +2798,7 @@ class IosProductRootHost(
     }
 
     /**
-     * ADR-0029 + ADR-0033: Library is the photo layer only. Never paints without a
+     * Library is the photo layer only. Never paints without a
      * matching overlay cell for the Library bitmap width. Does not bump [previewGen].
      * Does not write SourcePlaceholder or Watermarked caches.
      * Does not call [IosPreviewRaster.renderWatermarked].

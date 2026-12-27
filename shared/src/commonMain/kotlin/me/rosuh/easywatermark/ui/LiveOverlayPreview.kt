@@ -27,6 +27,9 @@ import me.rosuh.easywatermark.render.TextRasterEnv
 import me.rosuh.easywatermark.render.drawWatermarkTiles
 import me.rosuh.easywatermark.render.repeatOrigin
 import me.rosuh.easywatermark.render.stitchesRepeatTile
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.editor_stage_preview
+import org.jetbrains.compose.resources.stringResource
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.math.min
 import kotlin.native.HiddenFromObjC
@@ -34,7 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * One watermark cell plus REPEAT/CLAMP placement for the editor overlay (ADR-0033).
+ * One watermark cell plus REPEAT/CLAMP placement for the editor overlay.
  * [builtForWidth] is the preview-resolution photo width the cell was rastered for.
  * [logicalWidth] / [logicalHeight] track the un-capped cell pitch when [cell] omits gap margins
  * or is downscaled; [drawWidth] / [drawHeight] track the centered content box represented by [cell].
@@ -369,7 +372,7 @@ fun LiveOverlayPreview(
     overlay: OverlayCell?,
     waitThumb: (@Composable (Modifier) -> Unit)?,
     modifier: Modifier = Modifier,
-    contentDescription: String? = "Watermark preview",
+    contentDescription: String? = stringResource(Res.string.editor_stage_preview),
     onOffsetCommit: ((Float, Float) -> Unit)? = null,
     renderGestureCell: (suspend (WaterMark) -> ImageBitmap)? = null,
     renderGestureCellRaster: (suspend (WaterMark) -> RasteredWatermarkCell)? = null,

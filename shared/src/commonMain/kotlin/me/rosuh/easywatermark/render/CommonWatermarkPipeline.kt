@@ -20,7 +20,7 @@ import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.native.HiddenFromObjC
 
 /**
- * Pure commonMain paint path for preview and export (ADR-0018).
+ * Pure commonMain paint path for preview and export.
  *
  * Platforms supply decoded background (and optional icon), [TextRasterEnv], and [WaterMark].
  * Optionally supply a platform-prepared [FontFamily] for Text mode; omitted/`null` preserves the

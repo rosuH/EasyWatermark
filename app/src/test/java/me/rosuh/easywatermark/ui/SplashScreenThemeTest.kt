@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
  * Android launch is Theme.MyApp (2.x). No core-splashscreen inflate.
  * Starting window / API 31+ OS splash fill is the dark `stage` token `#151515` under either
  * system mode — the colour the first Compose frame (Launch, always dark; ADR-0042-D3 as amended)
- * paints (ADR-0042-D2, ADR-0032-A1). The shared NativeLaunchFillTest pins the resource values to
+ * paints (ADR-0042-D2). The shared NativeLaunchFillTest pins the resource values to
  * docs/design/tokens.json.
  */
 @RunWith(RobolectricTestRunner::class)

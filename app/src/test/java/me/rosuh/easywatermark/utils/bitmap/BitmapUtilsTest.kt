@@ -210,7 +210,7 @@ class BitmapUtilsTest {
     }
 
     @Test
-    fun probeEncodedSize_readsPngBoundsWithoutFullDecode() {
+    fun probeUprightSize_readsPngBoundsWithoutFullDecode() {
         val app: Application = RuntimeEnvironment.getApplication()
         val source = File(app.cacheDir, "probe-bounds.png").apply {
             outputStream().use { output ->
@@ -220,10 +220,28 @@ class BitmapUtilsTest {
             }
         }
 
-        val (width, height) = probeEncodedSize(app.contentResolver, Uri.fromFile(source))
+        val (width, height) = probeUprightSize(app.contentResolver, Uri.fromFile(source))
 
         assertEquals(9, width)
         assertEquals(7, height)
+    }
+
+    /** The export list shows this size before the export and the decoded one after it: they must agree. */
+    @Test
+    fun probeUprightSize_matchesTheDecodeForExifOrientations1Through8() = runBlocking {
+        val app: Application = RuntimeEnvironment.getApplication()
+        for (orientation in 1..8) {
+            val source = File(app.cacheDir, "probe-orientation-$orientation.jpg").apply {
+                writeBytes(jpegWithOrientation(orientation))
+            }
+
+            val probed = probeUprightSize(app.contentResolver, Uri.fromFile(source))
+
+            val upright = if (orientation in 5..8) BaseHeight to BaseWidth else BaseWidth to BaseHeight
+            assertEquals("orientation $orientation", upright, probed)
+            val decoded = decodeBitmapFromUri(app.contentResolver, Uri.fromFile(source)).data!!.bitmap
+            assertEquals("orientation $orientation decode", decoded.width to decoded.height, probed)
+        }
     }
 
     @Test
@@ -266,7 +284,7 @@ class BitmapUtilsTest {
         assertEquals(64, calculateInSampleSize(1080, 200_000, 1080, 100_000))
     }
 
-    /** The warm-up asks before it knows the EXIF orientation: 512 x 128 is stored, 128 x 512 is decoded. */
+    /** The warm-up asks with the probed size: 512 x 128 is stored, orientation 6 is decoded as 128 x 512. */
     @Test
     fun maxSampledFrameBytes_isNeverLessThanTheDecodedFrame() {
         val app: Application = RuntimeEnvironment.getApplication()
@@ -275,7 +293,7 @@ class BitmapUtilsTest {
                 writeBytes(jpegWithOrientation(orientation, width = 512, height = 128))
             }
             val decoded = decodePreviewSourceBypassingCache(app.contentResolver, Uri.fromFile(source), 20, 80).data!!.bitmap
-            val (width, height) = probeEncodedSize(app.contentResolver, Uri.fromFile(source))
+            val (width, height) = probeUprightSize(app.contentResolver, Uri.fromFile(source))
             val estimate = maxSampledFrameBytes(width, height, 20, 80)
             assertTrue("$orientation: ${decoded.allocationByteCount} > $estimate", decoded.allocationByteCount <= estimate)
             if (orientation == 6) assertEquals(decoded.allocationByteCount.toLong(), estimate)

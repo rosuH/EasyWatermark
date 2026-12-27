@@ -63,7 +63,7 @@ class DesktopJpegEncodeTest {
         assertEquals(48, decoded.height, "JPEG must re-decode to the source height")
     }
 
-    /** Pixels and not bytes: the shared encoder compresses them in its own way (ADR-0051). */
+    /** Pixels and not bytes: the shared encoder compresses them in its own way. */
     @Test
     fun png_holds_exactly_the_encoded_pixels() {
         val src = DesktopWatermarkComposer.sampleBackground(120, 90)
@@ -94,7 +94,7 @@ class DesktopJpegEncodeTest {
         }
     }
 
-    /** ADR-0009: nothing but the picture, not even a colour profile, whatever the photo carried. */
+    /** Nothing but the picture, not even a colour profile, whatever the photo carried. */
     @Test
     fun jpeg_ofADecodedPhoto_carriesNoMetadata() {
         for (orientation in listOf(1, 6)) {

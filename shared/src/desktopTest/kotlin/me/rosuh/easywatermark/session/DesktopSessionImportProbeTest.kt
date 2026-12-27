@@ -15,6 +15,7 @@ import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.repo.GatedPreferencesStore
 import me.rosuh.easywatermark.data.repo.UserConfigRepository
 import me.rosuh.easywatermark.render.DesktopExifTestFixture
+import me.rosuh.easywatermark.render.DesktopImageDecoder
 import me.rosuh.easywatermark.render.DesktopWatermarkComposer
 
 class DesktopSessionImportProbeTest {
@@ -63,5 +64,20 @@ class DesktopSessionImportProbeTest {
         assertEquals(List(12) { 100 + it to 50 } + (1 to 1), held().map { it.width to it.height })
         held().zip(selected).forEach { (now, committed) -> assertSame(committed, now) }
         assertFalse(DesktopSessionImport.readSizes(session), "nothing new to read")
+    }
+
+    /** The export list shows this size before the export and the decoded one after it: they must agree. */
+    @Test
+    fun probeImageSize_matchesTheUprightDecode() {
+        for (orientation in 1..8) {
+            val f = File.createTempFile("ewm-import-probe-exif-", ".jpg")
+            try {
+                f.writeBytes(DesktopExifTestFixture.jpegWithOrientation(orientation))
+                val decoded = DesktopImageDecoder.decode(f)
+                assertEquals(IntSize(decoded.width, decoded.height), DesktopSessionImport.probeImageSize(f), "orientation $orientation")
+            } finally {
+                f.delete()
+            }
+        }
     }
 }

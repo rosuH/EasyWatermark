@@ -111,9 +111,10 @@ class DesktopFileMenuTest {
         val export = window.substringAfter("val runBatchExport: () -> Unit = {").substringBefore("val revealExportFolder")
         assertTrue(export.contains("fileJobs += 1") && export.contains("fileJobs -= 1"))
         listOf("onAddTemplate = {", "onUpdateTemplate = {", "onDeleteTemplate = {").forEach { start ->
-            val op = window.substringAfter(start).substringBefore("\n                        },\n")
-            assertTrue(op.contains("templateJobs += 1") && op.contains("templateJobs -= 1"), "$start counts as a template write")
+            assertTrue(window.substringAfter(start).substringBefore("\n").contains("writeTemplate("), "$start counts as a template write")
         }
+        val template = window.substringAfter("fun writeTemplate(").substringBefore("\n    }\n")
+        assertTrue(template.contains("templateJobs += 1") && template.contains("templateJobs -= 1"))
         assertFalse(Regex("""\bbusy = (true|false)""").containsMatchIn(window), "no write to a shared busy flag is left")
     }
 

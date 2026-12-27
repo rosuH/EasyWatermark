@@ -41,7 +41,7 @@ fun interface PngSink {
  * zlib stream. The bands depend on the image size only: the bytes are the same on every run.
  *
  * Images without transparent pixels are written as 8-bit RGB, others as RGBA. The only chunk besides
- * IHDR / IDAT / IEND is sRGB, so nothing from the source file can leak (ADR-0009).
+ * IHDR / IDAT / IEND is sRGB, so nothing from the source file, EXIF included, can leak.
  *
  * Extra memory is about 11 MB at most, whatever the image size: [MAX_BANDS_IN_FLIGHT] bands with
  * 0.8 MB of buffers and 0.3 MB of zlib state each. Only rows wider than [BAND_PIXELS] need more.

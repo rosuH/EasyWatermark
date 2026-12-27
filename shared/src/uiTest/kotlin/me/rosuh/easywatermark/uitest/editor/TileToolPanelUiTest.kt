@@ -3,10 +3,13 @@
 package me.rosuh.easywatermark.uitest.editor
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -50,6 +53,14 @@ class TileToolPanelUiTest {
         listOf("editorControl-TileMode", "editorControl-Horizon", "editorControl-Vertical").forEach { tagged(it).assertExists() }
         tagged(repeat).assertIsSelected()
         assertEquals("0", sliderControl(horizontal).stateText())
+    }
+
+    /** The rows say "Horizontal" and "Vertical"; read out alone they name what they set. */
+    @Test
+    fun gapSlidersAreNamedInFull() = runAdjustTileShell { _ ->
+        openTile()
+        onNode(hasContentDescription("Horizontal gap") and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).assertExists()
+        onNode(hasContentDescription("Vertical gap") and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).assertExists()
     }
 
     @Test

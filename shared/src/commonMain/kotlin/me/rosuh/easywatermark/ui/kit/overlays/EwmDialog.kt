@@ -28,8 +28,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Constraints
 import me.rosuh.easywatermark.ui.ewmTestTagsAsResourceId
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
@@ -174,8 +176,14 @@ private fun DialogPanel(
             if (icon != null) {
                 EwmIcon(icon, EwmTheme.size.iconTouch, null, Modifier.padding(bottom = space.space4), tint = colors.ink2)
             }
-            EwmText(title, style = EwmTheme.type.title, color = colors.ink)
-            if (text != null) EwmText(text, style = EwmTheme.type.body, color = colors.ink2)
+            // Balanced lines: a short question or sentence does not leave one word on its last line.
+            EwmText(
+                title,
+                Modifier.semantics { heading() },
+                style = EwmTheme.type.title.copy(lineBreak = LineBreak.Heading),
+                color = colors.ink,
+            )
+            if (text != null) EwmText(text, style = EwmTheme.type.body.copy(lineBreak = LineBreak.Heading), color = colors.ink2)
             DialogActions(Modifier.padding(top = space.space16), focus, confirmButton, dismissButton)
         }
     }

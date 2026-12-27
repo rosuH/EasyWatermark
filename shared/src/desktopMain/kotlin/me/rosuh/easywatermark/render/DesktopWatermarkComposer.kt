@@ -130,7 +130,7 @@ object DesktopWatermarkComposer {
      * Production Desktop real-image composition (C2) on one bitmap: decode, draw the watermark into
      * the decoded photo, encode, release. Paint policy (tile, alpha-once, geometry, Text/Image) is
      * owned by [CommonWatermarkPipeline]. Desktop supplies the upright decode, the system-default
-     * [FontFamily] (ADR-0025) and the encode format/quality from [DesktopRenderRequest.prefs].
+     * [FontFamily] and the encode format/quality from [DesktopRenderRequest.prefs].
      *
      * [icon] is required when [DesktopRenderRequest.config] is Image mode; ignored for Text. It stays
      * usable afterwards.

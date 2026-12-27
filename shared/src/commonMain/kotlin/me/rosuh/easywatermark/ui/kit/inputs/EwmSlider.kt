@@ -54,9 +54,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +76,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.ewm_inputs_step_less
+import me.rosuh.easywatermark.shared.generated.resources.ewm_inputs_step_more
 import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
 import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.ui.kit.foundation.EwmHairlineWidth
@@ -86,6 +91,7 @@ import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import me.rosuh.easywatermark.ui.theme.LocalMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionAllowsTravel
+import org.jetbrains.compose.resources.stringResource
 
 /** [Plain] for size, opacity, gaps and quality; [Ruler] only for the angle (a tick every 1/24 of the range, a long tick and a number every 1/8). */
 enum class EwmSliderVariant { Plain, Ruler }
@@ -113,9 +119,13 @@ enum class EwmSliderVariant { Plain, Ruler }
  * value before it. Keys, label drags, wheel notches and accessibility stay exact. Pass a setting's
  * key positions (its default, the angle's quarters), not its ends.
  *
+ * Screen readers: on a long range one swipe moves several steps ([ewmAccessibilitySteps]) and two
+ * custom actions move a single one.
+ *
  * [unit] follows the number ("°", "%"; null for none), never the label. Opacity is shown 0–100: convert the
  * stored byte before passing it. [labelWidth]: a panel whose widest label is longer than the
- * column gives every row the same width so the tracks still line up.
+ * column gives every row the same width so the tracks still line up. [contentDescription]: the
+ * accessible name when the short [label] only makes sense beside its neighbours ("Horizontal").
  */
 @Composable
 fun EwmSlider(
@@ -131,6 +141,7 @@ fun EwmSlider(
     variant: EwmSliderVariant = EwmSliderVariant.Plain,
     enabled: Boolean = true,
     labelWidth: Dp? = null,
+    contentDescription: String? = null,
     interactionSource: MutableInteractionSource? = null,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
@@ -184,6 +195,7 @@ fun EwmSlider(
         finished?.invoke()
     }
     val valueText = ewmFormatValue(shown, step) + unit.orEmpty()
+    val name = contentDescription ?: label
 
     Row(
         modifier.heightIn(min = controlHeight),
@@ -200,7 +212,7 @@ fun EwmSlider(
             onStepsDone = { finished?.invoke() },
         )
         SliderControl(
-            label = label,
+            name = name,
             value = shown,
             valueText = valueText,
             range = valueRange,
@@ -230,7 +242,7 @@ fun EwmSlider(
                         emit(v)
                         finished?.invoke()
                     },
-                    contentDescription = label,
+                    contentDescription = name,
                     valueRange = valueRange,
                     step = step,
                     unit = unit?.ifEmpty { null },
@@ -247,14 +259,15 @@ fun EwmSlider(
                 },
                 EwmTheme.motion.durQuick,
             ).value
+            // "315°" reads left to right inside a mirrored row.
+            val valueStyle = EwmTheme.type.value.merge(TextStyle(textDirection = TextDirection.Ltr))
             Box(
-                Modifier.width(g.valueColumn).height(row).clearAndSetSemantics {},
+                Modifier.width(rememberTouchValueColumn(valueStyle)).height(row).clearAndSetSemantics {},
                 contentAlignment = Alignment.CenterEnd,
             ) {
-                // "315°" reads left to right inside a mirrored row.
                 EwmText(
                     valueText,
-                    style = EwmTheme.type.value.merge(TextStyle(textDirection = TextDirection.Ltr)),
+                    style = valueStyle,
                     color = ink,
                     textAlign = TextAlign.End,
                     maxLines = 1,
@@ -262,6 +275,22 @@ fun EwmSlider(
                 )
             }
         }
+    }
+}
+
+/**
+ * The Touch value column: the spec's 48, or four digits of [style] ("100%", "315°") and `space-4` of
+ * air before them once a large font scale makes those wider. Always the same four digits, not the row's own value, so the tracks of
+ * a panel stay aligned and still while a value changes.
+ */
+@Composable
+private fun rememberTouchValueColumn(style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val air = EwmTheme.space.space4
+    return remember(style, density, measurer, air) {
+        val digits = measurer.measure("0000", style, softWrap = false, maxLines = 1).size.width
+        maxOf(SliderGeometry.Touch.valueColumn, with(density) { digits.toDp() } + air)
     }
 }
 
@@ -422,7 +451,7 @@ private fun SliderLabel(
 
 @Composable
 private fun SliderControl(
-    label: String,
+    name: String,
     value: Float,
     valueText: String,
     range: ClosedFloatingPointRange<Float>,
@@ -511,6 +540,8 @@ private fun SliderControl(
     val ringColor = colors.surface
     val haloColor = colors.hover
     val showHalo = hovered && enabled && pointer
+    val stepMore = stringResource(Res.string.ewm_inputs_step_more)
+    val stepLess = stringResource(Res.string.ewm_inputs_step_less)
 
     Box(
         modifier
@@ -518,13 +549,19 @@ private fun SliderControl(
             .widthIn(min = LocalEwmDensity.current.target)
             .onSizeChanged { widthPx = it.width.toFloat() }
             .semantics {
-                contentDescription = label
+                contentDescription = name
                 stateDescription = valueText
-                val steps = if (step != null && step > 0f) ((span / step).roundToInt() - 1).coerceAtLeast(0) else 0
-                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(range.start, range.endInclusive), range, steps)
+                progressBarRangeInfo =
+                    ProgressBarRangeInfo(value.coerceIn(range.start, range.endInclusive), range, ewmAccessibilitySteps(range, step))
                 if (enabled) {
                     setProgress { target ->
                         onDragValue(ewmSnapValue(target, range, step)); onFinished(); true
+                    }
+                    if (ewmAccessibilitySwipeIsCoarse(range, step)) {
+                        customActions = listOf(
+                            CustomAccessibilityAction(stepMore) { onStep(1); true },
+                            CustomAccessibilityAction(stepLess) { onStep(-1); true },
+                        )
                     }
                 } else {
                     disabled()
@@ -693,12 +730,17 @@ private fun SliderControl(
                         val len = if (i % 3 == 0) g.tickMajor.toPx() else g.tick.toPx()
                         drawRect(tickColor, Offset(x, tickTop), Size(hair, len))
                     }
-                    // Nine numbers when each fits with space-8 beside it, else every other (0, 90, 180, 270, 360).
+                    // Nine numbers when each fits with space-8 beside it, else every other (0, 90, 180, 270,
+                    // 360); at a large font scale those would run together too: the ends and the middle.
                     val widest = marks.maxOfOrNull { it.size.width } ?: 0
-                    val everyOther = w / 8f < widest + markGap.toPx()
+                    val every = when {
+                        w / 8f >= widest + markGap.toPx() -> 1
+                        w / 4f >= widest + markGap.toPx() / 2f -> 2
+                        else -> 4
+                    }
                     val markTop = tickTop + g.tickMajor.toPx()
                     marks.forEachIndexed { i, layout ->
-                        if (everyOther && i % 2 == 1) return@forEachIndexed
+                        if (i % every != 0) return@forEachIndexed
                         val f = i / 8f
                         val x = if (rtl) w * (1f - f) else w * f
                         drawText(layout, topLeft = Offset(x - layout.size.width / 2f, markTop))

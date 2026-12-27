@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.LayoutDirection
  * TEST-SCOPE bootstrap for [TextRasterEnv] on the desktop(JVM/Skiko) target.
  *
  * The platform font resolver is the one irreducibly platform-specific piece of the commonMain text
- * Raster (ADR-0004). On desktop the Skiko backend ships a **Context-free** factory, * `createFontFamilyResolver()` from `androidx.compose.ui.text.font` (`ui-text-desktop`'s
+ * Raster. On desktop the Skiko backend ships a **Context-free** factory, * `createFontFamilyResolver()` from `androidx.compose.ui.text.font` (`ui-text-desktop`'s
  * `FontFamilyResolver.skiko.kt`). This helper wires that desktop resolver into the neutral
  * [TextRasterEnv] so `:shared:desktopTest` can actually execute the commonMain text raster
  * (`WatermarkCellComposer.composeTextCell`) on the JVM host.

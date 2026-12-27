@@ -48,7 +48,7 @@ class ExportCancellationSessionTest {
             val export = async { session.exportAndAwait(selected) }
             withTimeout(5_000) { while (port.received.isEmpty()) delay(5) }
             session.cancelExport()
-            export.await()
+            withTimeout(10_000) { export.await() }
 
             val cancelled = session.exportJobState.value
             assertEquals(1, cancelled.processedCount)
@@ -189,7 +189,7 @@ class ExportCancellationSessionTest {
             }
             session.cancelExport()
             // Do not complete [gate]: cancelled waiter throws CancellationException without resume.
-            export.await()
+            withTimeout(10_000) { export.await() }
 
             val job = session.exportJobState.value
             assertFalse(job.isSaving, "isSaving must be false after cancel")
@@ -224,8 +224,8 @@ class ExportCancellationSessionTest {
                 while (port.received.size < 2) delay(5)
             }
             session.cancelExport()
-            laterGate.complete(Unit)
-            export.await()
+            // Do not complete [laterGate]: await() on a completed gate ignores the cancel.
+            withTimeout(10_000) { export.await() }
 
             val job = session.exportJobState.value
             assertFalse(job.isSaving)
@@ -297,8 +297,8 @@ class ExportCancellationSessionTest {
                 while (port.received.size < 2) delay(5)
             }
             session.cancelExport()
+            withTimeout(10_000) { firstExport.await() }
             laterGate.complete(Unit)
-            firstExport.await()
 
             assertEquals(1, selected.count { it.jobState is JobState.Success })
             val successUri = selected.first { it.jobState is JobState.Success }.uri

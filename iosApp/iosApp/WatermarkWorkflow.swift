@@ -7,7 +7,7 @@ import UIKit
 //
 // Pipeline (all in `:shared`, decode-free commonMain + Skiko iOS backend):
 //   encoded image bytes
-//     -> FontFamily.Default (ADR-0025 system-default Text face; no bundled Noto)
+//     -> FontFamily.Default (system-default Text face; no bundled Noto)
 //     -> IosFinalRenderSpine / CommonWatermarkPipeline   (decode -> cell -> compose; Skia bakes EXIF)
 //     -> encode PNG
 //     -> Swift Data -> UIImage(data:)                    (display, done in the View)
@@ -118,7 +118,7 @@ final class WatermarkWorkflow: ObservableObject {
     /// via `IosIconPersistence`). Nil until an icon is selected this session; not reconstructed on launch.
     @Published private(set) var iconThumbnail: Data?
 
-    /// ADR-0017 Phase 4: single iOS service graph — shared [WatermarkSessionViewModel] +
+    /// Single iOS service graph — shared [WatermarkSessionViewModel] +
     /// config/user bridges over **one** DataStore each (no dual-store).
     private let services = IosAppServicesKt.defaultIosAppServices()
 
@@ -479,7 +479,7 @@ final class WatermarkWorkflow: ObservableObject {
     }
 
     /// Render `imageData` (the encoded bytes of a picked photo) into a watermarked PNG.
-    /// ADR-0017 Phase 4: goes through shared [WatermarkSessionViewModel] + [IosExportPipelinePort]
+    /// Goes through shared [WatermarkSessionViewModel] + [IosExportPipelinePort]
     /// (Skiko bridge wrap). Preview UI still shows the resulting PNG bytes.
     func render(imageData: Data) async {
         state = .rendering
@@ -544,7 +544,7 @@ final class WatermarkWorkflow: ObservableObject {
 
     // `nonisolated` so the detached task can run it off the main actor (it touches no actor state).
     //
-    // S4d-31 / ADR-0025: `IosWatermarkRenderBridge.renderWatermarkedPng` — system-default
+    // S4d-31: `IosWatermarkRenderBridge.renderWatermarkedPng` — system-default
     // FontFamily.Default → compose → encodePng. Decode/render/encode failures arrive as
     // Swift-catchable `IosRenderException` → `.failure(...)`.
     private nonisolated static func renderBlocking(imageData: Data, text: String, degree: Float, tileMode: WatermarkTileMode, alpha: Float, colorArgb: Int32, textSize: Float, hGap: Int32, vGap: Int32, typefaceKey: Int32, textStyleKey: Int32) -> Outcome {

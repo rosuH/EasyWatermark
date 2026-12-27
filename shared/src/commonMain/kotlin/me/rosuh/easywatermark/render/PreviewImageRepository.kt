@@ -174,7 +174,7 @@ open class PreviewImageRepository<T : Any>(
     /**
      * Pins [focus] and decodes the photos around it ([neighborIndices]) into the same bucket and
      * purpose, nearest first, as far as they fit. Call it once per focus and bucket, after the focus
-     * has been painted (ADR-0030); a second call only repeats what is not cached.
+     * has been painted; a second call only repeats what is not cached.
      *
      * [isStillFocus] must compare the selected path and the size bucket, not a paint counter: a
      * slider tick must not end the warm-up. It runs on [ownerScope]'s dispatcher, where hosts change
@@ -615,7 +615,7 @@ open class PreviewImageRepository<T : Any>(
         const val DEFAULT_SOURCE_PLACEHOLDER_ENTRIES_MAX: Int = 12
         const val DEFAULT_FILMSTRIP_ENTRIES_MAX: Int = 48
         const val DEFAULT_EXPORT_THUMBNAIL_ENTRIES_MAX: Int = 48
-        /** Focus ±1 chrome only (ADR-0029). */
+        /** Focus ±1 chrome only. */
         const val DEFAULT_SOURCE_FAST_PATH_ENTRIES_MAX: Int = 3
         const val DEFAULT_WATERMARKED_BYTES_MAX: Long = 48L * 1024 * 1024
         const val DEFAULT_SOURCE_PLACEHOLDER_BYTES_MAX: Long = 12L * 1024 * 1024

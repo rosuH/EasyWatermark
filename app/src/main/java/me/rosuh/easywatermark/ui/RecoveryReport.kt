@@ -13,7 +13,7 @@ import me.rosuh.easywatermark.ui.kit.overlays.EwmToastKind
 import me.rosuh.easywatermark.utils.ktx.formatDate
 
 /**
- * Recovery mode's report (ADR-0016, design system v21 Recovery). Needs only the Activity and the
+ * Recovery mode's report (design system v21 Recovery). Needs only the Activity and the
  * stored stack trace: recovery runs because the app keeps crashing, so it must not start the
  * product ViewModel, repositories or the Koin graph, which may be what fails.
  */

@@ -79,7 +79,7 @@ data class FontImportResult(
     val duplicates: Int,
     val failed: List<FontImportFailure>,
     val truncated: Boolean = false,
-    val truncateReason: String? = null,
+    val truncateReason: FontImportStopReason? = null,
     val cancelled: Boolean = false,
 ) {
     val hasWork: Boolean get() = added > 0 || duplicates > 0 || failed.isNotEmpty() || truncated
@@ -87,8 +87,31 @@ data class FontImportResult(
 
 data class FontImportFailure(
     val fileName: String,
-    val reason: String,
+    val reason: FontImportFailureReason,
 )
+
+/** Why one file was not imported. The panel words it: exception text never reaches the user. */
+enum class FontImportFailureReason {
+    UnsupportedType,
+    Empty,
+    TooLarge,
+
+    /** It would pass [FontImportLimits.maxTotalBytes]. */
+    TotalLimit,
+
+    /** [FontImportLimits.maxStored] fonts are imported already. */
+    StoreFull,
+
+    /** Any other failure to read, or to copy, the file. */
+    Unreadable,
+}
+
+/** Why an import ended before it had seen every file. */
+enum class FontImportStopReason {
+    TooManyFiles,
+    TooManyEntries,
+    TotalLimit,
+}
 
 sealed class FontImportProgress {
     data object Idle : FontImportProgress()

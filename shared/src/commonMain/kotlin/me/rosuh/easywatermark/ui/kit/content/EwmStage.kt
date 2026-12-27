@@ -161,7 +161,7 @@ fun EwmStageFoot(
 }
 
 /**
- * 重置视图 · 完成 (ADR-0040): two fixed slots, one density target each, `space-8` apart, so neither
+ * 重置视图 · 完成: two fixed slots, one density target each, `space-8` apart, so neither
  * moves when the other comes or goes. [reset] and [done] are filled `EwmIconButton`s
  * (`reset-view` "重置视图", `check` "完成"). A slot that is off ([showReset] only after zooming,
  * [showDone] only while a watermark is selected) keeps its place but is neither drawn, hit nor focused.

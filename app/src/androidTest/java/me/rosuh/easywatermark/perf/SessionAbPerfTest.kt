@@ -37,7 +37,7 @@ import me.rosuh.easywatermark.data.repo.UserConfigRepository
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository
 import me.rosuh.easywatermark.session.AndroidExportPipelinePort
 import me.rosuh.easywatermark.session.WatermarkSessionViewModel
-import me.rosuh.easywatermark.utils.bitmap.probeEncodedSize
+import me.rosuh.easywatermark.utils.bitmap.probeUprightSize
 import org.junit.After
 import org.junit.Before
 import org.junit.FixMethodOrder
@@ -261,7 +261,7 @@ class SessionAbPerfTest {
     }
 
     private fun photos(uris: List<Uri>): List<ImageInfo> = uris.map { uri ->
-        val (width, height) = probeEncodedSize(resolver, uri)
+        val (width, height) = probeUprightSize(resolver, uri)
         check(width > 1 && height > 1) { "no size for $uri" }
         ImageInfo(uri = MediaRef(uri.toString()), width = width, height = height)
     }

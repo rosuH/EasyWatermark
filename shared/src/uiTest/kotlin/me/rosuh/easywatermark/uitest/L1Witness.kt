@@ -13,7 +13,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image as SkiaImage
 
 /**
- * Evidence-only L1 frame dump for a person to look at (ADR-0010). No byte or hash assertions; the
+ * Evidence-only L1 frame dump for a person to look at. No byte or hash assertions; the
  * Roborazzi goldens in `desktopTest` are the screenshot checks.
  *
  * File write uses okio so the same helper compiles on desktop and iOS. Desktop

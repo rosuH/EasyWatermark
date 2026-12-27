@@ -6,7 +6,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * ADR-0032 P1: structural map↔code guard. No UI, no YAML library.
+ * Structural map↔code guard. No UI, no YAML library.
  *
  * Repo-root resolution follows [me.rosuh.easywatermark.ui.ProductShellHostOverlayTest]
  * (cwd / cwd.parent / explicit relative), then walks up for `settings.gradle.kts`.
@@ -18,7 +18,7 @@ import kotlin.test.fail
  * - The token must appear as a literal in repo source under `app/`, `shared/`,
  *   `iosApp/`, `macrobenchmark/`, **or** `desktopApp/`. The last root is included
  *   because P0 already binds `DesktopWatermarkFlow`, which lives only in
- *   `desktopApp/` (not in the four dirs named in the ADR prose).
+ *   `desktopApp/`.
  * - `trigger.kind: tag` values must appear as literals in `shared/src` Kotlin.
  *   `kind: system` and `kind: prop` are exempt (no product testTag).
  */

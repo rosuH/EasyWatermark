@@ -67,7 +67,7 @@ import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
 import okio.FileSystem
 
 /**
- * Sticker panel v3 design-review frames. Evidence only (ADR-0010 / ADR-0032): each case stages one
+ * Sticker panel v3 design-review frames. Evidence only: each case stages one
  * state, asserts the key node is there and dumps `shared/build/l1-witness/<name>.png`. No pixel or
  * hash assertion — a human looks at these.
  *

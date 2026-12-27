@@ -164,4 +164,34 @@ class EwmInputsLogicTest {
         assertEquals(90f, none.moveTo(90.2f, r, 1f, 0f, 0f))
         assertEquals(false, none.entered)
     }
+
+    /**
+     * The value a screen-reader swipe up lands on: VoiceOver adds the range over `steps`, TalkBack
+     * the range over `steps + 1`; the slider then snaps the result.
+     */
+    private fun swipes(from: Float, range: ClosedFloatingPointRange<Float>, step: Float): List<Float> {
+        val steps = ewmAccessibilitySteps(range, step)
+        val span = range.endInclusive - range.start
+        return listOf(steps, steps + 1).map { ewmSnapValue(from + span / it, range, step) }
+    }
+
+    @Test
+    fun accessibilitySteps_longRangesMoveTheSameWholeAmountOnBothPlatforms() {
+        assertEquals(35, ewmAccessibilitySteps(0f..360f, 1f))
+        assertEquals(listOf(100f, 100f), swipes(90f, 0f..360f, 1f), "angle: 10°")
+        assertEquals(19, ewmAccessibilitySteps(0f..100f, 1f))
+        assertEquals(listOf(55f, 55f), swipes(50f, 0f..100f, 1f), "opacity: 5 %")
+        assertEquals(19, ewmAccessibilitySteps(1f..100f, 1f))
+        assertEquals(listOf(19f, 19f), swipes(14f, 1f..100f, 1f), "size: 5")
+        assertEquals(49, ewmAccessibilitySteps(0f..500f, 1f))
+        assertEquals(listOf(10f, 10f), swipes(0f, 0f..500f, 1f), "gap: 10")
+        assertEquals(true, ewmAccessibilitySwipeIsCoarse(1f..100f, 1f))
+    }
+
+    @Test
+    fun accessibilitySteps_aShortRangeKeepsOneValueASwipe() {
+        assertEquals(3, ewmAccessibilitySteps(20f..100f, 20f))
+        assertEquals(listOf(60f, 60f), swipes(40f, 20f..100f, 20f), "quality: one step")
+        assertEquals(false, ewmAccessibilitySwipeIsCoarse(20f..100f, 20f))
+    }
 }

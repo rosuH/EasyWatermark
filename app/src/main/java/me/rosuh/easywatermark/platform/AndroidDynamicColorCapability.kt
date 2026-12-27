@@ -4,7 +4,7 @@ import com.google.android.material.color.DynamicColors
 import me.rosuh.cmonet.CMonet
 
 /**
- * Android [DynamicColorCapability] — wallpaper accent via `:cmonet` (ADR-0027).
+ * Android [DynamicColorCapability] — wallpaper accent via `:cmonet`.
  * No OEM allowlist; follow-wallpaper preference (legacy `dynamic_color_force` migration in cmonet).
  */
 class AndroidDynamicColorCapability : DynamicColorCapability {

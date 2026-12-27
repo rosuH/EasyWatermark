@@ -70,6 +70,8 @@ import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.shared.generated.resources.store_not_found
 import org.jetbrains.compose.resources.stringResource as cmpStringResource
 import androidx.core.os.BuildCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.produceState
@@ -93,6 +95,8 @@ import me.rosuh.easywatermark.ui.export.EditorExportBinding
 import me.rosuh.easywatermark.ui.export.EditorExportDestination
 import me.rosuh.easywatermark.ui.export.EditorExportPanel
 import me.rosuh.easywatermark.ui.export.editorExportItems
+import me.rosuh.easywatermark.ui.export.editorExportResultApplies
+import me.rosuh.easywatermark.ui.export.hasExportableMark
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 @BuildCompat.PrereleaseSdkCheck
@@ -107,11 +111,11 @@ class MainActivity : ComponentActivity() {
 
     private val aboutViewModel: AboutViewModel by viewModel()
 
-    // (ADR-0007): live dynamic-color reads route through the platform capability (Android
+    // Live dynamic-color reads route through the platform capability (Android
     // delegates to the :cmonet module). Replaces the prior direct isDynamicColorAvailable() calls.
     private val dynamicColorCapability: DynamicColorCapability by inject()
 
-    // ACTION_SEND share-in bridge (ADR-0016): set from intent, observed in setContent → navigate.
+    // ACTION_SEND share-in bridge: set from intent, observed in setContent → navigate.
     private var pendingShareUris by mutableStateOf<List<Uri>?>(null)
 
     private var productContentSet = false
@@ -155,7 +159,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // A stable launch resets the crash counter. Ported from the View-era onResume,
-    // which became dead once the Compose launcher took over (ADR-0016).
+    // which became dead once the Compose launcher took over.
     //
     // Delay is intentionally long: the previous 1s window wiped the crash streak as soon as
     // the launch screen appeared, so mid-session crashes (e.g. pick → editor) never reached
@@ -209,7 +213,7 @@ class MainActivity : ComponentActivity() {
         handleStoreSeedIntent(intent)
 
         // Crash-recovery self-heal: MyApp.recoveryMode is computed in MyApp.onCreate.
-        // Port of the legacy MainActivity activity_recovery branch (ADR-0016).
+        // Port of the legacy MainActivity activity_recovery branch.
         if (MyApp.recoveryMode) {
             setContent {
                 // ADR-0042-D4: bars follow the recovery screen like every other screen.
@@ -258,9 +262,13 @@ class MainActivity : ComponentActivity() {
         productContentSet = true
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
-            // I3: feed MotionPolicy from OS animator scale / reduce-motion flags.
-            val motionPolicy = remember {
-                me.rosuh.easywatermark.platform.platformMotionPolicy()
+            // I3: feed MotionPolicy from OS animator scale / reduce-motion flags; read again on every
+            // return, since the setting is changed outside the app.
+            var motionPolicy by remember {
+                mutableStateOf(me.rosuh.easywatermark.platform.platformMotionPolicy())
+            }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                motionPolicy = me.rosuh.easywatermark.platform.platformMotionPolicy()
             }
 
             CompositionLocalProvider(
@@ -272,7 +280,7 @@ class MainActivity : ComponentActivity() {
                     remember(view) { me.rosuh.easywatermark.platform.AndroidEwmHaptics(view) }
                 },
             ) {
-                // ADR-0027: wallpaper accent = system available ∧ follow-wallpaper pref (reactive).
+                // Wallpaper accent = system available ∧ follow-wallpaper pref (reactive).
                 var wallpaperDynamicOn by remember {
                     mutableStateOf(dynamicColorCapability.isAvailable())
                 }
@@ -400,12 +408,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            // The photos the last export ran on: its result shows for that batch only.
-                            var exportRanOn by remember { mutableStateOf<List<me.rosuh.easywatermark.data.model.MediaRef>?>(null) }
                             val doExport: () -> Unit = {
                                 // Export always reads live Session list (mutable jobState/result).
                                 val batch = viewModel.launchScreenUiStateFlow.value.selectedImageList
-                                exportRanOn = batch.map { it.uri }
                                 viewModel.saveImage(context.contentResolver, batch)
                             }
 
@@ -499,7 +504,10 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 // P1: export job ticks recompose the export alone, not the editor.
                                 val job by viewModel.saveExportUiState.collectAsStateWithLifecycle()
-                                val images = viewModel.launchScreenUiStateFlow.value.selectedImageList
+                                val exportRun by viewModel.exportRun.collectAsStateWithLifecycle()
+                                // Collected: beside an open export page the stage still moves the mark.
+                                val launchState by viewModel.launchScreenUiStateFlow.collectAsStateWithLifecycle()
+                                val images = launchState.selectedImageList
                                 val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJobState(job, images.size)
                                 val hasOutputs = currentOutputUris().isNotEmpty()
                                 EditorExportPanel(
@@ -521,7 +529,8 @@ class MainActivity : ComponentActivity() {
                                     share = EditorExportAction(recovery.canShare && hasOutputs, shareExports),
                                     view = EditorExportAction(job.isFinished && hasOutputs, openFirstExport),
                                     startEnabled = !pickerImporting,
-                                    ranOn = exportRanOn,
+                                    resultApplies = editorExportResultApplies(exportRun, launchState.waterMark, images),
+                                    hasMark = editorWaterMark.hasExportableMark(),
                                 )
                             }
                             val pickMultipleMedia =
@@ -704,6 +713,11 @@ class MainActivity : ComponentActivity() {
                                                 },
                                                 onAddMoreImages = { onPickImages(true) },
                                                 onShowSaveDialog = {
+                                                    // A finished result belongs to the visit that ran it:
+                                                    // the watermark may have moved since.
+                                                    if (!viewModel.saveExportUiState.value.isSaving) {
+                                                        viewModel.resetJobStatus()
+                                                    }
                                                     showSaveSheet = true
                                                 },
                                                 export = exportBinding,
@@ -735,7 +749,7 @@ class MainActivity : ComponentActivity() {
                                                 version = BuildConfig.VERSION_NAME,
                                                 rateUrl = ABOUT_URL_MARKET,
                                                 showBounds = wm?.enableBounds ?: false,
-                                                // ADR-0027-A3: the row shows only where the system offers dynamic colour.
+                                                // The row shows only where the system offers dynamic colour.
                                                 followWallpaper = followWallpaper.takeIf {
                                                     dynamicColorCapability.isSystemSupported()
                                                 },

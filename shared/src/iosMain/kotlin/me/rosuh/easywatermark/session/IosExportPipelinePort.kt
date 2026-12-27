@@ -39,7 +39,7 @@ import platform.Foundation.dataWithContentsOfFile
  * locked cell memo and icon, and every output has its own name.
  *
  * Optional internal [textFontFamilyProvider] construction seam for Text-mode only (tests).
- * Production defaults to [FontFamily.Default] (ADR-0025). Image mode never invokes the provider.
+ * Production defaults to [FontFamily.Default]. Image mode never invokes the provider.
  */
 /** J5: Session export port — not called from Swift. */
 internal class IosExportPipelinePort internal constructor(

@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.ui.editor.tools.content
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +17,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import me.rosuh.easywatermark.data.model.entity.Template
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.dialog_button_add_template
@@ -39,15 +44,17 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonVariant
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButton
+import me.rosuh.easywatermark.ui.theme.EwmDensity
+import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * One opening of the template list: the template waiting for a use or delete confirmation, and the
+ * One opening of the template list: the template waiting for a delete confirmation, and the
  * long-press menu's template and press point (the point outlives the menu so its exit can play).
  */
 @Stable
 class TemplateListState {
-    var confirmUse by mutableStateOf<Template?>(null)
     var confirmDelete by mutableStateOf<Template?>(null)
     var menuFor by mutableStateOf<Template?>(null)
     var menuAt by mutableStateOf(Offset.Zero)
@@ -56,8 +63,8 @@ class TemplateListState {
 /**
  * The template list as the expanded dock (EditorPhoneLists, ADR-0043-D10): title 「模板列表」, a +
  * that types a new template pre-filled with the watermark text, TemplateRows (two lines, then
- * "…") with edit and delete always shown. A row replaces the watermark text after the lead's
- * confirmation and the list stays open; edit and + enter the typing state as EditTemplate /
+ * "…") with edit and delete always shown. A row replaces the watermark text at once (ADR-0046-D8)
+ * and the list stays open; edit and + enter the typing state as EditTemplate /
  * AddTemplate and come back here (the dock's `returnTo`). Delete confirms with a Dialog. A long
  * press (Touch) or a right click (Pointer) on a row opens the same two commands as a Menu.
  */
@@ -112,11 +119,21 @@ object TemplateLibraryPanel : EditorDockLibraryPanel<TemplateListState> {
         } else {
             val editLabel = stringResource(Res.string.editor_template_edit)
             val deleteLabel = stringResource(Res.string.editor_template_delete)
-            LazyColumn(Modifier.fillMaxSize().testTag(TEMPLATE_LIST_SHEET_TAG)) {
+            // Touch: the list runs over the body's gutters, so the rows' text starts under the title and
+            // their buttons stand under the header's (whose row ends space-4 from the edge).
+            val touch = context.density == EwmDensity.Touch
+            val space = EwmTheme.space
+            LazyColumn(
+                Modifier
+                    .then(if (touch) Modifier.outdent(start = space.space8, end = LocalEwmDensity.current.gutter) else Modifier)
+                    .fillMaxSize()
+                    .testTag(TEMPLATE_LIST_SHEET_TAG),
+                contentPadding = PaddingValues(end = if (touch) space.space4 else 0.dp),
+            ) {
                 items(templates, key = { it.id }) { template ->
                     EwmTemplateRow(
                         text = template.content.orEmpty(),
-                        onApply = { askToUse(context, state, template) },
+                        onApply = { useTemplate(context, template) },
                         modifier = Modifier.fillMaxWidth().testTag(templateRowTag(template.id)),
                         onContextMenu = { at ->
                             state.menuAt = at
@@ -134,6 +151,7 @@ object TemplateLibraryPanel : EditorDockLibraryPanel<TemplateListState> {
                                 modifier = Modifier.testTag(templateDeleteButtonTag(template.id)),
                             )
                         },
+                        endPadding = if (touch) 0.dp else space.space2,
                     )
                 }
             }
@@ -145,7 +163,6 @@ object TemplateLibraryPanel : EditorDockLibraryPanel<TemplateListState> {
             onEdit = { editTemplate(context, it) },
             onDelete = { state.confirmDelete = it },
         )
-        UseTemplateDialog(state.confirmUse, onDismiss = { state.confirmUse = null }, onUse = context.events.onUseTemplate)
         DeleteTemplateDialog(state.confirmDelete, onDismiss = { state.confirmDelete = null }, onDelete = context.events.onDeleteTemplate)
     }
 }
@@ -156,7 +173,15 @@ private fun addTemplate(context: EditorToolPanelContext) =
 private fun editTemplate(context: EditorToolPanelContext, template: Template) =
     context.dock.enterTyping(EditorTypingKind.EditTemplate(template), template.content.orEmpty())
 
-/** A template equal to the watermark text has nothing to replace: no question, no write. */
-private fun askToUse(context: EditorToolPanelContext, state: TemplateListState, template: Template) {
-    if (template.content != context.waterMark.text) state.confirmUse = template
+/** Widens the node by [start] and [end] past its parent's padding; the parent still sees the padded width. */
+private fun Modifier.outdent(start: Dp, end: Dp): Modifier = layout { measurable, constraints ->
+    val startPx = start.roundToPx()
+    val extra = startPx + end.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = extra))
+    layout(placeable.width - extra, placeable.height) { placeable.placeRelative(-startPx, 0) }
+}
+
+/** A template equal to the watermark text has nothing to replace: no write. */
+private fun useTemplate(context: EditorToolPanelContext, template: Template) {
+    if (template.content != context.waterMark.text) context.events.onUseTemplate(template)
 }

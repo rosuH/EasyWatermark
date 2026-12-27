@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * ADR-0026 layout class fixtures — Compact / Medium stack, Expanded@800 dual-pane
+ * Layout class fixtures — Compact / Medium stack, Expanded@800 dual-pane
  * (amended 2026-08-16 from 840 so 11" iPads reach dual-pane in portrait),
  * Wide@1440 classified but same dual-pane chrome (no left session rail).
  *
@@ -32,7 +32,7 @@ class EditorLayoutClassTest {
 
     /** The width thresholds, at a height that is neither short nor tall (and with no height at all). */
     @Test
-    fun thresholds_widthPrimary_adr0026() {
+    fun thresholds_widthPrimary() {
         assertEquals(EditorLayoutClass.Compact, editorLayoutClass(599.9f, 700f))
         assertEquals(EditorLayoutClass.Medium, editorLayoutClass(600f, 700f))
         assertEquals(EditorLayoutClass.Medium, editorLayoutClass(799.9f, 700f))
@@ -46,7 +46,7 @@ class EditorLayoutClassTest {
         assertEquals(EditorLayoutClass.Wide, editorLayoutClass(1440f, Float.NaN))
     }
 
-    /** ADR-0026-A2 / A3: under 560 high is short at every width, and short wins over the width bands. */
+    /** Under 560 high is short at every width, and short wins over the width bands. */
     @Test
     fun shortWindows_heightUnder560() {
         assertEquals(EditorLayoutClass.CompactShort, editorLayoutClass(390f, 420f), "phone split screen")
@@ -61,7 +61,7 @@ class EditorLayoutClassTest {
         assertEquals(EditorLayoutClass.Expanded, editorLayoutClass(1280f, 560f))
     }
 
-    /** 600–799: taller than 1.3 × the width is MediumTall (the phone dock either way while ADR-0026-A1 is unsigned). */
+    /** 600–799: taller than 1.3 × the width is MediumTall (the phone dock either way while A1 is unsigned). */
     @Test
     fun mediumWindows_tallRatio() {
         assertEquals(EditorLayoutClass.Medium, editorLayoutClass(700f, 820f), "desktop narrow window / foldable inner screen")
@@ -73,7 +73,7 @@ class EditorLayoutClassTest {
     }
 
     /**
-     * iPad portrait logical widths (points == Dp on iOS). Guards the ADR-0026 amendment:
+     * iPad portrait logical widths (points == Dp on iOS). Guards the amendment:
      * every iPad except mini must reach dual-pane without relying on landscape.
      */
     @Test

@@ -65,7 +65,7 @@ data class DesktopPreviewLayers(
 )
 
 /**
- * The live preview of the Desktop editor (ADR-0033): keeps [layers] in step with the Session's current
+ * The live preview of the Desktop editor: keeps [layers] in step with the Session's current
  * photo, its offset and the watermark config.
  *
  * [refresh] compares what the Session holds with what was painted last, so it may be called from
@@ -136,7 +136,7 @@ class DesktopEditorPreview(
     /** A decode cannot be stopped: one that nobody needs any more may run beside the one on demand. */
     private val decodes = Semaphore(2)
 
-    /** Held while a neighbour is decoded, also by a warm-up that a switch has ended (ADR-0030). */
+    /** Held while a neighbour is decoded, also by a warm-up that a switch has ended. */
     private val warmDecode = Mutex()
 
     /** The last family resolved, so that a paint in the same font does not leave the main thread. */

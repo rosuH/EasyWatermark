@@ -58,7 +58,7 @@ object EditorTestTags {
     /** The About button the phone editor's top bar keeps on Android and iOS (ADR-0046-D4 not implemented). */
     const val AboutButton = "editorAboutButton"
 
-    /** The selected Single watermark's screen-reader node on the stage (ADR-0040-A4). */
+    /** The selected Single watermark's screen-reader node on the stage. */
     const val SelectedWatermark = "editorSelectedWatermark"
 
     // Phase 5: the inspector shell. The old dual-pane tags stay on the equivalent new nodes as

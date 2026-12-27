@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 /**
  * The **Desktop text-renderer gate** — proves production [DesktopWatermarkTextRenderer]
- * ([FontFamily.Default] + shared [WatermarkCellComposer.composeTextCell], ADR-0025) renders Latin,
+ * ([FontFamily.Default] + shared [WatermarkCellComposer.composeTextCell]) renders Latin,
  * CJK (when the host has coverage), multiline, and rotated watermark text **non-blank and stably**
  * on the JVM/Skiko host.
  *

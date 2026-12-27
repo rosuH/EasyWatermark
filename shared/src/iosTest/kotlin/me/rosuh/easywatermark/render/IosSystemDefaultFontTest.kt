@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertSame
 
 /**
- * ADR-0025: production iOS Text mode uses [FontFamily.Default] (system default).
+ * Production iOS Text mode uses [FontFamily.Default] (system default).
  * Product path no longer loads bundled Noto via NSBundle.
  */
 class IosSystemDefaultFontTest {

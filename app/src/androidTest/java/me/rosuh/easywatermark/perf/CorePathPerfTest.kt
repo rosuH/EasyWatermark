@@ -76,7 +76,6 @@ import me.rosuh.easywatermark.utils.FileUtils.Companion.outPutFolderName
 import me.rosuh.easywatermark.utils.bitmap.decodeBitmapFromUri
 import me.rosuh.easywatermark.utils.bitmap.decodePreviewSourceBypassingCache
 import me.rosuh.easywatermark.utils.bitmap.decodeSampledBitmapFromResourceSync
-import me.rosuh.easywatermark.utils.bitmap.probeEncodedSize
 import me.rosuh.easywatermark.utils.ktx.toMediaStoreMimeType
 import org.junit.After
 import org.junit.FixMethodOrder
@@ -297,7 +296,7 @@ class CorePathPerfTest {
             variants += Variant("preview.sourceDecode", input, optional = optional) { decodePreview(uri) }
             variants += Variant("preview.exifRead", input, optional = optional) { readExif(uri) }
             variants += Variant("preview.bounds", input, optional = optional) {
-                check(probeEncodedSize(resolver, uri).first > 0) { "bounds failed" }
+                check(readBounds(uri).outWidth > 0) { "bounds failed" }
             }
         }
         run(variants)
@@ -429,7 +428,7 @@ class CorePathPerfTest {
             listOf(
                 Variant("export.readBytes", input) { readBytes(uri) },
                 Variant("export.exifRead", input) { readExif(uri) },
-                Variant("export.bounds", input) { probeEncodedSize(resolver, uri) },
+                Variant("export.bounds", input) { readBounds(uri) },
                 Variant("export.decode", input) { decodeExport(uri) },
                 Variant("export.decode.factoryImmutable", input) { decodeStream(uri, mutable = false) },
                 Variant("export.decode.factoryMutable", input) { decodeStream(uri, mutable = true) },
@@ -649,6 +648,12 @@ class CorePathPerfTest {
     private fun readExif(uri: Uri): Int = checkNotNull(resolver.openInputStream(uri)).use {
         ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
     }
+
+    /** The encoded bounds alone; [readExif] is the other half of the app's size probe. */
+    private fun readBounds(uri: Uri): BitmapFactory.Options =
+        BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { options ->
+            checkNotNull(resolver.openInputStream(uri)).use { BitmapFactory.decodeStream(it, null, options) }
+        }
 
     private fun decodeStream(uri: Uri, mutable: Boolean): Bitmap = checkNotNull(resolver.openInputStream(uri)).use {
         checkNotNull(

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sign the pinned unsigned GitHub/Build-packages APK (ADR-0036 step 3).
+# Sign the pinned unsigned GitHub/Build-packages APK.
 # Secrets: SIGNING_KEY (base64), ALIAS, KEY_STORE_PASSWORD, KEY_PASSWORD.
 set -euo pipefail
 

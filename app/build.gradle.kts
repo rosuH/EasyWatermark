@@ -130,6 +130,10 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            // Robolectric downloads its android-all jars itself; same mirror as settings.gradle.kts.
+            if (System.getenv("GITHUB_ACTIONS") != null) {
+                all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2") }
+            }
         }
     }
 
@@ -276,7 +280,7 @@ dependencies {
 
 //    implementation("com.google.accompanist:accompanist-permissions:0.33.2-alpha")
     implementation(libs.accompanist.permissions)
-    // ADR-0028: Coil 3 lives on :shared (api). Keep optional direct dep for app-only AsyncImage call sites
+    // Coil 3 lives on :shared (api). Keep optional direct dep for app-only AsyncImage call sites
     // until fully migrated; no coil-network.
     implementation(libs.coil.kt.compose)
 

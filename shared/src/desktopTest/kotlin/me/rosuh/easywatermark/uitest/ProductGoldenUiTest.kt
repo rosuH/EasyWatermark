@@ -24,7 +24,7 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
  * L1 cases ([L1ProductTree]): light system appearance, motion off, density 1, the window exactly
  * the composed size, a solid fixture photo. Desktop only (uiTest is also compiled for iOS, which
  * has no Roborazzi). Goldens: `shared/src/desktopTest/roborazzi/`, recorded on macOS; fonts are the
- * host's system default (ADR-0025), so another OS needs its own goldens.
+ * host's system default, so another OS needs its own goldens.
  *
  * Record: `:shared:recordRoborazziDesktop`. Compare: `:shared:verifyRoborazziDesktop --rerun`.
  * A golden proves the pixels did not move; the behaviour of each surface is asserted in
@@ -58,7 +58,7 @@ class ProductGoldenUiTest {
         waitForTag(EditorTestTags.panel(EditorTool.Color))
     }
 
-    /** At the 800 dp floor the editor is the dual-pane inspector shell (ADR-0026). */
+    /** At the 800 dp floor the editor is the dual-pane inspector shell. */
     @Test
     fun editor_dualPane() = golden(L1ExpandedWidthDp, L1ExpandedHeightDp, L1Session().apply { seamFeedImage() }) {
         waitForEditor()

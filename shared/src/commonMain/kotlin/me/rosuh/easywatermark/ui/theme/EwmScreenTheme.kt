@@ -30,7 +30,7 @@ enum class EwmColorMode {
 }
 
 /**
- * Android wallpaper colour as the host reads it (ADR-0027-A2). [darkPrimary] is the system
+ * Android wallpaper colour as the host reads it. [darkPrimary] is the system
  * dynamic dark scheme's primary: it becomes `accent` (with `on-accent` and the hover / pressed
  * shades) in both sets and the dark set's `accent-text`. [lightPrimary] is the light scheme's
  * primary and starts the light set's `accent-text`.

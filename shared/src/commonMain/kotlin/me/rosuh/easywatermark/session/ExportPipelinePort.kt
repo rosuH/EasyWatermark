@@ -5,10 +5,10 @@ import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 
 /**
- * Platform export seam (ADR-0017 Phase 2; Stage D / D1 typed outcome).
+ * Platform export seam (Stage D / D1 typed outcome).
  *
  * Decodes the source [ImageInfo], applies [config], encodes, and persists the result.
- * Android production uses commonMain raster via `AndroidCommonRaster` (ADR-0018); native
+ * Android production uses commonMain raster via `AndroidCommonRaster`; native
  * `WatermarkRenderer` is measurement/golden oracle only. Desktop/iOS bind Skiko pipelines over the
  * same common compose core.
  *

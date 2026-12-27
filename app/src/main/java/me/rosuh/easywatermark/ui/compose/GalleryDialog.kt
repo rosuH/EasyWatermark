@@ -74,7 +74,7 @@ fun GalleryDialog(
     /** Screen colour mode, see [GalleryDialogShell]. */
     colorMode: EwmColorMode = EwmColorMode.Dark,
 ) {
-    // Cell is ~1/4 screen; ADR-0028 ProductThumb → MediaStore Fetcher (shared UI edge).
+    // Cell is ~1/4 screen; ProductThumb → MediaStore Fetcher (shared UI edge).
     val density = LocalDensity.current
     val cellMin = EwmTheme.size.galleryCellMin
     val thumbPx = remember(density.density, cellMin) {

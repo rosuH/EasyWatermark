@@ -92,9 +92,9 @@ dialog; the real dialog is only in `iosTest`, which verify does not run), and th
 ### editor-to-template-sheet (normal)
 | Ref | Class | Evidence |
 |---|---|---|
-| L1 templateSaveApplyDelete | a | Add in typing state, use after confirm writes the text, delete confirms and empties |
+| L1 templateSaveApplyDelete | a | Add in typing state, one tap on the row writes the text (ADR-0046-D8), delete confirms and empties |
 | ContentTextInspectorGroupUiTest.templatesAreInline_anExpandedListCollapsesIntoTheGroup | a | Inspector: list inline, expand collapses into group |
-| ContentTextInspectorGroupUiTest.pointer_aRowAsksInAPopover_thenUses | a | Popover confirm, cancel uses nothing |
+| ContentTextInspectorGroupUiTest.pointer_aRowUsesItsTemplateAtOnce | a | One click on a row uses its template (ADR-0046-D8; was `pointer_aRowAsksInAPopover_thenUses`) |
 | SessionReducerTest.templateDialogs_updateUiState | b | Reducer `UiState.GoTemplate`, which no screen reads any more |
 | TemplateEditorTest.isDaoNull_true_when_dao_absent | x | Null-DAO flag only |
 | TemplateEditorTest.isDaoNull_false_when_dao_present | x | Null-DAO flag only |

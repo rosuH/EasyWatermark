@@ -14,8 +14,8 @@ import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkMode
 
 /**
- * Android edge for ADR-0018 common 光栅: [TextRasterEnv] bootstrap + [Bitmap] ↔ [ImageBitmap].
- * Export calls [composeForExport]. Editor main preview uses [composeCell] (ADR-0033).
+ * Android edge for the common 光栅: [TextRasterEnv] bootstrap + [Bitmap] ↔ [ImageBitmap].
+ * Export calls [composeForExport]. Editor main preview uses [composeCell].
  */
 object AndroidCommonRaster {
 
@@ -114,7 +114,7 @@ object AndroidCommonRaster {
     }
 
     /**
-     * Overlay cell raster + logical dimensions (ADR-0033). Off-main. Export still bakes.
+     * Overlay cell raster + logical dimensions. Off-main. Export still bakes.
      */
     fun composeCellRaster(
         context: Context,
@@ -139,7 +139,7 @@ object AndroidCommonRaster {
     }
 
     /**
-     * Overlay cell only (ADR-0033). Off-main. Export still bakes.
+     * Overlay cell only. Off-main. Export still bakes.
      */
     fun composeCell(
         context: Context,

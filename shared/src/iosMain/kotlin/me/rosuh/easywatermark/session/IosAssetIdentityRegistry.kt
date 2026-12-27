@@ -3,7 +3,7 @@ package me.rosuh.easywatermark.session
 import platform.Foundation.NSLock
 
 /**
- * In-memory Photos asset-id table for already-picked editor photos (ADR-0029 P1).
+ * In-memory Photos asset-id table for already-picked editor photos.
  *
  * Key is the final Session owned path (`ewm_src_*`), never a provisional import path.
  * Values are `PHPickerResult.assetIdentifier` / `PhotosPickerItem.itemIdentifier`.

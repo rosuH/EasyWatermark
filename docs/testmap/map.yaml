@@ -85,7 +85,6 @@ nodes:
     states:
       - list
       - edit
-      - confirm-use
       - confirm-delete
     screens_ref:
       - editor-templates
@@ -471,7 +470,7 @@ edges:
         ref: ContentTextInspectorGroupUiTest.templatesAreInline_anExpandedListCollapsesIntoTheGroup
         platform: desktop
       - layer: L1
-        ref: ContentTextInspectorGroupUiTest.pointer_aRowAsksInAPopover_thenUses
+        ref: ContentTextInspectorGroupUiTest.pointer_aRowUsesItsTemplateAtOnce
         platform: desktop
       - layer: L0
         ref: TemplateRoundtripTest.add_list_delete_roundtrip
@@ -891,7 +890,7 @@ edges:
       - layer: L0
         ref: EditorLayoutClassTest.fixtures_requiredBreakpoints
       - layer: L0
-        ref: EditorLayoutClassTest.thresholds_widthPrimary_adr0026
+        ref: EditorLayoutClassTest.thresholds_widthPrimary
       - layer: L0
         ref: EditorLayoutClassTest.ipadPortraitWidths_reachDualPane
       - layer: L0
@@ -925,6 +924,9 @@ edges:
     cases:
       - layer: L1
         ref: L1ProductUiTest.editorTabAndTileModeUpdatesConfig
+      - layer: L2
+        ref: EditorSmokeDeviceTest.tileSingle_leavesOneWatermarkInThePreview
+        platform: android
 
   - id: editor-typeface-style
     from: editor

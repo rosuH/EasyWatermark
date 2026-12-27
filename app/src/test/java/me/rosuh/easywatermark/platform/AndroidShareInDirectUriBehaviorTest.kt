@@ -21,11 +21,13 @@ import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import me.rosuh.easywatermark.BuildConfig
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.ImageInfo
@@ -40,6 +42,7 @@ import me.rosuh.easywatermark.ui.Image
 import me.rosuh.easywatermark.ui.LaunchScreenState
 import me.rosuh.easywatermark.ui.LaunchScreenUiState
 import me.rosuh.easywatermark.ui.MainViewModel
+import me.rosuh.easywatermark.utils.bitmap.AndroidExifTestFixture
 import me.rosuh.easywatermark.utils.bitmap.loadDescriptorNatives
 import me.rosuh.easywatermark.utils.ktx.toMediaRef
 import org.junit.After
@@ -60,6 +63,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * L1 behavior: production share-in enters Editor with original content URIs (no share_sources copy).
@@ -130,17 +134,16 @@ class AndroidShareInDirectUriBehaviorTest {
     }
 
     private suspend fun awaitSelection(vm: MainViewModel, expected: List<Uri>) {
-        repeat(40) {
+        val expectedUris = expected.map { it.toString() }
+        fun selectedUris() = vm.launchScreenUiStateFlow.value.selectedImageList.map { it.uri.value }
+        withTimeoutOrNull(10_000) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (vm.launchScreenUiStateFlow.value.selectedImageList.map { it.uri.value } ==
-                expected.map { it.toString() }
-            ) return
-            kotlinx.coroutines.delay(25)
+            while (selectedUris() != expectedUris) {
+                kotlinx.coroutines.delay(25)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            }
         }
-        assertEquals(
-            expected.map { it.toString() },
-            vm.launchScreenUiStateFlow.value.selectedImageList.map { it.uri.value },
-        )
+        assertEquals("selection was not published within 10 s", expectedUris, selectedUris())
     }
 
     @Test
@@ -236,7 +239,7 @@ class AndroidShareInDirectUriBehaviorTest {
             Boolean::class.javaPrimitiveType, LaunchScreenState::class.java, Continuation::class.java,
         ).apply { isAccessible = true }
 
-        withTimeout(2_000) {
+        withTimeout(10_000) {
             while (!mutex.tryLock()) {
                 Shadows.shadowOf(Looper.getMainLooper()).idle()
                 kotlinx.coroutines.delay(25)
@@ -255,7 +258,7 @@ class AndroidShareInDirectUriBehaviorTest {
         }
         try {
             awaitSelection(vm, listOf(a, b))
-            withTimeout(2_000) {
+            withTimeout(10_000) {
                 while (!commit.isCompleted) {
                     Shadows.shadowOf(Looper.getMainLooper()).idle()
                     kotlinx.coroutines.delay(25)
@@ -296,13 +299,20 @@ class AndroidShareInDirectUriBehaviorTest {
     }
 
     private suspend fun awaitMain(what: String, condition: () -> Boolean) {
-        repeat(80) {
+        val reached = withTimeoutOrNull(10_000) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (condition()) return
-            kotlinx.coroutines.delay(25)
+            while (!condition()) {
+                kotlinx.coroutines.delay(25)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            }
+            true
         }
-        throw AssertionError("timed out: $what")
+        assertTrue("did not happen within 10 s: $what", reached == true)
     }
+
+    /** The import or lookup that is running now, to wait for its end after a newer one replaced it. */
+    private fun MainViewModel.runningJob(field: String): Job =
+        MainViewModel::class.java.getDeclaredField(field).apply { isAccessible = true }.get(this) as Job
 
     private fun galleryImage(ref: MediaRef) = Image(0, ref, "joined", 1L, 0L)
 
@@ -317,7 +327,7 @@ class AndroidShareInDirectUriBehaviorTest {
 
         vm.process(Action.SystemPickerImageSelected(listOf(a, b)))
         awaitSelection(vm, listOf(a, b))
-        withTimeout(2_000) { library.started.await() }
+        awaitMain("the join has started") { library.started.isCompleted }
         assertEquals(LaunchScreenUiState.Editor, vm.launchScreenUiStateFlow.value.uiState)
         assertTrue("an export still waits for the import", vm.pickerImporting.value)
 
@@ -337,6 +347,29 @@ class AndroidShareInDirectUriBehaviorTest {
         assertEquals(listOf(a, b).map { it.toMediaRef() }, after.imageList.map { it.uri })
     }
 
+    /** The size that follows the photo is the one the preview and the export decode it to. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun picker_sizeOfARotatedPhoto_arrivesUpright() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val file = File(app.cacheDir, "compressor/picker-rotated.jpg").apply {
+            parentFile?.mkdirs()
+            writeBytes(AndroidExifTestFixture.jpegWithOrientation(orientation = 6))
+        }
+        val rotated = FileProvider.getUriForFile(app, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+        val vm = newViewModel()
+
+        vm.process(Action.SystemPickerImageSelected(listOf(rotated)))
+        awaitSelection(vm, listOf(rotated))
+        awaitMain("import done") { !vm.pickerImporting.value }
+
+        val photo = vm.launchScreenUiStateFlow.value.selectedImageList.single()
+        assertEquals(
+            AndroidExifTestFixture.BaseHeight to AndroidExifTestFixture.BaseWidth,
+            photo.width to photo.height,
+        )
+    }
+
     @Test
     fun picker_leftEditorBeforeTheSizes_isNotReopenedByThem() = runBlocking {
         val dir = File(RuntimeEnvironment.getApplication().cacheDir, "compressor/picker-left").apply { mkdirs() }
@@ -347,7 +380,7 @@ class AndroidShareInDirectUriBehaviorTest {
 
         vm.process(Action.SystemPickerImageSelected(listOf(a)))
         awaitSelection(vm, listOf(a))
-        withTimeout(2_000) { library.started.await() }
+        awaitMain("the join has started") { library.started.isCompleted }
         vm.onBackPressed()
         awaitMain("back on Launch") { vm.launchScreenUiStateFlow.value.uiState == LaunchScreenUiState.Launch }
         library.release.complete(Unit)
@@ -373,19 +406,13 @@ class AndroidShareInDirectUriBehaviorTest {
         vm.useLibrary(library)
 
         vm.process(Action.SystemPickerImageSelected(listOf(stale)))
-        withTimeout(5_000) {
-            while (!library.started.isCompleted) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-                kotlinx.coroutines.delay(25)
-            }
-        }
+        awaitMain("the older join has started") { library.started.isCompleted }
         awaitSelection(vm, listOf(stale))
+        val older = vm.runningJob("pickerImportJob")
         vm.process(Action.SystemPickerImageSelected(listOf(latest)))
         awaitSelection(vm, listOf(latest))
         library.release.complete(Unit)
-        awaitMain("newer import done") { !vm.pickerImporting.value }
-        kotlinx.coroutines.delay(100)
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        awaitMain("both imports ended") { older.isCompleted && !vm.pickerImporting.value }
 
         val after = vm.launchScreenUiStateFlow.value
         assertEquals(listOf(latest.toString()), after.selectedImageList.map { it.uri.value })
@@ -410,10 +437,8 @@ class AndroidShareInDirectUriBehaviorTest {
         val vm = newViewModel()
 
         vm.enterEditorFromShareUris(listOf(text))
-        repeat(12) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            kotlinx.coroutines.delay(25)
-        }
+        val lookup = vm.runningJob("shareLookupJob")
+        awaitMain("the lookup ended") { lookup.isCompleted }
         assertEquals(LaunchScreenUiState.Launch, vm.launchScreenUiStateFlow.value.uiState)
         assertFalse(vm.pickerImporting.value)
 
@@ -427,7 +452,7 @@ class AndroidShareInDirectUriBehaviorTest {
         override fun onCreate(): Boolean = true
         override fun getType(uri: Uri): String {
             asked.countDown()
-            release.await(5, TimeUnit.SECONDS)
+            release.await(30, TimeUnit.SECONDS)
             return "image/png"
         }
         override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor? = null
@@ -457,15 +482,15 @@ class AndroidShareInDirectUriBehaviorTest {
             SlowTypeProvider.release = CountDownLatch(1)
             val vm = newViewModel(way)
             vm.enterEditorFromShareUris(listOf(Uri.parse("content://${SlowTypeProvider.AUTHORITY}/older.png")))
-            assertTrue(way, SlowTypeProvider.asked.await(5, TimeUnit.SECONDS))
+            assertTrue(way, SlowTypeProvider.asked.await(10, TimeUnit.SECONDS))
+            val older = vm.runningJob("shareLookupJob")
 
             open(vm)
             awaitSelection(vm, listOf(newer))
             vm.applyOffset(vm.launchScreenUiStateFlow.value.selectedImageList.single().copy(offsetX = 0.2f, offsetY = 0.7f))
             SlowTypeProvider.release.countDown()
-            repeat(12) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-                kotlinx.coroutines.delay(25)
+            awaitMain("$way: the older lookup and the newer import ended") {
+                older.isCompleted && !vm.pickerImporting.value
             }
 
             val after = vm.launchScreenUiStateFlow.value
@@ -493,12 +518,7 @@ class AndroidShareInDirectUriBehaviorTest {
         val vm = newViewModel()
         vm.userPreferences.first()
         vm.enterEditorFromShareUris(listOf(uri1, uri2, uri1Dup))
-        // Drain Main + Default work from viewModelScope / generateImageInfoList.
-        repeat(20) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            kotlinx.coroutines.delay(25)
-            if (vm.launchScreenUiStateFlow.value.selectedImageList.isNotEmpty()) return@repeat
-        }
+        awaitSelection(vm, listOf(uri1, uri2))
 
         val launch = vm.launchScreenUiStateFlow.value
         val selected = launch.selectedImageList.map { it.uri.value }

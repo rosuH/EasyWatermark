@@ -59,8 +59,8 @@ object DesktopSessionImport {
     }
 
     /**
-     * The size [file] has when shown upright, from its header alone; null when the header cannot be
-     * read, so that nobody works with a made-up shape.
+     * The size [file] has when shown upright, as the export writes it, from its header alone; null when
+     * the header cannot be read, so that nobody works with a made-up shape.
      */
     internal fun probeImageSize(file: File): IntSize? = try {
         val stored = ImageIO.createImageInputStream(file)?.use { stream ->

@@ -31,6 +31,9 @@ internal object FontTags {
     const val ImportedEmpty = "editorFontImportedEmpty"
     const val SystemError = "editorFontSystemError"
     const val ImportedError = "editorFontImportedError"
+
+    /** The button under either error: loads both lists again. */
+    const val Retry = "editorFontRetry"
     const val Unavailable = "editorFontUnavailable"
     const val LegacyNote = "editorFontLegacyNote"
     const val Import = "editorFontImport"

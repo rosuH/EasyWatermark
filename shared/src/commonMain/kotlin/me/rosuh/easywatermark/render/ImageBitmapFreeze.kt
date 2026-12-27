@@ -38,7 +38,7 @@ internal expect fun ImageBitmap.freezePixels()
  *
  * An open Skiko canvas holds the pixels of its bitmap, also after the bitmap is closed, until the
  * garbage collector finds it. The collector does not see how big they are, so every exported photo
- * would stay in memory (ADR-0051).
+ * would stay in memory.
  */
 internal fun ImageBitmap.drawInto(
     density: Density = Density(1f),
