@@ -22,11 +22,12 @@ class ShareCacheStore(
 
     /**
      * Reserves a new empty file `ewm_<millis>.<extension>` (with `_2`, `_3`… when a photo of the
-     * same batch took that millisecond), the same name pattern as the gallery export.
+     * same batch took that millisecond), the same name pattern as the gallery export. The port
+     * passes the photo's own [stamp]: photos are written at the same time, names keep the batch order.
      */
-    fun newFile(extension: String): File {
+    fun newFile(extension: String, stamp: Long = clock()): File {
         if (!dir.exists()) dir.mkdirs()
-        val stem = "$FILE_PREFIX${clock()}"
+        val stem = "$FILE_PREFIX$stamp"
         var index = 1
         while (true) {
             val name = if (index == 1) "$stem.$extension" else "${stem}_$index.$extension"

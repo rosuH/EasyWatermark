@@ -64,7 +64,7 @@ class IosProductRootDisposeTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = { _, _ -> },
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
 
@@ -120,7 +120,7 @@ class IosProductRootDisposeTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = { _, _ -> },
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             // No export running — cancel + dispose must still complete.
@@ -142,7 +142,7 @@ class IosProductRootDisposeTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = { _, _ -> },
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val staged = IosSourceStager.stageBytes(byteArrayOf(9, 8, 7, 6, 5, 4, 3, 2))
@@ -183,7 +183,7 @@ class IosProductRootDisposeTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = { _, _ -> },
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val tiny = androidx.compose.ui.graphics.ImageBitmap(

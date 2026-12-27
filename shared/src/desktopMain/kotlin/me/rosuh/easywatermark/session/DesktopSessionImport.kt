@@ -1,10 +1,15 @@
 package me.rosuh.easywatermark.session
 
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.render.DesktopImageDecoder
-import me.rosuh.easywatermark.ui.Image
 import java.io.File
 import javax.imageio.ImageIO
 
@@ -14,62 +19,67 @@ import javax.imageio.ImageIO
  * Builds Session [ImageInfo] lists and commits [AppIntent.EnterEditor].
  * Does **not** choose export destinations or call [ExportPipelinePort] / [WatermarkSessionViewModel.exportAndAwait].
  *
- * Populates [ImageInfo.width]/[ImageInfo.height] from the image header (ImageIO reader, no full
- * decode) so [me.rosuh.easywatermark.render.PreviewResolutionPolicy.committedMaxEdgePxForFit] can
- * size the light preview to the Fit rect on large screens.
+ * [ImageInfo.width]/[ImageInfo.height] come from the image header (ImageIO reader, no full decode):
+ * the toolbar shows them, and the preview prepares the watermark for the right width with them.
  */
 object DesktopSessionImport {
 
+    /** The photos in [files]; their sizes stay unknown until [readSizes]. */
     fun imageInfosFromFiles(files: List<File>): List<ImageInfo> =
-        files.map { file ->
-            val (w, h) = probeImageSize(file)
-            ImageInfo(
-                uri = MediaRef(file.absolutePath),
-                width = w,
-                height = h,
-            )
-        }
+        files.map { ImageInfo(uri = MediaRef(it.absolutePath)) }
 
     /**
-     * Best-effort header probe of the upright size: the EXIF rotation [DesktopImageDecoder] bakes in is
-     * applied, so the size shown before an export is the one the export writes. Returns (1, 1) if the
-     * format is unknown so Fit policy falls back to container-only buckets rather than inventing
-     * geometry.
+     * Reads the sizes of the Session's photos that have none yet, a few headers at a time, and sets
+     * them on the Session's own objects. Returns whether it set any.
      */
-    internal fun probeImageSize(file: File): Pair<Int, Int> {
-        if (!file.isFile) return 1 to 1
-        return try {
-            ImageIO.createImageInputStream(file).use { stream ->
-                if (stream == null) return 1 to 1
-                val readers = ImageIO.getImageReaders(stream)
-                if (!readers.hasNext()) return 1 to 1
-                val reader = readers.next()
+    suspend fun readSizes(session: WatermarkSessionViewModel): Boolean {
+        fun unknown() = session.launchScreenUiStateFlow.value.selectedImageList.filterNot { it.hasSize() }
+        val sizes = readSizes(unknown())
+        return withContext(Dispatchers.Main.immediate) {
+            unknown().count { it.takeSize(sizes[it.uri]) } > 0
+        }
+    }
+
+    private suspend fun readSizes(photos: List<ImageInfo>): Map<MediaRef, IntSize?> {
+        val headers = Dispatchers.IO.limitedParallelism(PARALLEL_HEADERS)
+        return coroutineScope {
+            photos.map { photo -> async(headers) { photo.uri to probeImageSize(File(photo.uri.value)) } }
+                .awaitAll()
+                .toMap()
+        }
+    }
+
+    private fun ImageInfo.hasSize() = width > 1 || height > 1
+
+    private fun ImageInfo.takeSize(size: IntSize?): Boolean {
+        if (size == null) return false
+        width = size.width
+        height = size.height
+        return true
+    }
+
+    /**
+     * The size [file] has when shown upright, as the export writes it, from its header alone; null when
+     * the header cannot be read, so that nobody works with a made-up shape.
+     */
+    internal fun probeImageSize(file: File): IntSize? = try {
+        val stored = ImageIO.createImageInputStream(file)?.use { stream ->
+            ImageIO.getImageReaders(stream).asSequence().firstOrNull()?.let { reader ->
                 try {
                     reader.input = stream
-                    val w = reader.getWidth(0)
-                    val h = reader.getHeight(0)
-                    when {
-                        w <= 0 || h <= 0 -> 1 to 1
-                        exifSwapsDimensions(file) -> h to w
-                        else -> w to h
-                    }
+                    IntSize(reader.getWidth(0), reader.getHeight(0))
                 } finally {
                     reader.dispose()
                 }
             }
-        } catch (_: Exception) {
-            1 to 1
         }
+        stored?.takeIf { it.width > 0 && it.height > 0 }?.let { size ->
+            // 5..8 are the EXIF orientations that lie on their side.
+            if (DesktopImageDecoder.exifOrientation(file) >= 5) IntSize(size.height, size.width) else size
+        }
+    } catch (_: Exception) {
+        null
     }
-
-    /** EXIF orientations 5–8 stand the photo on its side. Reads the JPEG's leading segments only. */
-    private fun exifSwapsDimensions(file: File): Boolean {
-        val head = file.inputStream().use { it.readNBytes(EXIF_SCAN_BYTES) }
-        return DesktopImageDecoder.parseExifOrientation(head) in 5..8
-    }
-
-    /** Room for the EXIF segment (at most 64 KB) behind a few others, such as JFIF or a colour profile. */
-    private const val EXIF_SCAN_BYTES = 256 * 1024
 
     /**
      * [append]=false replaces the selection (Launch Open).
@@ -89,22 +99,10 @@ object DesktopSessionImport {
         return out
     }
 
-    fun galleryRows(selected: List<ImageInfo>): List<Image> =
-        selected.mapIndexed { i, info ->
-            val f = File(info.uri.value)
-            Image(
-                id = i,
-                uri = info.uri,
-                name = f.name.ifEmpty { info.uri.value },
-                size = if (f.isFile) f.length() else 0L,
-                date = if (f.isFile) f.lastModified() else 0L,
-                check = true,
-            )
-        }
-
     /**
      * Production import path: merge → [AppIntent.EnterEditor] only.
-     * Callers must not start export after this for Open/Add/Drop.
+     * Callers must not start export after this for Open/Add/Drop. Only the photo the editor opens on
+     * has its size then; the caller goes on with [readSizes].
      *
      * @return the committed selection (empty if [files] empty).
      */
@@ -122,6 +120,10 @@ object DesktopSessionImport {
             append = append,
         )
         if (selected.isEmpty()) return selected
+        // The first photo is the one the editor opens on; it does not wait for the others.
+        selected.first().let { focus ->
+            if (!focus.hasSize()) focus.takeSize(readSizes(listOf(focus))[focus.uri])
+        }
         publishBatch(session, selected, waterMark)
         return selected
     }
@@ -146,7 +148,8 @@ object DesktopSessionImport {
             selected = selected,
             waterMark = waterMark,
             focusUriIfNotFirst = focus,
-            gallerySnapshot = galleryRows(selected),
         )
     }
+
+    private const val PARALLEL_HEADERS = 8
 }

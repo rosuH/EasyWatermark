@@ -8,15 +8,11 @@ import me.rosuh.easywatermark.render.IosCgImageTransferMode
 import me.rosuh.easywatermark.render.IosCgImageTransferProbe
 import me.rosuh.easywatermark.render.IosImageIODecoder
 import me.rosuh.easywatermark.render.IosWatermarkRenderer
+import me.rosuh.easywatermark.render.drawInto
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import platform.CoreFoundation.CFRelease
 import platform.CoreFoundation.CFStringCreateWithCString
 import platform.CoreFoundation.CFURLRef
@@ -222,12 +218,7 @@ internal object IosCgImageTransferDeviceBench {
 
     private fun writeBusyPng(width: Int, height: Int): String? = runCatching {
         val bmp = ImageBitmap(width, height, ImageBitmapConfig.Argb8888)
-        CanvasDrawScope().draw(
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-            canvas = Canvas(bmp),
-            size = Size(width.toFloat(), height.toFloat()),
-        ) {
+        bmp.drawInto {
             drawRect(Color(0xFF224466))
             for (i in 0 until 40) {
                 drawCircle(

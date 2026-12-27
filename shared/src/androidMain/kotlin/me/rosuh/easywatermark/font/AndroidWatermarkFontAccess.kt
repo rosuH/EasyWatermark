@@ -60,11 +60,7 @@ class AndroidWatermarkFontAccess(
 
     override suspend fun resolve(ref: WatermarkFontRef): FontResolution = withContext(Dispatchers.IO) {
         when (ref) {
-            WatermarkFontRef.Default -> FontResolution.Success(
-                family = FontFamily.Default,
-                supportedStyles = FontStyleCapability.All,
-                displayName = "System default",
-            )
+            WatermarkFontRef.Default -> DEFAULT_FONT
             WatermarkFontRef.Unavailable -> FontResolution.Failure(
                 reason = "Saved font is missing or unreadable",
                 ref = ref,
@@ -79,12 +75,23 @@ class AndroidWatermarkFontAccess(
                     is WatermarkFontRef.Imported -> resolveImported(ref)
                     else -> FontResolution.Failure("Unsupported font", ref)
                 }
+                // The first family wins: rastered cells are remembered by the family instance.
                 if (resolved is FontResolution.Success) {
-                    resolveCache[key] = resolved
+                    resolveCache.putIfAbsent(key, resolved) ?: resolved
+                } else {
+                    resolved
                 }
-                resolved
             }
         }
+    }
+
+    /** What [resolve] returned for [ref] before, without IO; null while it is not loaded. */
+    fun resolved(ref: WatermarkFontRef): FontResolution.Success? = when (ref) {
+        WatermarkFontRef.Default -> DEFAULT_FONT
+        WatermarkFontRef.Unavailable -> null
+        is WatermarkFontRef.System,
+        is WatermarkFontRef.Imported,
+        -> resolveCache[ref.fingerprint()] as? FontResolution.Success
     }
 
     suspend fun importTree(treeUri: Uri, cancelled: () -> Boolean = { false }): FontImportResult {
@@ -311,6 +318,24 @@ class AndroidWatermarkFontAccess(
 
     companion object {
         const val PLATFORM: String = "android"
+
+        @Volatile
+        private var shared: AndroidWatermarkFontAccess? = null
+
+        /** One access per application: Launch, editor and export share the loaded fonts. */
+        fun shared(context: Context): AndroidWatermarkFontAccess {
+            val app = context.applicationContext
+            shared?.takeIf { it.context === app }?.let { return it }
+            return synchronized(this) {
+                shared?.takeIf { it.context === app } ?: AndroidWatermarkFontAccess(app).also { shared = it }
+            }
+        }
+
+        private val DEFAULT_FONT = FontResolution.Success(
+            family = FontFamily.Default,
+            supportedStyles = FontStyleCapability.All,
+            displayName = "System default",
+        )
 
         private val GENERIC_FAMILIES = linkedMapOf(
             "sans-serif" to "Sans Serif",

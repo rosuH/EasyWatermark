@@ -55,24 +55,25 @@ class FiftyImageFilmstripSwitchDiagnosisTest {
             // bytesPerFrame is the worst-case (square) fence, not a frame prediction, so capacity
             // claims have to be measured against a real 4:3 frame at this long edge.
             val realFrame = edge.toLong() * ceil(edge * 3.0 / 4.0).toLong() * 4L
-            val byBytes = (caps.watermarkedBytesMax / realFrame).toInt()
-            val effective = minOf(caps.watermarkedEntriesMax, byBytes)
+            val byBytes = (caps.sourceBytesMax / realFrame).toInt()
+            val effective = minOf(caps.sourceEntriesMax, byBytes)
             assertTrue(
                 effective < 50,
                 "edge=$edge effective capacity $effective must be << 50 images",
             )
             if (edge == PreviewResolutionPolicy.BUCKET_720) {
-                assertTrue(byBytes >= 20, "floor: ≥20×720 WM frames by bytes (got $byBytes)")
+                val watermarked = (caps.watermarkedBytesMax / realFrame).toInt()
+                assertTrue(watermarked >= 20, "floor: ≥20×720 WM frames by bytes (got $watermarked)")
             }
-            // Entry count, not bytes, is what holds residency at focus + ±2 now.
+            // Entry count, not bytes, holds residency at focus + ±2 and one CLAMP draft.
             assertEquals(
-                PreviewWorkingSetBudget.WORKING_SET_FRAMES,
+                PreviewWorkingSetBudget.WORKING_SET_FRAMES + 1,
                 effective,
                 "edge=$edge: the working set must be the binding cap",
             )
             assertTrue(
-                realFrame * 5 <= caps.watermarkedBytesMax,
-                "edge=$edge: focus+±2 must fit watermarkedBytesMax",
+                realFrame * 5 <= caps.sourceBytesMax,
+                "edge=$edge: focus+±2 must fit sourceBytesMax",
             )
             assertTrue(
                 realFrame * 5 <= caps.jointBytesMax,
@@ -112,8 +113,13 @@ class FiftyImageFilmstripSwitchDiagnosisTest {
             "test seam for dead prefetch must be gone",
         )
         assertTrue(
-            host.contains("thumbnail = {") && host.contains("ProductAsyncImage"),
-            "thumbnail lambda must be ProductAsyncImage (Coil)",
+            Regex("""thumbnail = remember \{ \{ [^\n]*FilmstripThumbnail\(""").containsMatchIn(host),
+            "the filmstrip thumbnail must be one remembered function, or every host pass runs all visible slots again",
+        )
+        val thumbnail = host.substringAfter("private fun FilmstripThumbnail(", "").substringBefore("\n    }\n")
+        assertTrue(
+            thumbnail.contains("ProductAsyncImage(") && thumbnail.contains("ProductThumb("),
+            "the filmstrip thumbnail must be ProductAsyncImage (Coil)",
         )
         // Coil-only comment / R3 marker present for reviewers.
         assertTrue(

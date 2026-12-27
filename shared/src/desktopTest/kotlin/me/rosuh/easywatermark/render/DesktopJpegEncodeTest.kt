@@ -5,23 +5,37 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import me.rosuh.easywatermark.data.model.ImageFormat
+import me.rosuh.easywatermark.data.model.UserPreferences
+import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import javax.imageio.IIOImage
+import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
+import org.jetbrains.skia.impl.use
+import kotlin.math.log10
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Structural proof of the Desktop format-aware encode primitive * ([DesktopWatermarkTextRenderer.encode]) — NOT a byte-exact JPEG golden (JPEG is lossy and the bytes
- * depend on the JDK ImageIO JPEG encoder version, so a byte-golden would be brittle). Asserts: JPEG magic,
- * re-decode dimensions, not-PNG, quality monotonicity (with slack), and the **alpha flatten** (a
- * transparent input must NOT encode to black). PNG remains byte-identical to `encodePng`.
+ * Structural proof of the Desktop format-aware encode primitive ([DesktopWatermarkTextRenderer.encode]),
+ * not a byte-exact JPEG golden: JPEG is lossy and its bytes depend on the encoder's version. Asserts:
+ * JPEG magic, re-decode dimensions, not-PNG, quality monotonicity (with slack), the **alpha flatten** (a
+ * transparent input must NOT encode to black), the same picture as the JDK encoder at every quality,
+ * and no metadata. PNG is lossless: what it decodes to is what was encoded.
  */
 class DesktopJpegEncodeTest {
 
@@ -49,16 +63,140 @@ class DesktopJpegEncodeTest {
         assertEquals(48, decoded.height, "JPEG must re-decode to the source height")
     }
 
+    /** Pixels and not bytes: the shared encoder compresses them in its own way. */
     @Test
-    fun png_branch_is_byte_identical_to_encodePng() {
-        val src = bitmap(40, 30) { drawRect(Color(0xFF112233)) }
-        assertTrue(
-            DesktopWatermarkTextRenderer.encode(src, ImageFormat.PNG).contentEquals(
-                DesktopWatermarkTextRenderer.encodePng(src),
-            ),
-            "encode(PNG) must be byte-identical to encodePng (golden-safe)",
-        )
+    fun png_holds_exactly_the_encoded_pixels() {
+        val src = DesktopWatermarkComposer.sampleBackground(120, 90)
+        val png = DesktopWatermarkTextRenderer.encode(src, ImageFormat.PNG)
+        assertTrue(isPng(png))
+        val decoded = ImageIO.read(ByteArrayInputStream(png)).toComposeImageBitmap()
+        assertContentEquals(pixels(src), pixels(decoded))
     }
+
+    private fun pixels(bitmap: ImageBitmap) = IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) }
+
+    /**
+     * The JDK's encoder wrote these files before. Its quality setting means the same here: the same
+     * quantization tables and chroma subsampling, so the picture is as good and the file no larger.
+     */
+    @Test
+    fun jpeg_isAsGoodAsTheJdks_atTheSameQuality_andNotLarger() {
+        val src = DesktopWatermarkComposer.sampleBackground(640, 480)
+        for (quality in listOf(20, 60, 80, 95, 100)) {
+            val ours = DesktopWatermarkTextRenderer.encode(src, ImageFormat.JPEG, quality)
+            val jdks = jdkJpeg(src, quality)
+            assertContentEquals(segments(jdks, 0xDB), segments(ours, 0xDB), "quantization tables at q$quality")
+            assertContentEquals(segments(jdks, 0xC0), segments(ours, 0xC0), "size and subsampling at q$quality")
+            val (psnr, jdkPsnr) = psnr(src, ours) to psnr(src, jdks)
+            println("jpeg q$quality: ${ours.size} bytes, $psnr dB; JDK ${jdks.size} bytes, $jdkPsnr dB")
+            assertTrue(psnr > jdkPsnr - 0.1, "q$quality: $psnr dB against $jdkPsnr dB")
+            assertTrue(ours.size <= jdks.size * 1.02, "q$quality: ${ours.size} bytes against ${jdks.size}")
+        }
+    }
+
+    /** Nothing but the picture, not even a colour profile, whatever the photo carried. */
+    @Test
+    fun jpeg_ofADecodedPhoto_carriesNoMetadata() {
+        for (orientation in listOf(1, 6)) {
+            val photo = DesktopImageDecoder.decode(DesktopExifTestFixture.jpegWithOrientation(orientation))
+            val markers = segmentMarkers(DesktopWatermarkTextRenderer.encode(photo, ImageFormat.JPEG, 80))
+            assertEquals(setOf(0xE0, 0xDB, 0xC0, 0xC4, 0xDA), markers.toSet(), "JFIF, tables, frame and scan only")
+        }
+    }
+
+    /**
+     * The garbage collector does not see pixels, so what an export leaves behind adds up from photo to
+     * photo. Measured on the process, because nothing in Skiko tells who still holds a bitmap.
+     */
+    @Test
+    fun encode_leavesNoPixelsBehind() {
+        val pictures = mapOf(
+            "opaque" to { ImageBitmap(2000, 1500, hasAlpha = false) },
+            "transparent" to { ImageBitmap(2000, 1500) },
+            "frozen" to { ImageBitmap(2000, 1500).freezeForDraw() },
+        )
+        for ((name, picture) in pictures) {
+            fun encodeOne() = picture().let { bitmap ->
+                bitmap.asSkiaBitmap().use { DesktopWatermarkTextRenderer.encode(bitmap, ImageFormat.JPEG, 80) }
+            }
+            assertLeavesNoPixels(name) { encodeOne() }
+        }
+    }
+
+    /**
+     * [encode_leavesNoPixelsBehind] for all that happens to one photo: decode, watermark, encode. As a
+     * JPEG, because the PNG encoder's garbage makes the Java heap grow about as much as a leak would.
+     */
+    @Test
+    fun export_leavesNoPixelsBehind() {
+        val photo = DesktopWatermarkTextRenderer.encode(
+            DesktopWatermarkComposer.sampleBackground(2000, 1500), ImageFormat.JPEG, 80,
+        )
+        val request = DesktopRenderRequest(
+            WaterMark.default.copy(text = "Export"), UserPreferences(ImageFormat.JPEG, 80), 0.5f, 0.5f,
+        )
+        assertLeavesNoPixels("exported") { DesktopWatermarkComposer.composeRealImage(photo, request) }
+    }
+
+    /** [handleOne] is given 30 pictures of 2000 x 1500, one after the other. */
+    private fun assertLeavesNoPixels(name: String, handleOne: () -> Unit) {
+        repeat(3) { handleOne() }
+        val before = residentMiB() ?: return println("no ps here: not measured")
+        repeat(30) { handleOne() }
+        val grown = checkNotNull(residentMiB()) - before
+        println("30 $name photos of 11 MiB: $grown MiB more")
+        assertTrue(grown < 120, "30 $name photos of 11 MiB left $grown MiB behind")
+    }
+
+    private fun residentMiB(): Long? = runCatching {
+        val ps = ProcessBuilder("ps", "-o", "rss=", "-p", ProcessHandle.current().pid().toString()).start()
+        ps.inputStream.bufferedReader().readText().trim().toLong() / 1024
+    }.getOrNull()
+
+    private fun jdkJpeg(bitmap: ImageBitmap, quality: Int): ByteArray {
+        val rgb = BufferedImage(bitmap.width, bitmap.height, BufferedImage.TYPE_INT_RGB)
+        rgb.setRGB(0, 0, bitmap.width, bitmap.height, pixels(bitmap), 0, bitmap.width)
+        val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
+        val bytes = ByteArrayOutputStream()
+        ImageIO.createImageOutputStream(bytes).use { stream ->
+            writer.output = stream
+            val param = writer.defaultWriteParam.apply {
+                compressionMode = ImageWriteParam.MODE_EXPLICIT
+                compressionQuality = quality / 100f
+            }
+            writer.write(null, IIOImage(rgb, null, null), param)
+            writer.dispose()
+        }
+        return bytes.toByteArray()
+    }
+
+    private fun psnr(source: ImageBitmap, jpeg: ByteArray): Double {
+        val a = pixels(source)
+        val b = pixels(ImageIO.read(ByteArrayInputStream(jpeg)).toComposeImageBitmap())
+        var squares = 0.0
+        for (i in a.indices) for (shift in listOf(0, 8, 16)) {
+            val d = (a[i] shr shift and 0xFF) - (b[i] shr shift and 0xFF)
+            squares += d * d
+        }
+        return 10 * log10(255.0 * 255.0 / (squares / (a.size * 3)))
+    }
+
+    /** (marker, payload) of every segment up to the scan. */
+    private fun allSegments(jpeg: ByteArray): List<Pair<Int, ByteArray>> = buildList {
+        var at = 2
+        while (true) {
+            val marker = jpeg[at + 1].toInt() and 0xFF
+            val length = (jpeg[at + 2].toInt() and 0xFF shl 8) or (jpeg[at + 3].toInt() and 0xFF)
+            add(marker to jpeg.copyOfRange(at + 4, at + 2 + length))
+            if (marker == 0xDA) return@buildList
+            at += 2 + length
+        }
+    }
+
+    private fun segmentMarkers(jpeg: ByteArray) = allSegments(jpeg).map { it.first }
+
+    private fun segments(jpeg: ByteArray, marker: Int): ByteArray =
+        allSegments(jpeg).filter { it.first == marker }.fold(ByteArray(0)) { all, (_, payload) -> all + payload }
 
     @Test
     fun lower_quality_jpeg_is_not_larger() {

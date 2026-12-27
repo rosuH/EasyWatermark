@@ -1,8 +1,11 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 
 package me.rosuh.easywatermark.session
 
 import androidx.compose.ui.text.font.FontFamily
+import kotlin.concurrent.Volatile
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CancellationException
 import me.rosuh.easywatermark.data.model.ExportedMedia
 import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.font.FontResolution
@@ -13,15 +16,15 @@ import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.repo.IosIconPersistence
-import me.rosuh.easywatermark.render.IosByteArrayInterop
+import me.rosuh.easywatermark.render.IosEncodedFrame
 import me.rosuh.easywatermark.render.IosFinalRenderSpine
 import me.rosuh.easywatermark.render.IosRenderRequest
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
+import platform.Foundation.NSDataReadingMappedIfSafe
 import platform.Foundation.dataWithContentsOfFile
-import platform.Foundation.writeToFile
 
 /**
  * iOS [ExportPipelinePort] (C3): full-resolution Final Export through [IosFinalRenderSpine] →
@@ -32,6 +35,9 @@ import platform.Foundation.writeToFile
  *
  * Issue 22 §2.5: atomic write of encoded bytes precedes [ImageInfo] width/height mutation.
  * D1: returns typed [ExportOutcome] with [ExportedMedia] (ref/dims/format/bytes).
+ *
+ * Safe to call concurrently ([maxParallelExports]): a call shares nothing with another one but the
+ * locked cell memo and icon, and every output has its own name.
  *
  * Optional internal [textFontFamilyProvider] construction seam for Text-mode only (tests).
  * Production defaults to [FontFamily.Default]. Image mode never invokes the provider.
@@ -77,6 +83,7 @@ internal class IosExportPipelinePort internal constructor(
         return try {
             // Freeze identity before any filesystem IO (C3).
             val path = imageInfo.uri.value
+            val exportTarget = target()
             val request = IosRenderRequest(
                 config = config,
                 prefs = prefs,
@@ -88,80 +95,83 @@ internal class IosExportPipelinePort internal constructor(
                     ExportFailure.SourceDecode(message = "Empty image path"),
                 )
             }
-            val data: NSData = NSData.dataWithContentsOfFile(path)
+            // Mapped, not read: the decoder takes the file's own pages.
+            val photo: NSData = NSData.dataWithContentsOfFile(path, NSDataReadingMappedIfSafe, null)
                 ?: return ExportOutcome.failure(
                     ExportFailure.SourceDecode(message = "Source not readable: $path"),
                 )
-            // H2: sequential scopes — drop source/icon byte arrays after encode before write
-            // so peak is not source+icon+encoded+file simultaneously longer than needed.
-            val encoded = run {
-                val imageBytes = IosByteArrayInterop.fromNSData(data)
-                val iconBytes: ByteArray? = if (config.markMode == WatermarkMode.Image) {
-                    IosIconPersistence.readIconBytes(config.iconUri)
-                } else {
-                    null
-                }
-                // Text only: never call the provider in Image mode (C4.3 seam).
-                val fontFamily = if (config.markMode == WatermarkMode.Text) {
-                    val access = fontAccess
-                    if (access != null) {
-                        when (val resolution = access.resolve(config.fontRef)) {
-                            is FontResolution.Success -> resolution.family
-                            is FontResolution.Failure -> {
-                                return ExportOutcome.failure(
-                                    ExportFailure.Render(message = resolution.reason),
-                                )
-                            }
+            val iconBytes: ByteArray? = if (config.markMode == WatermarkMode.Image) {
+                IosIconPersistence.readIconBytes(config.iconUri)
+            } else {
+                null
+            }
+            // Text only: never call the provider in Image mode (C4.3 seam).
+            val fontFamily = if (config.markMode == WatermarkMode.Text) {
+                val access = fontAccess
+                if (access != null) {
+                    when (val resolution = access.resolve(config.fontRef)) {
+                        is FontResolution.Success -> resolution.family
+                        is FontResolution.Failure -> {
+                            return ExportOutcome.failure(
+                                ExportFailure.Render(message = resolution.reason),
+                            )
                         }
-                    } else {
-                        textFontFamilyProvider(config.fontRef)
                     }
                 } else {
-                    null
+                    textFontFamilyProvider(config.fontRef)
                 }
-                try {
-                    IosFinalRenderSpine.renderAndEncode(
-                        imageBytes = imageBytes,
-                        request = request,
-                        iconBytes = iconBytes,
-                        fontFamily = fontFamily,
-                    )
-                } catch (e: Exception) {
-                    return ExportOutcome.failure(
-                        ExportFailure.Render(message = e.message ?: "iOS render failed"),
-                    )
-                }
-                // imageBytes / iconBytes fall out of scope; only encoded retained for write.
-            }
-            val ext = encoded.format.fileExtension
-            // ADR-0050: a share run writes into the share folder (never Photos); else the gallery
-            // export's temp file, which the host then saves to Photos.
-            val outPath = if (target() == ExportTarget.ShareCache) {
-                shareFiles.newPath(ext)
             } else {
-                NSTemporaryDirectory() + "ewm_out_" + NSUUID().UUIDString + "." + ext
+                null
             }
-            // Issue 22 §2.5 steps 7–8: write first; mutate dimensions only after success.
-            val ok = writeEncodedBytes(encoded.bytes, outPath)
-            if (!ok) {
-                // A failed write leaves nothing behind (an atomic write keeps no part file; this
-                // also covers a writer that does).
-                NSFileManager.defaultManager.removeItemAtPath(outPath, null)
+            val encoded = try {
+                IosFinalRenderSpine.exportFrame(
+                    photo = photo,
+                    request = request,
+                    iconBytes = iconBytes,
+                    fontFamily = fontFamily,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 return ExportOutcome.failure(
-                    ExportFailure.Persistence(message = "Failed to write $outPath"),
+                    ExportFailure.Render(message = e.message ?: "iOS render failed"),
                 )
             }
-            imageInfo.width = encoded.width
-            imageInfo.height = encoded.height
-            ExportOutcome.success(
-                ExportedMedia(
-                    ref = MediaRef(outPath),
-                    width = encoded.width,
-                    height = encoded.height,
-                    format = encoded.format,
-                    byteCount = encoded.bytes.size.toLong(),
-                ),
-            )
+            try {
+                val ext = encoded.format.fileExtension
+                // ADR-0050: a share run writes into the share folder (never Photos); else the gallery
+                // export's temp file, which the host then saves to Photos.
+                val outPath = if (exportTarget == ExportTarget.ShareCache) {
+                    shareFiles.newPath(ext)
+                } else {
+                    NSTemporaryDirectory() + "ewm_out_" + NSUUID().UUIDString + "." + ext
+                }
+                // Issue 22 §2.5 steps 7–8: write first; mutate dimensions only after success.
+                val ok = writeEncoded(encoded, outPath)
+                if (!ok) {
+                    // A failed write leaves nothing behind (an atomic write keeps no part file; this
+                    // also covers a writer that does).
+                    NSFileManager.defaultManager.removeItemAtPath(outPath, null)
+                    return ExportOutcome.failure(
+                        ExportFailure.Persistence(message = "Failed to write $outPath"),
+                    )
+                }
+                imageInfo.width = encoded.width
+                imageInfo.height = encoded.height
+                ExportOutcome.success(
+                    ExportedMedia(
+                        ref = MediaRef(outPath),
+                        width = encoded.width,
+                        height = encoded.height,
+                        format = encoded.format,
+                        byteCount = encoded.byteCount.toLong(),
+                    ),
+                )
+            } finally {
+                encoded.close()
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ExportOutcome.failure(
                 ExportFailure.Io(message = e.message ?: "iOS export failed"),
@@ -169,12 +179,20 @@ internal class IosExportPipelinePort internal constructor(
         }
     }
 
-    private fun writeEncodedBytes(bytes: ByteArray, path: String): Boolean {
+    /** Whether the run in progress, or else the last one, takes several photos at once. */
+    @Volatile
+    var isParallel = false
+        private set
+
+    override fun maxParallelExports(images: List<ImageInfo>): Int =
+        IosExportParallelism.forPhotos(images.map { it.uri.value }).also { isParallel = it > 1 }
+
+    private fun writeEncoded(encoded: IosEncodedFrame, path: String): Boolean {
         val override = atomicWriteOverrideForTests
         return if (override != null) {
-            override(bytes, path)
+            override(encoded.toByteArray(), path)
         } else {
-            IosByteArrayInterop.toNSData(bytes).writeToFile(path, atomically = true)
+            encoded.writeAtomically(path)
         }
     }
 }

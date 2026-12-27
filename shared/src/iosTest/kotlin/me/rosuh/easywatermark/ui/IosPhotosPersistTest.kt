@@ -7,12 +7,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import me.rosuh.easywatermark.data.datastore.createUserConfigDataStore
 import me.rosuh.easywatermark.data.datastore.createWaterMarkDataStore
 import me.rosuh.easywatermark.data.model.ExportedMedia
@@ -41,6 +45,34 @@ import kotlin.test.assertTrue
  */
 class IosPhotosPersistTest {
 
+    /** Everything is rendered already, as after an export without a save. */
+    private suspend fun persist(
+        images: List<ImageInfo>,
+        photosSave: IosPhotosSaveEdge,
+        fileExists: (String) -> Boolean = { true },
+        shouldStop: () -> Boolean = { false },
+        alreadyPersistedPaths: Set<String> = emptySet(),
+        onPersisted: (Set<String>) -> Unit = {},
+    ) = renderAndPersistToPhotos(
+        images = images,
+        photosSave = photosSave,
+        renderTicks = emptyFlow<Unit>(),
+        shouldStop = shouldStop,
+        alreadyPersistedPaths = alreadyPersistedPaths,
+        fileExists = fileExists,
+        onPersisted = onPersisted,
+        render = {},
+    )
+
+    /** Lets the save beside the render take its turn on this thread. */
+    private suspend fun settle() = repeat(20) { yield() }
+
+    private fun ImageInfo.succeed() {
+        val done = Result.success(uri)
+        result = done
+        jobState = JobState.Success(done)
+    }
+
     private fun successItem(path: String): ImageInfo {
         val info = ImageInfo(MediaRef(path))
         val result = Result.success(MediaRef(path))
@@ -56,10 +88,9 @@ class IosPhotosPersistTest {
     fun p1_photosFail_afterRenderSuccess_persistedZero() = runBlocking {
         val path = "/tmp/d4-p1.png"
         val items = listOf(successItem(path))
-        val edge = IosPhotosSaveEdge { _, onComplete -> onComplete(false, "denied") }
-        val result = persistRenderSuccessesToPhotos(
+        val edge = IosPhotosSaveEdge { _, _, onComplete -> onComplete(false, "denied") }
+        val result = persist(
             images = items,
-            loadBytes = { byteArrayOf(1, 2, 3) },
             photosSave = edge,
         )
         assertEquals(1, result.renderSuccessCount)
@@ -76,13 +107,12 @@ class IosPhotosPersistTest {
             successItem("/tmp/d4-p2-b.png"),
         )
         var calls = 0
-        val edge = IosPhotosSaveEdge { _, onComplete ->
+        val edge = IosPhotosSaveEdge { _, _, onComplete ->
             calls++
             onComplete(true, null)
         }
-        val result = persistRenderSuccessesToPhotos(
+        val result = persist(
             images = items,
-            loadBytes = { byteArrayOf(9) },
             photosSave = edge,
         )
         assertEquals(2, result.renderSuccessCount)
@@ -100,13 +130,12 @@ class IosPhotosPersistTest {
         val b = successItem("/tmp/d4-p3-b.png")
         val items = listOf(a, b)
         var call = 0
-        val edge = IosPhotosSaveEdge { _, onComplete ->
+        val edge = IosPhotosSaveEdge { _, _, onComplete ->
             call++
             if (call == 1) onComplete(true, null) else onComplete(false, "write failed")
         }
-        val result = persistRenderSuccessesToPhotos(
+        val result = persist(
             images = items,
-            loadBytes = { byteArrayOf(7) },
             photosSave = edge,
         )
         assertEquals(2, result.renderSuccessCount)
@@ -130,15 +159,13 @@ class IosPhotosPersistTest {
         val notRendered = readyItem("/tmp/d4-p4-ready.png")
         val items = listOf(ok, missingBytes, notRendered)
         var photosCalls = 0
-        val edge = IosPhotosSaveEdge { _, onComplete ->
+        val edge = IosPhotosSaveEdge { _, _, onComplete ->
             photosCalls++
             onComplete(true, null)
         }
-        val result = persistRenderSuccessesToPhotos(
+        val result = persist(
             images = items,
-            loadBytes = { path ->
-                if (path.contains("missing")) null else byteArrayOf(1)
-            },
+            fileExists = { path -> !path.contains("missing") },
             photosSave = edge,
         )
         // Two Success items, one load fails before Photos, one Ready skipped.
@@ -153,21 +180,19 @@ class IosPhotosPersistTest {
         val a = "/tmp/retry-a.png"
         val b = "/tmp/retry-b.png"
         val items = listOf(successItem(a), successItem(b))
-        val first = persistRenderSuccessesToPhotos(
+        val first = persist(
             images = items,
-            loadBytes = { if (it == a) byteArrayOf(1) else byteArrayOf(2) },
-            photosSave = IosPhotosSaveEdge { bytes, complete ->
-                complete(bytes[0] == 1.toByte(), "write failed")
+            photosSave = IosPhotosSaveEdge { path, _, complete ->
+                complete(path == a, "write failed")
             },
         )
         assertEquals(1, first.persistedCount)
         assertEquals(setOf(a), first.persistedPaths)
         assertEquals(1, first.photosFailureMessages.size)
         val retried = mutableListOf<String>()
-        val second = persistRenderSuccessesToPhotos(
+        val second = persist(
             images = items,
-            loadBytes = { retried += it; byteArrayOf(2) },
-            photosSave = IosPhotosSaveEdge { _, complete -> complete(true, null) },
+            photosSave = IosPhotosSaveEdge { path, _, complete -> retried += path; complete(true, null) },
             alreadyPersistedPaths = first.persistedPaths,
         )
         assertEquals(listOf(b), retried)
@@ -183,16 +208,16 @@ class IosPhotosPersistTest {
         var calls = 0
         var complete: ((Boolean, String?) -> Unit)? = null
         val pending = async(start = CoroutineStart.UNDISPATCHED) {
-            persistRenderSuccessesToPhotos(
+            persist(
                 images = items,
-                loadBytes = { byteArrayOf(1) },
-                photosSave = IosPhotosSaveEdge { _, onComplete ->
+                photosSave = IosPhotosSaveEdge { _, _, onComplete ->
                     calls++
                     complete = onComplete
                 },
                 shouldStop = { cancelRequested },
             )
         }
+        settle()
         assertEquals(1, calls)
         cancelRequested = true
         assertFalse(pending.isCompleted, "Submitted Photos save must still be awaited")
@@ -202,6 +227,21 @@ class IosPhotosPersistTest {
         assertEquals(1, result.persistedCount)
         assertEquals(1, calls, "Cancellation must prevent the next Photos submission")
         assertTrue(result.photosFailureMessages.isEmpty())
+    }
+
+    @Test
+    fun cancelBeforeTheRender_startsNothing() = runBlocking {
+        var rendered = false
+        val images = listOf(readyItem("/tmp/early-cancel.png"))
+        val result = renderAndPersistToPhotos(
+            images = images,
+            photosSave = IosPhotosSaveEdge { _, _, _ -> error("nothing to save") },
+            renderTicks = emptyFlow<Unit>(),
+            shouldStop = { true },
+        ) { rendered = true }
+        assertFalse(rendered)
+        assertEquals(0, result.persistedCount)
+        assertTrue(images.single().jobState is JobState.Ready)
     }
 
     /** iPad: the mark moves beside the export page while Photos takes the first file; the rest is saved too. */
@@ -235,11 +275,10 @@ class IosPhotosPersistTest {
             val saved = mutableListOf<String>()
             val firstSave = CompletableDeferred<() -> Unit>()
             val persisting = async {
-                persistRenderSuccessesToPhotos(
+                persist(
                     images = images,
-                    loadBytes = { it.encodeToByteArray() },
-                    photosSave = IosPhotosSaveEdge { bytes, complete ->
-                        saved += bytes.decodeToString()
+                    photosSave = IosPhotosSaveEdge { path, _, complete ->
+                        saved += path
                         if (saved.size == 1) firstSave.complete { complete(true, null) } else complete(true, null)
                     },
                 )
@@ -261,27 +300,77 @@ class IosPhotosPersistTest {
     /** Retry as the watermark changed: the photo was drawn again, so its old save neither skips nor counts. */
     @Test
     fun retryAfterANewRender_ignoresTheOldSave() = runBlocking {
-        val result = persistRenderSuccessesToPhotos(
+        val result = persist(
             images = listOf(successItem("/tmp/new.png")),
-            loadBytes = { byteArrayOf(1) },
-            photosSave = IosPhotosSaveEdge { _, complete -> complete(false, "write failed") },
+            photosSave = IosPhotosSaveEdge { _, _, complete -> complete(false, "write failed") },
             alreadyPersistedPaths = setOf("/tmp/old.png"),
         )
         assertEquals(0, result.persistedCount)
         assertEquals(1, result.photosFailureMessages.size)
     }
 
-    /** The permission reason only for the photo the edge refused for want of access; any other failure is the storage one. */
+    /** The host's record must not grow with every export, nor forget an output a photo still has. */
+    @Test
+    fun theRecordOfSavedOutputs_dropsThoseNoPhotoHasAnyMore() = runBlocking {
+        val images = listOf(successItem("/tmp/kept.png"), successItem("/tmp/new.png"))
+        var record = setOf("/tmp/replaced.png", "/tmp/kept.png")
+        val submitted = mutableListOf<String>()
+        val edge = IosPhotosSaveEdge { path, _, complete -> submitted += path; complete(true, null) }
+        persist(images, edge, alreadyPersistedPaths = record, onPersisted = { record = it })
+        assertEquals(setOf("/tmp/kept.png", "/tmp/new.png"), record)
+
+        val retried = persist(images, edge, alreadyPersistedPaths = record, onPersisted = { record = it })
+        assertEquals(listOf("/tmp/new.png"), submitted, "nothing is saved twice")
+        assertEquals(2, retried.persistedCount)
+    }
+
+    /**
+     * The run finds a newer watermark and renders again what an earlier one had left: neither the old
+     * output that Photos refused nor the one it took is this picture.
+     */
+    @Test
+    fun outputsTheRunRendersAgain_areNeitherSavedNorCounted() = runBlocking {
+        val images = listOf(successItem("/tmp/old-refused.png"), successItem("/tmp/old-saved.png"))
+        val ticks = MutableStateFlow(0)
+        val submitted = mutableListOf<String>()
+        val result = renderAndPersistToPhotos(
+            images,
+            IosPhotosSaveEdge { path, _, complete -> submitted += path; complete(true, null) },
+            ticks,
+            alreadyPersistedPaths = setOf("/tmp/old-saved.png"),
+            fileExists = { true },
+        ) {
+            ticks.value += 1
+            settle()
+            assertEquals(emptyList(), submitted, "the run has not decided about the old outputs yet")
+            images.forEach { it.jobState = JobState.Ready }
+            images.forEachIndexed { index, info ->
+                info.jobState = JobState.Ing
+                ticks.value += 1
+                settle()
+                val done = Result.success(MediaRef("/tmp/new-$index.png"))
+                info.result = done
+                info.jobState = JobState.Success(done)
+                ticks.value += 1
+                settle()
+            }
+        }
+        assertEquals(listOf("/tmp/new-0.png", "/tmp/new-1.png"), submitted)
+        assertEquals(submitted.toSet(), result.persistedPaths)
+        assertEquals(2, result.persistedCount)
+    }
+
+    /** The permission reason only when the edge refused for want of access; any other failure is the storage one. */
     @Test
     fun accessDenied_isThePermissionReason_otherFailuresAreStorage() = runBlocking {
         val denied = "/tmp/reason-denied.png"
         val failed = "/tmp/reason-failed.png"
         val missing = "/tmp/reason-missing.png"
-        val result = persistRenderSuccessesToPhotos(
-            images = listOf(successItem(denied), successItem(failed), successItem(missing)),
-            loadBytes = { path -> if (path == missing) null else path.encodeToByteArray() },
-            photosSave = IosPhotosSaveEdge { bytes, complete ->
-                if (bytes.decodeToString() == denied) {
+        val result = persist(
+            images = listOf(successItem(missing), successItem(failed), successItem(denied)),
+            fileExists = { it != missing },
+            photosSave = IosPhotosSaveEdge { path, _, complete ->
+                if (path == denied) {
                     complete(false, IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE)
                 } else {
                     complete(false, "The operation couldn't be completed.")
@@ -294,4 +383,116 @@ class IosPhotosPersistTest {
         assertEquals(me.rosuh.easywatermark.session.ExportErrorCodes.PERSISTENCE, photosPersistFailureCode(missing, result))
     }
 
+    @Test
+    fun access_isCheckedOncePerBatch_andARefusalCountsForEveryPhoto() = runBlocking {
+        val images = listOf(successItem("/tmp/once-a.png"), successItem("/tmp/once-b.png"), successItem("/tmp/once-c.png"))
+        val checks = mutableListOf<Boolean>()
+        persist(images, IosPhotosSaveEdge { _, checkAccess, complete -> checks += checkAccess; complete(true, null) })
+        assertEquals(listOf(true, false, false), checks)
+
+        checks.clear()
+        val refused = persist(
+            images,
+            IosPhotosSaveEdge { _, checkAccess, complete ->
+                checks += checkAccess
+                complete(false, IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE)
+            },
+        )
+        assertEquals(listOf(true), checks)
+        assertEquals(0, refused.persistedCount)
+        assertEquals(images.map { it.uri.value }.toSet(), refused.accessDeniedPaths)
+        assertEquals(3, refused.photosFailureMessages.size)
+    }
+
+    /** The first photo is in Photos while the second still renders; one save at a time, in batch order. */
+    @Test
+    fun savesRunBesideTheRender_oneAtATime_inBatchOrder() = runBlocking {
+        val images = List(3) { readyItem("/tmp/beside-$it.png") }
+        val ticks = MutableStateFlow(0)
+        val submitted = mutableListOf<String>()
+        var pending: ((Boolean, String?) -> Unit)? = null
+        var saving = 0
+        val edge = IosPhotosSaveEdge { path, _, complete ->
+            submitted += path
+            assertEquals(1, ++saving, "two saves at once")
+            pending = { ok, message -> saving--; complete(ok, message) }
+        }
+        val renderNext = Channel<Unit>()
+        val batch = async(start = CoroutineStart.UNDISPATCHED) {
+            renderAndPersistToPhotos(images, edge, ticks, fileExists = { true }) {
+                // Several at once: the second photo ends before the first.
+                for (index in listOf(1, 0, 2)) {
+                    renderNext.receive()
+                    images[index].succeed()
+                    ticks.value += 1
+                }
+            }
+        }
+        renderNext.send(Unit)
+        settle()
+        assertEquals(emptyList(), submitted, "a later photo waits for the earlier one")
+        renderNext.send(Unit)
+        settle()
+        assertEquals(listOf(images[0].uri.value), submitted, "saved before the batch is rendered")
+        pending!!(true, null)
+        settle()
+        assertEquals(images.take(2).map { it.uri.value }, submitted)
+        pending!!(true, null)
+        settle()
+        renderNext.send(Unit)
+        settle()
+        pending!!(true, null)
+        assertEquals(images.map { it.uri.value }.toSet(), batch.await().persistedPaths)
+        assertEquals(images.map { it.uri.value }, submitted)
+    }
+
+    @Test
+    fun aFailedRenderDoesNotHoldBackTheOnesAfterIt() = runBlocking {
+        val images = List(2) { readyItem("/tmp/skip-$it.png") }
+        val ticks = MutableStateFlow(0)
+        val submitted = mutableListOf<String>()
+        renderAndPersistToPhotos(
+            images,
+            IosPhotosSaveEdge { path, _, complete -> submitted += path; complete(true, null) },
+            ticks,
+            fileExists = { true },
+        ) {
+            images[0].jobState = JobState.Failure(Result.failure<MediaRef>(code = "render"))
+            images[1].succeed()
+            ticks.value += 1
+            settle()
+            assertEquals(listOf(images[1].uri.value), submitted)
+        }
+        assertEquals(1, submitted.size)
+    }
+
+    /** What Photos already has must be known to the retry, or it would be saved twice. */
+    @Test
+    fun aThrowingRenderStillReportsWhatWasSaved() = runBlocking {
+        val images = List(2) { readyItem("/tmp/throws-$it.png") }
+        val ticks = MutableStateFlow(0)
+        var saved = emptySet<String>()
+        var pending: ((Boolean, String?) -> Unit)? = null
+        val thrown = async(start = CoroutineStart.UNDISPATCHED) {
+            runCatching {
+                renderAndPersistToPhotos(
+                    images,
+                    IosPhotosSaveEdge { _, _, complete -> pending = complete },
+                    ticks,
+                    fileExists = { true },
+                    onPersisted = { saved = it },
+                ) {
+                    images[0].succeed()
+                    ticks.value += 1
+                    settle()
+                    error("render")
+                }
+            }
+        }
+        repeat(40) { yield() }
+        assertFalse(thrown.isCompleted, "the submitted save is awaited")
+        pending!!(true, null)
+        assertEquals("render", thrown.await().exceptionOrNull()?.message)
+        assertEquals(setOf(images[0].uri.value), saved)
+    }
 }

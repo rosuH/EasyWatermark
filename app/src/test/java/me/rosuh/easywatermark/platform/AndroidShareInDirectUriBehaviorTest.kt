@@ -1,7 +1,11 @@
 package me.rosuh.easywatermark.platform
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
+import android.content.pm.ProviderInfo
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
@@ -9,14 +13,16 @@ import androidx.core.content.FileProvider
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -34,7 +40,10 @@ import me.rosuh.easywatermark.session.WatermarkSessionViewModel
 import me.rosuh.easywatermark.ui.Action
 import me.rosuh.easywatermark.ui.Image
 import me.rosuh.easywatermark.ui.LaunchScreenState
+import me.rosuh.easywatermark.ui.LaunchScreenUiState
 import me.rosuh.easywatermark.ui.MainViewModel
+import me.rosuh.easywatermark.utils.bitmap.AndroidExifTestFixture
+import me.rosuh.easywatermark.utils.bitmap.loadDescriptorNatives
 import me.rosuh.easywatermark.utils.ktx.toMediaRef
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,10 +58,12 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * L1 behavior: production share-in enters Editor with original content URIs (no share_sources copy).
@@ -72,6 +83,7 @@ class AndroidShareInDirectUriBehaviorTest {
         (cacheField.get(null) as MutableMap<*, *>).clear()
         stopKoin()
         val app = RuntimeEnvironment.getApplication()
+        loadDescriptorNatives(app.cacheDir)
         startKoin {
             androidContext(app)
             modules(
@@ -103,8 +115,8 @@ class AndroidShareInDirectUriBehaviorTest {
         )
     }
 
-    private fun newViewModel(): MainViewModel {
-        val dir = temporaryFolder.newFolder("ds")
+    private fun newViewModel(name: String = "ds"): MainViewModel {
+        val dir = temporaryFolder.newFolder(name)
         val wmStore = PreferenceDataStoreFactory.create(
             produceFile = { File(dir, "wm.preferences_pb") },
         )
@@ -263,48 +275,228 @@ class AndroidShareInDirectUriBehaviorTest {
         }
     }
 
+    /** Parks the first MediaStore join until [release]; later ones return at once. */
+    private class SlowFirstJoin(private val result: (List<MediaRef>) -> List<Image>) : MediaLibraryPort {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val calls = AtomicInteger()
+
+        override suspend fun listImages() = emptyList<Image>()
+
+        override suspend fun enrichPickerRefs(refs: List<MediaRef>): List<Image> {
+            if (calls.incrementAndGet() == 1) {
+                started.complete(Unit)
+                release.await()
+            }
+            return result(refs)
+        }
+    }
+
+    private fun MainViewModel.useLibrary(library: MediaLibraryPort) {
+        WatermarkSessionViewModel::class.java.getDeclaredField("mediaLibrary")
+            .apply { isAccessible = true }
+            .set(this, library)
+    }
+
+    private suspend fun awaitMain(what: String, condition: () -> Boolean) {
+        val reached = withTimeoutOrNull(10_000) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            while (!condition()) {
+                kotlinx.coroutines.delay(25)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            }
+            true
+        }
+        assertTrue("did not happen within 10 s: $what", reached == true)
+    }
+
+    /** The import or lookup that is running now, to wait for its end after a newer one replaced it. */
+    private fun MainViewModel.runningJob(field: String): Job =
+        MainViewModel::class.java.getDeclaredField(field).apply { isAccessible = true }.get(this) as Job
+
+    private fun galleryImage(ref: MediaRef) = Image(0, ref, "joined", 1L, 0L)
+
+    @Test
+    fun picker_entersTheEditorBeforeSizesAndJoin_thenAddsThemWithoutTouchingFocusOrOffset() = runBlocking {
+        val dir = File(RuntimeEnvironment.getApplication().cacheDir, "compressor/picker-fast").apply { mkdirs() }
+        val a = writePng(File(dir, "a.png"))
+        val b = writePng(File(dir, "b.png"))
+        val vm = newViewModel()
+        val library = SlowFirstJoin { refs -> refs.map(::galleryImage) }
+        vm.useLibrary(library)
+
+        vm.process(Action.SystemPickerImageSelected(listOf(a, b)))
+        awaitSelection(vm, listOf(a, b))
+        awaitMain("the join has started") { library.started.isCompleted }
+        assertEquals(LaunchScreenUiState.Editor, vm.launchScreenUiStateFlow.value.uiState)
+        assertTrue("an export still waits for the import", vm.pickerImporting.value)
+
+        // The user is faster than MediaStore.
+        val second = vm.launchScreenUiStateFlow.value.selectedImageList[1]
+        vm.selectImage(second.uri)
+        awaitMain("focus on b") { vm.launchScreenUiStateFlow.value.curImageInfo?.uri == b.toMediaRef() }
+        vm.applyOffset(second.copy(offsetX = 0.2f, offsetY = 0.7f))
+        library.release.complete(Unit)
+        awaitMain("import done") { !vm.pickerImporting.value }
+
+        val after = vm.launchScreenUiStateFlow.value
+        assertEquals(listOf(8 to 8, 8 to 8), after.selectedImageList.map { it.width to it.height })
+        assertEquals(b.toMediaRef(), after.curImageInfo?.uri)
+        assertEquals(0.2f to 0.7f, after.curImageInfo!!.let { it.offsetX to it.offsetY })
+        assertTrue(after.curImageInfo === after.selectedImageList[1])
+        assertEquals(listOf(a, b).map { it.toMediaRef() }, after.imageList.map { it.uri })
+    }
+
+    /** The size that follows the photo is the one the preview and the export decode it to. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun picker_sizeOfARotatedPhoto_arrivesUpright() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val file = File(app.cacheDir, "compressor/picker-rotated.jpg").apply {
+            parentFile?.mkdirs()
+            writeBytes(AndroidExifTestFixture.jpegWithOrientation(orientation = 6))
+        }
+        val rotated = FileProvider.getUriForFile(app, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+        val vm = newViewModel()
+
+        vm.process(Action.SystemPickerImageSelected(listOf(rotated)))
+        awaitSelection(vm, listOf(rotated))
+        awaitMain("import done") { !vm.pickerImporting.value }
+
+        val photo = vm.launchScreenUiStateFlow.value.selectedImageList.single()
+        assertEquals(
+            AndroidExifTestFixture.BaseHeight to AndroidExifTestFixture.BaseWidth,
+            photo.width to photo.height,
+        )
+    }
+
+    @Test
+    fun picker_leftEditorBeforeTheSizes_isNotReopenedByThem() = runBlocking {
+        val dir = File(RuntimeEnvironment.getApplication().cacheDir, "compressor/picker-left").apply { mkdirs() }
+        val a = writePng(File(dir, "a.png"))
+        val vm = newViewModel()
+        val library = SlowFirstJoin { emptyList() }
+        vm.useLibrary(library)
+
+        vm.process(Action.SystemPickerImageSelected(listOf(a)))
+        awaitSelection(vm, listOf(a))
+        awaitMain("the join has started") { library.started.isCompleted }
+        vm.onBackPressed()
+        awaitMain("back on Launch") { vm.launchScreenUiStateFlow.value.uiState == LaunchScreenUiState.Launch }
+        library.release.complete(Unit)
+        awaitMain("import done") { !vm.pickerImporting.value }
+
+        assertEquals(LaunchScreenUiState.Launch, vm.launchScreenUiStateFlow.value.uiState)
+    }
+
+    /**
+     * The older pick is on screen before its MediaStore join returns, so a newer pick no longer keeps it
+     * out: it replaces it (or adds to it). What must not land any more is the rest of the older import.
+     */
     @Test
     fun cancelledOlderPickerImport_doesNotPublishAfterNewerPicker() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val dir = File(context.cacheDir, "compressor/picker-cancel-race").apply { mkdirs() }
-        val initial = writePng(File(dir, "initial.png"))
         val stale = writePng(File(dir, "stale.png"))
         val latest = writePng(File(dir, "latest.png"))
+        val added = writePng(File(dir, "added.png"))
         val vm = newViewModel()
         vm.userPreferences.first()
+        val library = SlowFirstJoin { refs -> refs.map(::galleryImage) }
+        vm.useLibrary(library)
 
-        vm.process(Action.SystemPickerImageSelected(listOf(initial)))
-        awaitSelection(vm, listOf(initial))
+        vm.process(Action.SystemPickerImageSelected(listOf(stale)))
+        awaitMain("the older join has started") { library.started.isCompleted }
+        awaitSelection(vm, listOf(stale))
+        val older = vm.runningJob("pickerImportJob")
+        vm.process(Action.SystemPickerImageSelected(listOf(latest)))
+        awaitSelection(vm, listOf(latest))
+        library.release.complete(Unit)
+        awaitMain("both imports ended") { older.isCompleted && !vm.pickerImporting.value }
 
-        val firstEnrichmentStarted = CompletableDeferred<Unit>()
-        val enrichmentCalls = AtomicInteger()
-        val fakeLibrary = object : MediaLibraryPort {
-            override suspend fun listImages() = emptyList<Image>()
+        val after = vm.launchScreenUiStateFlow.value
+        assertEquals(listOf(latest.toString()), after.selectedImageList.map { it.uri.value })
+        assertEquals(latest.toString(), after.curImageInfo?.uri?.value)
+        assertEquals(listOf(latest.toMediaRef()), after.imageList.map { it.uri })
+        assertEquals(2, library.calls.get())
 
-            override suspend fun enrichPickerRefs(refs: List<MediaRef>): List<Image> {
-                if (enrichmentCalls.incrementAndGet() == 1) {
-                    firstEnrichmentStarted.complete(Unit)
-                    awaitCancellation()
-                }
-                return emptyList()
-            }
-        }
-        val libraryField = WatermarkSessionViewModel::class.java.getDeclaredField("mediaLibrary")
-        libraryField.isAccessible = true
-        libraryField.set(vm, fakeLibrary)
+        vm.process(Action.SystemPickerImageSelected(listOf(added), append = true))
+        awaitSelection(vm, listOf(latest, added))
+        assertEquals(latest.toString(), vm.launchScreenUiStateFlow.value.curImageInfo?.uri?.value)
+    }
 
-        vm.process(Action.SystemPickerImageSelected(listOf(stale), append = true))
-        withTimeout(10_000) { firstEnrichmentStarted.await() }
-        vm.process(Action.SystemPickerImageSelected(listOf(latest), append = true))
-
-        awaitSelection(vm, listOf(initial, latest))
-        kotlinx.coroutines.delay(100)
-        assertEquals(
-            listOf(initial.toString(), latest.toString()),
-            vm.launchScreenUiStateFlow.value.selectedImageList.map { it.uri.value },
+    @Test
+    fun share_dropsNonImages_andWithoutAnyImageStaysOnLaunch() = runBlocking {
+        val compressor = File(RuntimeEnvironment.getApplication().cacheDir, "compressor").apply { mkdirs() }
+        val image = writePng(File(compressor, "share-image.png"))
+        val text = FileProvider.getUriForFile(
+            RuntimeEnvironment.getApplication(),
+            "${BuildConfig.APPLICATION_ID}.fileprovider",
+            File(compressor, "share-notes.txt").apply { writeText("notes") },
         )
-        assertEquals(initial.toString(), vm.launchScreenUiStateFlow.value.curImageInfo?.uri?.value)
-        assertEquals(2, enrichmentCalls.get())
+        val vm = newViewModel()
+
+        vm.enterEditorFromShareUris(listOf(text))
+        val lookup = vm.runningJob("shareLookupJob")
+        awaitMain("the lookup ended") { lookup.isCompleted }
+        assertEquals(LaunchScreenUiState.Launch, vm.launchScreenUiStateFlow.value.uiState)
+        assertFalse(vm.pickerImporting.value)
+
+        vm.enterEditorFromShareUris(listOf(text, image))
+        awaitSelection(vm, listOf(image))
+        assertEquals(LaunchScreenUiState.Editor, vm.launchScreenUiStateFlow.value.uiState)
+    }
+
+    /** An app whose type lookup takes until [release]. */
+    class SlowTypeProvider : ContentProvider() {
+        override fun onCreate(): Boolean = true
+        override fun getType(uri: Uri): String {
+            asked.countDown()
+            release.await(30, TimeUnit.SECONDS)
+            return "image/png"
+        }
+        override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, s: String?, a: Array<String>?): Int = 0
+        override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?): Int = 0
+
+        companion object {
+            const val AUTHORITY = "me.rosuh.easywatermark.test.slowtype"
+            var asked = CountDownLatch(1)
+            var release = CountDownLatch(1)
+        }
+    }
+
+    @Test
+    fun slowShare_doesNotReplaceANewerShareOrPick() = runBlocking {
+        Robolectric.buildContentProvider(SlowTypeProvider::class.java)
+            .create(ProviderInfo().apply { authority = SlowTypeProvider.AUTHORITY })
+        val dir = File(RuntimeEnvironment.getApplication().cacheDir, "compressor/share-race").apply { mkdirs() }
+        val newer = writePng(File(dir, "newer.png"))
+        val newerWays = listOf<Pair<String, (MainViewModel) -> Unit>>(
+            "share" to { it.enterEditorFromShareUris(listOf(newer)) },
+            "pick" to { it.process(Action.SystemPickerImageSelected(listOf(newer))) },
+        )
+        for ((way, open) in newerWays) {
+            SlowTypeProvider.asked = CountDownLatch(1)
+            SlowTypeProvider.release = CountDownLatch(1)
+            val vm = newViewModel(way)
+            vm.enterEditorFromShareUris(listOf(Uri.parse("content://${SlowTypeProvider.AUTHORITY}/older.png")))
+            assertTrue(way, SlowTypeProvider.asked.await(10, TimeUnit.SECONDS))
+            val older = vm.runningJob("shareLookupJob")
+
+            open(vm)
+            awaitSelection(vm, listOf(newer))
+            vm.applyOffset(vm.launchScreenUiStateFlow.value.selectedImageList.single().copy(offsetX = 0.2f, offsetY = 0.7f))
+            SlowTypeProvider.release.countDown()
+            awaitMain("$way: the older lookup and the newer import ended") {
+                older.isCompleted && !vm.pickerImporting.value
+            }
+
+            val after = vm.launchScreenUiStateFlow.value
+            assertEquals(way, listOf(newer.toString()), after.selectedImageList.map { it.uri.value })
+            assertEquals(way, 0.2f to 0.7f, after.curImageInfo!!.let { it.offsetX to it.offsetY })
+        }
     }
 
     @Test

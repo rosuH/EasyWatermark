@@ -14,6 +14,7 @@ import me.rosuh.easywatermark.shared.generated.resources.title_text_size
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSlider
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSliderVariant
 import org.jetbrains.compose.resources.stringResource
@@ -58,13 +59,12 @@ internal fun AdjustSlider.label(): String = stringResource(
  */
 @Composable
 internal fun RowScope.AdjustSliderControl(slider: AdjustSlider, context: EditorToolPanelContext, labelWidth: Dp?) {
-    val waterMark = context.waterMark
     val onChange = context.events.onConfigChange
     val modifier = Modifier.weight(1f).testTag(EditorTestTags.panelControl(EditorTool.Adjust, slider.controlName))
     when (slider) {
         AdjustSlider.Angle -> EwmSlider(
             label = slider.label(),
-            value = waterMark.degree,
+            value = context.derived { waterMark.degree },
             onValueChange = { onChange(WatermarkConfigChange.Degree(it)) },
             modifier = modifier,
             valueRange = 0f..WatermarkConfigRules.MAX_DEGREE,
@@ -76,7 +76,7 @@ internal fun RowScope.AdjustSliderControl(slider: AdjustSlider, context: EditorT
         )
         AdjustSlider.Size -> EwmSlider(
             label = slider.label(),
-            value = waterMark.textSize,
+            value = context.derived { waterMark.textSize },
             onValueChange = { onChange(WatermarkConfigChange.TextSize(it)) },
             modifier = modifier,
             valueRange = WatermarkConfigRules.MIN_TEXT_SIZE..WatermarkConfigRules.MAX_TEXT_SIZE,
@@ -86,7 +86,7 @@ internal fun RowScope.AdjustSliderControl(slider: AdjustSlider, context: EditorT
         )
         AdjustSlider.Opacity -> EwmSlider(
             label = slider.label(),
-            value = WatermarkConfigRules.alphaByteToPercent(waterMark.alpha),
+            value = WatermarkConfigRules.alphaByteToPercent(context.derived { waterMark.alpha }),
             onValueChange = { onChange(WatermarkConfigChange.AlphaPercent(it)) },
             modifier = modifier,
             valueRange = 0f..100f,

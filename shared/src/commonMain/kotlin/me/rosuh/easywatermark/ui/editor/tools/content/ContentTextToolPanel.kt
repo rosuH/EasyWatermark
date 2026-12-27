@@ -18,6 +18,7 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.EditorTypingKind
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
 import me.rosuh.easywatermark.ui.kit.inputs.EwmChoiceChip
@@ -49,7 +50,7 @@ object ContentTextToolPanel : EditorToolPanel {
 
 @Composable
 private fun TextRow(context: EditorToolPanelContext) {
-    val text = context.waterMark.text
+    val text = context.derived { waterMark.text }
     val name = stringResource(Res.string.editor_watermark_text)
     EwmDockRow {
         // The old phone summary row's tag stays on the box that holds the display.
@@ -77,7 +78,7 @@ private fun TextRow(context: EditorToolPanelContext) {
 @Composable
 private fun TemplateChipsRow(context: EditorToolPanelContext) {
     val templates = context.templates
-    val text = context.waterMark.text
+    val text = context.derived { waterMark.text }
     val gutter = LocalEwmDensity.current.gutter
     EwmDockRow {
         EwmChoiceChips(

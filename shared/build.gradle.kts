@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.targets.jvm.tasks.KotlinJvmTest
 import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
@@ -164,6 +165,8 @@ afterEvaluate {
 tasks.withType<KotlinJvmTest>().configureEach {
     systemProperty("user.language", "en")
     systemProperty("user.country", "US")
+    // The CI log is all there is of a failure on another machine: with its message.
+    testLogging.exceptionFormat = TestExceptionFormat.FULL
 }
 tasks.withType<KotlinNativeSimulatorTest>().configureEach {
     args = listOf("-AppleLanguages", "(en)", "-AppleLocale", "en_US")

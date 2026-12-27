@@ -18,16 +18,12 @@ class FileUtils {
             if (uri == null) {
                 return null
             }
-            return when {
-                uri.scheme == "content" && resolver.getType(uri) != null -> {
-                    resolver.getType(uri)
-                }
-                else -> {
-                    // content provider 无法通过下面的方式获取到信息
-                    val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString())
-                    MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-                }
+            if (uri.scheme == "content") {
+                resolver.getType(uri)?.let { return it }
             }
+            // content provider 无法通过下面的方式获取到信息
+            val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString())
+            return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
         }
 
         private fun isImage(mimeType: String?): Boolean {

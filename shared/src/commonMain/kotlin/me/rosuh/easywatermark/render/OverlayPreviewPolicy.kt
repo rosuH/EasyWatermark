@@ -15,8 +15,8 @@ enum class OverlayPreviewChrome {
  * Pure gate for the editor main preview.
  *
  * [OverlayPreviewChrome.LiveLayers] only when a preview-resolution photo and a matching
- * overlay cell can appear together. Text cells must match the displayed photo width;
- * icon cells (`textSize/14`) may be reused across widths. A late cell never publishes
+ * overlay cell can appear together. A cell must match the displayed photo width, because
+ * text and stickers are sized by it. A late cell never publishes
  * a bare Source / Library photo — wait chrome stays thumb or empty.
  */
 @OptIn(ExperimentalObjCRefinement::class)
@@ -29,10 +29,9 @@ object OverlayPreviewPolicy {
         photoWidth: Int?,
         cellReadyForWidth: Int?,
         hasThumb: Boolean,
-        isTextMode: Boolean,
     ): OverlayPreviewChrome {
         if (selectedPath.isNullOrBlank()) return OverlayPreviewChrome.EditorEmpty
-        if (canPublishLivePhoto(selectedPath, photoPath, photoWidth, cellReadyForWidth, isTextMode)) {
+        if (canPublishLivePhoto(selectedPath, photoPath, photoWidth, cellReadyForWidth)) {
             return OverlayPreviewChrome.LiveLayers
         }
         return if (hasThumb) OverlayPreviewChrome.WaitThumb else OverlayPreviewChrome.WaitEmpty
@@ -43,22 +42,20 @@ object OverlayPreviewPolicy {
         photoPath: String?,
         photoWidth: Int?,
         cellReadyForWidth: Int?,
-        isTextMode: Boolean,
     ): Boolean {
         if (selectedPath.isNullOrBlank() || photoPath.isNullOrBlank()) return false
         if (photoPath != selectedPath) return false
         val width = photoWidth ?: return false
         if (width <= 0) return false
-        return cellMatchesDisplayedWidth(isTextMode, width, cellReadyForWidth)
+        return cellMatchesDisplayedWidth(width, cellReadyForWidth)
     }
 
     fun cellMatchesDisplayedWidth(
-        isTextMode: Boolean,
         displayedWidth: Int,
         cellReadyForWidth: Int?,
     ): Boolean {
         val ready = cellReadyForWidth ?: return false
         if (ready <= 0 || displayedWidth <= 0) return false
-        return if (isTextMode) ready == displayedWidth else true
+        return ready == displayedWidth
     }
 }

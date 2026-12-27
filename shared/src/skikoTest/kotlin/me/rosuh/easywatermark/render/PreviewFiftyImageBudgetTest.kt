@@ -75,37 +75,43 @@ class PreviewFiftyImageBudgetTest {
         val bmp = fourByThree(edge)
         val bytesPer = PreviewImageRepository.approxImageBitmapBytes(bmp)
         val needForFive = bytesPer * 5
-        assertTrue(needForFive <= caps.watermarkedBytesMax)
+        assertTrue(needForFive <= caps.sourceBytesMax)
         assertTrue(needForFive <= caps.jointBytesMax)
 
         val focus = "/tmp/ewm_src_10"
         val neighbors = listOf(8, 9, 11, 12).map { "/tmp/ewm_src_$it" }
         for (p in neighbors) {
-            repo.putForTests(PreviewKey(p, edge, PreviewPurpose.Watermarked), bmp)
+            repo.putForTests(PreviewKey(p, edge, PreviewPurpose.SourcePlaceholder), bmp)
         }
-        repo.putForTests(PreviewKey(focus, edge, PreviewPurpose.Watermarked), bmp)
+        repo.putForTests(PreviewKey(focus, edge, PreviewPurpose.SourcePlaceholder), bmp)
         val afterWarm = repo.snapshot().cachedKeys
-        assertTrue(afterWarm.contains(PreviewKey(focus, edge, PreviewPurpose.Watermarked)))
+        assertTrue(afterWarm.contains(PreviewKey(focus, edge, PreviewPurpose.SourcePlaceholder)))
         for (p in neighbors) {
-            assertTrue(afterWarm.contains(PreviewKey(p, edge, PreviewPurpose.Watermarked)))
+            assertTrue(afterWarm.contains(PreviewKey(p, edge, PreviewPurpose.SourcePlaceholder)))
         }
 
-        repo.putForTests(PreviewKey("/tmp/ewm_src_13", edge, PreviewPurpose.Watermarked), bmp)
-        val afterSixth = repo.snapshot().cachedKeys
+        // The sixth entry is the CLAMP draft's headroom; the seventh evicts the oldest neighbour.
+        repo.putForTests(
+            PreviewKey(focus, PreviewResolutionPolicy.BUCKET_1080, PreviewPurpose.SourcePlaceholder),
+            fourByThree(PreviewResolutionPolicy.BUCKET_1080),
+        )
+        assertTrue(repo.snapshot().cachedKeys.containsAll(afterWarm))
+        repo.putForTests(PreviewKey("/tmp/ewm_src_13", edge, PreviewPurpose.SourcePlaceholder), bmp)
+        val afterSeventh = repo.snapshot().cachedKeys
         assertTrue(
-            !afterSixth.contains(
-                PreviewKey(neighbors.first(), edge, PreviewPurpose.Watermarked),
+            !afterSeventh.contains(
+                PreviewKey(neighbors.first(), edge, PreviewPurpose.SourcePlaceholder),
             ),
         )
-        assertTrue(afterSixth.contains(PreviewKey(focus, edge, PreviewPurpose.Watermarked)))
+        assertTrue(afterSeventh.contains(PreviewKey(focus, edge, PreviewPurpose.SourcePlaceholder)))
         assertTrue(
-            afterSixth.contains(PreviewKey("/tmp/ewm_src_13", edge, PreviewPurpose.Watermarked)),
+            afterSeventh.contains(PreviewKey("/tmp/ewm_src_13", edge, PreviewPurpose.SourcePlaceholder)),
         )
         val snap = repo.snapshot()
-        assertTrue(snap.watermarkedBytes <= caps.watermarkedBytesMax)
+        assertTrue(snap.sourcePlaceholderBytes <= caps.sourceBytesMax)
         assertEquals(
-            PreviewWorkingSetBudget.WORKING_SET_FRAMES,
-            snap.watermarkedEntries,
+            PreviewWorkingSetBudget.WORKING_SET_FRAMES + 1,
+            snap.sourcePlaceholderEntries,
         )
     }
 
@@ -114,7 +120,7 @@ class PreviewFiftyImageBudgetTest {
         val cases = listOf(
             Triple("4:3", PreviewResolutionPolicy.PHONE_PREVIEW_MAX_LONG_EDGE_PX, 3.0 / 4.0),
             Triple("5:4", PreviewResolutionPolicy.PHONE_PREVIEW_MAX_LONG_EDGE_PX, 4.0 / 5.0),
-            Triple("1:1", PreviewResolutionPolicy.BUCKET_1440, 1.0),
+            Triple("1:1", PreviewResolutionPolicy.PHONE_PREVIEW_MAX_LONG_EDGE_PX, 1.0),
         )
         for ((name, edge, shortEdgeRatio) in cases) {
             val caps = PreviewWorkingSetBudget.caps(edge, physicalMemoryBytes = 8L shl 30)
@@ -129,7 +135,7 @@ class PreviewFiftyImageBudgetTest {
             val window = listOf(focus, focus - 1, focus + 1, focus - 2, focus + 2)
             for (i in window) {
                 repo.putForTests(
-                    PreviewKey("/tmp/ewm_src_$i", edge, PreviewPurpose.Watermarked),
+                    PreviewKey("/tmp/ewm_src_$i", edge, PreviewPurpose.SourcePlaceholder),
                     bmp,
                 )
             }
@@ -137,14 +143,14 @@ class PreviewFiftyImageBudgetTest {
             for (i in window) {
                 assertTrue(
                     resident.contains(
-                        PreviewKey("/tmp/ewm_src_$i", edge, PreviewPurpose.Watermarked),
+                        PreviewKey("/tmp/ewm_src_$i", edge, PreviewPurpose.SourcePlaceholder),
                     ),
                     "$name at ${edge}px: focus+±2 must all stay resident, missing frame $i",
                 )
             }
             assertEquals(
                 PreviewWorkingSetBudget.WORKING_SET_FRAMES,
-                repo.snapshot().watermarkedEntries,
+                repo.snapshot().sourcePlaceholderEntries,
                 "$name at ${edge}px must hold exactly the working set",
             )
         }

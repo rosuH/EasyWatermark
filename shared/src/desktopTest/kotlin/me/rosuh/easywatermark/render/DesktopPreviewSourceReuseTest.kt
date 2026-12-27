@@ -32,130 +32,22 @@ class DesktopPreviewSourceReuseTest {
         PreviewSourceReuseProbe.reset()
     }
 
+    /**
+     * What the window text was read for here (one paint per change, the photo and its overlay together,
+     * neighbours after the photo on screen, decodes off the main thread) is tested on the class that
+     * does it now: DesktopEditorPreviewTest. The window itself must not paint beside it.
+     */
     @Test
-    fun desktopWindow_paintPath_hasNoDebounceOrDataStoreFirst() {
+    fun desktopWindow_leavesThePreviewToDesktopEditorPreview() {
         val window = desktopWindowSource()
-        val previewStart = window.indexOf("suspend fun refreshPreviewLight")
-        assertTrue(previewStart >= 0)
-        val previewEnd = window.indexOf("data class DesktopPreviewPaint", previewStart).let {
-            if (it > previewStart) it else window.length
+        for (call in listOf("applyConfig(change)", "select(info.uri)", "commitOffset(photoRef", "setPaneSize(size)", "textDraft = textDraft")) {
+            assertTrue("editorPreview.$call" in window, "the window must hand over $call")
         }
-        val body = window.substring(previewStart, previewEnd)
-        assertTrue("waterMark.first()" !in body, "paint path must use Session snapshot")
-        assertTrue("delay(250)" !in window, "250ms debounce must be gone")
-        assertTrue("DraftRenderConflator" in window)
-        assertTrue("PreviewImageRepository" in window)
-        assertTrue(
-            "OverlayPreviewPolicy" in body || "canPublishLivePhoto" in body,
-            "paint path must gate LiveLayers through OverlayPreviewPolicy",
-        )
-        assertTrue(
-            "showSourceWhileComposing" !in body,
-            "must not publish Source onto the editor preview via showSourceWhileComposing",
-        )
-        assertTrue(
-            "renderWatermarked" !in body,
-            "editor paint must not bake via renderWatermarked",
-        )
-        assertTrue(
-            "composeDesktopOverlayCell" in window || "composeCell" in body,
-            "editor paint must compose an overlay cell, not a baked frame",
-        )
-    }
-
-    @Test
-    fun filmstripSwitch_awaitsFocusPaint_beforeNeighborPrefetch() {
-        val window = desktopWindowSource()
-        val selectStart = window.indexOf("onImageSelected = { info ->")
-        assertTrue(selectStart >= 0, "must define onImageSelected")
-        val selectEnd = window.indexOf("onConfigChange", selectStart)
-        val select = window.substring(selectStart, if (selectEnd > selectStart) selectEnd else window.length)
-        val paintIdx = select.indexOf("refreshPreviewLight")
-        val lastPrefetchIdx = select.lastIndexOf("prefetchNeighborWatermarked")
-        assertTrue(paintIdx >= 0, "switch must await focus refreshPreviewLight")
-        assertTrue(lastPrefetchIdx >= 0, "switch still warms focus±2 after the focus paint")
-        assertTrue(
-            paintIdx < lastPrefetchIdx,
-            "cache-miss neighbor prefetch must start only after focus paint returns",
-        )
-        assertTrue(
-            !Regex("""submitPreviewPaint\s*\(""").containsMatchIn(select),
-            "filmstrip switch must not queue behind the slider conflator",
-        )
-        assertTrue(
-            "clearLiveLayers" in select,
-            "switch must drop the previous live preview immediately",
-        )
-        assertTrue(
-            "preview = " !in select && "previewPhoto =" !in select,
-            "switch must not optimistic-paint Source or a baked Watermarked frame",
-        )
-        val recomputeStart = window.indexOf("fun recomputeCommittedPreviewBucket")
-        val recomputeEnd = window.indexOf("fun onPreviewBoxSizeChanged", recomputeStart)
-        val recompute = window.substring(
-            recomputeStart,
-            if (recomputeEnd > recomputeStart) recomputeEnd else window.length,
-        )
-        assertTrue(
-            "submitPreviewPaint" !in recompute,
-            "bucket recompute must not enqueue a second paint that races the switch",
-        )
-        assertTrue(
-            "committedMaxEdgePxForFit" !in recompute,
-            "per-image Fit buckets flip 2560↔1440 on aspect change and miss every click",
-        )
-        assertTrue(
-            "committedMaxEdgePx(" in recompute,
-            "Desktop switch must keep one pane-stable committed bucket",
-        )
-    }
-
-    @Test
-    fun neighborPrefetch_decodeAndCompose_mustHopOffMain() {
-        val window = desktopWindowSource()
-        val start = window.indexOf("fun prefetchNeighborWatermarked")
-        assertTrue(start >= 0, "missing prefetchNeighborWatermarked")
-        val end = window.indexOf("fun recomputeCommittedPreviewBucket", start)
-        val body = window.substring(start, if (end > start) end else window.length)
-        assertTrue(
-            body.contains("withContext(Dispatchers.IO)") &&
-                body.contains("decodeSourcePlaceholder"),
-            "repository completion is Main; ImageIO in prefetch must hop IO",
-        )
-        assertTrue(
-            "renderWatermarked" !in body,
-            "neighbor prefetch must not bake Watermarked frames",
-        )
-        val refreshStart = window.indexOf("suspend fun refreshPreviewLight")
-        val refreshEnd = window.indexOf("data class DesktopPreviewPaint", refreshStart)
-        val refresh = window.substring(
-            refreshStart,
-            if (refreshEnd > refreshStart) refreshEnd else window.length,
-        )
-        assertTrue("previewImages.load(srcKey)" in refresh)
-        assertTrue(
-            "showSourceWhileComposing" !in refresh,
-            "cache-miss must not paint Source before the overlay is ready",
-        )
-        assertTrue(
-            "renderWatermarked" !in refresh,
-            "refreshPreviewLight must not bake the editor preview",
-        )
-        assertTrue(
-            "canPublishLivePhoto" in refresh && "composeDesktopOverlayCell" in refresh,
-            "Source + cell must publish atomically through OverlayPreviewPolicy",
-        )
-        val persistStart = window.indexOf("persistHandler.value = { change ->")
-        assertTrue(persistStart >= 0, "missing persistHandler config path")
-        val persistEnd = window.indexOf("fun submitPreviewPaint", persistStart)
-        val persist = window.substring(
-            persistStart,
-            if (persistEnd > persistStart) persistEnd else persistStart + 800,
-        )
-        assertTrue(
-            "previewPhoto = null" !in persist && "overlayCell = null" !in persist,
-            "same-path style ticks must keep last LiveLayers; dropping photo paints WaitThumb",
-        )
+        // The photo is closed when nobody shows it any more, so the one drawn has to be registered.
+        assertTrue("editorPreview.layersOnScreen()" in window && !Regex("editorPreview\\.layers\\b").containsMatchIn(window))
+        for (own in listOf("PreviewImageRepository", "DraftRenderConflator", "DesktopPreviewRaster", "DesktopImageDecoder", "showSourceWhileComposing", "renderWatermarked")) {
+            assertTrue(own !in window, "$own belongs to DesktopEditorPreview")
+        }
     }
 
     @Test

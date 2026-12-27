@@ -7,6 +7,14 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.rosuh.easywatermark.BuildConfig
 import me.rosuh.easywatermark.data.model.ImageFormat
@@ -22,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,6 +38,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * ADR-0050 share without saving on the export port: same render and encode, written to the
@@ -40,6 +51,15 @@ import java.io.File
 class AndroidShareCacheExportTest {
 
     private val app: Application = RuntimeEnvironment.getApplication()
+
+    /** FileProvider keeps its roots in a static, but Robolectric gives each test a new cacheDir. */
+    @Before
+    fun clearFileProviderPathStrategyCache() {
+        val cacheField = FileProvider::class.java.getDeclaredField("sCache")
+        cacheField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (cacheField.get(null) as MutableMap<*, *>).clear()
+    }
 
     private fun source(name: String): ImageInfo {
         val f = File(app.cacheDir, name)
@@ -129,6 +149,63 @@ class AndroidShareCacheExportTest {
             .exportOne(source("share-src-fail.png"), config, UserPreferences(ImageFormat.PNG, 100))
         assertTrue(result.isFailure())
         assertTrue((result as ExportOutcome.Failure).failure is ExportFailure.Encode)
+        assertEquals(before, shareStore().dir.listFiles()?.size ?: 0)
+    }
+
+    /** Photos of one share run are written at the same time: a file each, named in batch order. */
+    @Test
+    @Config(sdk = [34], application = Application::class)
+    fun photosWrittenAtTheSameTime_getTheirOwnFile_namedInBatchOrder() = runBlocking {
+        // Robolectric's native graphics can deadlock when two threads are the first to use them.
+        port().exportOne(source("share-src-first.png"), config, UserPreferences(ImageFormat.PNG, 100))
+        val rowsBefore = mediaRowCount()
+        val default = AndroidExportPipelinePort.PersistenceHooks.Default
+        val writing = CountDownLatch(3)
+        val port = port(
+            AndroidExportPipelinePort.PersistenceHooks(
+                compress = { bitmap, format, quality, out ->
+                    writing.countDown()
+                    assertTrue("all three are being written", writing.await(10, TimeUnit.SECONDS))
+                    default.compress(bitmap, format, quality, out)
+                },
+            ),
+        )
+        val photos = List(3) { source("share-src-parallel-$it.png") }
+        port.maxParallelExports(photos)
+        // The last photo starts first.
+        val outcomes = photos.reversed().map { photo ->
+            async(Dispatchers.Default) { port.exportOne(photo, config, UserPreferences(ImageFormat.JPEG, 80)) }
+        }.awaitAll().reversed()
+        val names = outcomes.map { Uri.parse((it as ExportOutcome.Success).media.ref.value).lastPathSegment!! }
+        assertEquals(3, names.toSet().size)
+        assertEquals(names.sorted(), names)
+        outcomes.zip(names).forEach { (outcome, name) ->
+            assertEquals((outcome as ExportOutcome.Success).media.byteCount, File(shareStore().dir, name).length())
+        }
+        assertEquals("no MediaStore row", rowsBefore, mediaRowCount())
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class)
+    fun cancelWhileWriting_leavesNoShareFile() = runBlocking {
+        val before = shareStore().dir.listFiles()?.size ?: 0
+        val writing = CompletableDeferred<Unit>()
+        val port = port(
+            AndroidExportPipelinePort.PersistenceHooks(
+                compress = { _, _, _, out ->
+                    out.write(1)
+                    writing.complete(Unit)
+                    awaitCancellation()
+                },
+            ),
+        )
+        var outcome: ExportOutcome? = null
+        val job = launch(Dispatchers.Default) {
+            outcome = port.exportOne(source("share-src-cancel.png"), config, UserPreferences(ImageFormat.PNG, 100))
+        }
+        writing.await()
+        job.cancelAndJoin()
+        assertNull("a cancelled photo has no outcome", outcome)
         assertEquals(before, shareStore().dir.listFiles()?.size ?: 0)
     }
 

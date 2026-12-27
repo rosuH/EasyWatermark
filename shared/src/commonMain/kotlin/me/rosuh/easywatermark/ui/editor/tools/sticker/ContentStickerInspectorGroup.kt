@@ -30,6 +30,7 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorGroup
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorListPresentation
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGrid
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLayout
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonSize
@@ -85,7 +86,7 @@ object ContentStickerInspectorGroup : EditorInspectorGroup {
 
         val content = stickerGridContent(mine)
         val manage = state.manage
-        val applied = appliedStickerKey(context.waterMark, mine)
+        val applied = appliedStickerKey(context.derived { waterMark.iconUri }, mine)
         val geometry = rememberLibraryGeometry()
         // The pencil and the check that replaces it sit in the 我的 label row: `--small` on Pointer rows.
         val rowButton = if (pointer) EwmIconButtonSize.Small else EwmIconButtonSize.Regular

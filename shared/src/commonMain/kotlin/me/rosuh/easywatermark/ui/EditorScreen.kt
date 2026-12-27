@@ -240,7 +240,7 @@ fun EditorScreen(
             true
         }
     }
-    val events = EditorToolEvents(
+    val events = remember(onConfigChange, onUseTemplate, onAddTemplate, onUpdateTemplate, onDeleteTemplate, onFontPanelEvent, onClearWatermark) { EditorToolEvents(
         onConfigChange = onConfigChange,
         onUseTemplate = onUseTemplate,
         onAddTemplate = onAddTemplate,
@@ -248,7 +248,7 @@ fun EditorScreen(
         onDeleteTemplate = onDeleteTemplate,
         onFontPanelEvent = onFontPanelEvent,
         onClearWatermark = onClearWatermark,
-    )
+    ) }
     // ADR-0042-D3: the editor and everything opened inside it stays Dark.
     CompositionLocalProvider(LocalEwmModalLayers provides modalLayers) {
     EwmScreenTheme(EwmColorMode.Dark) {

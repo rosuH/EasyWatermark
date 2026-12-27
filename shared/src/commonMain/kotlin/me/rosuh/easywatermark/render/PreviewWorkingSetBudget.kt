@@ -1,19 +1,25 @@
 package me.rosuh.easywatermark.render
 
 /**
- * Caps for the editor preview working set (focus + ±2).
+ * Caps for the editor preview working set: the Sources of focus + ±2.
  *
- * **Entry counts decide residency; bytes are only a memory fence.** Bytes used to decide both,
- * and because the byte formula modelled a 4:3 frame it under-counted every source at or above
- * 1:1 — so a square or 5:4 photo silently held 3 frames while the code promised 5, with no test
- * catching it because the fixture was 4:3. Sizing the fence for the worst aspect ratio and
- * capping entries at the actual working set makes the promise checkable.
+ * **Entry counts decide residency; bytes are only a memory fence.** The fence assumes the largest
+ * frame a long edge allows ([bytesPerFrame]: a square), so it holds the working set for every
+ * aspect ratio wherever the ceiling leaves room.
  *
- * Checkable, not aspect-independent: at the phone 1920 cap the compressed 64 MiB per-purpose fence
- * still binds before [PreviewWorkingSetCaps.sourceEntriesMax], so residency is 4 frames at 1:1 and
- * 5 at 5:4 or wider. Square is the one aspect that does not reach focus + ±2, and reaching it would
- * mean raising [HIGH_MEMORY_JOINT_MAX] to ~141 MiB — an owner call, not a silent one. See
- * `PreviewWorkingSetBudgetTest.squareFence_worstCaseResidentBytes_areClampedByTheJointCeiling`.
+ * Nothing writes [PreviewPurpose.Watermarked] since the editor paints live layers, so
+ * Source gets the bytes first and Watermarked only what Source cannot use. The ceilings did not
+ * move ([HIGH_MEMORY_JOINT_MAX], [LOW_MEMORY_JOINT_MAX]). What fits under them, as frames resident:
+ *
+ * | long edge | high, 4:3 | high, 1:1 | low, 4:3 | low, 1:1 |
+ * |---|---|---|---|---|
+ * | 1920 | 6 | 6 | 6 | 4 |
+ * | 2560 | 6 | 5 | 3 | 2 |
+ * | 3840 | 3 | 2 | 1 | 1 |
+ *
+ * Where that is below 5, focus + ±2 does not fit: hosts warm the nearest neighbours only
+ * ([PreviewImageRepository.loadIfFits]) and the focus stays pinned
+ * ([PreviewImageRepository.setFocusFromOwner]).
  *
  * Historical floors keep a 720 pane from shrinking below the R1 12 / 48 MiB purpose caps. Device
  * memory only **compresses** the joint when the formula would exceed the ceiling — it never
@@ -49,40 +55,42 @@ object PreviewWorkingSetBudget {
     }
 
     /**
+     * ARGB bytes of a [widthPx] × [heightPx] photo decoded to at most [longEdgePx], for
+     * [PreviewImageRepository.loadIfFits]; the worst case ([bytesPerFrame]) while the size is not
+     * known (a side of 1 or less).
+     */
+    fun estimatedFrameBytes(widthPx: Int, heightPx: Int, longEdgePx: Int): Long {
+        if (widthPx <= 1 || heightPx <= 1) return bytesPerFrame(longEdgePx)
+        val longSide = maxOf(widthPx, heightPx).toLong()
+        val shortSide = minOf(widthPx, heightPx).toLong()
+        val edge = minOf(longSide, longEdgePx.coerceAtLeast(1).toLong())
+        // Rounded up: decoders differ by a pixel on the short side.
+        val scaledShort = (shortSide * edge + longSide - 1) / longSide
+        return edge * scaledShort * 4L
+    }
+
+    /**
      * Per-purpose and joint byte fences for [longEdgePx], clamped by device memory.
      *
-     * Worst-case resident bytes at the phone 1920 cap, high-memory: each purpose is fenced at
-     * 64 MiB and the joint at 128 MiB, so six square sources (6 × 14.7 MiB = 88 MiB) can **not**
-     * go resident — the per-purpose fence evicts to four, and the joint fence holds
-     * Source + Watermarked + ExportThumbnail at 128 MiB total. On a device below
-     * [LOW_MEMORY_THRESHOLD_BYTES] those become 32 MiB per purpose and 64 MiB joint (two square
-     * sources). So the entry headroom is bounded by bytes rather than trusted.
-     *
-     * The honest cost: moving the fence from 4:3 to 1:1 raises worst-case resident non-filmstrip
-     * bytes at 1920 from 105.5 MiB to 128 MiB. That is a real increase on a platform that gets
-     * jetsammed, accepted because the alternative was evicting frames the code promised to keep,
-     * and it stays at the already-approved 128 MiB ceiling rather than above it.
+     * Worst-case resident bytes at the phone 1920 cap: six square Sources are 84.4 MiB, inside the
+     * 128 MiB high-memory joint; on a device below [LOW_MEMORY_THRESHOLD_BYTES] Source may fill the
+     * whole 64 MiB joint (four square frames, 56.3 MiB). Before, half of each joint was held for
+     * Watermarked frames that nobody wrote, so real residency can now be up to twice the old
+     * 64 / 32 MiB Source fence, still inside the approved ceilings.
      */
     fun caps(longEdgePx: Int, physicalMemoryBytes: Long): PreviewWorkingSetCaps {
-        val fiveFrames = WORKING_SET_FRAMES * bytesPerFrame(longEdgePx)
-        var sourceBytesMax = maxOf(SOURCE_BYTES_FLOOR, fiveFrames)
-        var watermarkedBytesMax = maxOf(WATERMARKED_BYTES_FLOOR, fiveFrames)
-        var jointBytesMax = sourceBytesMax + watermarkedBytesMax
         val jointCeiling = if (physicalMemoryBytes < LOW_MEMORY_THRESHOLD_BYTES) {
             LOW_MEMORY_JOINT_MAX
         } else {
             HIGH_MEMORY_JOINT_MAX
         }
-        if (jointBytesMax > jointCeiling) {
-            val scale = jointCeiling.toDouble() / jointBytesMax.toDouble()
-            sourceBytesMax = (sourceBytesMax * scale).toLong().coerceAtLeast(1L)
-            watermarkedBytesMax = (watermarkedBytesMax * scale).toLong().coerceAtLeast(1L)
-            jointBytesMax = (sourceBytesMax + watermarkedBytesMax).coerceAtMost(jointCeiling)
-        }
+        val sourceBytesMax = (SOURCE_ENTRIES_MAX * bytesPerFrame(longEdgePx))
+            .coerceIn(SOURCE_BYTES_FLOOR, jointCeiling)
+        val jointBytesMax = (sourceBytesMax + WATERMARKED_BYTES_FLOOR).coerceAtMost(jointCeiling)
         return PreviewWorkingSetCaps(
             longEdgePx = longEdgePx.coerceAtLeast(1),
             sourceBytesMax = sourceBytesMax,
-            watermarkedBytesMax = watermarkedBytesMax,
+            watermarkedBytesMax = jointBytesMax - sourceBytesMax,
             jointBytesMax = jointBytesMax,
             sourceEntriesMax = SOURCE_ENTRIES_MAX,
             watermarkedEntriesMax = WORKING_SET_FRAMES,
@@ -94,7 +102,7 @@ object PreviewWorkingSetBudget {
      * so mid-gesture a sixth Source entry legitimately exists. Without the headroom the drag would
      * evict a neighbour's decode — the single most expensive thing to rebuild.
      */
-    private val SOURCE_ENTRIES_MAX: Int = WORKING_SET_FRAMES + 1
+    private const val SOURCE_ENTRIES_MAX: Int = WORKING_SET_FRAMES + 1
 }
 
 @OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)

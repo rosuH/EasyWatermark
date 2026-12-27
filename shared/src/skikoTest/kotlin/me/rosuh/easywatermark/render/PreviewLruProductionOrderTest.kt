@@ -19,46 +19,53 @@ class PreviewLruProductionOrderTest {
         val repo = repositoryAtWorkingSetCaps(edge)
         val frame = fourByThree(edge)
 
-        repo.putForTests(wm("12", edge), frame)
-        for (index in listOf("10", "11", "13", "14")) {
-            repo.putForTests(wm(index, edge), frame)
+        repo.putForTests(source("12", edge), frame)
+        for (index in listOf("13", "11", "14", "10")) {
+            repo.putForTests(source(index, edge), frame)
         }
 
-        assertNotNull(repo.cached(wm("13", edge)), "tap 13 must hit the frame warmed by tap 12")
-        for (index in listOf("11", "12", "14")) {
-            assertNotNull(repo.cached(wm(index, edge)), "neighbor $index must still be resident")
+        assertNotNull(repo.cached(source("13", edge)), "tap 13 must hit the frame warmed by tap 12")
+        for (index in listOf("14", "12", "11")) {
+            assertNotNull(repo.cached(source(index, edge)), "neighbor $index must still be resident")
         }
-        repo.putForTests(wm("15", edge), frame)
+        repo.putForTests(source("15", edge), frame)
+
+        assertNotNull(repo.cached(source("14", edge)), "tap 14 must hit the frame warmed by tap 12")
+        for (index in listOf("15", "13", "12")) {
+            assertNotNull(repo.cached(source(index, edge)), "neighbor $index must still be resident")
+        }
+        repo.putForTests(source("16", edge), frame)
 
         assertNull(
-            repo.cached(wm("10", edge)),
-            "the ±3 frame must be the victim once tap 13 warms a 6th frame",
+            repo.cached(source("10", edge)),
+            "the ±4 frame must be the victim once tap 14 warms a 7th frame",
         )
         assertNotNull(
-            repo.cached(wm("13", edge)),
+            repo.cached(source("14", edge)),
             "the frame currently on screen must survive its own ±2 warm",
         )
         assertNotNull(
-            repo.cached(wm("12", edge)),
+            repo.cached(source("13", edge)),
             "the frame just navigated away from must survive",
         )
     }
 
     @Test
     fun watermarked_readMakesEntryOutliveAnOlderUnreadEntry() = runTest {
-        assertRecencyDecidesVictim(::wm) { it.watermarkedEntriesMax }
+        // At 720 the entry cap binds, not the bytes Source leaves over.
+        assertRecencyDecidesVictim(::wm, PreviewResolutionPolicy.BUCKET_720) { it.watermarkedEntriesMax }
     }
 
     @Test
     fun sourcePlaceholder_readMakesEntryOutliveAnOlderUnreadEntry() = runTest {
-        assertRecencyDecidesVictim(::source) { it.sourceEntriesMax }
+        assertRecencyDecidesVictim(::source, PreviewResolutionPolicy.PHONE_PREVIEW_MAX_LONG_EDGE_PX) { it.sourceEntriesMax }
     }
 
     private suspend fun assertRecencyDecidesVictim(
         key: (String, Int) -> PreviewKey,
+        edge: Int,
         capacityOf: (PreviewWorkingSetCaps) -> Int,
     ) {
-        val edge = PreviewResolutionPolicy.PHONE_PREVIEW_MAX_LONG_EDGE_PX
         val caps = PreviewWorkingSetBudget.caps(edge, physicalMemoryBytes = 8L shl 30)
         val repo = repositoryAtWorkingSetCaps(edge)
         val frame = fourByThree(edge)

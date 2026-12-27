@@ -1,8 +1,13 @@
 package me.rosuh.easywatermark.render
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.createFontFamilyResolver
@@ -12,11 +17,10 @@ import androidx.compose.ui.unit.sp
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.TextPaintStyle
 import me.rosuh.easywatermark.data.model.TextTypeface
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
-import javax.imageio.IIOImage
-import javax.imageio.ImageIO
-import javax.imageio.ImageWriteParam
+import me.rosuh.easywatermark.render.png.encodeToPngBlocking
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.impl.use
 
 /**
  * The **Desktop (JVM/Skiko) production watermark text renderer** — platform half of the
@@ -94,57 +98,52 @@ object DesktopWatermarkTextRenderer {
         )
     }
 
-    /** Encode an [ImageBitmap] to PNG bytes via AWT (`ImageIO`) — desktop-only. */
-    fun encodePng(bitmap: ImageBitmap): ByteArray {
-        val out = ByteArrayOutputStream()
-        ImageIO.write(bitmap.toAwtImage(), "png", out)
-        return out.toByteArray()
-    }
+    /** PNG file bytes of [bitmap] through the shared encoder. */
+    fun encodePng(bitmap: ImageBitmap): ByteArray = bitmap.encodeToPngBlocking()
 
     /**
- * Encode an [ImageBitmap] to [format] bytes. **PNG delegates to [encodePng]** (lossless, * byte-identical to the existing path). **JPEG** flattens the ARGB `toAwtImage()` onto an opaque
- * `TYPE_INT_RGB` canvas first — the JDK ImageIO JPEG writer cannot encode alpha, so a naive
- * `ImageIO.write(argb, "jpg", …)` produces wrong/black output — then encodes at [quality]
- * (0..100 → `ImageWriteParam.compressionQuality` 0f..1f). JDK ImageIO only; **no new dependency**.
- *
- * added this as a capability; ** wired it into the Desktop save flow** —
- * `DesktopWatermarkFlow.runSaveFlow` reads the persisted `UserConfigRepository` prefs and passes the
- * `outputFormat`/`compressLevel` through to the composer (empty store → the shared `(JPEG, 80)` default).
- * The `composeRealImage` path encodes from [UserPreferences]; test goldens still request PNG for
- * byte-identical output.
+     * Encode [bitmap] to [format]. PNG is lossless. JPEG has no alpha, so a [bitmap] with alpha gets
+     * opaque white behind it first, **drawn into [bitmap] itself** unless it is frozen: pass one
+     * the caller is done with. [quality] is the usual 0..100 scale (libjpeg's, as ImageIO uses it).
      */
     fun encode(bitmap: ImageBitmap, format: ImageFormat, quality: Int = 100): ByteArray = when (format) {
         ImageFormat.PNG -> encodePng(bitmap)
         ImageFormat.JPEG -> encodeJpeg(bitmap, quality)
     }
 
-    /** JPEG encode with alpha flattened onto opaque white (JPEG has no alpha) + explicit quality. */
     private fun encodeJpeg(bitmap: ImageBitmap, quality: Int): ByteArray {
-        val argb = bitmap.toAwtImage()
-        val rgb = BufferedImage(argb.width, argb.height, BufferedImage.TYPE_INT_RGB)
-        val g = rgb.createGraphics()
+        val opaque = if (bitmap.hasAlpha) onWhite(bitmap) else bitmap
         try {
-            g.color = java.awt.Color.WHITE
-            g.fillRect(0, 0, rgb.width, rgb.height)
-            g.drawImage(argb, 0, 0, null)
+            return checkNotNull(opaque.asSkiaBitmap().peekPixels()).use { pixels ->
+                // Given a colour space, Skia embeds a colour profile; the file must carry nothing but the
+                // image, and untagged means sRGB. This changes the view, not the bitmap. Not
+                // through Bitmap.pixelRef: Skiko never frees the pixels of a bitmap that was asked for it.
+                pixels.setColorSpace(null)
+                Image.makeFromPixmap(pixels).use { image ->
+                    val data = checkNotNull(image.encodeToData(EncodedImageFormat.JPEG, quality.coerceIn(0, 100))) {
+                        "Could not encode a ${bitmap.width}x${bitmap.height} JPEG"
+                    }
+                    data.use { it.bytes }
+                }
+            }
         } finally {
-            g.dispose()
+            if (opaque !== bitmap) opaque.asSkiaBitmap().close()
         }
-        val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
-        val out = ByteArrayOutputStream()
-        ImageIO.createImageOutputStream(out).use { ios ->
-            writer.output = ios
-            val param = writer.defaultWriteParam.apply {
-                compressionMode = ImageWriteParam.MODE_EXPLICIT
-                compressionQuality = quality.coerceIn(0, 100) / 100f
-            }
-            try {
-                writer.write(null, IIOImage(rgb, null, null), param)
-            } finally {
-                writer.dispose()
-            }
+    }
+
+    /** [bitmap] with white behind it: the same bitmap, or a copy of a frozen one. */
+    private fun onWhite(bitmap: ImageBitmap): ImageBitmap {
+        val white = Paint().apply { color = Color.White }
+        val frozen = bitmap.asSkiaBitmap().isImmutable
+        val target = if (frozen) ImageBitmap(bitmap.width, bitmap.height, hasAlpha = false) else bitmap
+        if (!frozen) white.blendMode = BlendMode.DstOver
+        val canvas = Canvas(target)
+        // An open canvas holds the pixels of its bitmap, also after the bitmap is closed.
+        canvas.nativeCanvas.use {
+            canvas.drawRect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat(), white)
+            if (frozen) canvas.drawImage(bitmap, Offset.Zero, Paint())
         }
-        return out.toByteArray()
+        return target
     }
 
     /** Convenience: render a text cell and return its PNG bytes in one call (used by `:desktopApp`). */

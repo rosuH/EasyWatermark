@@ -3,6 +3,7 @@ package me.rosuh.easywatermark.utils.bitmap
 import android.app.ActivityManager
 import android.content.ContentResolver
 import android.content.Context
+import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -19,9 +20,14 @@ import android.widget.ImageView
 import android.widget.ImageView.ScaleType
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.rosuh.easywatermark.data.model.Result
+import java.io.Closeable
+import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 import java.lang.ref.SoftReference
 import kotlin.math.roundToInt
@@ -59,14 +65,73 @@ private data class ExifTransform(val orientation: Int) {
     }
 }
 
-private fun decodeBitmapWithExifSync(
-    inputStream: InputStream,
+/**
+ * The encoded image behind [uri]. A provider that hands out a seekable file is opened once and rewound
+ * between EXIF, bounds and pixels. A pipe, or an image inside a larger file, is opened again for each.
+ */
+private class EncodedImage(
+    private val resolver: ContentResolver,
+    private val uri: Uri,
+) : Closeable {
+    private val opened: AssetFileDescriptor? = try {
+        resolver.openAssetFileDescriptor(uri, "r")
+    } catch (denied: SecurityException) {
+        throw denied
+    } catch (_: Exception) {
+        // The first read() reports it.
+        null
+    }
+
+    /** Null for a pipe. Never closed: the descriptor belongs to [opened]. */
+    private val file: FileInputStream? = opened
+        ?.takeIf { it.startOffset == 0L }
+        ?.let { FileInputStream(it.fileDescriptor) }
+        ?.takeIf { it.rewind() }
+
+    private var openedIsUnread = file == null
+
+    /** Runs [block] on the image from its first byte; null when the provider has no stream. */
+    fun <T> read(block: (InputStream) -> T): T? {
+        if (file != null) {
+            file.rewind()
+            return block(file)
+        }
+        val stream = if (opened != null && openedIsUnread) {
+            openedIsUnread = false
+            opened.createInputStream()
+        } else {
+            resolver.openInputStream(uri)
+        }
+        return stream?.use(block)
+    }
+
+    fun decode(options: BitmapFactory.Options): Bitmap? = read { input ->
+        if (input === file) {
+            BitmapFactory.decodeFileDescriptor(file.fd, null, options)
+        } else {
+            BitmapFactory.decodeStream(input, null, options)
+        }
+    }
+
+    override fun close() {
+        opened?.close()
+    }
+
+    private fun FileInputStream.rewind(): Boolean = try {
+        channel.position(0L)
+        true
+    } catch (_: IOException) {
+        false
+    }
+}
+
+private fun EncodedImage.decodeUpright(
     transform: ExifTransform,
-    options: BitmapFactory.Options? = null
+    options: BitmapFactory.Options,
 ): Result<BitmapCache.BitmapValue> {
-    val bitmap = BitmapFactory.decodeStream(inputStream, null, options)
+    val bitmap = decode(options)
         ?: return Result.failure(null, "-1", "Generate Bitmap failed.")
-    val inSampleSize = options?.inSampleSize ?: 1
+    val inSampleSize = options.inSampleSize.coerceAtLeast(1)
     val matrix = transform.matrixOrNull()
         ?: return Result.success(BitmapCache.BitmapValue(bitmap, inSampleSize))
 
@@ -93,12 +158,12 @@ private fun decodeBitmapWithExifSync(
 }
 
 /** Read EXIF once per decode operation; MediaStore degrees are only a missing-EXIF fallback. */
-private fun readExifTransform(
+private fun EncodedImage.readExifTransform(
     resolver: ContentResolver,
     uri: Uri
 ): ExifTransform {
     val tagOrientation = runCatching {
-        resolver.openInputStream(uri)?.use { input ->
+        read { input ->
             ExifInterface(input).getAttributeInt(
                 ExifInterface.TAG_ORIENTATION,
                 ExifInterface.ORIENTATION_UNDEFINED,
@@ -131,74 +196,92 @@ private fun readExifTransform(
     return ExifTransform(fallbackOrientation)
 }
 
-
+/**
+ * Full-size upright decode for export. The bitmap is mutable and the caller's own, so the watermark can
+ * be drawn into it; it keeps the colour space of the file.
+ */
 suspend fun decodeBitmapFromUri(
     resolver: ContentResolver,
     uri: Uri
 ): Result<BitmapCache.BitmapValue> =
     withContext(Dispatchers.IO) {
-        val transform = readExifTransform(resolver, uri)
-        resolver.openInputStream(uri).use { inputStream ->
-            if (inputStream == null) {
-                return@withContext Result.failure(null, "-1", "Open input stream failed.")
-            }
-            return@withContext decodeBitmapWithExifSync(inputStream, transform)
+        EncodedImage(resolver, uri).use { image ->
+            image.decodeUpright(
+                transform = image.readExifTransform(resolver, uri),
+                options = BitmapFactory.Options().apply { inMutable = true },
+            )
         }
     }
 
+private val sampledDecodeMutex = Mutex()
+
+/** Upright size of the image that [decodeSampledBitmapFromResource] read last. */
+private var sampledSource: Triple<Uri, Int, Int>? = null
+
+/**
+ * Sampled decode through [BitmapCache]. Requests that lead to the same sample size share one bitmap,
+ * and concurrent ones (a batch export asks for its icon once per photo) wait for one decode.
+ */
 suspend fun decodeSampledBitmapFromResource(
     resolver: ContentResolver,
     uri: Uri,
     reqWidth: Int,
     reqHeight: Int
 ): Result<BitmapCache.BitmapValue> = withContext(Dispatchers.IO) {
-    val info = BitmapCache.BitmapInfo(uri, reqWidth, reqHeight)
-    val cacheValue = BitmapCache.getFromCache(info)
-    if (cacheValue?.bitmap != null) {
-        Log.i("BitmapUtils", "Hit the cache bitmap!")
-        return@withContext Result.success(data = cacheValue)
-    }
+    sampledDecodeMutex.withLock {
+        sampledSource?.let { (source, width, height) ->
+            if (source != uri) return@let
+            BitmapCache.getFromCache(sampledKey(uri, width, height, reqWidth, reqHeight))
+                ?.let { return@withLock Result.success(data = it) }
+        }
 
-    val decodeResult = decodeSampledBitmapFromResourceSync(
-        resolver,
-        uri,
-        reqWidth,
-        reqHeight
-    )
-    val decoded = decodeResult.data
-    if (decoded?.bitmap == null) {
-        return@withContext Result.failure(null, decodeResult.code, decodeResult.message)
+        val decodeResult = decodeSampledBitmapFromResourceSync(
+            resolver,
+            uri,
+            reqWidth,
+            reqHeight,
+            onUprightSize = { width, height -> sampledSource = Triple(uri, width, height) },
+        )
+        val decoded = decodeResult.data
+        val source = sampledSource
+        if (decoded == null || source == null) {
+            return@withLock Result.failure(null, decodeResult.code, decodeResult.message)
+        }
+        BitmapCache.addToCache(sampledKey(uri, source.second, source.third, reqWidth, reqHeight), decoded)
+        Result.success(data = decoded)
     }
-
-    BitmapCache.addToCache(info, decoded)
-    return@withContext Result.success(data = decoded)
 }
 
-/**
- * Editor-preview Source decode. Bypasses [BitmapCache] so the preview working set is
- * the single owner of the focus frame. Never recycle the result.
- */
+private fun sampledKey(uri: Uri, width: Int, height: Int, reqWidth: Int, reqHeight: Int): BitmapCache.BitmapInfo {
+    val inSampleSize = calculateInSampleSize(width, height, reqWidth, reqHeight)
+    return BitmapCache.BitmapInfo(uri, width / inSampleSize, height / inSampleSize)
+}
+
 /**
  * The size the photo has once decoded, from its header only: the EXIF rotation the decode bakes in is
  * applied to the encoded bounds. Returns (-1, -1) if the stream cannot be read.
  */
 fun probeUprightSize(resolver: ContentResolver, uri: Uri): Pair<Int, Int> {
     return try {
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri).use { stream ->
-            if (stream == null) return -1 to -1
-            BitmapFactory.decodeStream(stream, null, options)
-        }
-        if (readExifTransform(resolver, uri).swapsDimensions) {
-            options.outHeight to options.outWidth
-        } else {
-            options.outWidth to options.outHeight
+        EncodedImage(resolver, uri).use { image ->
+            val transform = image.readExifTransform(resolver, uri)
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            image.decode(options)
+            when {
+                options.outWidth <= 0 || options.outHeight <= 0 -> -1 to -1
+                transform.swapsDimensions -> options.outHeight to options.outWidth
+                else -> options.outWidth to options.outHeight
+            }
         }
     } catch (_: Exception) {
         -1 to -1
     }
 }
 
+/**
+ * Editor-preview Source decode. Bypasses [BitmapCache] so the preview working set is
+ * the single owner of the focus frame. Never recycle the result.
+ */
 fun decodePreviewSourceBypassingCache(
     resolver: ContentResolver,
     uri: Uri,
@@ -213,6 +296,8 @@ fun decodePreviewSourceBypassingCache(
         return result
     }
     val clamped = clampBitmapForCanvas(value.bitmap)
+    // Upload on the decode thread, not in the first frame that draws it.
+    clamped.prepareToDraw()
     return if (clamped === value.bitmap) {
         result
     } else {
@@ -277,31 +362,12 @@ fun decodeSampledBitmapFromResourceSync(
     resolver: ContentResolver,
     uri: Uri,
     reqWidth: Int,
-    reqHeight: Int
+    reqHeight: Int,
+    onUprightSize: (width: Int, height: Int) -> Unit = { _, _ -> },
 ): Result<BitmapCache.BitmapValue> {
     try {
-        val transform = readExifTransform(resolver, uri)
-        val options = BitmapFactory.Options()
-        options.inJustDecodeBounds = true
-        // 1. decode bounds only
-        resolver.openInputStream(uri).use { `is` ->
-            BitmapFactory.decodeStream(`is`, null, options)
-        }
-        // 2. Calculate inSampleSize
-        val (oHeight: Int, oWidth: Int) = if (transform.swapsDimensions) {
-            options.run { outWidth to outHeight }
-        } else {
-            options.run { outHeight to outWidth }
-        }
-        options.inSampleSize = calculateInSampleSize(oWidth, oHeight, reqWidth, reqHeight)
-        Log.i(TAG, "reqW x reqH = $reqWidth x $reqHeight, outWidth x outHeight = $oWidth x $oHeight, inSampleSize = ${options.inSampleSize}")
-        // 3. Decode bitmap with inSampleSize set
-        options.inJustDecodeBounds = false
-        resolver.openInputStream(uri).use { inputStream ->
-            if (inputStream == null) {
-                return Result.failure(null, "-1", "Open input stream failed.")
-            }
-            return decodeBitmapWithExifSync(inputStream, transform, options)
+        EncodedImage(resolver, uri).use { image ->
+            return image.decodeSampled(resolver, uri, reqWidth, reqHeight, onUprightSize)
         }
     } catch (fne: FileNotFoundException) {
         return Result.failure(null, "-1", fne.message)
@@ -318,6 +384,32 @@ fun decodeSampledBitmapFromResourceSync(
             "Decoding sampled bitmap from resource throw oom"
         )
     }
+}
+
+private fun EncodedImage.decodeSampled(
+    resolver: ContentResolver,
+    uri: Uri,
+    reqWidth: Int,
+    reqHeight: Int,
+    onUprightSize: (width: Int, height: Int) -> Unit,
+): Result<BitmapCache.BitmapValue> {
+    val transform = readExifTransform(resolver, uri)
+    val options = BitmapFactory.Options()
+    options.inJustDecodeBounds = true
+    // 1. decode bounds only
+    decode(options)
+    // 2. Calculate inSampleSize
+    val (oHeight: Int, oWidth: Int) = if (transform.swapsDimensions) {
+        options.run { outWidth to outHeight }
+    } else {
+        options.run { outHeight to outWidth }
+    }
+    onUprightSize(oWidth, oHeight)
+    options.inSampleSize = calculateInSampleSize(oWidth, oHeight, reqWidth, reqHeight)
+    Log.i(TAG, "reqW x reqH = $reqWidth x $reqHeight, outWidth x outHeight = $oWidth x $oHeight, inSampleSize = ${options.inSampleSize}")
+    // 3. Decode bitmap with inSampleSize set
+    options.inJustDecodeBounds = false
+    return decodeUpright(transform, options)
 }
 
 fun calculateInSampleSize(
@@ -360,6 +452,23 @@ fun calculateInSampleSize(
     return inSampleSize
 }
 
+/**
+ * The most bytes that [decodePreviewSourceBypassingCache] can return for a [width] x [height] photo, by
+ * its upright size ([probeUprightSize]): the decode picks its sample size from the same one. While the
+ * size is not known (a side of 1 or less) it is the largest frame that [calculateInSampleSize] leaves
+ * for the pane.
+ */
+internal fun maxSampledFrameBytes(width: Int, height: Int, reqWidth: Int, reqHeight: Int): Long {
+    val bytes = if (width <= 1 || height <= 1) {
+        2L * reqWidth * 2L * reqHeight * 4L
+    } else {
+        val sample = calculateInSampleSize(width, height, reqWidth, reqHeight)
+        // Decoders round a partial pixel up.
+        ((width + sample - 1L) / sample) * ((height + sample - 1L) / sample) * 4L
+    }
+    return minOf(bytes, MAX_CANVAS_SAFE_BITMAP_BYTES)
+}
+
 // Get a MemoryInfo object for the device's current memory status.
 fun getAvailableMemory(context: Context): ActivityManager.MemoryInfo {
     val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -367,6 +476,17 @@ fun getAvailableMemory(context: Context): ActivityManager.MemoryInfo {
         activityManager.getMemoryInfo(memoryInfo)
     }
 }
+
+/**
+ * The memory that decoded photos can fill: the device's, or below API 26 the Java heap, where bitmap
+ * pixels still lived.
+ */
+fun bitmapMemoryBytes(context: Context): Long =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        getAvailableMemory(context).totalMem
+    } else {
+        Runtime.getRuntime().maxMemory()
+    }
 
 fun addInBitmapOptions(
     options: BitmapFactory.Options,

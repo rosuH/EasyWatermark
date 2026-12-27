@@ -24,6 +24,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -42,13 +47,19 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.rosuh.easywatermark.ProductVersion
 import me.rosuh.easywatermark.data.db.buildTemplateDatabase
 import me.rosuh.easywatermark.data.db.unpackDefaultTemplateSeed
@@ -66,29 +77,14 @@ import me.rosuh.easywatermark.data.repo.DesktopIconPersistence
 import me.rosuh.easywatermark.data.repo.TemplateRepository
 import me.rosuh.easywatermark.domain.TemplateEditor
 import me.rosuh.easywatermark.domain.WatermarkConfigEditor
-import me.rosuh.easywatermark.render.CommonWatermarkPipeline
-import me.rosuh.easywatermark.render.DesktopImageDecoder
-import me.rosuh.easywatermark.render.DesktopPreviewRaster
 import me.rosuh.easywatermark.render.DesktopRenderRequest
 import me.rosuh.easywatermark.render.DesktopWatermarkTextRenderer
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
-import me.rosuh.easywatermark.render.OverlayPreviewPolicy
-import me.rosuh.easywatermark.render.PreviewImageRepository
-import me.rosuh.easywatermark.render.PreviewKey
-import me.rosuh.easywatermark.render.PreviewPurpose
 import me.rosuh.easywatermark.render.PreviewSourceReuseProbe
-import me.rosuh.easywatermark.render.PreviewWorkingSetBudget
-import me.rosuh.easywatermark.render.RasteredWatermarkCell
-import me.rosuh.easywatermark.render.WatermarkIconCache
-import me.rosuh.easywatermark.render.neighborIndices
-import me.rosuh.easywatermark.ui.DraftRenderConflator
+import me.rosuh.easywatermark.ui.DesktopEditorPreview
 import me.rosuh.easywatermark.ui.LiveOverlayPreview
-import me.rosuh.easywatermark.ui.OverlayCell
-import me.rosuh.easywatermark.ui.emptyOverlayCellFor
-import me.rosuh.easywatermark.ui.overlayCellFrom
-import me.rosuh.easywatermark.ui.withPreviewRepeatTile
-import me.rosuh.easywatermark.ui.withOffset
-import me.rosuh.easywatermark.ui.withPreviewTextDraft
+import me.rosuh.easywatermark.ui.desktopPreviewChrome
+import me.rosuh.easywatermark.ui.desktopPreviewPaneSize
 import me.rosuh.easywatermark.render.DesktopSaveDecision
 import me.rosuh.easywatermark.render.DesktopWatermarkComposer
 import me.rosuh.easywatermark.session.AppIntent
@@ -323,7 +319,7 @@ private object AwtDesktopWindowEdges : DesktopWindowEdges
  *
  * **Import-only:** Open / Add more / Drop enter or append Session selection — no output files, no export job.
  * **Write:** Save / Export (unique names under [resolveDesktopOutputDir]) and Save As (exact path).
- * **Preview:** app-private temp only; never an output.
+ * **Preview:** in memory only ([DesktopEditorPreview]); never an output.
  */
 fun launchDesktopWindow() = application {
     DesktopProductWindow(exit = ::exitApplication)
@@ -361,18 +357,18 @@ internal fun DesktopProductWindow(
     val editor = remember { WatermarkConfigEditor(repo) }
     // the output-prefs repo the save flow reads (empty store → the shared (JPEG, 80) default).
     val userConfigRepo = remember { DesktopWatermarkFlow.buildUserConfigRepository(dir = appDataDir) }
-    // Shared session + Desktop export port (unique destination). Preview uses runSaveFlow temp;
+    // Shared session + Desktop export port (unique destination).
     // Save As uses DesktopSaveAsDestination.renderAndSaveExact.
     // outputDirProvider always reads the latest folder (chooser can change mid-session).
     val fontAccess = remember { edges.fontAccess() }
+    val exportPort = remember {
+        DesktopExportPipelinePort(outputDirProvider = { outputDirState.value }, fontAccess = fontAccess)
+    }
     val session = remember {
         WatermarkSessionViewModel(
             waterMarkRepo = repo,
             userConfigRepo = userConfigRepo,
-            exportPipeline = DesktopExportPipelinePort(
-                outputDirProvider = { outputDirState.value },
-                fontAccess = fontAccess,
-            ),
+            exportPipeline = exportPort,
         ).also { edges.onSessionCreated(it) }
     }
     me.rosuh.easywatermark.ui.StartupTrace.markOnce("app_create_end")
@@ -403,26 +399,21 @@ internal fun DesktopProductWindow(
             },
         )
     }
-    var filmstripSwitchJob by remember { mutableStateOf<Job?>(null) }
+    var removeJob by remember { mutableStateOf<Job?>(null) }
     // ⌘0 / Ctrl+0 bumps it: the editor restores the stage's full view (EditorScreen(resetViewRequest)).
     var resetViewRequest by remember { mutableStateOf(0) }
+    var desktopFrame by remember { mutableStateOf<java.awt.Frame?>(null) }
     // A popover, menu, dialog or the typing state of the editor holds the keyboard
     // (EditorScreen(onModalLayerChange)): the window's commands and the File menu wait meanwhile.
     var editorModalLayer by remember { mutableStateOf(false) }
-    val previewImages = remember {
-        PreviewImageRepository<ImageBitmap>(
-            ownerScope = scope,
-            approxBytes = { PreviewImageRepository.approxImageBitmapBytes(it) },
-        )
-    }
-    val iconCache = remember { WatermarkIconCache<ImageBitmap>() }
+    // The live overlay layers, in step with the Session's photo, offset and config.
+    val editorPreview = remember { DesktopEditorPreview(session, fontAccess, scope) }
+    // The size the editor will give its preview in the window as it is now; the content sets it.
+    val expectedPreviewPane = remember { mutableStateOf({ IntSize.Zero }) }
     val stickerCatalogMutex = remember { Mutex() }
     val stickerActionGen = remember { java.util.concurrent.atomic.AtomicInteger(0) }
-    DisposableEffect(previewImages) {
-        onDispose {
-            previewImages.closeFromOwner()
-            iconCache.invalidate()
-        }
+    DisposableEffect(editorPreview) {
+        onDispose { editorPreview.close() }
     }
     var status by remember {
         mutableStateOf(sharedString(Res.string.desktop_ready_status))
@@ -445,9 +436,6 @@ internal fun DesktopProductWindow(
     var fileJobs by remember { mutableIntStateOf(0) }
     var templateJobs by remember { mutableIntStateOf(0) }
     val busy by remember { derivedStateOf { fileJobs > 0 || templateJobs > 0 } }
-    // packaged Desktop launches do not have the repository as their working directory. Keep the
-    // interactive preview temp beside the existing per-user config/DB state instead of under `build/`.
-    val previewFile = remember { File(appDataDir, "preview/preview.img").apply { parentFile?.mkdirs() } }
     // Output prefs drive the export page.
     var outputFormat by remember { mutableStateOf(ImageFormat.JPEG) }
     var outputQuality by remember { mutableStateOf(80) }
@@ -466,41 +454,33 @@ internal fun DesktopProductWindow(
     // ADR-0042-D4: then the window background, root fill and mac title band follow the screen on
     // top (DesktopWindowChromeHost).
     val chromeController = remember { SystemChromeController() }
-    // Filmstrip/export thumbs via ProductAsyncImage (Coil path Fetcher).
-    // U2: watermark config is session/repo-owned — collect once; no parallel mutableStateOf mirrors.
-    val waterMark by repo.waterMark.collectAsState(WaterMark.default)
-    LaunchedEffect(waterMark.fontRef, waterMark.text) {
-        fontSession.syncFromConfig(waterMark.fontRef, waterMark.text)
-        fontSession.refreshCurrent(waterMark.fontRef)
+    // The Session's state is read through derived values, each by the composables that show it: a
+    // slider tick changes only the config and must not recompose the window.
+    val launchState = session.launchScreenUiStateFlow.collectAsState()
+    val launchScreen by remember { derivedStateOf { launchState.value.uiState } }
+    val aboutReturnScreen by remember { derivedStateOf { launchState.value.aboutReturnUiState } }
+    // By identity: the photos are mutable, and an equal copy would hide the ones the Session holds.
+    val sessionImages by remember { derivedStateOf(referentialEqualityPolicy()) { launchState.value.selectedImageList } }
+    val currentImage by remember {
+        derivedStateOf(referentialEqualityPolicy()) {
+            launchState.value.let { it.curImageInfo ?: it.selectedImageList.firstOrNull() }
+        }
     }
-    // Live overlay layers. Never a baked composeOverBackground bitmap.
-    var previewPhoto by remember { mutableStateOf<ImageBitmap?>(null) }
-    var overlayCell by remember { mutableStateOf<OverlayCell?>(null) }
-    /** URI of the Session image that live layers currently represent. */
-    var previewReadyUri by remember { mutableStateOf<String?>(null) }
-    // Config / import preview refresh (no 250ms debounce; conflator + Source reuse).
-    var previewGeneration by remember { mutableStateOf(0) }
-    // H0.1-fix: offset-only / draft preview gen — **no** 250ms debounce, light in-memory raster.
-    var offsetPreviewGeneration by remember { mutableStateOf(0) }
-    // Committed long-edge bucket from Fit+source+container (px). Draft paints stay at 720.
-    var committedPreviewMaxEdgePx by remember {
-        mutableStateOf(DesktopPreviewRaster.PREVIEW_MAX_EDGE_PX)
+    // An import sets the sizes of its photos on the Session's own objects after it has published them.
+    var photoSizesRead by remember { mutableIntStateOf(0) }
+    LaunchedEffect(repo) {
+        repo.waterMark.map { it.fontRef to it.text }.distinctUntilChanged().collectLatest { (font, text) ->
+            fontSession.syncFromConfig(font, text)
+            fontSession.refreshCurrent(font)
+        }
     }
-    // Last measured preview pane size in layout px (density-applied via onSizeChanged).
-    var previewBoxSizePx by remember { mutableStateOf(IntSize.Zero) }
-    // ADR-0043-D7: the phone typing state's text draft (narrow windows), painted only, never persisted.
-    var previewTextDraft by remember { mutableStateOf<String?>(null) }
-    // UI-only CLAMP drag draft (never Session/export). selectionId + offsets.
     // E0: Session owns product route; FileDialog stays Desktop edge.
-    val launchUi by session.launchScreenUiStateFlow.collectAsState()
-    val productRoute = ProductShellNav.routeFromLaunchUi(launchUi.uiState)
+    val productRoute = ProductShellNav.routeFromLaunchUi(launchScreen)
     // Leaving the editor by any path closes its export: the next batch opens without it.
     LaunchedEffect(productRoute) {
         if (productRoute == ProductShellNav.Route.Launch) showSaveSheet = false
     }
-    val aboutReturn = ProductShellNav.routeFromLaunchUi(launchUi.aboutReturnUiState)
-    val shellBase = ProductShellNav.overlayBase(productRoute, aboutReturn)
-    val sessionImages = launchUi.selectedImageList
+    val aboutReturn = ProductShellNav.routeFromLaunchUi(aboutReturnScreen)
     LaunchedEffect(Unit) {
         userConfigRepo.userPreferences.first().let {
             outputFormat = it.outputFormat
@@ -533,395 +513,10 @@ internal fun DesktopProductWindow(
         )
     }
 
-    fun decodeDesktopIcon(wm: WaterMark): ImageBitmap? {
-        if (wm.markMode != me.rosuh.easywatermark.data.model.WatermarkMode.Image) return null
-        if (wm.iconUri.value.isBlank()) return null
-        val iconFile = File(wm.iconUri.value)
-        require(iconFile.isFile) { "Image-mode preview icon is missing: ${wm.iconUri.value}" }
-        return iconCache.decoded(wm.iconUri, WatermarkIconCache.ICON_MAX_EDGE_PX) {
-            PreviewSourceReuseProbe.recordIconDecode()
-            DesktopImageDecoder.decodeThumbnail(
-                iconFile.readBytes(),
-                maxEdgePx = WatermarkIconCache.ICON_MAX_EDGE_PX,
-            )
-        }
-    }
-
-    fun clearLiveLayers() {
-        previewPhoto = null
-        overlayCell = null
-        previewReadyUri = null
-    }
-
-    fun publishLiveLayers(
-        gen: Int,
-        photo: ImageBitmap,
-        overlay: OverlayCell,
-        path: String,
-        ox: Float,
-        oy: Float,
-        isDraft: Boolean,
-        maxEdge: Int,
-        bench: me.rosuh.easywatermark.ui.ClampDragBench.PreviewScope,
-        msg: String,
-    ): String {
-        if (gen != offsetPreviewGeneration) {
-            bench.finish(mapOf("staleGen" to true, "isDraft" to isDraft, "maxEdge" to maxEdge))
-            return msg
-        }
-        val isText = session.launchScreenUiStateFlow.value.waterMark.markMode == WatermarkMode.Text
-        if (
-            !OverlayPreviewPolicy.canPublishLivePhoto(
-                selectedPath = path,
-                photoPath = path,
-                photoWidth = photo.width,
-                cellReadyForWidth = overlay.builtForWidth,
-                isTextMode = isText,
-            )
-        ) {
-            bench.finish(mapOf("blockedPublish" to true, "isDraft" to isDraft, "maxEdge" to maxEdge))
-            return msg
-        }
-        previewPhoto = photo
-        overlayCell = overlay
-        previewReadyUri = path
-        bench.finish(
-            mapOf(
-                "offsetX" to ox,
-                "offsetY" to oy,
-                "hasPreview" to true,
-                "isDraft" to isDraft,
-                "debounceMs" to 0,
-                "saveFlow" to false,
-                "maxEdge" to maxEdge,
-            ),
-        )
-        if (PreviewSourceReuseProbe.enabled) {
-            val snap = PreviewSourceReuseProbe.snapshot()
-            val line =
-                """{"event":"publish","isDraft":$isDraft,"path":"$path","sourceDecodes":${snap.sourceDecodes},"composes":${snap.composes},"iconDecodes":${snap.iconDecodes},"maxEdge":$maxEdge}"""
-            println("PREVIEW_REUSE_PROBE $line")
-            System.getProperty("ewm.preview.probeLog")?.trim()?.takeIf { it.isNotEmpty() }?.let { logPath ->
-                runCatching {
-                    File(logPath).apply { parentFile?.mkdirs() }.appendText(line + "\n")
-                }
-            }
-        }
-        return msg
-    }
-
-    suspend fun composeDesktopOverlayCellRaster(
-        wm: WaterMark,
-        imageWidth: Int,
-    ): RasteredWatermarkCell? {
-        if (wm.markMode == WatermarkMode.Image && wm.iconUri.value.isBlank()) return null
-        val icon = if (wm.markMode == WatermarkMode.Image) {
-            decodeDesktopIcon(wm) ?: return null
-        } else {
-            null
-        }
-        PreviewSourceReuseProbe.recordCompose()
-        val family = if (wm.markMode == WatermarkMode.Text) {
-            when (val resolution = fontAccess.resolve(wm.fontRef)) {
-                is me.rosuh.easywatermark.font.FontResolution.Success -> resolution.family
-                is me.rosuh.easywatermark.font.FontResolution.Failure -> error(resolution.reason)
-            }
-        } else {
-            null
-        }
-        return CommonWatermarkPipeline.composeCellRaster(
-            imageWidth = imageWidth.coerceAtLeast(1),
-            config = wm,
-            env = DesktopWatermarkTextRenderer.textRasterEnv(),
-            icon = icon,
-            fontFamily = family,
-        )
-    }
-
-    suspend fun composeDesktopOverlayCell(wm: WaterMark, imageWidth: Int): ImageBitmap? =
-        composeDesktopOverlayCellRaster(wm, imageWidth)?.bitmap
-
-    /**
-     * In-memory editor preview: Source reuse + overlay cell. No DataStore first() on this path.
-     * Draft updates overlay offset only. Never writes [PreviewPurpose.Watermarked].
-     * Never paints Source without a matching overlay. [gen] drops stale publish.
-     */
-    suspend fun refreshPreviewLight(
-        gen: Int,
-        overrideOffset: Pair<Float, Float>? = null,
-        isDraft: Boolean = false,
-    ): String {
-        val bench = me.rosuh.easywatermark.ui.ClampDragBench.previewScope(
-            if (isDraft) "desktop_draft_preview" else "desktop_offset_preview",
-        )
-        val frozen = freezeCurrentItemInput()
-        val ox = overrideOffset?.first ?: frozen.offsetX
-        val oy = overrideOffset?.second ?: frozen.offsetY
-        val wm = session.launchScreenUiStateFlow.value.waterMark.withPreviewTextDraft(previewTextDraft)
-        val isText = wm.markMode == WatermarkMode.Text
-        val maxEdge = DesktopPreviewRaster.maxEdgeForPaint(
-            isDraft = isDraft,
-            committedBucketPx = committedPreviewMaxEdgePx,
-        )
-        val path = frozen.sourcePath
-        if (path.isNullOrBlank()) {
-            bench.finish(mapOf("empty" to true, "isDraft" to isDraft, "maxEdge" to maxEdge))
-            return "Preview empty"
-        }
-        if (isDraft && previewReadyUri == path && overlayCell != null && previewPhoto != null) {
-            overlayCell = overlayCell?.withOffset(ox, oy)
-            bench.mark("overlayOffset")
-            bench.finish(
-                mapOf(
-                    "offsetX" to ox,
-                    "offsetY" to oy,
-                    "hasPreview" to true,
-                    "isDraft" to true,
-                    "debounceMs" to 0,
-                    "saveFlow" to false,
-                    "maxEdge" to maxEdge,
-                ),
-            )
-            return "Preview overlay offset"
-        }
-        return try {
-            val file = File(path)
-            require(file.isFile) {
-                "Current Session image is missing or not a regular file: $path"
-            }
-            val srcKey = PreviewKey(path, maxEdge, PreviewPurpose.SourcePlaceholder)
-            val source = previewImages.load(srcKey) {
-                withContext(Dispatchers.IO) {
-                    DesktopPreviewRaster.decodeSourcePlaceholder(
-                        imageBytes = file.readBytes(),
-                        maxEdgePx = maxEdge,
-                    )
-                }
-            } ?: error("Source decode returned null")
-            bench.mark("source")
-            if (
-                (wm.markMode == WatermarkMode.Image && wm.iconUri.value.isBlank()) ||
-                (wm.markMode == WatermarkMode.Text && wm.text.isBlank())
-            ) {
-                val emptyOverlay = emptyOverlayCellFor(wm, source.width)
-                return publishLiveLayers(
-                    gen = gen,
-                    photo = source,
-                    overlay = emptyOverlay,
-                    path = path,
-                    ox = ox,
-                    oy = oy,
-                    isDraft = isDraft,
-                    maxEdge = maxEdge,
-                    bench = bench,
-                    msg = "Preview no sticker ${source.width}x${source.height} maxEdge=$maxEdge",
-                )
-            }
-            val cell = withContext(Dispatchers.Default) {
-                composeDesktopOverlayCellRaster(wm, source.width)
-            } ?: run {
-                clearLiveLayers()
-                bench.finish(mapOf("noSticker" to true, "isDraft" to isDraft, "maxEdge" to maxEdge))
-                return "Preview no sticker"
-            }
-            bench.mark("compose")
-            // Off the UI thread: a small REPEAT cell also gets its stitched preview tile.
-            val overlay = withContext(Dispatchers.Default) {
-                overlayCellFrom(
-                    raster = cell,
-                    config = wm,
-                    offsetX = ox,
-                    offsetY = oy,
-                    builtForWidth = if (isText) source.width else cell.logicalWidth,
-                ).withPreviewRepeatTile()
-            }
-            if (
-                !OverlayPreviewPolicy.canPublishLivePhoto(
-                    selectedPath = path,
-                    photoPath = path,
-                    photoWidth = source.width,
-                    cellReadyForWidth = overlay.builtForWidth,
-                    isTextMode = isText,
-                )
-            ) {
-                bench.finish(mapOf("blockedPublish" to true, "isDraft" to isDraft, "maxEdge" to maxEdge))
-                return "Preview wait cell"
-            }
-            publishLiveLayers(
-                gen = gen,
-                photo = source,
-                overlay = overlay,
-                path = path,
-                ox = ox,
-                oy = oy,
-                isDraft = isDraft,
-                maxEdge = maxEdge,
-                bench = bench,
-                msg = "Preview live ${source.width}x${source.height} maxEdge=$maxEdge",
-            )
-        } catch (t: Throwable) {
-            bench.mark("error")
-            bench.finish(mapOf("error" to true, "isDraft" to isDraft, "maxEdge" to maxEdge))
-            "Preview light failed: ${t.message}"
-        }
-    }
-
-    data class DesktopPreviewPaint(
-        val gen: Int,
-        val isDraft: Boolean,
-        val overrideOffset: Pair<Float, Float>?,
-    )
-
-    val paintHandler = remember {
-        mutableStateOf<suspend (DesktopPreviewPaint) -> Unit>({ _ -> })
-    }
-    val paintConflator = remember {
-        DraftRenderConflator<DesktopPreviewPaint>(scope) { req ->
-            paintHandler.value(req)
-        }
-    }
-    paintHandler.value = { req ->
-        status = refreshPreviewLight(
-            gen = req.gen,
-            overrideOffset = req.overrideOffset,
-            isDraft = req.isDraft,
-        )
-    }
-    val persistHandler = remember {
-        mutableStateOf<suspend (WatermarkConfigChange) -> Unit>({ _ -> })
-    }
-    val persistConflator = remember {
-        DraftRenderConflator<WatermarkConfigChange>(scope) { change ->
-            persistHandler.value(change)
-        }
-    }
-    persistHandler.value = { change ->
-        val saved = try {
-            // Returns with the committed config in the Session, which is what the paint below reads.
-            session.applyConfigIf(stillValid = { true }, change = change)
-            true
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (t: Throwable) {
-            status = "Failed: ${t.message}"
-            // Typed text and a template: the user asked for that text. A slider drag writes at every
-            // step and would raise a toast for each, so the rest stays in the log.
-            if (change is WatermarkConfigChange.Text) {
-                toasts.show(sharedString(Res.string.dialog_save_error_persistence), EwmToastKind.Failure)
-            }
-            false
-        }
-        if (saved) {
-            // Same-path style ticks keep last LiveLayers until the new cell publishes.
-            offsetPreviewGeneration += 1
-            paintConflator.submit(
-                DesktopPreviewPaint(
-                    gen = offsetPreviewGeneration,
-                    isDraft = false,
-                    overrideOffset = null,
-                ),
-            )
-        }
-    }
-    DisposableEffect(paintConflator) {
-        onDispose {
-            paintConflator.close()
-            persistConflator.close()
-        }
-    }
-
-    fun submitPreviewPaint(isDraft: Boolean, overrideOffset: Pair<Float, Float>? = null) {
-        offsetPreviewGeneration += 1
-        paintConflator.submit(
-            DesktopPreviewPaint(
-                gen = offsetPreviewGeneration,
-                isDraft = isDraft,
-                overrideOffset = overrideOffset,
-            ),
-        )
-    }
-
-    // Both font selection entry points commit through the repository. Repaint only after the Session
-    // holds the committed config (launchUi, not the repository's waterMark, which can emit first):
-    // the paint reads the Session, so the conflator composes the committed font, not a stale snapshot.
-    LaunchedEffect(launchUi.waterMark.fontRef) {
-        if (freezeCurrentItemInput().sourcePath != null) {
-            submitPreviewPaint(isDraft = false)
-        }
-    }
-    LaunchedEffect(launchUi.waterMark.markMode, launchUi.waterMark.iconUri, launchUi.waterMark.text.isBlank()) {
-        if (freezeCurrentItemInput().sourcePath != null) {
-            submitPreviewPaint(isDraft = false)
-        }
-    }
-
-    fun prefetchNeighborWatermarked(focusPath: String, gen: Int) {
-        scope.launch(Dispatchers.Default) {
-            val list = session.launchScreenUiStateFlow.value.selectedImageList
-            val idx = list.indexOfFirst { it.uri.value == focusPath }
-            if (idx < 0) return@launch
-            val bucket = committedPreviewMaxEdgePx
-            for (i in neighborIndices(idx, list.size)) {
-                if (gen != offsetPreviewGeneration) return@launch
-                val info = list[i]
-                val path = info.uri.value
-                if (path.isBlank()) continue
-                val srcKey = PreviewKey(path, bucket, PreviewPurpose.SourcePlaceholder)
-                if (previewImages.peekCached(srcKey) != null) continue
-                val file = File(path)
-                if (!file.isFile) continue
-                runCatching {
-                    previewImages.load(srcKey) {
-                        withContext(Dispatchers.IO) {
-                            DesktopPreviewRaster.decodeSourcePlaceholder(
-                                imageBytes = file.readBytes(),
-                                maxEdgePx = bucket,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Recompute committed preview long-edge from the measured pane (density px).
-     * Pane-stable: do not fold current source aspect into the bucket (that misses on switch).
-     * Same-bucket changes are a no-op (no extra paint).
-     */
-    fun recomputeCommittedPreviewBucket(box: IntSize = previewBoxSizePx) {
-        if (box.width <= 0 || box.height <= 0) return
-        // Pane-stable bucket: per-image Fit flips 2560↔1440 on aspect change and misses
-        // every filmstrip click (Desktop ImageIO then re-reads the whole file).
-        val next = DesktopPreviewRaster.committedMaxEdgePx(box.width, box.height)
-        if (next == committedPreviewMaxEdgePx) return
-        committedPreviewMaxEdgePx = next
-        previewImages.applyWorkingSetCapsFromOwner(
-            PreviewWorkingSetBudget.caps(
-                longEdgePx = next,
-                physicalMemoryBytes = 8L shl 30,
-            ),
-        )
-    }
-
-    /** Measured preview-box size (layout px) → store + recompute pane-stable bucket. */
-    fun onPreviewBoxSizeChanged(size: IntSize) {
-        if (size.width <= 0 || size.height <= 0) return
-        if (size == previewBoxSizePx) return
-        previewBoxSizePx = size
-        val previous = committedPreviewMaxEdgePx
-        recomputeCommittedPreviewBucket(size)
-        if (committedPreviewMaxEdgePx != previous && filmstripSwitchJob?.isActive != true) {
-            submitPreviewPaint(isDraft = false)
-        }
-    }
-
-    // Config / import / offset: conflator (one in flight + latest). No 250ms debounce.
-
     /**
      * Import-only batch (Launch Open, editor Add more, Drop).
-     * Updates Session selection and preview via [DesktopSessionImport.commitImport];
-     * **never** writes output files or starts export.
+     * Updates the Session selection via [DesktopSessionImport.commitImport], which [editorPreview]
+     * follows; **never** writes output files or starts export.
      *
      * @param append false = replace selection (Launch Open); true = append unique paths (Add more / Drop).
      */
@@ -932,6 +527,8 @@ internal fun DesktopProductWindow(
             status = sharedString(Res.string.desktop_importing, files.size)
             try {
                 val prior = session.launchScreenUiStateFlow.value.selectedImageList
+                // Before the editor is laid out: the first photo is decoded once, in the size it will need.
+                if (prior.isEmpty()) editorPreview.setPaneSize(expectedPreviewPane.value())
                 val (msg, ok) = withContext(Dispatchers.IO) {
                     try {
                         val selected = DesktopSessionImport.commitImport(
@@ -947,23 +544,13 @@ internal fun DesktopProductWindow(
                         sharedString(Res.string.desktop_import_failed, t.message ?: "") to false
                     }
                 }
-                // openImageFilesBatch → Session EnterEditor (productRoute / selection from Session).
-                // Preview only (import is not an explicit save).
-                // H0.1-fix: light in-memory preview (no saveFlow); clear any CLAMP draft.
-                if (ok) {
-                    // Import now probes source W×H — recompute pane-stable bucket before first paint.
-                    recomputeCommittedPreviewBucket()
-                    offsetPreviewGeneration += 1
-                    val gen = offsetPreviewGeneration
-                    status = "$msg · ${refreshPreviewLight(gen = gen, isDraft = false)}"
-                    freezeCurrentItemInput().sourcePath?.let { prefetchNeighborWatermarked(it, gen) }
-                } else {
-                    status = msg
-                    toasts.show(msg, EwmToastKind.Failure)
-                }
+                // The preview follows the Session. An import is not a save: [exportedFile] stays.
+                status = msg
+                if (!ok) toasts.show(msg, EwmToastKind.Failure)
             } finally {
                 fileJobs -= 1
             }
+            if (DesktopSessionImport.readSizes(session)) photoSizesRead += 1
         }
     }
 
@@ -994,18 +581,11 @@ internal fun DesktopProductWindow(
     fun removePhotoFromBatch(ref: MediaRef) {
         if (fileJobs > 0) return
         val (rest, next) = desktopBatchWithout(session.launchScreenUiStateFlow.value.selectedImageList) { it.uri == ref } ?: return
-        filmstripSwitchJob?.cancel()
-        filmstripSwitchJob = scope.launch {
-            clearLiveLayers()
+        removeJob?.cancel()
+        removeJob = scope.launch {
             // The same objects go back in: the session keeps their offsets (EnterEditor continuing).
             // A changed batch starts with no export status, as on Android and iOS (publishBatch).
             DesktopSessionImport.publishBatch(session, rest, repo.waterMark.first(), focus = next.uri)
-            recomputeCommittedPreviewBucket()
-            previewGeneration++
-            offsetPreviewGeneration += 1
-            val gen = offsetPreviewGeneration
-            refreshPreviewLight(gen = gen, isDraft = false)
-            if (gen == offsetPreviewGeneration) prefetchNeighborWatermarked(next.uri.value, gen)
         }
     }
 
@@ -1032,7 +612,7 @@ internal fun DesktopProductWindow(
      * the editor's export panel stays on top, so About waits until it is closed.
      */
     fun openAboutFromMenu() {
-        when (launchUi.uiState) {
+        when (session.launchScreenUiStateFlow.value.uiState) {
             me.rosuh.easywatermark.ui.LaunchScreenUiState.About -> showOpenSource = false
             me.rosuh.easywatermark.ui.LaunchScreenUiState.Editor -> if (!showSaveSheet) {
                 session.openAbout(me.rosuh.easywatermark.ui.LaunchScreenUiState.Editor)
@@ -1040,8 +620,6 @@ internal fun DesktopProductWindow(
             else -> session.openAbout(me.rosuh.easywatermark.ui.LaunchScreenUiState.Launch)
         }
     }
-
-    
 
     // E2E: optional auto-import without FileDialog.
     // -Dewm.desktop.autoOpen=/path/a.png[,/path/b.png] — colon-separated list also accepted.
@@ -1075,6 +653,9 @@ internal fun DesktopProductWindow(
                 .map { File(it) }
                 .filter { it.isFile }
             if (files.isNotEmpty()) {
+                // As a user could: once the window is there and its size known. Without an OS window
+                // the content is part of this composition, so it is there already.
+                if (edges.osWindow) snapshotFlow { desktopFrame }.filterNotNull().first()
                 openImageFilesBatch(files, append = false)
             }
         }
@@ -1207,17 +788,42 @@ internal fun DesktopProductWindow(
         }
     }
 
+    /**
+     * Typed text and a template: the watermark changes only once the store has taken them. A refusal
+     * is for the user (a toast), who asked for that text; a style edit shows at once and is stored behind.
+     */
+    fun commitText(change: WatermarkConfigChange.Text, done: String) {
+        // Undispatched: in this call the text takes its place among the other edits.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                session.dispatchAndAwait(AppIntent.ApplyConfig(change))
+                status = done
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                status = "Failed: ${t.message}"
+                toasts.show(sharedString(Res.string.dialog_save_error_persistence), EwmToastKind.Failure)
+            }
+        }
+    }
+
     // E2 close policy: cancel in-flight export, then exit. Durable WaterMark DataStore is not wiped.
     // Presentation-only state (preview bitmap, sheets) dies with the process; Session product route
     // is not mirrored as a host owner. Editor back uses session.onBackPressed() → Launch + discard batch.
-    fun closeDesktopWindow() {
+    // Edits are stored behind the preview, so the last ones may still have to reach the disk.
+    var closing by remember { mutableStateOf(false) }
+    fun closeDesktopWindow(end: () -> Unit = exit) {
         session.cancelExport()
-        exit()
+        if (closing) return
+        closing = true
+        scope.launch {
+            storeBeforeExit { session.flushConfig() }
+            end()
+        }
     }
 
     // Form-inspector E2E: 0=Content 1=Style 2=Layout (default Content).
     val e2eInspectorTab = System.getProperty("ewm.desktop.inspectorTab")?.toIntOrNull() ?: 0
-    var desktopFrame by remember { mutableStateOf<java.awt.Frame?>(null) }
     me.rosuh.easywatermark.ui.StartupTrace.markOnce("host_set_content")
     val startupExitMs = System.getenv("EWM_STARTUP_TRACE_EXIT_MS")?.toLongOrNull()
     if (startupExitMs != null) {
@@ -1226,17 +832,34 @@ internal fun DesktopProductWindow(
             closeDesktopWindow()
         }
     }
-    // Everything inside the OS window but its File menu and About handler. `window` is null only
-    // without an OS window (DesktopWindowEdges.osWindow false: in-process tests).
+    // Everything inside the OS window but its File menu and the About and Quit handlers. `window` is
+    // null only without an OS window (DesktopWindowEdges.osWindow false: in-process tests).
     val windowContent: @Composable (window: androidx.compose.ui.awt.ComposeWindow?) -> Unit = { window ->
         val isMac = isMacOs()
-        SideEffect {
-            desktopFrame = window
-        }
         // AboutDesktop / EditorDesktop: on macOS the page toolbar shares the title band and starts
         // after the traffic lights, wherever AppKit put them (MacWindowButtons); Windows and Linux
         // have a system title bar and keep none (MacTitleBand.None). No OS window: none either.
         val macBand = remember(window) { window?.let { MacWindowButtons.of(it) } }?.band ?: MacTitleBand.None
+        val editorTitleBar = if (isMac) {
+            me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets(
+                top = macBand.height,
+                toolbarStart = macBand.toolbarStart,
+                toolbarTop = macBand.toolbarTop,
+            )
+        } else {
+            me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets.None
+        }
+        val windowInfo = LocalWindowInfo.current
+        val windowDensity = LocalDensity.current
+        SideEffect {
+            expectedPreviewPane.value = {
+                val content = with(windowDensity) {
+                    DpSize(windowInfo.containerSize.width.toDp(), windowInfo.containerSize.height.toDp())
+                }
+                desktopPreviewPaneSize(content, windowDensity.density, editorTitleBar)
+            }
+            desktopFrame = window
+        }
         LaunchedEffect(window) {
             if (window != null) realizeMacTitleBarAfterShown(window, chromeController.top.stage)
         }
@@ -1257,9 +880,6 @@ internal fun DesktopProductWindow(
             ProvideMotionPolicy(platformMotionPolicy()) {
             // ADR-0044-D10 / guide 05: Desktop has no haptics.
             me.rosuh.easywatermark.ui.haptics.ProvideEwmHaptics(me.rosuh.easywatermark.ui.haptics.EwmHaptics.None) {
-            // E1: Session-only current for filmstrip (no host selectedSessionImage mirror).
-            val selectedForStrip = launchUi.curImageInfo
-                ?: sessionImages.firstOrNull()
             // Export: the inspector's export page, the Sheet of narrow windows.
             val chooseFolderTitle = stringResource(Res.string.desktop_choose_folder_dialog_title)
             val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
@@ -1269,8 +889,10 @@ internal fun DesktopProductWindow(
                     title = chooseFolderTitle,
                     current = outputDir,
                 )?.let { picked ->
+                    // The port reads the folder for every photo: a change now would split the batch.
+                    if (session.exportJobState.value.isSaving) return@let
                     // As after a new format: what was exported is in the old folder, so Export returns.
-                    if (picked != outputDir && !session.exportJobState.value.isSaving) session.resetJobStatus()
+                    if (picked != outputDir) session.resetJobStatus()
                     outputDir = picked
                     status = "Export folder: ${picked.path}"
                 }
@@ -1312,6 +934,7 @@ internal fun DesktopProductWindow(
                         // I0: never surface raw Throwable.message in product chrome.
                         status = exportErrorGeneric
                     } finally {
+                        exportPort.releaseIcon()
                         fileJobs -= 1
                     }
                 }
@@ -1334,6 +957,8 @@ internal fun DesktopProductWindow(
                 onCancel = { session.cancelExport() },
             ) {
                 val items = sessionImages
+                // Read here and not in the window: an edit beside the open page recomposes the export only.
+                val waterMark by remember { derivedStateOf { launchState.value.waterMark } }
                 val exportRun by session.exportRun.collectAsState()
                 val recovery = me.rosuh.easywatermark.ui.save.ExportRecoveryUi.fromJobState(exportJobState, items.size)
                 me.rosuh.easywatermark.ui.export.EditorExportPanel(
@@ -1342,6 +967,7 @@ internal fun DesktopProductWindow(
                         items,
                         running = exportJobState.isSaving,
                         finished = exportJobState.isFinished,
+                        parallel = exportPort.isParallel,
                     ),
                     format = outputFormat,
                     quality = outputQuality,
@@ -1395,9 +1021,7 @@ internal fun DesktopProductWindow(
                     // backdrop; fonts and stickers resolve as the editor preview resolves them.
                     val savedWatermark by remember { repo.waterMark }.collectAsState<WaterMark, WaterMark?>(null)
                     val launchMarkAccess = remember {
-                        me.rosuh.easywatermark.ui.launch.LaunchMarkAccess(fontAccess) { wm ->
-                            withContext(Dispatchers.IO) { decodeDesktopIcon(wm) }
-                        }
+                        me.rosuh.easywatermark.ui.launch.LaunchMarkAccess(fontAccess) { wm -> editorPreview.icon(wm) }
                     }
                     // LaunchDesktopDrop: the whole window shows the drag; the drop itself is
                     // the window's import-only drop.
@@ -1431,10 +1055,11 @@ internal fun DesktopProductWindow(
                 }
                 ProductShellNav.Route.About -> {
                     // UI is shared AboutScreen; Desktop only wires system edges (browser / prefs).
+                    val showBounds by remember { derivedStateOf { launchState.value.waterMark.enableBounds } }
                     AboutScreen(
                         version = ProductVersion.NAME,
                         rateUrl = ABOUT_URL_RATE,
-                        showBounds = waterMark.enableBounds,
+                        showBounds = showBounds,
                         onToggleBounds = { enabled ->
                             scope.launch {
                                 repo.toggleBounds(enabled)
@@ -1604,7 +1229,6 @@ internal fun DesktopProductWindow(
                                 ) ?: return@launch
                                 if (gen != stickerActionGen.get()) return@launch
                                 sanitizeSingleOffsetIfNeeded()
-                                submitPreviewPaint(isDraft = false)
                             } catch (t: Throwable) {
                                 if (t is CancellationException) throw t
                                 status = "Failed: ${t.message}"
@@ -1638,7 +1262,6 @@ internal fun DesktopProductWindow(
                             }
                             if (!applied || gen != stickerActionGen.get()) return@launch
                             sanitizeSingleOffsetIfNeeded()
-                            submitPreviewPaint(isDraft = false)
                         }
                     }
                     // I1: window size in Dp → pure EditorLayoutClass (Expanded on typical Desktop).
@@ -1648,60 +1271,33 @@ internal fun DesktopProductWindow(
                     val layoutClass = remember(maxWidth, maxHeight) {
                         editorLayoutClass(maxWidth.value, maxHeight.value)
                     }
+                    // Read here and not in the window: only the editor recomposes for a slider tick.
+                    val config by remember { derivedStateOf { launchState.value.waterMark } }
                     me.rosuh.easywatermark.ui.EditorScreen(
-                        imageList = sessionImages.map {
-                            it.toUiProjection()
-                        },
-                        waterMark = waterMark,
-                        selectedImage = selectedForStrip?.toUiProjection(),
+                        imageList = remember(sessionImages, photoSizesRead) { sessionImages.map { it.toUiProjection() } },
+                        waterMark = config,
+                        selectedImage = remember(currentImage, photoSizesRead) { currentImage?.toUiProjection() },
                         templates = templates,
                         preview = { previewModifier ->
                             // ADR-0043-D7: repaint the cell for each typed draft (source stays resident).
                             val textDraft = me.rosuh.easywatermark.ui.LocalEditorPreviewTextDraft.current
-                            LaunchedEffect(textDraft) {
-                                if (textDraft != previewTextDraft) {
-                                    previewTextDraft = textDraft
-                                    submitPreviewPaint(isDraft = false)
-                                }
-                            }
-                            val dragItem = selectedForStrip
-                            val selectedPath = dragItem?.uri?.value
-                            val chrome = OverlayPreviewPolicy.decide(
-                                selectedPath = selectedPath,
-                                photoPath = previewReadyUri,
-                                photoWidth = previewPhoto?.width,
-                                cellReadyForWidth = overlayCell?.builtForWidth,
-                                hasThumb = !selectedPath.isNullOrBlank(),
-                                isTextMode = waterMark.markMode == WatermarkMode.Text,
-                            )
-                            val photo = previewPhoto
-                            val liveOverlay = overlayCell
+                            LaunchedEffect(textDraft) { editorPreview.textDraft = textDraft }
+                            val photoRef = currentImage?.uri
+                            val layers = editorPreview.layersOnScreen()
+                            val chrome = desktopPreviewChrome(layers, photoRef)
+                            val live = layers.takeIf { chrome == OverlayPreviewChrome.LiveLayers }
                             LiveOverlayPreview(
-                                onOffsetCommit = { x, y ->
-                                    val live = session.launchScreenUiStateFlow.value.curImageInfo
-                                        ?.takeIf { it.uri == dragItem?.uri }
-                                    if (live != null && previewReadyUri == live.uri.value) {
-                                        session.applyOffset(live.copy(offsetX = x, offsetY = y))
-                                        overlayCell = overlayCell?.withOffset(x, y)
-                                        offsetPreviewGeneration++
-                                        paintConflator.submit(DesktopPreviewPaint(gen = offsetPreviewGeneration, isDraft = false, overrideOffset = null))
-                                    }
-                                },
+                                onOffsetCommit = { x, y -> if (photoRef != null) editorPreview.commitOffset(photoRef, x, y) },
                                 renderGestureCell = null,
-                                renderGestureCellRaster = { config ->
-                                    withContext(Dispatchers.Default) {
-                                        composeDesktopOverlayCellRaster(config, photo!!.width)
-                                            ?: error("Image mode has no sticker cell")
-                                    }
-                                },
+                                renderGestureCellRaster = { config -> editorPreview.gestureCell(config) },
                                 chrome = chrome,
-                                photo = if (chrome == OverlayPreviewChrome.LiveLayers) photo else null,
-                                overlay = if (chrome == OverlayPreviewChrome.LiveLayers) liveOverlay else null,
-                                waitThumb = if (chrome == OverlayPreviewChrome.WaitThumb && dragItem != null) {
+                                photo = live?.photo,
+                                overlay = live?.overlay,
+                                waitThumb = if (chrome == OverlayPreviewChrome.WaitThumb && photoRef != null) {
                                     { thumbMod ->
                                         me.rosuh.easywatermark.ui.image.ProductAsyncImage(
                                             thumb = me.rosuh.easywatermark.ui.image.ProductThumb(
-                                                ref = dragItem.uri,
+                                                ref = photoRef,
                                                 maxEdgePx = me.rosuh.easywatermark.ui.image.ProductThumb.UI_THUMB_MAX_EDGE,
                                             ),
                                             contentDescription = stringResource(Res.string.editor_stage_preview),
@@ -1716,7 +1312,7 @@ internal fun DesktopProductWindow(
                                 },
                                 modifier = previewModifier
                                     .fillMaxSize()
-                                    .onSizeChanged { size -> onPreviewBoxSizeChanged(size) }
+                                    .onSizeChanged { size -> editorPreview.setPaneSize(size) }
                                     .padding(12.dp),
                             )
                         },
@@ -1740,46 +1336,26 @@ internal fun DesktopProductWindow(
                         // ADR-0046-D5: About is in the application menu, not the editor toolbar.
                         onGoAboutScreen = null,
                         onClearWatermark = { clearLiveSticker() },
-                        stickers = EditorStickerBinding(
-                            stickers = stickers,
-                            onApplyBuiltIn = { builtIn, bitmap -> applyBuiltInSticker(builtIn.storageKey, bitmap) },
-                            onApplyUser = { applyUserSticker(it) },
-                            onImport = { importSticker() },
-                            onDelete = { deleteStickers(it) },
-                            onReload = { reloadStickers() },
-                        ),
-                        onImageSelected = { info ->
-                            filmstripSwitchJob?.cancel()
-                            filmstripSwitchJob = scope.launch {
-                                val path = info.uri.value
-                                clearLiveLayers()
-                                session.dispatchAndAwait(
-                                    AppIntent.SelectCurrent(info.uri),
-                                )
-                                recomputeCommittedPreviewBucket()
-                                previewGeneration++
-                                offsetPreviewGeneration += 1
-                                val gen = offsetPreviewGeneration
-                                refreshPreviewLight(gen = gen, isDraft = false)
-                                if (gen == offsetPreviewGeneration) {
-                                    prefetchNeighborWatermarked(path, gen)
-                                }
-                            }
+                        stickers = remember(stickers) {
+                            EditorStickerBinding(
+                                stickers = stickers,
+                                onApplyBuiltIn = { builtIn, bitmap -> applyBuiltInSticker(builtIn.storageKey, bitmap) },
+                                onApplyUser = { applyUserSticker(it) },
+                                onImport = { importSticker() },
+                                onDelete = { deleteStickers(it) },
+                                onReload = { reloadStickers() },
+                            )
                         },
+                        onImageSelected = { info -> editorPreview.select(info.uri) },
                         onConfigChange = { change ->
                             // F2: typed WatermarkConfigChange from shared controls (no from()).
-                            // Do not use busy to drop slider ticks — persist+paint conflator keeps
-                            // one in flight + latest.
-                            if (change is WatermarkConfigChange.FontSelection) {
-                                session.applyConfig(change)
-                            } else if (change is WatermarkConfigChange.Text) {
-                                // The typing state's Done: a commit the conflated slider queue must not
-                                // replace with a later change of another kind. Same persist and paint.
-                                scope.launch { persistHandler.value(change) }
+                            val done = "Applied ${change::class.simpleName}"
+                            if (change is WatermarkConfigChange.Text) {
+                                commitText(change, done)
                             } else {
-                                persistConflator.submit(change)
+                                editorPreview.applyConfig(change)
+                                status = done
                             }
-                            status = "Applied ${change::class.simpleName}"
                         },
                         fontPanelState = fontSession.state,
                         onFontPanelEvent = { event ->
@@ -1812,9 +1388,7 @@ internal fun DesktopProductWindow(
                         onUseTemplate = { template ->
                             val content = template.content
                             if (content != null) {
-                                persistConflator.submit(WatermarkConfigChange.Text(content))
-                                previewGeneration++
-                                status = "Template applied"
+                                commitText(WatermarkConfigChange.Text(content), "Template applied")
                             }
                         },
                         onAddTemplate = { text -> writeTemplate("Saved template") { templateEditor.add(text) } },
@@ -1822,15 +1396,7 @@ internal fun DesktopProductWindow(
                         onDeleteTemplate = { template -> writeTemplate("Template deleted") { templateEditor.delete(template) } },
                         modifier = Modifier.fillMaxSize(),
                         layoutClass = layoutClass,
-                        titleBar = if (isMacOs()) {
-                            me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets(
-                                top = macBand.height,
-                                toolbarStart = macBand.toolbarStart,
-                                toolbarTop = macBand.toolbarTop,
-                            )
-                        } else {
-                            me.rosuh.easywatermark.ui.editor.EditorTitleBarInsets.None
-                        },
+                        titleBar = editorTitleBar,
                         // ADR-0046-D12: the toolbar tooltips show the File menu's real accelerators.
                         shortcuts = me.rosuh.easywatermark.ui.editor.EditorShortcutLabels(
                             addImages = DesktopFileCommand.AddImages.label(),
@@ -1922,7 +1488,7 @@ internal fun DesktopProductWindow(
         )
     }
     SwingWindow(
-        onCloseRequest = ::closeDesktopWindow,
+        onCloseRequest = { closeDesktopWindow() },
         title = stringResource(Res.string.desktop_window_title),
         icon = painterResource(Res.drawable.ic_app_icon_window),
         state = windowState,
@@ -2016,8 +1582,34 @@ internal fun DesktopProductWindow(
                 if (installed) runCatching { desktop?.setAboutHandler(null) }
             }
         }
+        // ⌘Q would end the process without asking the window; it closes like the window does.
+        val closeLatest = rememberUpdatedState<(() -> Unit) -> Unit> { end -> closeDesktopWindow(end) }
+        DisposableEffect(isMac) {
+            val desktop = if (isMac && Desktop.isDesktopSupported()) Desktop.getDesktop() else null
+            val installed = desktop != null && desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER) && runCatching {
+                desktop.setQuitHandler { _, response -> closeLatest.value { response.performQuit() } }
+            }.isSuccess
+            onDispose {
+                if (installed) runCatching { desktop.setQuitHandler(null) }
+            }
+        }
         windowContent(window)
     } // Window
+}
+
+/**
+ * Runs [store] before the process ends, for [limitMs] at most: a disk that fails or hangs must not
+ * keep the app open.
+ */
+internal suspend fun storeBeforeExit(limitMs: Long = 2_000, store: suspend () -> Unit) {
+    withTimeoutOrNull(limitMs) {
+        try {
+            store()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
 }
 
 /**

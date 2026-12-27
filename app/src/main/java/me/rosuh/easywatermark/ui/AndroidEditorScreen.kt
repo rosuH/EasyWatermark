@@ -1,5 +1,6 @@
 package me.rosuh.easywatermark.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,12 +18,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -32,6 +34,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,17 +68,18 @@ import me.rosuh.easywatermark.shared.generated.resources.editor_stage_preview
 import me.rosuh.easywatermark.ui.DraftRenderConflator
 import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.OverlayCell
-import me.rosuh.easywatermark.ui.emptyOverlayCellFor
-import me.rosuh.easywatermark.ui.overlayCellFrom
-import me.rosuh.easywatermark.ui.withPreviewRepeatTile
+import me.rosuh.easywatermark.ui.cachedOverlayCell
+import me.rosuh.easywatermark.ui.renderOverlayCell
 import me.rosuh.easywatermark.ui.withOffset
 import me.rosuh.easywatermark.ui.editor.tools.sticker.EditorStickerBinding
 import me.rosuh.easywatermark.ui.image.ProductAsyncImage
 import me.rosuh.easywatermark.ui.image.ProductThumb
 import me.rosuh.easywatermark.ui.theme.currentMotionPolicy
 import me.rosuh.easywatermark.ui.theme.motionDurationMs
+import me.rosuh.easywatermark.utils.bitmap.bitmapMemoryBytes
 import me.rosuh.easywatermark.utils.bitmap.decodePreviewSourceBypassingCache
 import me.rosuh.easywatermark.utils.bitmap.decodeSampledBitmapFromResourceSync
+import me.rosuh.easywatermark.utils.bitmap.maxSampledFrameBytes
 import me.rosuh.easywatermark.utils.ktx.obtainTileMode
 import me.rosuh.easywatermark.utils.ktx.toUri
 import org.jetbrains.compose.resources.stringResource
@@ -131,15 +139,8 @@ fun AndroidEditorScreen(
         )
     }
     val iconCache = remember { WatermarkIconCache<Bitmap>() }
-    val persistHandler = remember {
-        mutableStateOf<suspend (WatermarkConfigChange) -> Unit>({ _ -> })
-    }
-    val persistConflator = remember {
-        DraftRenderConflator<WatermarkConfigChange>(editorScope) { persistHandler.value(it) }
-    }
-    persistHandler.value = { change -> onWaterMrkChange(change) }
     val context = LocalContext.current
-    val fontAccess = remember(context) { AndroidWatermarkFontAccess(context.applicationContext) }
+    val fontAccess = remember(context) { AndroidWatermarkFontAccess.shared(context) }
     val fontSession = remember(fontAccess, editorScope) {
         FontPanelSession(
             access = fontAccess,
@@ -175,7 +176,6 @@ fun AndroidEditorScreen(
     DisposableEffect(previewImages) {
         AndroidPreviewWorkingSet.attach(previewImages)
         onDispose {
-            persistConflator.close()
             AndroidPreviewWorkingSet.detach(previewImages)
             previewImages.closeFromOwner()
             iconCache.invalidate()
@@ -227,15 +227,9 @@ fun AndroidEditorScreen(
             onClearWatermark = onClearWatermark,
             onImageSelected = onImageSelected,
             // F2: typed WatermarkConfigChange from shared controls; no FuncType+Any / from().
-            onConfigChange = { change ->
-                // Text (the typing state's Done) is a commit, not a slider frame: the conflated queue
-                // would let a later change of another kind replace it before it is written.
-                if (change is WatermarkConfigChange.FontSelection || change is WatermarkConfigChange.Text) {
-                    onWaterMrkChange(change)
-                } else {
-                    persistConflator.submit(change)
-                }
-            },
+            // Every edit goes straight to the Session, which shows it in this frame and conflates only the
+            // writes: a queue here would let an edit of another kind replace a waiting one.
+            onConfigChange = onWaterMrkChange,
             fontPanelState = fontSession.state,
             onFontPanelEvent = { event ->
                 when (event) {
@@ -314,9 +308,24 @@ private fun WaterMark.previewFingerprint(): String = buildString {
 }
 
 /**
+ * The live layers of one photo. A new selection gets new ones, so that the previous photo is gone in the
+ * same frame (hard cut).
+ */
+private class PreviewLayers(val path: String) {
+    var photo by mutableStateOf<ImageBitmap?>(null)
+
+    /** The last finished cell; stays while the cell of a newer edit is being rastered. */
+    var overlay by mutableStateOf<OverlayCell?>(null)
+
+    /** The paint token [overlay] is up to date with: an older paint that ends later changes nothing. */
+    var paintedToken = 0
+}
+
+/**
  * Android editor preview: wait chrome (filmstrip thumb / empty) or atomic
  * photo + overlay cell. Never paints Source or a baked [AndroidCommonRaster.composeToBitmap]
- * frame in this slot. Path change drops the previous live layers immediately.
+ * frame in this slot. Path change drops the previous live layers immediately; a photo and cell that are
+ * in memory follow in the same frame, and so do edits that need no new cell (opacity, offset, tile mode).
  * CLAMP drag updates overlay offset only.
  */
 @TraceRecomposition(tag = "editor-preview", threshold = 2)
@@ -341,23 +350,42 @@ private fun WaterMarkCanvas(
         val wmFp = remember(waterMark) { waterMark.previewFingerprint() }
         val bucket = PreviewResolutionPolicy.committedMaxEdgePx(cw, ch)
 
-        var offsetX by remember(selectedUri) { mutableStateOf(selectedImage.offsetX) }
-        var offsetY by remember(selectedUri) { mutableStateOf(selectedImage.offsetY) }
-        LaunchedEffect(selectedUri, selectedImage.offsetX, selectedImage.offsetY) {
-            offsetX = selectedImage.offsetX
-            offsetY = selectedImage.offsetY
-        }
+        val sourceKey = PreviewKey(selectedUri, bucket, PreviewPurpose.SourcePlaceholder)
+        val env = remember(context) { AndroidCommonRaster.textRasterEnv(context) }
 
-        var livePhoto by remember(selectedUri) { mutableStateOf<ImageBitmap?>(null) }
-        var overlay by remember(selectedUri) { mutableStateOf<OverlayCell?>(null) }
-        var livePhotoPath by remember(selectedUri) { mutableStateOf<String?>(null) }
-        var firstReveal by remember { mutableFloatStateOf(0f) }
-        var hasRevealedOnce by remember { mutableStateOf(false) }
+        var offsetX by remember(selectedUri, selectedImage.offsetX) { mutableStateOf(selectedImage.offsetX) }
+        var offsetY by remember(selectedUri, selectedImage.offsetY) { mutableStateOf(selectedImage.offsetY) }
+
+        val layers = remember(selectedUri) {
+            PreviewLayers(selectedUri).apply { photo = previewImages.peekCached(sourceKey)?.asImageBitmap() }
+        }
         var paintToken by remember { mutableIntStateOf(0) }
+        val memoryOverlay = remember(layers.photo, waterMark, offsetX, offsetY) {
+            val photoWidth = layers.photo?.width ?: return@remember null
+            val family = when (waterMark.markMode) {
+                WatermarkMode.Text -> (fontAccess.resolved(waterMark.fontRef) ?: return@remember null).family
+                WatermarkMode.Image -> null
+            }
+            val icon = when {
+                isTextMode || waterMark.iconUri.value.isBlank() -> null
+                else -> iconCache.cached(waterMark.iconUri, WatermarkIconCache.ICON_MAX_EDGE_PX) ?: return@remember null
+            }
+            cachedOverlayCell(waterMark, photoWidth, offsetX, offsetY, env, icon?.asImageBitmap(), family)
+        }
+        SideEffect {
+            if (memoryOverlay != null) {
+                layers.overlay = memoryOverlay
+                layers.paintedToken = paintToken
+            }
+        }
+        val shownOverlay = memoryOverlay ?: layers.overlay
+
+        // The pump outlives the composition that started it.
+        val currentLayers by rememberUpdatedState(layers)
+        val currentBucket by rememberUpdatedState(bucket)
+        val currentImageList by rememberUpdatedState(imageList)
 
         val scope = rememberCoroutineScope()
-        val motionPolicy = currentMotionPolicy()
-        val firstRevealMs = motionDurationMs(motionPolicy, FirstPreviewRevealMs)
 
         data class AndroidPreviewPaint(
             val uri: String,
@@ -398,47 +426,37 @@ private fun WaterMarkCanvas(
             }
         }
 
-        suspend fun playFirstRevealIfNeeded() {
-            if (hasRevealedOnce) {
-                firstReveal = 1f
-                return
+        /** The family and the icon [wm] is drawn with; throws when the chosen one cannot be read. */
+        suspend fun loadInk(wm: WaterMark): Pair<FontFamily?, ImageBitmap?> = withContext(Dispatchers.Default) {
+            when {
+                wm.markMode == WatermarkMode.Image -> null to decodeAndroidIcon(wm)?.asImageBitmap()
+                wm.text.isBlank() -> null to null
+                else -> when (val resolution = fontAccess.resolve(wm.fontRef)) {
+                    is FontResolution.Success -> resolution.family to null
+                    is FontResolution.Failure -> error(resolution.reason)
+                }
             }
-            if (firstRevealMs <= 0) {
-                firstReveal = 1f
-                hasRevealedOnce = true
-                return
-            }
-            firstReveal = 0f
-            val anim = Animatable(0f)
-            anim.animateTo(
-                1f,
-                animationSpec = tween(
-                    durationMillis = firstRevealMs,
-                    easing = FastOutSlowInEasing,
-                ),
-            ) {
-                firstReveal = value
-            }
-            firstReveal = 1f
-            hasRevealedOnce = true
         }
 
-        fun publishLiveLayers(path: String, photo: ImageBitmap, cell: OverlayCell) {
-            val textMode = waterMark.markMode == WatermarkMode.Text
+        /** Publishes also when a newer edit is waiting already, so that a drag shows every finished cell. */
+        fun publishLiveLayers(req: AndroidPreviewPaint, photo: Bitmap, cell: OverlayCell) {
+            val target = currentLayers
+            if (target.path != req.uri || currentBucket != req.pixelBucket) return
+            val samePhoto = target.photo?.asAndroidBitmap() === photo
+            if (samePhoto && req.token <= target.paintedToken) return
             if (
                 !OverlayPreviewPolicy.canPublishLivePhoto(
-                    selectedPath = selectedImage.uri.value,
-                    photoPath = path,
+                    selectedPath = target.path,
+                    photoPath = req.uri,
                     photoWidth = photo.width,
                     cellReadyForWidth = cell.builtForWidth,
-                    isTextMode = textMode,
                 )
             ) {
                 return
             }
-            livePhoto = photo
-            overlay = cell
-            livePhotoPath = path
+            if (!samePhoto) target.photo = photo.asImageBitmap()
+            target.overlay = cell
+            target.paintedToken = req.token
         }
 
         fun submitCommittedOverlayPaint(ox: Float, oy: Float) {
@@ -460,90 +478,39 @@ private fun WaterMarkCanvas(
             )
         }
 
+        val bitmapMemory = remember(context) { bitmapMemoryBytes(context) }
         paintHandler.value = paint@{ req ->
             if (req.canvasW <= 0 || req.canvasH <= 0) return@paint
             if (req.token != paintToken) return@paint
-            val srcKey = PreviewKey(req.uri, req.pixelBucket, PreviewPurpose.SourcePlaceholder)
             AndroidPreviewWorkingSet.focusPath = req.uri
             previewImages.applyWorkingSetCapsFromOwner(
                 PreviewWorkingSetBudget.caps(
                     longEdgePx = req.pixelBucket,
-                    physicalMemoryBytes = Runtime.getRuntime().maxMemory(),
+                    physicalMemoryBytes = bitmapMemory,
                 ),
             )
-            if (req.isDraft) {
-                overlay = overlay?.withOffset(req.ox, req.oy)
-                return@paint
-            }
             val base = try {
-                previewImages.load(srcKey) {
-                    withContext(Dispatchers.IO) {
-                        decodePreviewSourceBypassingCache(
-                            context.contentResolver,
-                            req.image.uri.toUri(),
-                            req.canvasW,
-                            req.canvasH,
-                        ).data?.bitmap
-                    }
+                previewImages.load(PreviewKey(req.uri, req.pixelBucket, PreviewPurpose.SourcePlaceholder)) {
+                    decodeAndroidSource(context, req.image, req.canvasW, req.canvasH)
                 }
             } catch (se: SecurityException) {
                 withContext(Dispatchers.Main.immediate) { onUpdateUriFailed(se) }
                 null
             }
             if (base == null || base.isRecycled) return@paint
-            if (selectedImage.uri.value != req.uri) return@paint
-            val textMode = req.wm.markMode == WatermarkMode.Text
-            if (
-                (req.wm.markMode == WatermarkMode.Image && req.wm.iconUri.value.isBlank()) ||
-                (req.wm.markMode == WatermarkMode.Text && req.wm.text.isBlank())
-            ) {
-                val emptyOverlay = emptyOverlayCellFor(req.wm, base.width)
-                if (req.token != paintToken) return@paint
-                publishLiveLayers(req.uri, base.asImageBitmap(), emptyOverlay)
-                playFirstRevealIfNeeded()
-                return@paint
-            }
-            val cell = try {
-                withContext(Dispatchers.Default) {
-                    val icon = decodeAndroidIcon(req.wm)
-                    val family = if (req.wm.markMode == WatermarkMode.Text) {
-                        when (val resolution = fontAccess.resolve(req.wm.fontRef)) {
-                            is FontResolution.Success -> resolution.family
-                            is FontResolution.Failure -> error(resolution.reason)
-                        }
-                    } else {
-                        null
-                    }
-                    AndroidCommonRaster.composeCellRaster(context, req.wm, base.width, icon, family)
-                }
-            } catch (_: Throwable) {
-                overlay = null
-                null
-            } ?: return@paint
-            // Off the main thread: a small REPEAT cell also gets its stitched preview tile.
-            val liveOverlay = withContext(Dispatchers.Default) {
-                overlayCellFrom(
-                    raster = cell,
-                    config = req.wm,
-                    offsetX = req.ox,
-                    offsetY = req.oy,
-                    builtForWidth = if (textMode) base.width else cell.logicalWidth,
-                ).withPreviewRepeatTile()
-            }
+            // Edited or switched while the photo loaded: the waiting request has the settings to raster.
             if (req.token != paintToken) return@paint
-            if (
-                !OverlayPreviewPolicy.canPublishLivePhoto(
-                    selectedPath = req.uri,
-                    photoPath = req.uri,
-                    photoWidth = base.width,
-                    cellReadyForWidth = liveOverlay.builtForWidth,
-                    isTextMode = textMode,
-                )
-            ) {
+            val cell = try {
+                val (family, icon) = loadInk(req.wm)
+                PreviewSourceReuseProbe.recordCompose()
+                renderOverlayCell(req.wm, base.width, req.ox, req.oy, env, icon, family)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                if (req.token == paintToken) currentLayers.overlay = null
                 return@paint
             }
-            publishLiveLayers(req.uri, base.asImageBitmap(), liveOverlay)
-            playFirstRevealIfNeeded()
+            publishLiveLayers(req, base, cell)
             if (PreviewSourceReuseProbe.enabled) {
                 val snap = PreviewSourceReuseProbe.snapshot()
                 val line =
@@ -559,23 +526,13 @@ private fun WaterMarkCanvas(
                         )
                 }
             }
-            prefetchAndroidNeighbors(
-                focusUri = req.uri,
-                imageList = imageList,
-                canvasW = req.canvasW,
-                canvasH = req.canvasH,
-                bucket = req.pixelBucket,
-                previewImages = previewImages,
-                context = context,
-                token = req.token,
-                tokenNow = { paintToken },
-            )
         }
 
         LaunchedEffect(selectedUri, cw, ch, wmFp, bucket) {
             if (cw <= 0 || ch <= 0) return@LaunchedEffect
             // Same-path style ticks keep last LiveLayers until the new cell publishes.
             // remember(selectedUri) already drops the previous photo on path change.
+            previewImages.setFocusFromOwner(sourceKey)
             paintToken += 1
             paintConflator.submit(
                 AndroidPreviewPaint(
@@ -595,19 +552,44 @@ private fun WaterMarkCanvas(
 
         val chrome = OverlayPreviewPolicy.decide(
             selectedPath = selectedUri,
-            photoPath = livePhotoPath,
-            photoWidth = livePhoto?.width,
-            cellReadyForWidth = overlay?.builtForWidth,
+            photoPath = layers.path.takeIf { layers.photo != null },
+            photoWidth = layers.photo?.width,
+            cellReadyForWidth = shownOverlay?.builtForWidth,
             hasThumb = selectedUri.isNotBlank(),
-            isTextMode = isTextMode,
         )
-        val photo = if (chrome == OverlayPreviewChrome.LiveLayers) livePhoto else null
-        val liveOverlay = if (chrome == OverlayPreviewChrome.LiveLayers) overlay else null
+        val live = chrome == OverlayPreviewChrome.LiveLayers
+        val photo = if (live) layers.photo else null
+        val liveOverlay = if (live) shownOverlay else null
 
-        val reveal = if (chrome == OverlayPreviewChrome.LiveLayers) {
-            firstReveal.coerceIn(0f, 1f)
-        } else {
-            1f
+        // The first live layers of this editor fade in, once, whatever is painted or selected meanwhile.
+        val firstRevealMs = motionDurationMs(currentMotionPolicy(), FirstPreviewRevealMs)
+        val firstReveal = remember { Animatable(if (firstRevealMs > 0) 0f else 1f) }
+        LaunchedEffect(live) {
+            if (live && firstReveal.value < 1f && !firstReveal.isRunning) {
+                scope.launch { firstReveal.animateTo(1f, tween(firstRevealMs, easing = FastOutSlowInEasing)) }
+            }
+        }
+
+        val lifecycleOwner = LocalLifecycleOwner.current
+        val neighbors = remember(imageList, selectedUri) {
+            neighborIndices(imageList.indexOfFirst { it.uri.value == selectedUri }, imageList.size)
+                .map { imageList[it].uri }
+        }
+        LaunchedEffect(live, selectedUri, bucket, neighbors) {
+            if (!live) return@LaunchedEffect
+            // Again on return from the background, where a memory trim dropped the neighbours.
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                prefetchAndroidNeighbors(
+                    focusUri = selectedUri,
+                    imageList = currentImageList,
+                    canvasW = cw,
+                    canvasH = ch,
+                    bucket = bucket,
+                    previewImages = previewImages,
+                    context = context,
+                    isStillFocus = { currentLayers.path == selectedUri && currentBucket == bucket },
+                )
+            }
         }
         LiveOverlayPreview(
             chrome = chrome,
@@ -630,23 +612,18 @@ private fun WaterMarkCanvas(
             } else {
                 null
             },
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = reveal },
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (live) firstReveal.value else 1f },
             onOffsetCommit = { x, y ->
                 offsetX = x; offsetY = y
                 onOffsetChanged(selectedImage.copy(offsetX = x, offsetY = y).toImageInfo())
-                overlay = overlay?.withOffset(x, y)
+                layers.overlay = layers.overlay?.withOffset(x, y)
                 submitCommittedOverlayPaint(x, y)
             },
             renderGestureCell = null,
             renderGestureCellRaster = { config ->
+                val (family, icon) = loadInk(config)
                 withContext(Dispatchers.Default) {
-                    val family = if (config.markMode == WatermarkMode.Text) {
-                        when (val resolved = fontAccess.resolve(config.fontRef)) {
-                            is FontResolution.Success -> resolved.family
-                            is FontResolution.Failure -> error(resolved.reason)
-                        }
-                    } else null
-                    AndroidCommonRaster.composeCellRaster(context, config, photo!!.width, decodeAndroidIcon(config), family)
+                    AndroidCommonRaster.composeCellRaster(context, config, photo!!.width, icon?.asAndroidBitmap(), family)
                 }
             },
         )
@@ -660,40 +637,23 @@ private suspend fun prefetchAndroidNeighbors(
     canvasH: Int,
     bucket: Int,
     previewImages: PreviewImageRepository<Bitmap>,
-    context: android.content.Context,
-    token: Int,
-    tokenNow: () -> Int,
-) {
-    val idx = imageList.indexOfFirst { it.uri.value == focusUri }
-    if (idx < 0) return
-    withContext(Dispatchers.Default) {
-        for (i in neighborIndices(idx, imageList.size)) {
-            if (tokenNow() != token) return@withContext
-            val info = imageList[i]
-            val path = info.uri.value
-            if (path.isBlank()) continue
-            val srcKey = PreviewKey(path, bucket, PreviewPurpose.SourcePlaceholder)
-            if (previewImages.peekCached(srcKey) != null) continue
-            runCatching {
-                previewImages.load(srcKey) {
-                    // completionScope inherits the owner (Main) dispatcher — decoding here
-                    // without a hop blocks the UI thread and janks filmstrip switches.
-                    withContext(Dispatchers.IO) {
-                        try {
-                            decodePreviewSourceBypassingCache(
-                                context.contentResolver,
-                                info.uri.toUri(),
-                                canvasW,
-                                canvasH,
-                            ).data?.bitmap
-                        } catch (_: SecurityException) {
-                            null
-                        }
-                    }
-                }
-            }
-        }
-    }
+    context: Context,
+    isStillFocus: () -> Boolean,
+) = previewImages.warmNeighbors(
+    focus = PreviewKey(focusUri, bucket, PreviewPurpose.SourcePlaceholder),
+    photos = imageList,
+    isStillFocus = isStillFocus,
+    estimatedBytes = { photo -> maxSampledFrameBytes(photo.width, photo.height, canvasW, canvasH) },
+) { photo -> decodeAndroidSource(context, photo, canvasW, canvasH) }
+
+/** Hops to IO itself: the repository runs decoders on its owner's dispatcher (Main). */
+private suspend fun decodeAndroidSource(
+    context: Context,
+    image: ImageInfoUi,
+    canvasW: Int,
+    canvasH: Int,
+): Bitmap? = withContext(Dispatchers.IO) {
+    decodePreviewSourceBypassingCache(context.contentResolver, image.uri.toUri(), canvasW, canvasH).data?.bitmap
 }
 
 private fun ImageBitmap.toPngBytes(): ByteArray {

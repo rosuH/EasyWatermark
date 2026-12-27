@@ -107,9 +107,10 @@ class IconPickerSourceContractTest {
         )
         assertTrue(
             "Every Android editor-entry path must use the persisted watermark snapshot",
+            // Picker, in-app gallery and share-in all go through commitPickedImages; removeImage re-enters.
             Regex("waterMark = persistedWaterMark\\(\\)")
                 .findAll(viewModel)
-                .count() >= 3,
+                .count() >= 2,
         )
     }
 

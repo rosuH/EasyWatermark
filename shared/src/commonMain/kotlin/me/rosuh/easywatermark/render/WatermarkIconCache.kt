@@ -41,12 +41,7 @@ class WatermarkIconCache<T : Any>(
     fun decoded(ref: MediaRef, maxEdgePx: Int, decode: () -> T): T {
         require(maxEdgePx > 0) { "WatermarkIconCache: non-positive icon max edge" }
         val key = Key(ref, maxEdgePx)
-        val hit = lock.withLock {
-            entries.remove(key)?.also { existing ->
-                entries[key] = existing
-            }
-        }
-        if (hit != null) return hit
+        cached(ref, maxEdgePx)?.let { return it }
         val icon = decode()
         return lock.withLock {
             entries.remove(key)?.let { existing ->
@@ -60,6 +55,16 @@ class WatermarkIconCache<T : Any>(
                 entries.remove(eldestKey)
             }
             icon
+        }
+    }
+
+    /** The icon [decoded] would return without decoding, else null. Cheap enough for the UI thread. */
+    fun cached(ref: MediaRef, maxEdgePx: Int): T? {
+        val key = Key(ref, maxEdgePx)
+        return lock.withLock {
+            entries.remove(key)?.also { existing ->
+                entries[key] = existing
+            }
         }
     }
 

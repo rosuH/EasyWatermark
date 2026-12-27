@@ -158,6 +158,7 @@ class AndroidPreviewSourceReuseTest {
         val prefetch = body.substring(prefetchStart)
         assertTrue("neighbor prefetch must not bake", "composeToBitmap" !in prefetch)
         assertTrue("neighbor prefetch must warm Source", "SourcePlaceholder" in prefetch)
+        assertTrue("the budget must count the sampled frame", "maxSampledFrameBytes(" in prefetch)
         val effectStart = canvas.indexOf("LaunchedEffect(selectedUri, cw, ch, wmFp, bucket)")
         assertTrue("config/path paint must be keyed on wmFp", effectStart >= 0)
         val effect = canvas.substring(effectStart, (effectStart + 900).coerceAtMost(canvas.length))

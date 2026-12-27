@@ -5,18 +5,35 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.ImageInfo
+import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkMode
+import me.rosuh.easywatermark.data.model.WatermarkTileMode
+import me.rosuh.easywatermark.data.repo.UserConfigRepository
+import me.rosuh.easywatermark.data.repo.WaterMarkRepository
 import me.rosuh.easywatermark.utils.FileUtils.Companion.outPutFolderName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +42,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * D3 A1–A5: Android transactional export persistence (pending-row cleanup + pre-Q temp/rename).
@@ -164,6 +184,122 @@ class AndroidTransactionalPersistenceTest {
             )
         }
         assertEquals(0, pendingRowCount())
+    }
+
+    /** A6 — the last buffered bytes do not reach the file → Io failure, never a published short file. */
+    @Test
+    @Config(sdk = [34], application = Application::class)
+    fun a6_qPlus_flushFails_deletesPendingRow() = runBlocking {
+        val beforePending = pendingRowCount()
+        val src = solidPngFile("d3-a6-src.png")
+        val readOnly = File(app.cacheDir, "d3-a6-read-only").apply { writeBytes(ByteArray(1)) }
+        for (format in ImageFormat.entries) {
+            val port = AndroidExportPipelinePort(
+                appContext = app,
+                hooks = AndroidExportPipelinePort.PersistenceHooks(
+                    openWriteDescriptor = { _, _ ->
+                        ParcelFileDescriptor.open(readOnly, ParcelFileDescriptor.MODE_READ_ONLY)
+                    },
+                ),
+            )
+            val result = port.exportOne(imageInfo(src), defaultConfig(), UserPreferences(format, 90))
+            assertTrue("$format: $result", (result as? ExportOutcome.Failure)?.failure is ExportFailure.Io)
+            assertEquals(beforePending, pendingRowCount())
+        }
+    }
+
+    /** A7 — a cancel during a PNG encode ends it, deletes the pending row and stays a cancellation. */
+    @Test
+    @Config(sdk = [34], application = Application::class)
+    fun a7_qPlus_cancelDuringPng_deletesPendingRow() = runBlocking {
+        val beforePending = pendingRowCount()
+        val src = solidPngFile("d3-a7-src.png", w = 1200, h = 1200)
+        val entered = CompletableDeferred<Unit>()
+        val default = AndroidExportPipelinePort.PersistenceHooks.Default
+        val port = AndroidExportPipelinePort(
+            appContext = app,
+            hooks = AndroidExportPipelinePort.PersistenceHooks(
+                compress = { bitmap, format, quality, out ->
+                    entered.complete(Unit)
+                    awaitCancellationThen { default.compress(bitmap, format, quality, out) }
+                },
+            ),
+        )
+        var outcome: ExportOutcome? = null
+        val job = launch(Dispatchers.Default) { outcome = port.exportOne(imageInfo(src), defaultConfig(), pngPrefs()) }
+        entered.await()
+        job.cancelAndJoin()
+        assertNull("a cancelled export has no outcome", outcome)
+        assertEquals(beforePending, pendingRowCount())
+    }
+
+    /**
+     * A8 — a cancel after the last point where the port notices it: the JPEGs are written and published,
+     * so they count as exported and Retry must not write them again.
+     */
+    @Test
+    @Config(sdk = [34], application = Application::class)
+    fun a8_cancelAfterTheJpegIsWritten_keepsThePhoto_andRetryWritesTheRestOnce() = runBlocking {
+        // Robolectric's native graphics can deadlock when two threads are the first to use them.
+        AndroidExportPipelinePort(app).exportOne(imageInfo(solidPngFile("d3-a8-first.png")), defaultConfig(), pngPrefs())
+        val encoded = CountDownLatch(2)
+        val written = CopyOnWriteArrayList<Uri>()
+        val default = AndroidExportPipelinePort.PersistenceHooks.Default
+        val real = AndroidExportPipelinePort(
+            appContext = app,
+            hooks = AndroidExportPipelinePort.PersistenceHooks(
+                compress = { bitmap, format, quality, out ->
+                    default.compress(bitmap, format, quality, out).also {
+                        val firstRun = encoded.count > 0
+                        encoded.countDown()
+                        if (firstRun) awaitCancellationThen { true }
+                    }
+                },
+                openWriteDescriptor = { resolver, uri ->
+                    written += uri
+                    default.openWriteDescriptor(resolver, uri)
+                },
+            ),
+        )
+        val port = object : ExportPipelinePort by real {
+            override fun maxParallelExports(images: List<ImageInfo>) = 2
+        }
+        val dir = File(app.cacheDir, "d3-a8-${System.nanoTime()}").apply { mkdirs() }
+        val userRepo = UserConfigRepository(
+            PreferenceDataStoreFactory.create(produceFile = { File(dir, "user.preferences_pb") }),
+        )
+        userRepo.updateFormat(ImageFormat.JPEG)
+        val session = WatermarkSessionViewModel(
+            waterMarkRepo = WaterMarkRepository(
+                dataStore = PreferenceDataStoreFactory.create(produceFile = { File(dir, "wm.preferences_pb") }),
+                defaultTextProvider = { "D3" },
+                tileModeFromStorageId = { WatermarkTileMode.fromStorageId(it) },
+            ),
+            userConfigRepo = userRepo,
+            exportPipeline = port,
+        )
+        try {
+            val photos = List(4) { imageInfo(solidPngFile("d3-a8-$it.png")) }
+            val export = async(Dispatchers.Default) { session.exportAndAwait(photos) }
+            assertTrue(encoded.await(10, TimeUnit.SECONDS))
+            session.cancelExport()
+            withTimeout(10_000) { export.await() }
+
+            assertEquals(photos.map { it.result?.message }.toString(), 2, photos.count { it.jobState is JobState.Success })
+            assertEquals(0, pendingRowCount())
+            withTimeout(10_000) { session.exportAndAwait(photos) }
+            assertEquals(4, session.exportJobState.value.successCount)
+            assertEquals("one album row per photo", 4, written.size)
+            assertEquals(photos.map { (it.result!!.data as MediaRef).value }.toSet(), written.map { it.toString() }.toSet())
+        } finally {
+            session.viewModelScope.cancel()
+        }
+    }
+
+    /** Enters [block] with the job already cancelled, as when the cancel arrives between two bands. */
+    private suspend fun awaitCancellationThen(block: suspend () -> Boolean): Boolean {
+        while (currentCoroutineContext().isActive) Thread.sleep(1)
+        return block()
     }
 
     /** A4 — Pre-Q encode failure → no final file under Pictures folder. */

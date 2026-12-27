@@ -58,8 +58,7 @@ internal class IosProgressiveImportController(
     private val onImportChromeChanged: (inProgress: Boolean) -> Unit = {},
     /**
      * Awaited after the focused slot first becomes Ready (outside [mutationMutex]).
-     * Host must finish watermark-priority preview bind before returning so Swift's
-     * first-item-alone transfer lane does not open the second Photos transfer yet.
+     * The slot's ACK follows it; Swift's other transfers do not wait for that ACK.
      *
      * **Import-only** — never used for user filmstrip settle / tap / remove rebind.
      */
@@ -71,8 +70,8 @@ internal class IosProgressiveImportController(
      */
     private val onUserFocusPreview: suspend (focusPath: String) -> Unit = {},
     /**
-     * Main-thread cache peek only (no raster). Used so filmstrip tap paints a WM hit
-     * before Session mutex, without starting a second [onUserFocusPreview] bind.
+     * Main thread, before the Session mutex: the tapped photo's Source load may start here, its
+     * [onUserFocusPreview] bind follows once the Session has the selection.
      */
     private val onOptimisticFocusPaint: (focusPath: String) -> Unit = {},
     /** Production delivery is Main; tests use null for deterministic synchronous NC delivery. */
@@ -378,8 +377,8 @@ internal class IosProgressiveImportController(
                         assetId = assetId,
                     )
                 }
-                // Watermark-region priority: finish focus preview BEFORE ACKing Swift, so
-                // firstItemAlone does not start item-1 transfer while item-0 is still decoding.
+                // Focus preview first, then the ACK: Swift's `finish` (import chrome off) comes
+                // after the first photo is on screen.
                 val focusPath = outcome.focusPathForPreview
                 if (outcome.ack == AdoptionAck.Published && focusPath != null) {
                     try {
@@ -818,7 +817,7 @@ internal class IosProgressiveImportController(
      */
     private fun scheduleFocusPreview(path: String?) {
         if (path.isNullOrBlank() || closed || !hostAlive()) return
-        hostScope.launch {
+        hostScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 onUserFocusPreview(path)
             } catch (_: Throwable) {
@@ -881,9 +880,10 @@ internal class IosProgressiveImportController(
     /** Select a Ready cell through the same guarded Session publication path as file-ready. */
     fun requestFocusReady(importId: String) {
         if (closed || !hostAlive()) return
-        hostScope.launch {
-            // Peek-only before Session (never a full bind — that raced a second bind and
-            // stacked neighbor rasters on Main). One UserScroll bind after publish.
+        // In place: a photo in memory is on screen in the frame after the tap.
+        hostScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // Drops the old layers and starts the Source load before the Session (never a full
+            // bind — that raced a second bind). One UserScroll bind after publish.
             val optimisticPath = (slots.slot(importId) as? EditorMediaSlot.Ready)
                 ?.image?.uri?.value
             if (!optimisticPath.isNullOrBlank()) {

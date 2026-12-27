@@ -4,6 +4,7 @@ import me.rosuh.easywatermark.data.model.MediaRef
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class WatermarkIconCacheTest {
@@ -32,6 +33,20 @@ class WatermarkIconCacheTest {
         cache.decoded(MediaRef("/tmp/a"), 256) { "a" }
         cache.decoded(MediaRef("/tmp/b"), 256) { "b" }
         assertEquals(2, cache.decodeCountForTests())
+    }
+
+    @Test
+    fun cached_neverDecodes_andCountsAsAUse() {
+        val cache = WatermarkIconCache<String>(maxEntries = 2)
+        assertNull(cache.cached(MediaRef("/tmp/a"), 256))
+        cache.decoded(MediaRef("/tmp/a"), 256) { "a" }
+        cache.decoded(MediaRef("/tmp/b"), 256) { "b" }
+        assertEquals("a", cache.cached(MediaRef("/tmp/a"), 256))
+        assertNull(cache.cached(MediaRef("/tmp/a"), 128))
+        cache.decoded(MediaRef("/tmp/c"), 256) { "c" }
+        assertEquals("a", cache.cached(MediaRef("/tmp/a"), 256))
+        assertNull(cache.cached(MediaRef("/tmp/b"), 256))
+        assertEquals(3, cache.decodeCountForTests())
     }
 
     @Test

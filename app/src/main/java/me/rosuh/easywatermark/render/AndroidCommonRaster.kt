@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.render
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
@@ -14,32 +15,25 @@ import me.rosuh.easywatermark.data.model.WatermarkMode
 
 /**
  * Android edge for the common 光栅: [TextRasterEnv] bootstrap + [Bitmap] ↔ [ImageBitmap].
- * Export always calls [composeToBitmap]. Editor main preview uses [composeCell].
+ * Export calls [composeForExport]. Editor main preview uses [composeCell].
  */
 object AndroidCommonRaster {
 
     @Volatile
-    private var memoResolver: androidx.compose.ui.text.font.FontFamily.Resolver? = null
-
-    @Volatile
-    private var memoResolverContext: Context? = null
+    private var memoEnv: Pair<Context, TextRasterEnv>? = null
 
     fun textRasterEnv(context: Context): TextRasterEnv {
         val app = context.applicationContext
-        val cached = memoResolver
-        val resolver = if (cached != null && memoResolverContext === app) {
-            cached
-        } else {
-            createFontFamilyResolver(app).also {
-                memoResolver = it
-                memoResolverContext = app
-            }
+        val memo = memoEnv
+        if (memo != null && memo.first === app) return memo.second
+        // One resolver: the warm-up, the preview and an export may all be the first to ask.
+        return synchronized(this) {
+            memoEnv?.takeIf { it.first === app }?.second ?: TextRasterEnv(
+                fontFamilyResolver = createFontFamilyResolver(app),
+                density = Density(1f),
+                layoutDirection = LayoutDirection.Ltr,
+            ).also { memoEnv = app to it }
         }
-        return TextRasterEnv(
-            fontFamilyResolver = resolver,
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-        )
     }
 
     /**
@@ -79,7 +73,48 @@ object AndroidCommonRaster {
     }
 
     /**
-     * Overlay cell raster + logical dimensions. Off-main. Export still uses [composeToBitmap].
+     * [composeToBitmap] for an export that owns [source]: the watermark goes into [source] itself, and
+     * only a bitmap that cannot take it (wide gamut) gets a new sRGB frame. [source]'s photo pixels are
+     * gone afterwards, so never pass a cached bitmap.
+     */
+    fun composeForExport(
+        context: Context,
+        source: Bitmap,
+        config: WaterMark,
+        imageInfo: ImageInfo,
+        icon: Bitmap? = null,
+        fontFamily: FontFamily? = null,
+    ): Bitmap {
+        val target = source.asImageBitmap()
+        if (!CommonWatermarkPipeline.canComposeInto(target)) {
+            // An opaque photo stays opaque under a watermark, but a new frame does not know it.
+            return composeToBitmap(context, source, config, imageInfo, icon, fontFamily)
+                .apply { setHasAlpha(source.hasAlpha()) }
+        }
+        // An Ultra HDR photo brings its gain map along, and a JPEG encode would write it back: HDR
+        // screens would light the watermark up with the brightness of the photo under it. Android 15
+        // drops it when a Canvas is made on the bitmap, Android 14 does not.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) source.gainmap = null
+        PreviewSourceReuseProbe.beginCompose()
+        try {
+            PreviewSourceReuseProbe.recordCompose()
+            CommonWatermarkPipeline.composeInto(
+                target = target,
+                config = config,
+                env = textRasterEnv(context),
+                icon = icon?.asImageBitmap(),
+                offsetX = imageInfo.offsetX,
+                offsetY = imageInfo.offsetY,
+                fontFamily = fontFamily,
+            )
+        } finally {
+            PreviewSourceReuseProbe.endCompose()
+        }
+        return source
+    }
+
+    /**
+     * Overlay cell raster + logical dimensions. Off-main. Export still bakes.
      */
     fun composeCellRaster(
         context: Context,
@@ -104,7 +139,7 @@ object AndroidCommonRaster {
     }
 
     /**
-     * Overlay cell only. Off-main. Export still uses [composeToBitmap].
+     * Overlay cell only. Off-main. Export still bakes.
      */
     fun composeCell(
         context: Context,
@@ -135,7 +170,7 @@ object AndroidCommonRaster {
             WatermarkMode.Image -> {
                 val iconIb = icon?.asImageBitmap()
                     ?: error("AndroidCommonRaster.cellSizePx: Image mode requires icon bitmap")
-                CommonWatermarkPipeline.composeIconCellRaster(config, iconIb)
+                CommonWatermarkPipeline.composeIconCellRaster(imageInfo.width, config, iconIb)
             }
         }
         return cell.logicalWidth to cell.logicalHeight

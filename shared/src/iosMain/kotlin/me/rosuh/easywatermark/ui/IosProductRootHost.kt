@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,13 +29,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.window.ComposeUIViewController
 import kotlin.experimental.ExperimentalObjCName
 import kotlin.native.ObjCName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -48,10 +52,12 @@ import me.rosuh.easywatermark.ProductVersion
 import me.rosuh.easywatermark.data.db.buildTemplateDatabase
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.ImageInfo
+import me.rosuh.easywatermark.data.model.ImageInfoUi
 import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
+import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.data.model.entity.Template
@@ -60,7 +66,8 @@ import me.rosuh.easywatermark.data.repo.IosIconPersistence
 import me.rosuh.easywatermark.data.repo.TemplateRepository
 import me.rosuh.easywatermark.domain.TemplateEditor
 import me.rosuh.easywatermark.platform.platformMotionPolicy
-import me.rosuh.easywatermark.render.IosByteArrayInterop
+import me.rosuh.easywatermark.render.CommonWatermarkPipeline
+import me.rosuh.easywatermark.render.IosExportIcon
 import me.rosuh.easywatermark.render.IosImageDecoder
 import me.rosuh.easywatermark.render.IosPhotoKitImageSource
 import me.rosuh.easywatermark.render.IosPhotoKitNeighborCache
@@ -69,6 +76,7 @@ import me.rosuh.easywatermark.render.IosPreviewImageRepository
 import me.rosuh.easywatermark.render.IosPreviewKey
 import me.rosuh.easywatermark.render.IosPreviewPurpose
 import me.rosuh.easywatermark.render.IosPreviewRaster
+import me.rosuh.easywatermark.render.IosTextRasterEnv
 import me.rosuh.easywatermark.render.IosWatermarkIconCache
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
 import me.rosuh.easywatermark.render.OverlayPreviewPolicy
@@ -119,14 +127,14 @@ import me.rosuh.easywatermark.ui.theme.EwmScreenTheme
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.ProvideMotionPolicy
 import org.jetbrains.compose.resources.stringResource
-import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSLock
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSProcessInfo
-import platform.Foundation.dataWithContentsOfFile
+import platform.darwin.NSObjectProtocol
 import platform.UIKit.UIAccessibilityReduceMotionStatusDidChangeNotification
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIDevice
 import platform.UIKit.UIUserInterfaceIdiomPhone
@@ -157,16 +165,21 @@ class IosProductRootHost(
     private val onShare: (filePaths: List<String>, onComplete: () -> Unit) -> Unit,
     /**
      * D4: Photos persistence edge for Swift.
-     * Signature: `(bytes) { success, message -> … }` — must call the completion after
-     * `PHPhotoLibrary.performChanges` finishes (not fire-and-forget).
+     * Signature: `(filePath, checkAccess) { success, message -> … }` — must call the completion
+     * after `PHPhotoLibrary.performChanges` finishes (not fire-and-forget). `checkAccess` is true
+     * for the first photo of a batch: ask for add-only access before writing it.
      * Kotlin awaits each item before counting a persisted success.
      */
-    private val onSaveToPhotos: (encodedBytes: ByteArray, onComplete: (Boolean, String?) -> Unit) -> Unit,
+    private val onSaveToPhotos: (
+        filePath: String,
+        checkAccess: Boolean,
+        onComplete: (Boolean, String?) -> Unit,
+    ) -> Unit,
     private val onOpenUrl: (url: String) -> Unit = {},
     private val services: IosAppServices = defaultIosAppServices(),
 ) {
     private val photosSaveEdge: IosPhotosSaveEdge =
-        IosPhotosSaveEdge { bytes, onComplete -> onSaveToPhotos(bytes, onComplete) }
+        IosPhotosSaveEdge { path, checkAccess, onComplete -> onSaveToPhotos(path, checkAccess, onComplete) }
     /** ADR-0050: export target routing, the share sheet's files and their removal. */
     private val shareWithoutSaving = IosShareWithoutSaving(
         files = IosShareExportRouting.files,
@@ -261,6 +274,11 @@ class IosProductRootHost(
                 } finally {
                     lifecycleLock.unlock()
                 }
+                // A photo that became Ready beside the one on screen; the focus itself comes first.
+                val focusPath = currentFocusPath()
+                if (focusPath != null && hasLiveLayers() && previewSourcePath == focusPath) {
+                    prefetchNeighborWatermarkedPreviews(focusPath)
+                }
             }
         },
         onImportChromeChanged = { inProgress ->
@@ -269,8 +287,8 @@ class IosProductRootHost(
                 markedFirstWatermarkedPreview = false
             }
         },
-        // Import first Ready only — awaited before Swift firstItemAlone ACK so item-0 paints
-        // before item-1 transfer starts. User settle/tap uses [onUserFocusPreview] instead.
+        // Import focus Ready only, awaited before its ACK. User settle/tap uses
+        // [onUserFocusPreview] instead.
         onFocusReadyForPreview = { focusPath ->
             if (!disposed) {
                 bindProgressiveFocus(focusPath, ProgressiveFocusBindMode.ImportPriority)
@@ -285,13 +303,14 @@ class IosProductRootHost(
         onOptimisticFocusPaint = { focusPath ->
             if (!disposed && previewSourcePath != focusPath) {
                 clearLiveLayers()
+                startSourceLoad(focusPath)
             }
         },
     )
 
     /**
      * How [bindProgressiveFocus] prioritizes work.
-     * - [ImportPriority]: await watermark + focus thumb before return (firstItemAlone ACK gate).
+     * - [ImportPriority]: await the focus preview before return (its ACK follows).
      * - [UserScroll]: cancel via [previewGen]; cache-first paint; never full-strip prefetch.
      */
     private enum class ProgressiveFocusBindMode {
@@ -342,6 +361,12 @@ class IosProductRootHost(
     private var libraryDerivativeBitmap by mutableStateOf<ImageBitmap?>(null)
     private var libraryDerivativePath by mutableStateOf<String?>(null)
     private var previewGen: Int = 0
+    /** Numbers the filmstrip switches: only the newest one paints. */
+    private var switchTurn: Int = 0
+    private var neighborWarmJob: Job? = null
+    /** The font the last text cell was rastered with; [cachedIosOverlayCell] needs the same one. */
+    private var overlayFont: Pair<WatermarkFontRef, FontFamily>? = null
+    private var backgroundObserver: NSObjectProtocol? = null
     /** ADR-0043-D7: the phone typing state's text draft, painted only, never persisted. */
     private var previewTextDraft: String? = null
     private val photoKitResolveFailedIds = linkedSetOf<String>()
@@ -354,37 +379,24 @@ class IosProductRootHost(
     private var markedFirstFilmstripPixels = false
     private var markedFirstWatermarkedPreview = false
     /**
-     * Slider and style ticks: one store write in flight plus the newest, and each committed
-     * snapshot goes to [configChangePaints] (one overlay paint in flight plus the newest). The next
-     * write no longer waits for the previous paint, so a long Size / Angle sweep repaints at the
-     * slower of write and paint, not at their sum (owner, 2026-12-06: "掉帧"); the slider's thumb
-     * follows its own drag (EwmSliderHold), not this store echo.
+     * Repaints for slider and style ticks whose cell is not in memory: one overlay paint in flight
+     * plus the newest. The edit itself is published by [applyLiveConfigEdit] and never waits for a
+     * paint, so a long Size / Angle sweep repaints as fast as its cells raster (owner, 2026-12-06:
+     * "掉帧"); the slider's thumb follows its own drag (EwmSliderHold), not this echo.
      */
-    private val configChangeRenders = IosDraftRenderConflator<WatermarkConfigChange>(
-        scope = hostScope,
-    ) { change ->
-        if (disposed) return@IosDraftRenderConflator
-        runCatching {
-            val committed = services.session.applyConfigIf({ !disposed }, change)
-            if (committed != null) configChangePaints.submit(Unit)
-        }.onFailure { t ->
-            statusLine = "Failed: ${t.message}"
-        }
-    }
-    /** Paints the newest committed config from [configChangeRenders] against the shown photo. */
-    private val configChangePaints = IosDraftRenderConflator<Unit>(
+    private val configChangeRenders = IosDraftRenderConflator<Unit>(
         scope = hostScope,
     ) {
         if (disposed) return@IosDraftRenderConflator
         // Same-path style ticks keep last LiveLayers until the new cell publishes.
         // Dropping the photo here paints Coil WaitThumb and the background jumps.
-        // The generation is taken here, not at the write: a write landing mid-paint must not make
+        // The generation is taken here, not at the edit: an edit landing mid-paint must not make
         // the paint in flight stale, or a continuous sweep would never publish.
         previewGen += 1
         val gen = previewGen
         runCatching {
-            // The newest committed snapshot (applyConfigIf publishes each one), not the one current
-            // when this paint was queued: a text committed since must not be painted over.
+            // The newest published config, not the one current when this paint was queued: a text
+            // committed since must not be painted over.
             val committed = services.session.launchScreenUiStateFlow.value.waterMark
             renderPreviewForCurrentSelection(gen = gen, forceWaterMark = committed)
         }.onFailure { t ->
@@ -430,9 +442,15 @@ class IosProductRootHost(
     private var sheetExportFinished by mutableStateOf(false)
     private var sheetExportCancelRequested by mutableStateOf(false)
     private var sheetPhotosResult by mutableStateOf<PhotosPersistBatchResult?>(null)
+    /**
+     * The outputs that Photos has, as far as a photo may still have them. Kept across a retry, an edit,
+     * a cancel and a new export: a photo that keeps its output is not saved again, one rendered again
+     * has a new path.
+     */
+    private var exportPersistedPaths: Set<String> = emptySet()
     /** Open-source licenses overlay (Android showOpenSource parity). */
     private var showOpenSource by mutableStateOf(false)
-    /** Container-fit committed decode bucket; draft gestures always use the 720px policy bucket. */
+    /** Committed decode bucket of the editor pane ([iosPreviewBucket]): the same for every photo. */
     private var committedPreviewBucket by mutableStateOf(PreviewResolutionPolicy.BUCKET_720)
     /**
      * Actual progressive filmstrip cell long-edge pixels from layout measurement.
@@ -616,6 +634,9 @@ class IosProductRootHost(
         )
     }
 
+    /** Test-only: the text size of the config the shown overlay was made for. */
+    internal fun renderedTextSizeForTests(): Float? = overlayCell?.renderedConfig?.textSize
+
     internal fun watermarkedCachedSizeForTests(path: String): Pair<Int, Int>? {
         val bmp = previewImages.peekCached(watermarkedPreviewKey(path, committedPreviewBucket))
         return bmp?.let { it.width to it.height }
@@ -685,9 +706,7 @@ class IosProductRootHost(
     }
 
     /**
-     * Test seam: same critical path as product [onImageSelected] without Compose —
-     * drop live layers → [AppIntent.SelectCurrent] → Library/Source + cell →
-     * [renderPreviewForCurrentSelection], then neighbor Source prefetch.
+     * Test seam: the product's [switchImage] without Compose, then the neighbor Source prefetch.
      */
     internal suspend fun switchImageAndAwaitForTests(
         path: String,
@@ -696,33 +715,10 @@ class IosProductRootHost(
         require(path.isNotBlank()) { "switchImageAndAwaitForTests: blank path" }
         val start = kotlin.time.TimeSource.Monotonic.markNow()
         IosPreviewBench.Attribution.begin()
-        val previewBucket = committedPreviewBucket
-        clearLiveLayers()
-        val dispatchStart = kotlin.time.TimeSource.Monotonic.markNow()
-        services.session.dispatchAndAwait(
-            me.rosuh.easywatermark.session.AppIntent.SelectCurrent(
-                me.rosuh.easywatermark.data.model.MediaRef(path),
-            ),
-        )
-        val dispatchMs = dispatchStart.elapsedNow().inWholeMilliseconds
-        val sourceHit = previewImages.peekCached(sourcePreviewKey(path, previewBucket)) != null
-        hostScope.launch {
-            tryPaintLibraryDerivative(path)
-        }
-        previewGen += 1
-        val gen = previewGen
-        val info = services.session.launchScreenUiStateFlow.value.selectedImageList
-            .firstOrNull { it.uri.value == path }
-        renderPreviewForCurrentSelection(
-            gen = gen,
-            forcePath = path,
-            forceOffsetX = info?.offsetX,
-            forceOffsetY = info?.offsetY,
-        )
-        val timing = switchTiming(start, dispatchMs, if (sourceHit) "source" else "miss")
-        if (awaitNeighbors && gen == previewGen) {
-            prefetchNeighborWatermarkedPreviewsAndAwait(path, gen)
-        }
+        var dispatchMs = 0L
+        val hit = switchImage(MediaRef(path), onSelected = { dispatchMs = start.elapsedNow().inWholeMilliseconds })
+        val timing = switchTiming(start, dispatchMs, hit)
+        if (awaitNeighbors) warmNeighborWatermarkedPreviews(path)
         return timing
     }
 
@@ -763,6 +759,28 @@ class IosProductRootHost(
         val otherMs: Long = 0L,
     )
 
+    /**
+     * The filmstrip switch, a hard cut: the live layers go, the Source load starts, the Session
+     * selects. A photo whose Source and overlay are both in memory is painted without suspending.
+     * @return "source" when the Source was in memory, else "miss".
+     */
+    private suspend fun switchImage(ref: MediaRef, onSelected: () -> Unit = {}): String {
+        val path = ref.value
+        val turn = ++switchTurn
+        clearLiveLayers()
+        val hit = if (previewImages.peekCached(sourcePreviewKey(path)) != null) "source" else "miss"
+        startSourceLoad(path)
+        services.session.dispatchAndAwait(AppIntent.SelectCurrent(ref))
+        onSelected()
+        // A later switch owns the preview.
+        if (!disposed && turn == switchTurn) paintSelectedPhoto(path)
+        return hit
+    }
+
+    /** Test seam: the bind of the first Ready photo of an import. */
+    internal suspend fun bindImportFocusForTests(path: String) =
+        bindProgressiveFocus(path, ProgressiveFocusBindMode.ImportPriority)
+
     internal fun pinPreviewBucketForBench(edgePx: Int) {
         committedPreviewBucket = edgePx
         applyPreviewWorkingSetCaps(edgePx)
@@ -796,6 +814,20 @@ class IosProductRootHost(
         }
     }
 
+    /** The pane has a size (or a new one). A resident photo is decoded again only in a new bucket. */
+    internal fun commitPreviewBucket(bucket: Int) {
+        if (disposed || committedPreviewBucket == bucket) return
+        committedPreviewBucket = bucket
+        applyPreviewWorkingSetCaps(bucket)
+        val path = currentFocusPath()?.takeIf { it.isNotBlank() } ?: return
+        previewGen += 1
+        val gen = previewGen
+        hostScope.launch {
+            runCatching { renderPreviewForCurrentSelection(gen) }
+            if (currentFocusPath() == path) prefetchNeighborWatermarkedPreviews(path)
+        }
+    }
+
     private fun applyPreviewWorkingSetCaps(longEdgePx: Int) {
         previewImages.applyWorkingSetCapsFromOwner(
             PreviewWorkingSetBudget.caps(
@@ -813,20 +845,31 @@ class IosProductRootHost(
             .filter { it.isNotBlank() }
 
     /**
-     * G4 memory-pressure seam: clear host image caches and presentation bitmaps without
-     * wiping Session product selection / route / owned staged path tracking.
+     * G4 memory-pressure seam: clear the host image caches without wiping Session product
+     * selection / route / owned staged path tracking.
      * Swift should call from `UIApplication.didReceiveMemoryWarningNotification`.
+     *
+     * The photo on screen and its overlay stay, as on Android: dropping them saves nothing, they
+     * would have to be decoded and painted again at once, and nothing else asks for that paint.
+     * For the same reason a paint already running for that photo goes on.
      *
      * Distinct from [dispose] (full teardown + temp delete + export cancel).
      */
     fun trimCaches() {
         if (disposed) return
         sourceBytes = null
-        clearLiveLayers()
-        clearLibraryDerivative()
-        previewGen += 1
-        previewImages.clearFromOwner()
+        val focusPath = currentFocusPath()
+        if (previewSourcePath != focusPath) clearLiveLayers()
+        // Clearing drops only the decode in flight; the warm-up would go on to the next neighbor.
+        neighborWarmJob?.cancel()
+        for (purpose in IosPreviewPurpose.entries) {
+            // The Source of that photo is the bitmap on screen, or the one its paint waits for.
+            val keep = focusPath.takeIf { purpose == IosPreviewPurpose.SourcePlaceholder }
+            previewImages.evictPurposeExceptFromOwner(purpose, setOfNotNull(keep))
+        }
         IosWatermarkIconCache.invalidate()
+        CommonWatermarkPipeline.clearCellMemo()
+        IosExportIcon.release()
     }
 
     /** Alias for Swift / ObjC memory-warning bridge. */
@@ -894,7 +937,6 @@ class IosProductRootHost(
             // a dead host (suite isolation + single-scene rebuild safety).
             progressiveImport.close()
             configChangeRenders.close()
-            configChangePaints.close()
             textDraftRenders.close()
             services.session.cancelExport()
             previewGen += 1
@@ -909,6 +951,8 @@ class IosProductRootHost(
             stickerPrewarmJob = null
             stickerSwitchJob?.cancel()
             stickerSwitchJob = null
+            backgroundObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
+            backgroundObserver = null
             hostScope.coroutineContext.cancelChildren()
             // Clear presentation + caches (Main-thread host; lock serializes vs ownership adopt).
             sourceBytes = null
@@ -948,6 +992,14 @@ class IosProductRootHost(
 
     init {
         progressiveImport.installObservers()
+        // Config edits reach the store a moment after the screen; the process may be suspended first.
+        backgroundObserver = NSNotificationCenter.defaultCenter.addObserverForName(
+            UIApplicationDidEnterBackgroundNotification,
+            null,
+            null,
+        ) { _ ->
+            IosBackgroundTask.run(hostScope, name = "ewm.config") { services.session.flushConfig() }
+        }
     }
 
     companion object {
@@ -1027,6 +1079,14 @@ class IosProductRootHost(
             val aboutReturn = ProductShellNav.routeFromLaunchUi(launchUi.aboutReturnUiState)
             val shellBase = ProductShellNav.overlayBase(productRoute, aboutReturn)
             val scope = rememberCoroutineScope()
+            // Known on Launch already, so the first photo is decoded once, at its final size.
+            val windowPx = LocalWindowInfo.current.containerSize
+            val windowDensity = LocalDensity.current.density
+            val inspectorDp = EwmTheme.size.inspectorS.value
+            LaunchedEffect(windowPx, windowDensity) {
+                iosPreviewBucket(windowPx.width, windowPx.height, windowDensity, inspectorDp, iosPreviewMaxLongEdgePx())
+                    ?.let(::commitPreviewBucket)
+            }
             // Leaving the editor by any path closes its export: the next batch opens without it.
             LaunchedEffect(productRoute) {
                 if (productRoute == ProductShellNav.Route.Launch) showSaveSheet = false
@@ -1036,22 +1096,20 @@ class IosProductRootHost(
             val exportErrorGeneric = stringResource(Res.string.dialog_save_error_generic)
             val exportingLabel = stringResource(Res.string.dialog_save_exporting)
             val saveFailed = stringResource(Res.string.dialog_save_error_persistence)
-            val runIosExportBatch: (Boolean) -> Unit = start@{ retryFailedOnly ->
+            val runIosExportBatch: (Boolean) -> Unit = start@{ _ ->
                 // As when opening the export: Pending photos are not in the Session yet, so an
                 // export now would run on the Ready ones alone. Checked when Export or Retry starts.
                 if (progressiveImport.importInProgress) return@start
                 // The live batch, not the last composition's: the job writes its results to these objects.
                 val exportItems = services.session.launchScreenUiStateFlow.value.selectedImageList
+                // Retry and Export run the same: the Session keeps the outputs that are still right.
                 scope.launch {
+                    // Export and Share sit side by side: a second tap must not turn a running run to the other target.
+                    if (isSaving) return@launch
                     // ADR-0050: back to the gallery target; after a share run the batch renders
                     // again (Save to gallery), so the share-only results do not stand in for it.
                     shareWithoutSaving.beginRun(ExportTarget.Gallery, exportItems) {
                         services.session.resetJobStatus()
-                    }
-                    val alreadyPersistedPaths = if (retryFailedOnly) {
-                        sheetPhotosResult?.persistedPaths.orEmpty()
-                    } else {
-                        emptySet()
                     }
                     isSaving = true
                     sheetExportFinished = false
@@ -1062,11 +1120,21 @@ class IosProductRootHost(
                         val images = exportItems.ifEmpty {
                             error("Nothing to export")
                         }
-                        // Batch pipeline: per-item JobState.Ing → Success + exportJob ticks.
-                        withContext(Dispatchers.Default) {
-                            services.session.exportAndAwait(images)
-                        }
+                        // Batch pipeline: per-item JobState.Ing → Success + exportJob ticks; each
+                        // finished photo goes to Photos while the next ones render.
                         // D4: await Photos per render success before counting persisted.
+                        val photosResult = renderAndPersistToPhotos(
+                            images = images,
+                            photosSave = photosSaveEdge,
+                            renderTicks = services.session.exportJobState,
+                            shouldStop = { sheetExportCancelRequested },
+                            alreadyPersistedPaths = exportPersistedPaths,
+                            onPersisted = { exportPersistedPaths = it },
+                        ) {
+                            // Started on this thread, where Cancel is tapped too: the Session has
+                            // the run to cancel before the next tap. The run itself is off it.
+                            services.exportAndAwait(images)
+                        }
                         val lastPath = images
                             .asReversed()
                             .firstOrNull {
@@ -1074,16 +1142,6 @@ class IosProductRootHost(
                                     (it.result?.data as? MediaRef)?.value != null
                             }
                             ?.let { (it.result?.data as? MediaRef)?.value }
-                        val photosResult = persistRenderSuccessesToPhotos(
-                            images = images,
-                            loadBytes = { path ->
-                                NSData.dataWithContentsOfFile(path)
-                                    ?.let { IosByteArrayInterop.fromNSData(it) }
-                            },
-                            photosSave = photosSaveEdge,
-                            shouldStop = { sheetExportCancelRequested },
-                            alreadyPersistedPaths = alreadyPersistedPaths,
-                        )
                         sheetPhotosResult = photosResult
                         outputPath = lastPath
                         sheetExportFinished = true
@@ -1152,7 +1210,7 @@ class IosProductRootHost(
                 val persistedPaths = persistedResult?.persistedPaths
                 me.rosuh.easywatermark.ui.export.EditorExportPanel(
                     recovery = recovery,
-                    items = me.rosuh.easywatermark.ui.export.editorExportItems(images, running = exporting, finished = finished) { info ->
+                    items = me.rosuh.easywatermark.ui.export.editorExportItems(images, running = exporting, finished = finished, parallel = services.exportPort?.isParallel == true) { info ->
                         val raw = info.jobState
                         // A render reaches Photos after the Session's success: only a photo that
                         // reached Photos is done; one Photos refused failed (the permission reason
@@ -1346,37 +1404,6 @@ class IosProductRootHost(
                     val layoutClass = remember(maxWidth, maxHeight) {
                         editorLayoutClass(maxWidth.value, maxHeight.value)
                     }
-                    val density = LocalDensity.current
-                    val bucketImage = launchUi.curImageInfo ?: sessionImages.firstOrNull()
-                    val requestedPreviewBucket = remember(
-                        maxWidth,
-                        maxHeight,
-                        bucketImage?.uri,
-                        bucketImage?.width,
-                        bucketImage?.height,
-                        density,
-                    ) {
-                        PreviewResolutionPolicy.committedMaxEdgePxForFit(
-                            sourceWidthPx = bucketImage?.width ?: 0,
-                            sourceHeightPx = bucketImage?.height ?: 0,
-                            containerWidthPx = with(density) { maxWidth.toPx().toInt() },
-                            containerHeightPx = with(density) { maxHeight.toPx().toInt() },
-                            maxLongEdgePx = iosPreviewMaxLongEdgePx(),
-                        )
-                    }
-                    LaunchedEffect(requestedPreviewBucket) {
-                        if (committedPreviewBucket != requestedPreviewBucket) {
-                            committedPreviewBucket = requestedPreviewBucket
-                            applyPreviewWorkingSetCaps(requestedPreviewBucket)
-                            val selected = launchUi.curImageInfo ?: sessionImages.firstOrNull()
-                            if (selected != null) {
-                                previewGen += 1
-                                hostScope.launch {
-                                    runCatching { renderPreviewForCurrentSelection(previewGen) }
-                                }
-                            }
-                        }
-                    }
                     // Pending/Failed are Host-only presentation cells. Supplying them through an
                     // internal CompositionLocal keeps the public EditorScreen/Shared.framework
                     // surface unchanged while the shared chrome can render the fixed strip.
@@ -1422,7 +1449,8 @@ class IosProductRootHost(
                                 else -> fontSession.onEvent(event)
                             }
                         },
-                        imageList = sessionImages.map { it.toUiProjection() },
+                        // A slider tick publishes the same list: map the photos again only for another one.
+                        imageList = remember(sessionImages) { sessionImages.map { it.toUiProjection() } },
                         waterMark = waterMark,
                         selectedImage = (launchUi.curImageInfo ?: sessionImages.firstOrNull())
                             ?.toUiProjection(),
@@ -1439,14 +1467,12 @@ class IosProductRootHost(
                             }
                             val dragItem = launchUi.curImageInfo ?: sessionImages.firstOrNull()
                             val dragPath = dragItem?.uri?.value.orEmpty()
-                            val isTextMode = waterMark.markMode == WatermarkMode.Text
                             val chrome = OverlayPreviewPolicy.decide(
                                 selectedPath = dragPath.takeIf { it.isNotBlank() },
                                 photoPath = previewSourcePath,
                                 photoWidth = previewBitmap?.width,
                                 cellReadyForWidth = overlayCell?.builtForWidth,
                                 hasThumb = dragPath.isNotBlank(),
-                                isTextMode = isTextMode,
                             )
                             val livePhoto =
                                 if (chrome == OverlayPreviewChrome.LiveLayers) previewBitmap else null
@@ -1469,18 +1495,7 @@ class IosProductRootHost(
                                     }
                                 },
                                 renderGestureCell = null,
-                                renderGestureCellRaster = { config ->
-                                    val o = composeIosOverlayCell(config, livePhoto!!.width, 0f, 0f, repeatTile = false)
-                                    RasteredWatermarkCell(
-                                        bitmap = o.cell,
-                                        logicalWidth = o.logicalWidth,
-                                        logicalHeight = o.logicalHeight,
-                                        drawWidth = o.drawWidth,
-                                        drawHeight = o.drawHeight,
-                                        contentWidth = o.contentWidth,
-                                        contentHeight = o.contentHeight,
-                                    )
-                                },
+                                renderGestureCellRaster = { config -> composeGestureCell(config, livePhoto!!.width) },
                                 chrome = chrome,
                                 photo = livePhoto,
                                 overlay = liveOverlay,
@@ -1509,35 +1524,8 @@ class IosProductRootHost(
                                     ,
                             )
                         },
-                        thumbnail = { imageInfo, contentDescription, thumbModifier ->
-                            // Coil ProductThumb. JPEG/PNG = Skia; HEIC = IosHeifImageDecoder.
-                            // Shared max-edge with theme seed for memory-cache hits.
-                            val path = imageInfo.uri.value
-                            if (path.isNotBlank() && path != "preview" && !markedFirstFilmstripPixels) {
-                                SideEffect {
-                                    if (!markedFirstFilmstripPixels) {
-                                        markedFirstFilmstripPixels = true
-                                        me.rosuh.easywatermark.session.ImportTimelineProbe.mark(
-                                            "first_filmstrip_pixels",
-                                            me.rosuh.easywatermark.session.IosPickGenerationGate
-                                                .currentPhotoGeneration(),
-                                            "cell",
-                                        )
-                                    }
-                                }
-                            }
-                            me.rosuh.easywatermark.ui.image.ProductAsyncImage(
-                                thumb = me.rosuh.easywatermark.ui.image.ProductThumb(
-                                    ref = imageInfo.uri,
-                                    maxEdgePx = me.rosuh.easywatermark.ui.image.ProductThumb.UI_THUMB_MAX_EDGE,
-                                ),
-                                contentDescription = contentDescription,
-                                contentScale = ContentScale.Crop,
-                                modifier = thumbModifier.background(
-                                    MaterialTheme.colorScheme.surfaceVariant,
-                                ),
-                            )
-                        },
+                        // One function for every host pass: a new one would run all visible slots again.
+                        thumbnail = remember { { image, description, thumbModifier -> FilmstripThumbnail(image, description, thumbModifier) } },
                         onBack = {
                             // Session NavigateBack owns Launch; clear optimistic shell flag
                             // and release staged sources + preview bitmaps (leave-editor lifecycle).
@@ -1567,40 +1555,14 @@ class IosProductRootHost(
                             onReload = { reloadStickers() },
                         ),
                         onImageSelected = { info ->
-                            scope.launch {
+                            // In place: a photo in memory is on screen in the next frame.
+                            hostScope.launch(start = CoroutineStart.UNDISPATCHED) {
                                 val path = info.uri.value
-                                val previewBucket = committedPreviewBucket
                                 val switchBench = IosPreviewBench.scope("switch_image")
                                 try {
-                                    clearLiveLayers()
-                                    services.session.dispatchAndAwait(AppIntent.SelectCurrent(info.uri))
-                                    val latestInfo = services.session.launchScreenUiStateFlow.value
-                                        .selectedImageList
-                                        .firstOrNull { it.uri == info.uri }
-                                    switchBench.mark("select")
-                                    val sourceHit = previewImages.peekCached(
-                                        sourcePreviewKey(path, previewBucket),
-                                    ) != null
-                                    hostScope.launch {
-                                        tryPaintLibraryDerivative(path)
-                                    }
-                                    previewGen += 1
-                                    val gen = previewGen
-                                    renderPreviewForCurrentSelection(
-                                        gen = gen,
-                                        forcePath = path,
-                                        forceOffsetX = latestInfo?.offsetX ?: info.offsetX,
-                                        forceOffsetY = latestInfo?.offsetY ?: info.offsetY,
-                                    )
-                                    if (gen == previewGen) {
-                                        prefetchNeighborWatermarkedPreviews(path, gen)
-                                    }
-                                    switchBench.finish(
-                                        mapOf(
-                                            "hit" to if (sourceHit) "source" else "miss",
-                                            "path" to path.substringAfterLast('/'),
-                                        ),
-                                    )
+                                    val hit = switchImage(info.uri, onSelected = { switchBench.mark("select") })
+                                    if (currentFocusPath() == path) prefetchNeighborWatermarkedPreviews(path)
+                                    switchBench.finish(mapOf("hit" to hit, "path" to path.substringAfterLast('/')))
                                 } catch (t: Throwable) {
                                     switchBench.finish(mapOf("error" to (t.message ?: "fail")))
                                     statusLine = "Failed: ${t.message}"
@@ -1614,9 +1576,8 @@ class IosProductRootHost(
                                 return@EditorScreen
                             }
                             if (change is WatermarkConfigChange.Text) {
-                                // The typing state's Done is a commit: the conflated queue below keeps
-                                // only the newest request, so a slider moved before the repaint returns
-                                // would replace it (preview showing the new text, export the old).
+                                // The typing state's Done is a commit of its own: it is painted as the
+                                // text the store has, not through the conflated repaints below.
                                 scope.launch {
                                     previewGen += 1
                                     val gen = previewGen
@@ -1631,8 +1592,8 @@ class IosProductRootHost(
                                 }
                                 return@EditorScreen
                             }
-                            // Do not drop slider ticks on isBusy — one persist+paint in flight + latest.
-                            configChangeRenders.submit(change)
+                            // Do not drop slider ticks on isBusy.
+                            applyLiveConfigEdit(change)
                         },
                         onUseTemplate = { template ->
                             val content = template.content ?: return@EditorScreen
@@ -1757,98 +1718,104 @@ class IosProductRootHost(
     /**
      * Focus-first bind for progressive import and user filmstrip focus.
      *
-     * **[ProgressiveFocusBindMode.ImportPriority]** (import first Ready only):
-     * 1. Watermark-region placeholder (fast main-canvas paint)
-     * 2. Watermarked preview (product-critical; awaited — gates Swift firstItemAlone ACK)
-     * Filmstrip UI is Coil-only (R3) — no repository Filmstrip warm here.
+     * The Library frame and the Source run side by side; whichever has its overlay first is painted
+     * ([paintSelectedPhoto]). Filmstrip UI is Coil-only (R3) — no repository Filmstrip warm here.
+     *
+     * **[ProgressiveFocusBindMode.ImportPriority]** (import focus Ready only): awaited, its ACK follows.
      *
      * **[ProgressiveFocusBindMode.UserScroll]** (settle / tap / remove):
      * Session select already completed; this path is cancelable via [previewGen].
-     * Cache-hit paints first; no forced placeholder decode; neighbor WM prefetch only.
      */
     private suspend fun bindProgressiveFocus(
         focusPath: String,
         mode: ProgressiveFocusBindMode,
     ) {
         if (disposed || focusPath.isBlank()) return
-        val previewBucket = committedPreviewBucket
-        val pickGen = IosPickGenerationGate.currentPhotoGeneration()
-
         // User scroll: already showing LiveLayers for this path — neighbor Source only.
         if (
             mode == ProgressiveFocusBindMode.UserScroll &&
             hasLiveLayers() &&
             previewSourcePath == focusPath
         ) {
-            prefetchNeighborWatermarkedPreviews(focusPath, previewGen)
+            prefetchNeighborWatermarkedPreviews(focusPath)
             return
         }
 
-        if (mode == ProgressiveFocusBindMode.UserScroll) {
-            if (previewSourcePath != focusPath) {
-                clearLiveLayers()
-            }
-            showEditor = true
-            if (previewImages.peekCached(sourcePreviewKey(focusPath, previewBucket)) == null) {
-                hostScope.launch {
-                    tryPaintLibraryDerivative(focusPath)
-                }
-            }
-        } else {
-            val paintedLibrary = tryPaintLibraryDerivative(focusPath)
-            if (!paintedLibrary) {
-                runCatching {
-                    previewImages.load(sourcePreviewKey(focusPath, previewBucket)) {
-                        withContext(Dispatchers.Default) {
-                            IosPreviewRaster.decodeSourcePlaceholder(
-                                focusPath,
-                                maxEdgePx = previewBucket,
-                            )
-                        }
-                    }
-                }
-                if (disposed) return
-                showEditor = true
-            }
-        }
-
-        // 2) Watermarked main preview — cancelable via previewGen on rapid user focus.
-        // ImportPriority awaits this before ACK; UserScroll still runs it but never full-strips.
-        // forcePath so optimistic focus works even before Session SelectCurrent lands.
-        previewGen += 1
-        val gen = previewGen
-        val focusInfo = services.session.launchScreenUiStateFlow.value.selectedImageList
-            .firstOrNull { it.uri.value == focusPath }
+        if (previewSourcePath != focusPath) clearLiveLayers()
         try {
-            renderPreviewForCurrentSelection(
-                gen = gen,
-                forcePath = focusPath,
-                forceOffsetX = focusInfo?.offsetX,
-                forceOffsetY = focusInfo?.offsetY,
-            )
-            if (
-                mode == ProgressiveFocusBindMode.ImportPriority &&
-                !markedFirstWatermarkedPreview &&
-                hasLiveLayers()
-            ) {
-                markedFirstWatermarkedPreview = true
-                me.rosuh.easywatermark.session.ImportTimelineProbe.mark(
-                    "first_watermarked_preview",
-                    IosPickGenerationGate.currentPhotoGeneration(),
-                    "preview",
-                )
-            }
+            paintSelectedPhoto(focusPath)
+            if (mode == ProgressiveFocusBindMode.ImportPriority) markFirstWatermarkedPreview()
         } catch (t: Throwable) {
             println(
                 "IosProductRootHost: bindProgressiveFocus preview failed for '${focusPath.substringAfterLast('/')}': ${t.message ?: t::class.simpleName}",
             )
         }
-        if (disposed || gen != previewGen) return
-
+        if (disposed || currentFocusPath() != focusPath) return
         // Neighbor WM prefetch (R1) — filmstrip UI is Coil-only (R3), no FilmstripRepo warm.
-        if (mode == ProgressiveFocusBindMode.UserScroll) {
-            prefetchNeighborWatermarkedPreviews(focusPath, gen)
+        prefetchNeighborWatermarkedPreviews(focusPath)
+    }
+
+    /**
+     * Paints [path], which the Session has just selected. In memory: at once. Otherwise the Library
+     * frame races the Source: the first one with its overlay shows, a Library frame that comes after
+     * the Source is dropped ([shouldDropLibraryDerivative]).
+     */
+    private suspend fun paintSelectedPhoto(path: String) {
+        previewGen += 1
+        val gen = previewGen
+        showEditor = true
+        if (previewImages.peekCached(sourcePreviewKey(path)) == null) {
+            hostScope.launch { tryPaintLibraryDerivative(path) }
         }
+        val info = services.session.launchScreenUiStateFlow.value.selectedImageList
+            .firstOrNull { it.uri.value == path }
+        renderPreviewForCurrentSelection(
+            gen = gen,
+            forcePath = path,
+            forceOffsetX = info?.offsetX,
+            forceOffsetY = info?.offsetY,
+        )
+    }
+
+    /**
+     * Coil ProductThumb. JPEG/PNG = Skia; HEIC = IosHeifImageDecoder.
+     * Shared max-edge with theme seed for memory-cache hits.
+     */
+    @Composable
+    private fun FilmstripThumbnail(image: ImageInfoUi, contentDescription: String?, modifier: Modifier) {
+        val path = image.uri.value
+        if (path.isNotBlank() && path != "preview" && !markedFirstFilmstripPixels) {
+            SideEffect { markFirstFilmstripPixels() }
+        }
+        me.rosuh.easywatermark.ui.image.ProductAsyncImage(
+            thumb = me.rosuh.easywatermark.ui.image.ProductThumb(
+                ref = image.uri,
+                maxEdgePx = me.rosuh.easywatermark.ui.image.ProductThumb.UI_THUMB_MAX_EDGE,
+            ),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+    }
+
+    private fun markFirstFilmstripPixels() {
+        if (markedFirstFilmstripPixels) return
+        markedFirstFilmstripPixels = true
+        me.rosuh.easywatermark.session.ImportTimelineProbe.mark(
+            "first_filmstrip_pixels",
+            me.rosuh.easywatermark.session.IosPickGenerationGate.currentPhotoGeneration(),
+            "cell",
+        )
+    }
+
+    private fun markFirstWatermarkedPreview() {
+        if (markedFirstWatermarkedPreview || !hasLiveLayers()) return
+        markedFirstWatermarkedPreview = true
+        me.rosuh.easywatermark.session.ImportTimelineProbe.mark(
+            "first_watermarked_preview",
+            IosPickGenerationGate.currentPhotoGeneration(),
+            "preview",
+        )
     }
 
     /**
@@ -1982,15 +1949,7 @@ class IosProductRootHost(
         val paths = launch.selectedImageList.map { it.uri.value }.filter { it.isNotBlank() }
         val focusPath = (launch.curImageInfo ?: launch.selectedImageList.firstOrNull())?.uri?.value
         if (renderPreview && focusPath != null) {
-            val previewBucket = committedPreviewBucket
-            previewImages.load(sourcePreviewKey(focusPath, previewBucket)) {
-                withContext(Dispatchers.Default) {
-                    IosPreviewRaster.decodeSourcePlaceholder(
-                        focusPath,
-                        maxEdgePx = previewBucket,
-                    )
-                }
-            }
+            loadSource(focusPath, committedPreviewBucket)
             // F16: re-validate after decode suspension before any host cache/preview write.
             me.rosuh.easywatermark.session.IosPickPublishProbe
                 .awaitBeforeHostPreviewBind(pickGeneration)
@@ -2022,6 +1981,7 @@ class IosProductRootHost(
         } catch (t: Throwable) {
             statusLine = "Preview failed: ${t.message}"
         }
+        if (focusPath != null) prefetchNeighborWatermarkedPreviews(focusPath)
     }
 
     private data class OwnershipAdoptResult(val alive: Boolean)
@@ -2468,28 +2428,20 @@ class IosProductRootHost(
             return
         }
 
-        val source = previewImages.load(sourcePreviewKey(sourcePath, previewBucket)) {
-            withContext(Dispatchers.Default) {
-                IosPreviewRaster.decodeSourcePlaceholder(
-                    sourcePath,
-                    maxEdgePx = previewBucket,
-                )
-            }
-        } ?: return
+        previewImages.setFocusFromOwner(sourcePreviewKey(sourcePath, previewBucket))
+        val source = previewImages.peekCached(sourcePreviewKey(sourcePath, previewBucket))
+            ?: loadSource(sourcePath, previewBucket)
+            ?: return
         hostBench.mark("source")
         if (disposed || gen != previewGen) {
             hostBench.finish(mapOf("staleGen" to true, "isDraft" to isDraft))
             return
         }
-        if (
-            (wm.markMode == WatermarkMode.Image && wm.iconUri.value.isBlank()) ||
-            (wm.markMode == WatermarkMode.Text && wm.text.isBlank())
-        ) {
-            val emptyOverlay = emptyOverlayCellFor(wm, source.width)
-            publishLiveLayers(sourcePath, source, emptyOverlay)
+        cachedIosOverlayCell(wm, source.width, ox, oy)?.let { overlay ->
+            publishSourceLayers(sourcePath, source, overlay)
             hostBench.finish(
                 mapOf(
-                    "noSticker" to true,
+                    "cellReuse" to true,
                     "isDraft" to isDraft,
                     "path" to sourcePath.substringAfterLast('/'),
                     "w" to source.width,
@@ -2506,13 +2458,8 @@ class IosProductRootHost(
         val (renderWm, overlay) = composeOverlayWithIconFallback(
             wm = effectiveWm,
             canRecover = { !disposed && gen == previewGen },
-            compose = { activeWm ->
-                withContext(Dispatchers.Default) {
-                    composeIosOverlayCell(activeWm, source.width, ox, oy)
-                }
-            },
+            compose = { activeWm -> composeIosOverlayCell(activeWm, source.width, ox, oy) },
         )
-        val isText = renderWm.markMode == WatermarkMode.Text
         hostBench.mark("compose")
         if (gen != previewGen) {
             hostBench.finish(mapOf("staleGen" to true, "isDraft" to isDraft))
@@ -2524,13 +2471,12 @@ class IosProductRootHost(
                 photoPath = sourcePath,
                 photoWidth = source.width,
                 cellReadyForWidth = overlay.builtForWidth,
-                isTextMode = isText,
             )
         ) {
             hostBench.finish(mapOf("blockedPublish" to true))
             return
         }
-        publishLiveLayers(sourcePath, source, overlay)
+        publishSourceLayers(sourcePath, source, overlay)
         hostBench.finish(
             mapOf(
                 "isDraft" to isDraft,
@@ -2545,9 +2491,8 @@ class IosProductRootHost(
 
     /**
      * The typing draft on the photo as currently shown (ADR-0043-D7, AGENTS.md Preview): only the
-     * text cell is composed again, against the live photo layer; nothing loads or decodes the source
-     * and the preview bucket is not consulted (the shell holds the preview's size while typing).
-     * Without live layers for the current photo it falls back to the full paint.
+     * text cell is composed again, against the live photo layer; nothing loads or decodes the source.
+     * Without the Source of the current photo on screen it falls back to the full paint.
      */
     private suspend fun renderTextDraftCell(gen: Int) {
         val launch = services.session.launchScreenUiStateFlow.value
@@ -2555,39 +2500,87 @@ class IosProductRootHost(
         val path = cur?.uri?.value.orEmpty()
         val photo = previewBitmap
         val wm = launch.waterMark.withPreviewTextDraft(previewTextDraft)
-        if (cur == null || photo == null || overlayCell == null || path.isBlank() || previewSourcePath != path || wm.markMode != WatermarkMode.Text) {
+        if (cur == null || photo == null || !showsSourceOf(path) || wm.markMode != WatermarkMode.Text) {
             renderPreviewForCurrentSelection(gen = gen)
             return
         }
-        val overlay = if (wm.text.isBlank()) {
-            emptyOverlayCellFor(wm, photo.width)
-        } else {
-            withContext(Dispatchers.Default) { composeIosOverlayCell(wm, photo.width, cur.offsetX, cur.offsetY) }
-        }
+        val overlay = cachedIosOverlayCell(wm, photo.width, cur.offsetX, cur.offsetY)
+            ?: composeIosOverlayCell(wm, photo.width, cur.offsetX, cur.offsetY)
         if (disposed || gen != previewGen) return
         publishLiveLayers(path, photo, overlay)
     }
 
+    /**
+     * A slider or style edit: published from memory, then painted. In this frame when nothing has to
+     * be rastered for it (opacity, tile mode, a size seen before), else by [configChangeRenders].
+     */
+    internal fun applyLiveConfigEdit(change: WatermarkConfigChange) {
+        hostScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                services.session.applyConfigIf({ !disposed }, change) ?: return@launch
+                if (!paintConfigFromMemory()) configChangeRenders.submit(Unit)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                statusLine = "Failed: ${t.message}"
+            }
+        }
+    }
+
+    /** @return false when the cell of the current config is not in memory, or no Source is showing. */
+    private fun paintConfigFromMemory(): Boolean {
+        val launch = services.session.launchScreenUiStateFlow.value
+        val cur = launch.curImageInfo ?: launch.selectedImageList.firstOrNull() ?: return false
+        val photo = previewBitmap?.takeIf { showsSourceOf(cur.uri.value) } ?: return false
+        val wm = launch.waterMark.withPreviewTextDraft(previewTextDraft)
+        val overlay = cachedIosOverlayCell(wm, photo.width, cur.offsetX, cur.offsetY) ?: return false
+        // Drops the paint in flight for an older config.
+        previewGen += 1
+        publishLiveLayers(cur.uri.value, photo, overlay)
+        return true
+    }
+
+    private fun startSourceLoad(path: String) {
+        val bucket = committedPreviewBucket
+        previewImages.setFocusFromOwner(sourcePreviewKey(path, bucket))
+        hostScope.launch(start = CoroutineStart.UNDISPATCHED) { loadSource(path, bucket) }
+    }
+
+    /** Joins a load of the same photo already running. */
+    private suspend fun loadSource(path: String, bucket: Int): ImageBitmap? =
+        previewImages.load(sourcePreviewKey(path, bucket)) {
+            withContext(Dispatchers.Default) {
+                IosPreviewRaster.decodeSourcePlaceholder(path, maxEdgePx = bucket)
+            }
+        }
+
     private fun hasLiveLayers(): Boolean =
         previewBitmap != null && overlayCell != null && !previewSourcePath.isNullOrBlank()
 
+    /** Whether [path] is on screen with its Source: a Library frame or an old bucket still waits for it. */
+    private fun showsSourceOf(path: String): Boolean = hasLiveLayers() && previewSourcePath == path &&
+        previewBitmap === previewImages.peekCached(sourcePreviewKey(path))
+
     private fun clearLiveLayers() {
+        clearLibraryDerivative()
         previewBitmap = null
         overlayCell = null
         previewSourcePath = null
         watermarkedPreviewSourcePath = null
     }
 
+    private fun publishSourceLayers(path: String, source: ImageBitmap, overlay: OverlayCell) {
+        publishLiveLayers(path, source, overlay)
+        if (previewBitmap === source) clearLibraryDerivative()
+    }
+
     private fun publishLiveLayers(path: String, photo: ImageBitmap, overlay: OverlayCell) {
-        val isText = (overlay.renderedConfig ?: services.session.launchScreenUiStateFlow.value.waterMark)
-            .markMode == WatermarkMode.Text
         if (
             !OverlayPreviewPolicy.canPublishLivePhoto(
                 selectedPath = path,
                 photoPath = path,
                 photoWidth = photo.width,
                 cellReadyForWidth = overlay.builtForWidth,
-                isTextMode = isText,
             )
         ) {
             return
@@ -2603,32 +2596,50 @@ class IosProductRootHost(
         imageWidth: Int,
         ox: Float,
         oy: Float,
-        repeatTile: Boolean = true,
     ): OverlayCell {
-        val isText = wm.markMode == WatermarkMode.Text
-        val family = if (isText) {
-            when (val resolution = fontAccess.resolve(wm.fontRef)) {
-                is me.rosuh.easywatermark.font.FontResolution.Success -> {
-                    fontSession.bindResolved(wm.fontRef, resolution.family)
-                    resolution.family
-                }
-                is me.rosuh.easywatermark.font.FontResolution.Failure ->
-                    error(resolution.reason)
-            }
-        } else {
-            null
-        }
-        // The cell and its stitched REPEAT tile both raster here, off the main thread.
+        val family = overlayFontFamily(wm)
+        // Icon, cell and stitched REPEAT tile are all made off the main thread.
         return withContext(Dispatchers.Default) {
-            val cell = IosPreviewRaster.composeCellRaster(wm, imageWidth, family)
-            val overlay = overlayCellFrom(
-                raster = cell,
+            renderOverlayCell(
                 config = wm,
+                imageWidth = imageWidth,
                 offsetX = ox,
                 offsetY = oy,
-                builtForWidth = if (isText) imageWidth else cell.logicalWidth,
+                env = IosTextRasterEnv.textRasterEnv(),
+                icon = wm.takeIf { it.markMode == WatermarkMode.Image && it.iconUri.value.isNotBlank() }
+                    ?.let { IosWatermarkIconCache.decoded(it.iconUri, IosPreviewRaster.ICON_MAX_EDGE_PX) },
+                fontFamily = family,
             )
-            if (repeatTile) overlay.withPreviewRepeatTile() else overlay
+        }
+    }
+
+    /** What [composeIosOverlayCell] would return, from memory only; an empty overlay needs nothing. */
+    private fun cachedIosOverlayCell(wm: WaterMark, imageWidth: Int, ox: Float, oy: Float): OverlayCell? {
+        val isText = wm.markMode == WatermarkMode.Text
+        val family = overlayFont?.takeIf { isText && it.first == wm.fontRef }?.second
+        val icon = if (isText) null else IosWatermarkIconCache.cached(wm.iconUri, IosPreviewRaster.ICON_MAX_EDGE_PX)
+        val needsNothing = if (isText) wm.text.isBlank() else wm.iconUri.value.isBlank()
+        if (!needsNothing && family == null && icon == null) return null
+        return cachedOverlayCell(wm, imageWidth, ox, oy, IosTextRasterEnv.textRasterEnv(), icon, family)
+    }
+
+    private suspend fun overlayFontFamily(wm: WaterMark): FontFamily? {
+        if (wm.markMode != WatermarkMode.Text || wm.text.isBlank()) return null
+        return when (val resolution = fontAccess.resolve(wm.fontRef)) {
+            is me.rosuh.easywatermark.font.FontResolution.Success -> {
+                fontSession.bindResolved(wm.fontRef, resolution.family)
+                overlayFont = wm.fontRef to resolution.family
+                resolution.family
+            }
+            is me.rosuh.easywatermark.font.FontResolution.Failure ->
+                error(resolution.reason)
+        }
+    }
+
+    private suspend fun composeGestureCell(config: WaterMark, imageWidth: Int): RasteredWatermarkCell {
+        val family = overlayFontFamily(config)
+        return withContext(Dispatchers.Default) {
+            IosPreviewRaster.composeCellRaster(config, imageWidth, family)
         }
     }
 
@@ -2847,17 +2858,17 @@ class IosProductRootHost(
             ) {
                 return false
             }
-            val asset = IosPhotoKitImageSource.resolveAsset(assetId)
+            val asset = withContext(Dispatchers.Default) { IosPhotoKitImageSource.resolveAsset(assetId) }
             if (asset == null) {
                 photoKitResolveFailedIds.add(assetId)
                 return false
             }
-            val frame = IosPhotoKitImageSource.requestBitmap(
+            IosPhotoKitImageSource.requestBitmap(
                 asset = asset,
                 targetPx = committedPreviewBucket,
                 deadlineMs = PHOTO_KIT_FIRST_PAINT_DEADLINE_MS,
-            ) ?: return false
-            frame.bitmap.asComposeImageBitmap()
+                isWanted = { !shouldDropLibraryDerivative(path) },
+            )?.asComposeImageBitmap()
         } ?: return false
         if (shouldDropLibraryDerivative(path)) return false
         val launch = services.session.launchScreenUiStateFlow.value
@@ -2866,35 +2877,24 @@ class IosProductRootHost(
             ?: launch.curImageInfo?.takeIf { it.uri.value == path }
         val ox = info?.offsetX ?: 0.5f
         val oy = info?.offsetY ?: 0.5f
-        val (renderWm, overlay) = if (
-            (wm0.markMode == WatermarkMode.Image && wm0.iconUri.value.isBlank()) ||
-            (wm0.markMode == WatermarkMode.Text && wm0.text.isBlank())
-        ) {
-            wm0 to emptyOverlayCellFor(wm0, bitmap.width)
+        val inMemory = cachedIosOverlayCell(wm0, bitmap.width, ox, oy)
+        val (renderWm, overlay) = if (inMemory != null) {
+            wm0 to inMemory
         } else {
             val wm = resolveRenderableWaterMark(wm0)
             if (shouldDropLibraryDerivative(path)) return false
             composeOverlayWithIconFallback(
                 wm = wm,
                 canRecover = { !shouldDropLibraryDerivative(path) },
-                compose = { activeWm ->
-                    composeIosOverlayCell(
-                        wm = activeWm,
-                        imageWidth = bitmap.width,
-                        ox = ox,
-                        oy = oy,
-                    )
-                },
+                compose = { activeWm -> composeIosOverlayCell(activeWm, bitmap.width, ox, oy) },
             )
         }
-        val isText = renderWm.markMode == WatermarkMode.Text
         if (
             !OverlayPreviewPolicy.canPublishLivePhoto(
                 selectedPath = path,
                 photoPath = path,
                 photoWidth = bitmap.width,
                 cellReadyForWidth = overlay.builtForWidth,
-                isTextMode = isText,
             )
         ) {
             return false
@@ -2903,55 +2903,37 @@ class IosProductRootHost(
         libraryDerivativeBitmap = bitmap
         libraryDerivativePath = path
         publishLiveLayers(path, bitmap, overlay)
+        if (progressiveImport.importInProgress) markFirstWatermarkedPreview()
         showEditor = true
         previewImages.load(sourceFastPathKey(path)) { bitmap }
         return true
     }
 
     /**
-     * Warm ±2 neighbor watermarked previews after a focus paint so the next filmstrip
-     * fling hits cache. Bounded, cancelable via [previewGen], never full-strip.
-     * Working-set budgets follow the current preview long-edge so focus+±2 stay resident.
+     * Neighbor WM prefetch: the Sources of the ±2 neighbors of [focusPath], so the next filmstrip
+     * fling hits memory. One at a time and never full-strip; a new focus, bucket or photo list
+     * replaces it, a slider tick does not. Working-set budgets follow the preview long-edge, so
+     * focus+±2 stay resident.
      */
-    private fun prefetchNeighborWatermarkedPreviews(focusPath: String, gen: Int) {
+    private fun prefetchNeighborWatermarkedPreviews(focusPath: String) {
         if (disposed || focusPath.isBlank()) return
-        hostScope.launch(Dispatchers.Default) {
-            warmNeighborWatermarkedPreviews(focusPath, gen)
-        }
+        neighborWarmJob?.cancel()
+        neighborWarmJob = hostScope.launch { warmNeighborWatermarkedPreviews(focusPath) }
     }
 
-    /**
-     * Same as [prefetchNeighborWatermarkedPreviews] but awaits completion — test seam for
-     * sequential N=50 switch so neighbor hits are visible on the next index.
-     */
-    private suspend fun prefetchNeighborWatermarkedPreviewsAndAwait(focusPath: String, gen: Int) {
-        if (disposed || focusPath.isBlank()) return
-        withContext(Dispatchers.Default) {
-            warmNeighborWatermarkedPreviews(focusPath, gen)
-        }
-    }
-
-    private suspend fun warmNeighborWatermarkedPreviews(focusPath: String, gen: Int) {
-        val launch = services.session.launchScreenUiStateFlow.value
-        val list = launch.selectedImageList
-        syncPhotoKitNeighborWindow(focusPath, list, committedPreviewBucket)
-        val idx = list.indexOfFirst { it.uri.value == focusPath }
-        if (idx < 0) return
-        val neighbors = neighborIndices(idx, list.size).map { list[it] }
-        if (neighbors.isEmpty()) return
+    private suspend fun warmNeighborWatermarkedPreviews(focusPath: String) {
+        val list = services.session.launchScreenUiStateFlow.value.selectedImageList
         val bucket = committedPreviewBucket
-        for (info in neighbors) {
-            if (disposed || gen != previewGen) return
-            val path = info.uri.value
-            if (path.isBlank()) continue
-            val srcKey = sourcePreviewKey(path, bucket)
-            if (previewImages.peekCached(srcKey) != null) continue
-            runCatching {
-                previewImages.load(srcKey) {
-                    withContext(Dispatchers.Default) {
-                        IosPreviewRaster.decodeSourcePlaceholder(path, maxEdgePx = bucket)
-                    }
-                }
+        syncPhotoKitNeighborWindow(focusPath, list, bucket)
+        previewImages.warmNeighbors(
+            focus = sourcePreviewKey(focusPath, bucket),
+            photos = list.map { it.toUiProjection() },
+            isStillFocus = {
+                !disposed && committedPreviewBucket == bucket && currentFocusPath() == focusPath
+            },
+        ) { photo ->
+            withContext(Dispatchers.Default) {
+                IosPreviewRaster.decodeSourcePlaceholder(photo.uri.value, maxEdgePx = bucket)
             }
         }
     }
@@ -3044,9 +3026,8 @@ class IosProductRootHost(
         sheetPhotosResult = null
         statusLine = exportingLabel
         try {
-            withContext(Dispatchers.Default) {
-                services.session.exportAndAwait(images)
-            }
+            // Started on this thread, as an export is: the Session has the run to cancel before the next tap.
+            services.exportAndAwait(images)
             sheetExportFinished = true
             isSaving = false
             statusLine = ""
@@ -3095,6 +3076,28 @@ class IosProductRootHost(
 
 // About's rating row opens the App Store (the other About links are AboutLinks).
 private const val ABOUT_URL_RATE_IOS = "https://apps.apple.com/app/id6806811093"
+
+/**
+ * One decode bucket for the editor pane of a [widthPx] × [heightPx] window, whatever photo it shows:
+ * a switch between portrait and landscape decodes nothing again. The pane is the window without the
+ * inspector ([inspectorDp], its narrowest width) where the layout has one. Null before the window
+ * has a size.
+ */
+internal fun iosPreviewBucket(
+    widthPx: Int,
+    heightPx: Int,
+    density: Float,
+    inspectorDp: Float,
+    maxLongEdgePx: Int,
+): Int? {
+    if (widthPx <= 0 || heightPx <= 0 || density <= 0f) return null
+    val inspectorPx = if (editorLayoutClass(widthPx / density, heightPx / density).usesInspector) {
+        (inspectorDp * density).toInt()
+    } else {
+        0
+    }
+    return PreviewResolutionPolicy.committedMaxEdgePx(widthPx - inspectorPx, heightPx, maxLongEdgePx)
+}
 
 /** Phone idle preview long-edge cap (1920). iPad / export stay uncapped here. */
 private fun iosPreviewMaxLongEdgePx(): Int =

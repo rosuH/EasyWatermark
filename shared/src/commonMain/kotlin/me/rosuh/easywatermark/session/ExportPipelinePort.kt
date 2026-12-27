@@ -15,6 +15,10 @@ import me.rosuh.easywatermark.data.model.WaterMark
  * Returns [ExportOutcome]: success is immutable [me.rosuh.easywatermark.data.model.ExportedMedia]
  * facts (ref/dims/format/bytes). May still mutate [imageInfo] width/height for legacy UI, but
  * that mutation must not be the sole source of success identity.
+ *
+ * An outcome that exists must be returned even when a cancel arrived meanwhile: the file is written,
+ * and a retry would write it twice. `withContext` drops its result then, so a port that changes
+ * dispatcher keeps the outcome outside of it.
  */
 fun interface ExportPipelinePort {
     suspend fun exportOne(
@@ -22,6 +26,16 @@ fun interface ExportPipelinePort {
         config: WaterMark,
         prefs: UserPreferences,
     ): ExportOutcome
+
+    /**
+     * How many of [images] (the photos the run still has to export) may be in [exportOne] at the
+     * same time; asked once per run. Above 1, [exportOne] must be safe to call concurrently, and
+     * the host's memory must hold that many full-size photos. A port that wraps another one has to
+     * forward this, or its exports stay serial.
+     */
+    @OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+    @kotlin.native.HiddenFromObjC
+    fun maxParallelExports(images: List<ImageInfo>): Int = 1
 }
 
 /**

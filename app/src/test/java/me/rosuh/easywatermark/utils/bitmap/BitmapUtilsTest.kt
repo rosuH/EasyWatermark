@@ -284,6 +284,29 @@ class BitmapUtilsTest {
         assertEquals(64, calculateInSampleSize(1080, 200_000, 1080, 100_000))
     }
 
+    /** The warm-up asks with the probed size: 512 x 128 is stored, orientation 6 is decoded as 128 x 512. */
+    @Test
+    fun maxSampledFrameBytes_isNeverLessThanTheDecodedFrame() {
+        val app: Application = RuntimeEnvironment.getApplication()
+        for (orientation in listOf(1, 6)) {
+            val source = File(app.cacheDir, "frame-bytes-$orientation.jpg").apply {
+                writeBytes(jpegWithOrientation(orientation, width = 512, height = 128))
+            }
+            val decoded = decodePreviewSourceBypassingCache(app.contentResolver, Uri.fromFile(source), 20, 80).data!!.bitmap
+            val (width, height) = probeUprightSize(app.contentResolver, Uri.fromFile(source))
+            val estimate = maxSampledFrameBytes(width, height, 20, 80)
+            assertTrue("$orientation: ${decoded.allocationByteCount} > $estimate", decoded.allocationByteCount <= estimate)
+            if (orientation == 6) assertEquals(decoded.allocationByteCount.toLong(), estimate)
+        }
+        // The size bucket of this pane (1440) would say 1085 x 1440.
+        assertEquals(1536L * 2040 * 4, maxSampledFrameBytes(3072, 4080, 950, 1400))
+        // Not known yet: no photo of any size gets a larger frame.
+        val unknown = maxSampledFrameBytes(0, 0, 950, 1400)
+        for (width in 100..9000 step 89) for (height in 100..9000 step 97) {
+            assertTrue("$width x $height", maxSampledFrameBytes(width, height, 950, 1400) <= unknown)
+        }
+    }
+
     @Test
     fun clampBitmapForCanvas_clampsRgbaF16AndOversizedBitmapForRecordingCanvas() {
         val small = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)

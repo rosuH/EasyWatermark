@@ -19,4 +19,9 @@ data class ExportJobState(
      * Unstarted items after cancel are not processed.
      */
     val processedCount: Int = 0,
+    /**
+     * Photos being exported right now. The rows read the plain `jobState` of each photo and only
+     * when this state changes, so the start of a photo has to change it too.
+     */
+    val inFlightCount: Int = 0,
 )

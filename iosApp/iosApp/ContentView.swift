@@ -240,10 +240,10 @@ private struct SharedComposeProductRoot: UIViewControllerRepresentable {
             },
             // D4: completion must run only after PHPhotoLibrary.performChanges finishes.
             // Kotlin awaits this edge before counting a persisted success (no fire-and-forget ++).
-            onSaveToPhotos: { bytes, onComplete in
+            onSaveToPhotos: { path, checkAccess, onComplete in
                 Task {
                     do {
-                        try await ImageExport.saveToPhotos(bytes.toData())
+                        try await ImageExport.saveToPhotos(fileAt: path, checkingAccess: checkAccess.boolValue)
                         _ = onComplete(true, nil)
                     } catch {
                         _ = onComplete(false, error.localizedDescription)

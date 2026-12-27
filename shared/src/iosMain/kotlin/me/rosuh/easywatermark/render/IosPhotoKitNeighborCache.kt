@@ -2,7 +2,10 @@
 
 package me.rosuh.easywatermark.render
 
-import platform.Photos.PHCachingImageManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import platform.Photos.PHImageContentModeAspectFit
 
 /**
@@ -19,11 +22,15 @@ internal interface IosPhotoKitNeighborCache {
 }
 
 internal class PhotosDaemonNeighborCache : IosPhotoKitNeighborCache {
-    private val manager = PHCachingImageManager()
+    /** Asset fetches go to the Photos database: off the caller's thread, one after the other. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    private val manager get() = IosPhotoKitImageSource.manager
+    private var used = false
 
-    override fun start(assetIds: Collection<String>, targetPx: Int) {
+    override fun start(assetIds: Collection<String>, targetPx: Int) = inOrder {
         val assets = resolve(assetIds)
-        if (assets.isEmpty() || targetPx <= 0) return
+        if (assets.isEmpty() || targetPx <= 0) return@inOrder
+        used = true
         manager.startCachingImagesForAssets(
             assets = assets,
             targetSize = IosPhotoKitImageSource.previewTargetSize(targetPx),
@@ -32,9 +39,9 @@ internal class PhotosDaemonNeighborCache : IosPhotoKitNeighborCache {
         )
     }
 
-    override fun stop(assetIds: Collection<String>, targetPx: Int) {
+    override fun stop(assetIds: Collection<String>, targetPx: Int) = inOrder {
         val assets = resolve(assetIds)
-        if (assets.isEmpty() || targetPx <= 0) return
+        if (assets.isEmpty() || targetPx <= 0) return@inOrder
         manager.stopCachingImagesForAssets(
             assets = assets,
             targetSize = IosPhotoKitImageSource.previewTargetSize(targetPx),
@@ -43,8 +50,12 @@ internal class PhotosDaemonNeighborCache : IosPhotoKitNeighborCache {
         )
     }
 
-    override fun stopAll() {
-        manager.stopCachingImagesForAllAssets()
+    override fun stopAll() = inOrder {
+        if (used) manager.stopCachingImagesForAllAssets()
+    }
+
+    private fun inOrder(block: () -> Unit) {
+        scope.launch { block() }
     }
 
     private fun resolve(assetIds: Collection<String>) =

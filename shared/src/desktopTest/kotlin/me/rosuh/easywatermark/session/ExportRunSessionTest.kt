@@ -153,7 +153,7 @@ class ExportRunSessionTest {
         }
     }
 
-    /** A store write that leaves the watermark as it was emits an equal value. */
+    /** A store write that leaves the watermark as it was: the repository does not pass it on as a change. */
     @Test
     fun anEqualWatermark_keepsTheResult() = runBlocking {
         val f = fixture(Port())
@@ -161,8 +161,9 @@ class ExportRunSessionTest {
         val emissions = AtomicInteger()
         f.session.beforeWaterMarkSyncLock = { emissions.incrementAndGet() }
         f.repo.updateTextSize(f.repo.currentConfig().textSize)
-        withTimeout(5_000) { while (emissions.get() == 0) delay(5) }
+        f.repo.flush()
         delay(100)
+        assertEquals(0, emissions.get())
         assertTrue(f.session.exportJobState.value.isFinished)
         assertTrue(f.images.all { it.jobState is JobState.Success })
         assertTrue(f.applies())

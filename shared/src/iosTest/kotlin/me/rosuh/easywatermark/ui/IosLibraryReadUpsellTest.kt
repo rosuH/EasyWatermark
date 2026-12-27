@@ -84,7 +84,7 @@ class IosLibraryReadUpsellTest {
             onPickPhoto = { pickCalls += 1 },
             onPickIcon = {},
             onShare = { _, _ -> },
-            onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+            onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
             onOpenUrl = { openedUrls += it },
             services = services,
         )

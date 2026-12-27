@@ -107,7 +107,7 @@ class IosShareExportTest {
             drawRect(Color.White, topLeft = Offset.Zero, size = Size(24f, 16f))
         }
         val base = SkiaImage.makeFromBitmap(bmp.asSkiaBitmap()).encodeToData(EncodedImageFormat.JPEG)!!.bytes
-        // An EXIF APP1 (orientation 1) the export must not carry over (ADR-0009).
+        // An EXIF APP1 (orientation 1) the export must not carry over.
         val tiff = byteArrayOf(
             0x4D, 0x4D, 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08,
             0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01,
@@ -147,7 +147,31 @@ class IosShareExportTest {
             val bytes = IosByteArrayInterop.fromNSData(NSData.dataWithContentsOfFile(out)!!)
             assertTrue(bytes.size > 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte(), "JPEG output")
             assertTrue(containsExif(IosByteArrayInterop.fromNSData(NSData.dataWithContentsOfFile(src)!!)), "fixture has EXIF")
-            assertFalse(containsExif(bytes), "share output carries no EXIF (ADR-0009)")
+            assertFalse(containsExif(bytes), "share output carries no EXIF")
+        } finally {
+            fm.removeItemAtPath(src, null)
+        }
+    }
+
+    @Test
+    fun port_targetIsTheOneAtTheStartOfThePhoto() = runBlocking {
+        val src = sourceJpegWithExif()
+        try {
+            var target = ExportTarget.ShareCache
+            // The font is asked for after the photo has started and before its file is written.
+            val switching: () -> FontFamily? = {
+                target = ExportTarget.Gallery
+                FontFamily.Monospace
+            }
+            val port = IosExportPipelinePort(
+                textFontFamilyProvider = switching,
+                target = { target },
+                shareFiles = files,
+            )
+            val result = port.exportOne(ImageInfo(MediaRef(src)), textConfig(), UserPreferences(ImageFormat.JPEG, 80))
+            assertIs<ExportOutcome.Success>(result)
+            assertEquals(ExportTarget.Gallery, target)
+            assertTrue(files.owns(result.media.ref.value), "a share photo stays out of the gallery temps")
         } finally {
             fm.removeItemAtPath(src, null)
         }

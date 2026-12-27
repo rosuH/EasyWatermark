@@ -51,8 +51,7 @@ internal object IosImageDecoder {
                     .asComposeImageBitmap()
             }.getOrNull()?.let { return it }
         }
-        val skiaImage = decodeSkia(bytes)
-        return skiaImage.toComposeImageBitmap()
+        return IosExportFrameDecoder.drawn(decodeSkia(bytes)).setImmutable().asComposeImageBitmap()
     }
 
     /**
@@ -103,7 +102,8 @@ internal object IosImageDecoder {
         return surface.makeImageSnapshot()
     }
 
-    private fun decodeSkia(bytes: ByteArray): SkiaImage {
+    /** Lazy: the pixels are decoded where the image is drawn. The caller closes it. */
+    internal fun decodeSkia(bytes: ByteArray): SkiaImage {
         if (looksLikeHeif(bytes)) {
             decodeHeifViaImageIO(bytes)?.let { return it }
         } else {

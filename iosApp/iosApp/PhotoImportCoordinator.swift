@@ -163,8 +163,8 @@ actor PhotoImportCoordinator {
     }
 
     /// Start one progressive batch. The queue posts fixed slots first, then publishes every Ready
-    /// item independently in original order. The first item occupies the first transfer lane alone
-    /// before the second lane opens, making the expected preview reach the user first.
+    /// item independently in original order. The first item has the transfers to itself until its
+    /// file has landed, making the expected preview reach the user first.
     func importBatch(
         items: [PhotosPickerItem],
         generation: UInt64,
@@ -374,9 +374,13 @@ actor PhotoImportCoordinator {
         generation: UInt64,
         firstItemAlone: Bool
     ) async -> BatchResult {
+        enum Step: Sendable {
+            case transferred(UUID, PhotoTransferResult)
+            case published(Bool)
+        }
         var successCount = 0
         var failureCount = 0
-        await withTaskGroup(of: (UUID, PhotoTransferResult).self) { group in
+        await withTaskGroup(of: Step.self) { group in
             var inFlight = 0
 
             func enqueue(_ queued: QueuedItem) {
@@ -394,7 +398,7 @@ actor PhotoImportCoordinator {
                 )
                 transferHandleRegistry.register(id: taskId, generation: generation)
                 group.addTask {
-                    (taskId, await task.value)
+                    .transferred(taskId, await task.value)
                 }
             }
 
@@ -403,15 +407,19 @@ actor PhotoImportCoordinator {
                 enqueue(queued)
             }
 
-            while let (taskId, result) = await group.next() {
-                inFlight -= 1
-                pruneFinishedTransferTask(id: taskId, generation: generation)
-                let accepted = await handleTransferResult(result, generation: generation)
-                switch result {
-                case .ready:
+            while let step = await group.next() {
+                switch step {
+                case let .published(accepted):
                     if accepted { successCount += 1 } else { failureCount += 1 }
-                case .failed:
-                    failureCount += 1
+                case let .transferred(taskId, result):
+                    inFlight -= 1
+                    pruneFinishedTransferTask(id: taskId, generation: generation)
+                    // Its own child: the Host acknowledges the first photo only once its preview is
+                    // painted, and no lane waits for that. Also after a supersession, where it only
+                    // deletes the provisional file. The group ends after the last acknowledgement.
+                    group.addTask {
+                        .published(await self.handleTransferResult(result, generation: generation))
+                    }
                 }
                 // Superseded: stop enqueueing and cancel remaining group children.
                 guard activeGeneration == generation else {

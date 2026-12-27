@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.kit.content.EwmSwatchPresets
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 
@@ -58,7 +59,7 @@ internal class ColorWrites(
 
 @Composable
 internal fun rememberColorWrites(context: EditorToolPanelContext): ColorWrites {
-    val stored = context.waterMark.textColor
+    val stored = context.derived { waterMark.textColor }
     val shown = Color(opaque(stored))
     val colors = EwmTheme.colors
     val presets = remember(colors) { List(EwmSwatchPresets.Count) { opaque(EwmSwatchPresets.color(colors, it).toArgb()) } }

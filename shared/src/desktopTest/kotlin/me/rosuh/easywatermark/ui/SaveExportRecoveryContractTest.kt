@@ -84,6 +84,24 @@ class SaveExportRecoveryContractTest {
         assertTrue(ios.contains("onRetryFailed = { if (shareRun) runIosShareBatch() else runIosExportBatch(true) }"))
     }
 
+    /** ADR-0050: Export and Share sit side by side, so a second tap in one frame must not change the running run's target. */
+    @Test
+    fun hostsStartNoSecondRunWhileOneIsSaving() {
+        val android = androidViewModel.substringAfter("private fun startExportRun(", "").substringBefore("\n    }\n")
+        assertGuardBefore("if (exportJobState.value.isSaving) return", "exportTarget = target", android, "Android")
+        val iosExport = iosHost.substringAfter("val runIosExportBatch: (Boolean) -> Unit = start@{", "")
+            .substringBefore("val runIosShareBatch:")
+        assertGuardBefore("if (isSaving) return@launch", "shareWithoutSaving.beginRun(", iosExport, "iOS Export")
+        val iosShare = iosHost.substringAfter("internal suspend fun runShareWithoutSaving(", "").substringBefore("\n    }\n")
+        assertGuardBefore("if (disposed || isSaving ||", "shareWithoutSaving.beginRun(", iosShare, "iOS Share")
+    }
+
+    private fun assertGuardBefore(guard: String, start: String, source: String, host: String) {
+        val at = source.indexOf(guard)
+        assertTrue(at >= 0, "$host: no check for a running export")
+        assertTrue(source.indexOf(start) > at, "$host: the run starts after the check")
+    }
+
     /** I0 — the export panel exposes destination / counts / outcome detail. */
     @Test
     fun i0_panelExposesDestinationCountsOutcome() {
@@ -170,7 +188,18 @@ class SaveExportRecoveryContractTest {
         listOf("fun updateOutputFormat(", "fun updateOutputQuality(").forEach { start ->
             assertTrue("resetJobStatus()" in androidViewModel.substringAfter(start).substringBefore("\n    }\n"), "Android $start")
         }
-        assertTrue("if (picked != outputDir && !session.exportJobState.value.isSaving) session.resetJobStatus()" in desktopHost)
+        assertTrue("if (picked != outputDir) session.resetJobStatus()" in desktopHost)
+    }
+
+    /** One batch goes to one folder: a folder that comes back during an export changes nothing. */
+    @Test
+    fun desktopIgnoresAFolderChosenDuringAnExport() {
+        val pick = desktopHost.substringAfter("val pickExportFolder: () -> Unit = {").substringBefore("val runBatchExport:")
+        val guard = pick.indexOf("if (session.exportJobState.value.isSaving) return@let")
+        assertTrue(guard >= 0, "no check for a running export")
+        listOf("session.resetJobStatus()", "outputDir = picked", "status = ").forEach {
+            assertTrue(pick.indexOf(it) > guard, "$it comes after the check")
+        }
     }
 
     /** The job writes to the Session's entries: a host reads its results from those, not from its last composition's. */
@@ -210,12 +239,17 @@ class SaveExportRecoveryContractTest {
     /** Desktop: a refused watermark text (typing Done, a template) is said; slider and style ticks stay silent. */
     @Test
     fun desktopSaysWhenAWatermarkTextIsNotSaved() {
-        val persist = desktopHost.substringAfter("persistHandler.value = { change ->").substringBefore("\n    }\n")
-        assertTrue("throw cancelled" in persist, "a closed window is not a failed save")
-        val textOnly = persist.substringAfter("if (change is WatermarkConfigChange.Text) {").substringBefore("}")
-        assertTrue("toasts.show(sharedString(Res.string.dialog_save_error_persistence), EwmToastKind.Failure)" in textOnly)
-        assertTrue("scope.launch { persistHandler.value(change) }" in desktopHost, "typing Done")
-        assertTrue("persistConflator.submit(WatermarkConfigChange.Text(content))" in desktopHost, "a template")
+        val commit = desktopHost.substringAfter("fun commitText(change: WatermarkConfigChange.Text,", "").substringBefore("\n    }\n")
+        assertTrue("throw cancelled" in commit, "a closed window is not a failed save")
+        val refused = commit.substringAfter("catch (t: Throwable) {", "")
+        assertTrue("toasts.show(sharedString(Res.string.dialog_save_error_persistence), EwmToastKind.Failure)" in refused)
+        val panelEdit = desktopHost.substringAfter("if (change is WatermarkConfigChange.Text) {", "").substringBefore("status = done")
+        val textOnly = panelEdit.substringBefore("} else {")
+        assertTrue("commitText(change, done)" in textOnly, "typing Done")
+        val styleTick = panelEdit.substringAfter("} else {", "")
+        assertTrue("editorPreview.applyConfig(change)" in styleTick, "a slider tick is stored behind the preview")
+        assertFalse("toasts" in styleTick, "a slider tick stays silent")
+        assertTrue("commitText(WatermarkConfigChange.Text(content), \"Template applied\")" in desktopHost, "a template")
     }
 
     /** Every host shows a finished result only while the batch is what the Session's job drew. */

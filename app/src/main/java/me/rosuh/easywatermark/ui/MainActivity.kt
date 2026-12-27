@@ -33,7 +33,6 @@ import androidx.compose.runtime.compositionLocalOf
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
-import me.rosuh.easywatermark.utils.FileUtils
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -122,6 +121,8 @@ class MainActivity : ComponentActivity() {
     // ACTION_SEND share-in bridge: set from intent, observed in setContent → navigate.
     private var pendingShareUris by mutableStateOf<List<Uri>?>(null)
 
+    private var productContentSet = false
+
     /** Emulator store-capture: `--es storeSeedScene photo`. Null in production launches. */
     private var storeSeedScene by mutableStateOf<String?>(null)
 
@@ -154,10 +155,9 @@ class MainActivity : ComponentActivity() {
                     ?: emptyList()
             else -> emptyList()
         }
-        // Validate every shared uri, not just the first — a multi-share may mix in non-images.
-        val images = uris.filter { FileUtils.isImage(contentResolver, it) }
-        if (images.isNotEmpty()) {
-            pendingShareUris = images
+        // Asking the providers what they are is IO: the ViewModel drops the non-images.
+        if (uris.isNotEmpty()) {
+            pendingShareUris = uris
         }
     }
 
@@ -174,6 +174,12 @@ class MainActivity : ComponentActivity() {
             delay(30_000)
             if (!isFinishing) (application as? MyApp)?.launchSuccess()
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Not in recovery: it runs without the product's state, also while it closes.
+        if (productContentSet) viewModel.flushConfigInBackground()
     }
 
     override fun onDestroy() {
@@ -256,6 +262,7 @@ class MainActivity : ComponentActivity() {
         }
 
         StartupTrace.mark("host_set_content")
+        productContentSet = true
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             // I3: feed MotionPolicy from OS animator scale / reduce-motion flags; read again on every
@@ -328,8 +335,11 @@ class MainActivity : ComponentActivity() {
                             val userPreferences by viewModel.userPreferences.collectAsStateWithLifecycle()
                             // P1: do not drive the whole product shell off a single fat Session collect.
                             // Route / editor display / gallery list / export progress are separate collectors.
-                            val productRoute by viewModel.launchScreenUiStateFlow
-                                .map { ProductShellNav.routeFromLaunchUi(it.uiState) }
+                            // Remembered: a new flow per recomposition would restart its collector.
+                            val productRoute by remember(viewModel) {
+                                viewModel.launchScreenUiStateFlow
+                                    .map { ProductShellNav.routeFromLaunchUi(it.uiState) }
+                            }
                                 .collectAsStateWithLifecycle(
                                     initialValue = ProductShellNav.routeFromLaunchUi(
                                         viewModel.launchScreenUiStateFlow.value.uiState,
@@ -339,24 +349,32 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(productRoute) {
                                 if (productRoute == ProductShellNav.Route.Launch) showSaveSheet = false
                             }
-                            val aboutReturn by viewModel.launchScreenUiStateFlow
-                                .map { ProductShellNav.routeFromLaunchUi(it.aboutReturnUiState) }
+                            val aboutReturn by remember(viewModel) {
+                                viewModel.launchScreenUiStateFlow
+                                    .map { ProductShellNav.routeFromLaunchUi(it.aboutReturnUiState) }
+                            }
                                 .collectAsStateWithLifecycle(
                                     initialValue = ProductShellNav.routeFromLaunchUi(
                                         viewModel.launchScreenUiStateFlow.value.aboutReturnUiState,
                                     ),
                                 )
-                            val editorWaterMark by viewModel.launchScreenUiStateFlow
-                                .map { it.waterMark }
+                            val editorWaterMark by remember(viewModel) {
+                                viewModel.launchScreenUiStateFlow.map { it.waterMark }
+                            }
                                 .collectAsStateWithLifecycle(
                                     initialValue = viewModel.launchScreenUiStateFlow.value.waterMark,
                                 )
                             val stickers by viewModel.stickers.collectAsStateWithLifecycle()
                             // P0: immutable projection for filmstrip/preview (drops jobState/result vars).
-                            val editorSelection by viewModel.launchScreenUiStateFlow
-                                .map { st ->
-                                    st.selectedImageList.toEditorSelectionUi(st.curImageInfo)
-                                }
+                            val editorSelection by remember(viewModel) {
+                                viewModel.launchScreenUiStateFlow
+                                    // A slider tick changes neither list nor focus.
+                                    .distinctUntilChanged { old, new ->
+                                        old.selectedImageList === new.selectedImageList &&
+                                            old.curImageInfo === new.curImageInfo
+                                    }
+                                    .map { it.selectedImageList.toEditorSelectionUi(it.curImageInfo) }
+                            }
                                 .collectAsStateWithLifecycle(
                                     initialValue = viewModel.launchScreenUiStateFlow.value
                                         .let { it.selectedImageList.toEditorSelectionUi(it.curImageInfo) },
@@ -518,7 +536,12 @@ class MainActivity : ComponentActivity() {
                                 val shareRun = lastTarget == ExportTarget.ShareCache
                                 EditorExportPanel(
                                     recovery = recovery,
-                                    items = editorExportItems(images, running = job.isSaving, finished = job.isFinished),
+                                    items = editorExportItems(
+                                        images,
+                                        running = job.isSaving,
+                                        finished = job.isFinished,
+                                        parallel = true,
+                                    ),
                                     format = userPreferences.outputFormat,
                                     quality = userPreferences.compressLevel,
                                     destination = EditorExportDestination.Album,
@@ -583,6 +606,8 @@ class MainActivity : ComponentActivity() {
                             }
                             val onPickImages: (Boolean) -> Unit = { append ->
                                 appendPickedImages = append
+                                // Adding to an open editor: its preview has loaded all of it.
+                                if (!append) viewModel.warmPreviewText()
                                 if (userPreferences.preferInAppGallery) {
                                     openInAppGallery()
                                 } else {

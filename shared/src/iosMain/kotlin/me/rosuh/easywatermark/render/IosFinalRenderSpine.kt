@@ -1,19 +1,34 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
 package me.rosuh.easywatermark.render
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.text.font.FontFamily
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.interpretCPointer
+import kotlinx.coroutines.runBlocking
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkMode
+import me.rosuh.easywatermark.render.png.encodeToPng
+import org.jetbrains.skia.Bitmap as SkiaBitmap
+import org.jetbrains.skia.BlendMode
+import org.jetbrains.skia.Canvas as SkiaCanvas
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.Color as SkiaColor
 import org.jetbrains.skia.ColorSpace
+import org.jetbrains.skia.Data as SkiaData
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image as SkiaImage
 import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Surface
+import org.jetbrains.skia.impl.use
+import platform.Foundation.NSData
 
 /**
  * Immutable Final Export request (C3). All fields required — no center-offset defaults.
@@ -58,11 +73,43 @@ data class IosEncodedImage(
 }
 
 /**
- * iOS Final Export spine (C3): full-resolution decode → [CommonWatermarkPipeline.compose] →
- * explicit-sRGB **working surface** encode (JPEG white-flatten + quality; PNG alpha preserve).
+ * One finished export: the encoded file, still in the encoder's memory where that is native, so that
+ * writing it needs no copy. Close it after the write.
+ */
+internal class IosEncodedFrame private constructor(
+    val format: ImageFormat,
+    val width: Int,
+    val height: Int,
+    private val png: ByteArray?,
+    private val jpeg: SkiaData?,
+) {
+    constructor(width: Int, height: Int, png: ByteArray) : this(ImageFormat.PNG, width, height, png, null)
+    constructor(width: Int, height: Int, jpeg: SkiaData) : this(ImageFormat.JPEG, width, height, null, jpeg)
+
+    val byteCount: Int get() = png?.size ?: jpeg!!.size
+
+    fun toByteArray(): ByteArray = png ?: jpeg!!.bytes
+
+    fun writeAtomically(path: String): Boolean = if (png != null) {
+        IosByteArrayInterop.writeAtomically(png, path)
+    } else {
+        val address = interpretCPointer<ByteVar>(jpeg!!.writableData())
+        address != null && IosByteArrayInterop.writeAtomically(address, jpeg.size, path)
+    }
+
+    fun close() {
+        jpeg?.close()
+    }
+}
+
+/**
+ * iOS Final Export spine (C3): full-resolution decode into one sRGB bitmap
+ * ([IosExportFrameDecoder]) → [CommonWatermarkPipeline.composeInto] that bitmap → encode it (JPEG
+ * white-flatten + quality; PNG alpha preserve). There is one full frame, plus a second one while a
+ * photo with an EXIF rotation is turned.
  *
- * Product sRGB contract is the encode working surface ([explicitSrgbImageInfo] / [ImageInfo.makeS32]),
- * not a guarantee that decoded JPEG/PNG containers re-report a non-null sRGB profile.
+ * [composeForExport] and [encodeExplicitSrgb] are the same steps on separate frames, for
+ * [IosWatermarkRenderBridge] and as the reference in tests.
  *
  * Production Text passes [FontFamily.Default]; Image does not load fonts.
  * Preview remains [IosPreviewRaster] (720 budget, in-memory, no encode).
@@ -82,8 +129,8 @@ internal object IosFinalRenderSpine {
     }
 
     /**
-     * Full-resolution decode + common compose only (no encode). Used by [renderAndEncode] and the
-     * compatibility bridge so RENDER vs ENCODE failures stay structurally separate.
+     * Full-resolution decode + common compose only (no encode), for the compatibility bridge: RENDER
+     * vs ENCODE failures stay structurally separate there.
      */
     fun composeForExport(
         imageBytes: ByteArray,
@@ -124,22 +171,96 @@ internal object IosFinalRenderSpine {
         iconBytes: ByteArray? = null,
         fontFamily: FontFamily? = null,
     ): IosEncodedImage {
-        val composed = composeForExport(
-            imageBytes = imageBytes,
-            request = request,
-            iconBytes = iconBytes,
-            fontFamily = fontFamily,
-        )
-        val format = request.prefs.outputFormat
-        val quality = request.prefs.compressLevel.coerceIn(0, 100)
-        val encoded = encodeExplicitSrgb(composed, format, quality)
-        return IosEncodedImage(
-            bytes = encoded,
-            format = format,
-            width = composed.width,
-            height = composed.height,
-            byteCount = encoded.size,
-        )
+        val encoded = runBlocking {
+            exportFrame(IosByteArrayInterop.toNSData(imageBytes), request, iconBytes, fontFamily)
+        }
+        try {
+            val bytes = encoded.toByteArray()
+            return IosEncodedImage(bytes, encoded.format, encoded.width, encoded.height, bytes.size)
+        } finally {
+            encoded.close()
+        }
+    }
+
+    /** [renderAndEncode] for the export port. [photo] is read in place, so it may be a mapped file. */
+    suspend fun exportFrame(
+        photo: NSData,
+        request: IosRenderRequest,
+        iconBytes: ByteArray? = null,
+        fontFamily: FontFamily? = null,
+    ): IosEncodedFrame {
+        val frame = if (request.config.markMode == WatermarkMode.Image) {
+            require(iconBytes != null && iconBytes.isNotEmpty()) {
+                "Image-mode Final Export requires non-empty iconBytes"
+            }
+            IosExportIcon.use(iconBytes) { icon -> watermarked(photo, request, icon, fontFamily = null) }
+        } else {
+            watermarked(photo, request, icon = null, fontFamily)
+        }
+        val bitmap = frame.bitmap
+        try {
+            return when (request.prefs.outputFormat) {
+                ImageFormat.JPEG -> {
+                    if (!frame.opaque && !bitmap.computeIsOpaque()) flattenOnWhite(bitmap)
+                    val jpeg = encodeJpeg(bitmap, request.prefs.compressLevel.coerceIn(0, 100))
+                    IosEncodedFrame(bitmap.width, bitmap.height, jpeg)
+                }
+                ImageFormat.PNG ->
+                    IosEncodedFrame(bitmap.width, bitmap.height, bitmap.asComposeImageBitmap().encodeToPng())
+            }
+        } finally {
+            // Native memory: the garbage collector does not feel its size, and the next photo needs it.
+            bitmap.close()
+        }
+    }
+
+    /** The decoded [photo] with the watermark on it. The caller closes the frame. */
+    private fun watermarked(
+        photo: NSData,
+        request: IosRenderRequest,
+        icon: ImageBitmap?,
+        fontFamily: FontFamily?,
+    ): IosExportFrame {
+        val frame = IosExportFrameDecoder.decode(photo)
+        try {
+            CommonWatermarkPipeline.composeInto(
+                target = frame.bitmap.asComposeImageBitmap(),
+                config = request.config,
+                env = IosTextRasterEnv.textRasterEnv(),
+                icon = icon,
+                offsetX = request.offsetX,
+                offsetY = request.offsetY,
+                fontFamily = fontFamily,
+            )
+        } catch (t: Throwable) {
+            frame.bitmap.close()
+            throw t
+        }
+        return frame
+    }
+
+    /** White behind the photo, in place: the pixels of drawing it over a white frame. */
+    private fun flattenOnWhite(bitmap: SkiaBitmap) {
+        SkiaCanvas(bitmap).use { canvas ->
+            Paint().use { white ->
+                white.color = SkiaColor.WHITE
+                white.blendMode = BlendMode.DST_OVER
+                canvas.drawPaint(white)
+            }
+        }
+    }
+
+    /** Encodes the memory of [bitmap] itself, as opaque sRGB. */
+    private fun encodeJpeg(bitmap: SkiaBitmap, quality: Int): SkiaData {
+        check(bitmap.setAlphaType(ColorAlphaType.OPAQUE)) { "IosFinalRenderSpine: 8888 bitmap refused opaque" }
+        return checkNotNull(bitmap.peekPixels()) { "IosFinalRenderSpine: frame has no pixels" }.use { pixels ->
+            // A photo with another profile has no label here; the file says sRGB.
+            pixels.setColorSpace(ColorSpace.sRGB)
+            SkiaImage.makeFromPixmap(pixels).use { image ->
+                image.encodeToData(EncodedImageFormat.JPEG, quality)
+                    ?: error("IosFinalRenderSpine: Skia encodeToData returned null for JPEG")
+            }
+        }
     }
 
     /**

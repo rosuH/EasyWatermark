@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModelStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -47,9 +48,11 @@ import me.rosuh.easywatermark.session.IosShareExportFiles
 import me.rosuh.easywatermark.session.IosShareExportRouting
 import me.rosuh.easywatermark.session.IosSourceStager
 import me.rosuh.easywatermark.session.WatermarkSessionViewModel
+import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
+import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.writeToFile
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -245,9 +248,26 @@ class IosShareWithoutSavingTest {
         }
     }
 
-    private class Graph(val services: IosAppServices, val port: RoutingExportPort, val store: ViewModelStore)
+    /** The whole batch at once, and the photos finish last to first. Each file holds its batch index. */
+    private class ParallelExportPort(count: Int) : ExportPipelinePort {
+        lateinit var batch: List<MediaRef>
+        private val written = List(count) { CompletableDeferred<Unit>() }
+        override fun maxParallelExports(images: List<ImageInfo>): Int = images.size
+        override suspend fun exportOne(imageInfo: ImageInfo, config: WaterMark, prefs: UserPreferences): ExportOutcome {
+            val index = batch.indexOf(imageInfo.uri)
+            written.getOrNull(index + 1)?.await()
+            val path = IosShareExportRouting.files.newPath("jpg")
+            IosByteArrayInterop.toNSData(byteArrayOf(index.toByte())).writeToFile(path, atomically = true)
+            written[index].complete(Unit)
+            return ExportOutcome.success(
+                ExportedMedia(ref = MediaRef(path), width = 4, height = 4, format = ImageFormat.JPEG, byteCount = 1L),
+            )
+        }
+    }
 
-    private fun graph(port: RoutingExportPort): Graph {
+    private class Graph<P : ExportPipelinePort>(val services: IosAppServices, val port: P, val store: ViewModelStore)
+
+    private fun <P : ExportPipelinePort> graph(port: P): Graph<P> {
         val id = NSUUID().UUIDString()
         val waterMarkRepo = WaterMarkRepository(
             dataStore = createWaterMarkDataStore(name = "share280_wm_$id"),
@@ -286,12 +306,12 @@ class IosShareWithoutSavingTest {
         val sheet = Sheet()
     }
 
-    private suspend fun hostWithBatch(g: Graph, edges: HostEdges, count: Int): IosProductRootHost {
+    private suspend fun hostWithBatch(g: Graph<*>, edges: HostEdges, count: Int): IosProductRootHost {
         val host = IosProductRootHost(
             onPickPhoto = {},
             onPickIcon = {},
             onShare = { paths, onComplete -> edges.sheet.present(paths, onComplete) },
-            onSaveToPhotos = { _, onComplete ->
+            onSaveToPhotos = { _, _, onComplete ->
                 edges.photosSaves++
                 onComplete(true, null)
             },
@@ -308,7 +328,7 @@ class IosShareWithoutSavingTest {
         return host
     }
 
-    private fun cleanUp(g: Graph, host: IosProductRootHost) {
+    private fun cleanUp(g: Graph<*>, host: IosProductRootHost) {
         val images = g.services.session.launchScreenUiStateFlow.value.selectedImageList
         val sources = images.map { it.uri.value }
         val outputs = images.mapNotNull { (it.result?.data as? MediaRef)?.value }
@@ -344,6 +364,30 @@ class IosShareWithoutSavingTest {
             assertEquals(0, edges.photosSaves)
             edges.sheet.completions.last().invoke()
             assertTrue(edges.sheet.shown.last().none { fm.fileExistsAtPath(it) })
+        } finally {
+            cleanUp(g, host)
+        }
+    }
+
+    @Test
+    fun host_shareRun_parallelPhotos_keepTheOrderOfTheSelection() = runTest(mainDispatcher) {
+        val g = graph(ParallelExportPort(count = 3))
+        val edges = HostEdges()
+        val host = hostWithBatch(g, edges, count = 3)
+        try {
+            g.port.batch = g.services.session.launchScreenUiStateFlow.value.selectedImageList.map { it.uri }
+            host.runShareWithoutSaving("exporting", "error")
+
+            val paths = edges.sheet.shown.single()
+            assertEquals(3, paths.toSet().size, "every photo has its own file: $paths")
+            assertEquals(
+                listOf<Byte>(0, 1, 2),
+                paths.map { IosByteArrayInterop.fromNSData(NSData.dataWithContentsOfFile(it)!!).single() },
+                "the sheet has the order of the selection, not the order the photos finished in",
+            )
+            assertEquals(0, edges.photosSaves)
+            edges.sheet.completions.single().invoke()
+            assertTrue(paths.none { fm.fileExistsAtPath(it) })
         } finally {
             cleanUp(g, host)
         }
@@ -425,7 +469,7 @@ class IosShareWithoutSavingTest {
             onPickPhoto = {},
             onPickIcon = {},
             onShare = { paths, onComplete -> edges.sheet.present(paths, onComplete) },
-            onSaveToPhotos = { _, onComplete -> edges.photosSaves++; onComplete(true, null) },
+            onSaveToPhotos = { _, _, onComplete -> edges.photosSaves++; onComplete(true, null) },
             services = g.services,
         )
         try {

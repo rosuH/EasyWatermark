@@ -31,6 +31,9 @@ internal object IosWatermarkIconCache {
         }
     }
 
+    /** The icon [decoded] would return, from memory only; an unresolved [ref] is a miss. */
+    fun cached(ref: MediaRef, maxEdgePx: Int): ImageBitmap? = cache.cached(ref, maxEdgePx)
+
     fun invalidate() {
         cache.invalidate()
     }

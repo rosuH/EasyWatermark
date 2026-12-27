@@ -1,5 +1,6 @@
 package me.rosuh.easywatermark.render
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.MediaRef
@@ -45,6 +46,8 @@ object DesktopRenderSaveSpine {
      * Render [request] over [imageBytes] and write to [target].
      *
      * @param writeHooks optional G1 fault-injection seam for tests (production default no-ops).
+     * @param icons where an Image-mode icon comes from; a batch passes one source for all its photos and
+     *   releases it. Without one, the icon is decoded for this call and freed with it.
      * @throws IllegalArgumentException blank Image-mode icon path ([DesktopSaveDecision.EMPTY_ICON_MESSAGE])
      * @throws IllegalArgumentException missing/unreadable icon file
      * @throws Exception decode/render/encode/IO failures from the composer stack
@@ -55,24 +58,25 @@ object DesktopRenderSaveSpine {
         target: File,
         writeHooks: DesktopAtomicFileWrite.Hooks = DesktopAtomicFileWrite.Hooks(),
         fontFamily: FontFamily? = FontFamily.Default,
+        icons: DesktopExportIcon? = null,
     ): DesktopSavedImage {
-        val iconBytes: ByteArray? =
-            when (val plan = DesktopSaveDecision.renderPlan(request.config.markMode, request.config.iconUri.value)) {
-                is DesktopRenderPlan.Icon -> {
-                    val iconFile = File(plan.iconPath)
-                    require(iconFile.isFile) {
-                        "Image-mode icon file is missing or not a regular file: '${plan.iconPath}'"
-                    }
-                    iconFile.readBytes()
-                }
-                DesktopRenderPlan.Text -> null
-            }
-        val composed = DesktopWatermarkComposer.composeRealImage(
+        fun composed(icon: ImageBitmap?) = DesktopWatermarkComposer.composeRealImage(
             imageBytes = imageBytes,
             request = request,
-            iconBytes = iconBytes,
+            icon = icon,
             fontFamily = fontFamily,
         )
+        val composed = when (val plan = DesktopSaveDecision.renderPlan(request.config.markMode, request.config.iconUri.value)) {
+            is DesktopRenderPlan.Icon -> {
+                val source = icons ?: DesktopExportIcon()
+                try {
+                    source.use(File(plan.iconPath), ::composed)
+                } finally {
+                    if (icons == null) source.release()
+                }
+            }
+            DesktopRenderPlan.Text -> composed(icon = null)
+        }
         target.parentFile?.mkdirs()
         DesktopAtomicFileWrite.publish(target, composed.png, writeHooks)
         return DesktopSavedImage(

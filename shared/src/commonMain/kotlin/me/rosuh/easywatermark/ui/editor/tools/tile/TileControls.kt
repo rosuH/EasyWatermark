@@ -20,6 +20,7 @@ import me.rosuh.easywatermark.shared.generated.resources.title_vertical_layout
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSlider
@@ -39,7 +40,7 @@ internal const val TileModeRowTag = "editorControl-TileMode"
  */
 @Composable
 internal fun TileModeControl(context: EditorToolPanelContext, modifier: Modifier, fill: Boolean) {
-    val waterMark = context.waterMark
+    val tileMode = context.derived { waterMark.tileMode }
     val modeTag = EditorTestTags.panelControl(EditorTool.Tile, "mode")
     val segments = listOf(
         EwmSegment(WatermarkTileMode.REPEAT, stringResource(Res.string.tile_mode_title_repeat)),
@@ -47,8 +48,8 @@ internal fun TileModeControl(context: EditorToolPanelContext, modifier: Modifier
     )
     EwmSegmentedControl(
         items = segments,
-        selected = waterMark.tileMode,
-        onSelect = { if (it != waterMark.tileMode) context.events.onConfigChange(WatermarkConfigChange.TileMode(it)) },
+        selected = tileMode,
+        onSelect = { if (it != context.waterMark.tileMode) context.events.onConfigChange(WatermarkConfigChange.TileMode(it)) },
         contentDescription = stringResource(Res.string.title_tile_mode),
         modifier = modifier.testTag(modeTag),
         fill = fill,
@@ -88,13 +89,12 @@ internal fun TileGapSlider.label(): String = stringResource(
  */
 @Composable
 internal fun RowScope.TileGapSliderControl(slider: TileGapSlider, context: EditorToolPanelContext, labelWidth: Dp?) {
-    val waterMark = context.waterMark
     val onChange = context.events.onConfigChange
     val modifier = Modifier.weight(1f).testTag(EditorTestTags.panelControl(EditorTool.Tile, slider.controlName))
     when (slider) {
         TileGapSlider.Horizontal -> EwmSlider(
             label = slider.label(),
-            value = waterMark.hGap.toFloat(),
+            value = context.derived { waterMark.hGap }.toFloat(),
             onValueChange = { onChange(WatermarkConfigChange.HorizontalGap(it.roundToInt())) },
             modifier = modifier,
             valueRange = 0f..WatermarkConfigRules.MAX_HORIZONTAL_GAP.toFloat(),
@@ -105,7 +105,7 @@ internal fun RowScope.TileGapSliderControl(slider: TileGapSlider, context: Edito
         )
         TileGapSlider.Vertical -> EwmSlider(
             label = slider.label(),
-            value = waterMark.vGap.toFloat(),
+            value = context.derived { waterMark.vGap }.toFloat(),
             onValueChange = { onChange(WatermarkConfigChange.VerticalGap(it.roundToInt())) },
             modifier = modifier,
             valueRange = 0f..WatermarkConfigRules.MAX_VERTICAL_GAP.toFloat(),

@@ -231,18 +231,23 @@ private fun longestStart(text: String, fits: (String) -> Boolean): String {
  * call this on each export tick). [running] is the Session's `isSaving`. [jobOf] lets a host show a
  * state of its own for a photo (iOS: a render that has not reached Photos yet).
  *
- * While running: the photo being exported turns, done ones check, ones that failed in this run
- * (before the turning one: the loop goes in batch order) show their reason, the rest wait. After:
- * done and failed as they ended; a cancelled or never-reached photo has no mark. Before: no marks.
+ * While running: the photos being exported turn, done ones check, ones that failed in this run show
+ * their reason, the rest wait. After: done and failed as they ended; a cancelled or never-reached
+ * photo has no mark. Before: no marks.
+ *
+ * Photos start in batch order, so a failure before the last turning one is from this run. One after
+ * it is from this run only when several photos run at once ([parallel]: the host's port allows more
+ * than one): the later photo may end first. A serial run never has that.
  */
 fun editorExportItems(
     images: List<ImageInfo>,
     running: Boolean,
     finished: Boolean,
+    parallel: Boolean = false,
     jobOf: (ImageInfo) -> JobState = { it.jobState },
 ): List<EditorExportItem> {
     val jobs = images.map(jobOf)
-    val busyIndex = jobs.indexOfFirst { it is JobState.Ing }
+    val lastBusy = jobs.indexOfLast { it is JobState.Ing }
     return images.mapIndexed { index, info ->
         val job = jobs[index]
         val code = (job as? JobState.Failure)?.result?.code ?: info.result?.code
@@ -251,7 +256,7 @@ fun editorExportItems(
             running -> when {
                 job is JobState.Ing -> EwmExportItemState.Busy
                 job is JobState.Success -> EwmExportItemState.Done
-                job is JobState.Failure && !cancelled && (busyIndex < 0 || index < busyIndex) -> EwmExportItemState.Failed
+                job is JobState.Failure && !cancelled && (parallel || lastBusy < 0 || index < lastBusy) -> EwmExportItemState.Failed
                 else -> EwmExportItemState.Waiting
             }
             finished -> when {

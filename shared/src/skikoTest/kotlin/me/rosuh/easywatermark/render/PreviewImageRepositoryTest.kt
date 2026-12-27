@@ -234,6 +234,64 @@ class PreviewImageRepositoryTest {
         assertTrue(repo.cached(PreviewKey("focus", 720, PreviewPurpose.Watermarked)) != null)
     }
 
+    @Test
+    fun everyValueThatLeavesOrIsNeverKept_isReportedOnce() = runTest {
+        val released = mutableListOf<String>()
+        val repo = PreviewImageRepository<String>(
+            ownerScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)),
+            approxBytes = { it.length.toLong() },
+            sourcePlaceholderEntriesMax = 2,
+            sourcePlaceholderBytesMax = 10,
+            onReleased = { key, value -> released += "${key.ownedPath}=$value" },
+        )
+        fun key(path: String, purpose: PreviewPurpose = PreviewPurpose.SourcePlaceholder) = PreviewKey(path, 720, purpose)
+        fun reported() = released.toList().also { released.clear() }
+
+        repo.load(key("a")) { "1" }
+        repo.load(key("b")) { "2" }
+        repo.load(key("a")) { error("cached") }
+        assertEquals(emptyList(), reported())
+        repo.load(key("c")) { "3" }
+        assertEquals(listOf("b=2"), reported(), "the entry limit")
+        repo.setFocusFromOwner(key("a"))
+        assertEquals("a value over the limit", repo.load(key("d")) { "a value over the limit" }, "still served")
+        assertEquals(listOf("c=3", "d=a value over the limit"), reported(), "the byte limit")
+        repo.putForTests(key("a"), "4")
+        assertEquals(listOf("a=1"), reported(), "replaced")
+        repo.invalidate(key("a"))
+        repo.invalidate(key("a"))
+        assertEquals(listOf("a=4"), reported())
+
+        repo.load(key("a")) { "5" }
+        repo.load(key("a", PreviewPurpose.Filmstrip)) { "6" }
+        repo.invalidateOwnedPath("a", PreviewPurpose.SourcePlaceholder)
+        assertEquals(listOf("a=5"), reported())
+        repo.clearPurpose(PreviewPurpose.Filmstrip)
+        assertEquals(listOf("a=6"), reported())
+        repo.load(key("a")) { "7" }
+        repo.load(key("b")) { "8" }
+        repo.evictPurposeExcept(PreviewPurpose.SourcePlaceholder, setOf("a"))
+        assertEquals(listOf("b=8"), reported())
+        repo.clear()
+        assertEquals(listOf("a=7"), reported())
+
+        suspend fun decodedToo(late: String, drop: suspend () -> Unit) {
+            val gate = CompletableDeferred<Unit>()
+            val waiter = async(start = CoroutineStart.UNDISPATCHED) { repo.load(key(late)) { gate.await(); late } }
+            runCurrent()
+            drop()
+            assertEquals(emptyList(), reported())
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("$late=$late"), reported())
+            waiter.cancelAndJoin()
+        }
+        decodedToo("invalidated") { repo.invalidate(key("invalidated")) }
+        decodedToo("cleared") { repo.clear() }
+        decodedToo("closed") { repo.closeFromOwner() }
+        assertEquals(0, repo.snapshot().cachedEntries)
+    }
+
     private fun TestScope.repository(
         previewBudget: Long = PreviewImageRepository.SOURCE_AND_PREVIEW_BYTES_MAX,
         filmstripBudget: Long = PreviewImageRepository.FILMSTRIP_BYTES_MAX,

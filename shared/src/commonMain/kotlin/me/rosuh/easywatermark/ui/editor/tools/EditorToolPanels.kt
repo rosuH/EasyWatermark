@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -16,6 +18,7 @@ import me.rosuh.easywatermark.data.model.entity.Template
 import me.rosuh.easywatermark.ui.FontPanelEvent
 import me.rosuh.easywatermark.ui.FontPanelUiState
 import me.rosuh.easywatermark.ui.editor.EditorDockList
+import me.rosuh.easywatermark.ui.editor.EditorShellInputs
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.EditorTypingKind
 import me.rosuh.easywatermark.ui.editor.EditorTypingSession
@@ -46,26 +49,16 @@ import me.rosuh.easywatermark.ui.theme.EwmDensity
 // design tokens from `EwmTheme` / `LocalEwmDensity` and builds from `ui/kit` only.
 
 /**
- * What a panel may read, rebuilt by the shell on every recomposition of the dock. Read-only: every
- * change goes out through [events] or [dock].
+ * What a panel may read. Read-only: every change goes out through [events] or [dock].
+ *
+ * One object for as long as the shell is composed (a window resize makes a new one); [waterMark],
+ * [templates], [fontPanel] and [stickers] are live. A panel that reads one of them in composition
+ * recomposes with every change of it, and the watermark changes on every frame of a slider drag: read
+ * the settings a control shows with [derived], and read them in callbacks when the callback runs.
  */
 @Stable
-class EditorToolPanelContext(
-    /**
-     * The watermark as the host holds it now (text, size, colour, mode, font, tile mode…), already
-     * including every change a panel has sent. While typing, the typed text is in
-     * [EditorDockActions.typing], not here: nothing is written before Done.
-     */
-    val waterMark: WaterMark,
-    /** Saved templates in the host's order. The shell asks the host to load them while it is shown, so the list is live. */
-    val templates: List<Template>,
-    /**
-     * The font list's state as the host's `FontPanelSession` publishes it: the current font's name,
-     * the supported weights (`supportedStyles`), the system and imported lists, search, import
-     * progress. Send [FontPanelEvent]s through [EditorToolEvents.onFontPanelEvent]; send
-     * `FontPanelEvent.Open` once each time the font list opens (it loads the system list lazily).
-     */
-    val fontPanel: FontPanelUiState,
+class EditorToolPanelContext internal constructor(
+    private val inputs: EditorShellInputs,
     /** Touch (Android, iOS) or Pointer (Desktop). The same as `LocalEwmDensity.current`, passed for plain functions. */
     val density: EwmDensity,
     /** The window's height; the shell already sizes the expanded dock and the keyboard-area list from it. */
@@ -81,20 +74,50 @@ class EditorToolPanelContext(
     val events: EditorToolEvents,
     /** The stage's notice band, for transient notices a panel must never hold. */
     val stageNotices: EditorStageNotices,
-    /** The host's sticker library (user stickers, apply, import, delete, reload) for the sticker panels; added by worker 4D. */
-    val stickers: EditorStickerBinding = EditorStickerBinding.Empty,
     /**
      * What a panel remembers across leaving composition for the rest of the editor session (the
      * Color panel's custom well). The shell passes one per editor; never saved or persisted.
      */
-    val memory: EditorSessionMemory = EditorSessionMemory(),
+    val memory: EditorSessionMemory,
     /**
      * The five-group inspector's extras for an [EditorInspectorGroup], or null: always null in the
      * phone dock and in the short window's tabbed inspector (those show the dock panels). Added in
      * phase 5; a dock panel never needs it.
      */
     val inspector: EditorInspectorActions? = null,
-)
+) {
+    /**
+     * The watermark as the host holds it now (text, size, colour, mode, font, tile mode…), already
+     * including every change a panel has sent. While typing, the typed text is in
+     * [EditorDockActions.typing], not here: nothing is written before Done.
+     */
+    val waterMark: WaterMark get() = inputs.waterMark
+
+    /** Saved templates in the host's order. The shell asks the host to load them while it is shown, so the list is live. */
+    val templates: List<Template> get() = inputs.templates
+
+    /**
+     * The font list's state as the host's `FontPanelSession` publishes it: the current font's name,
+     * the supported weights (`supportedStyles`), the system and imported lists, search, import
+     * progress. Send [FontPanelEvent]s through [EditorToolEvents.onFontPanelEvent]; send
+     * `FontPanelEvent.Open` once each time the font list opens (it loads the system list lazily).
+     */
+    val fontPanel: FontPanelUiState get() = inputs.fontPanel
+
+    /** The host's sticker library (user stickers, apply, import, delete, reload) for the sticker panels; added by worker 4D. */
+    val stickers: EditorStickerBinding get() = inputs.stickers
+}
+
+/**
+ * What [select] reads of the context: the caller recomposes when that value changes, not with every
+ * other change of the watermark or the font list. [select] is kept from the first call, so it must
+ * not capture anything that changes.
+ */
+@Composable
+internal fun <T> EditorToolPanelContext.derived(select: EditorToolPanelContext.() -> T): T {
+    val value by remember(this) { derivedStateOf { select() } }
+    return value
+}
 
 /**
  * Panel state that must outlive the panel's composition (a tool switch, an expanded list) for the

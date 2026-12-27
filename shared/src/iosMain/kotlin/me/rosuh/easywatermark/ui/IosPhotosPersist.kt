@@ -1,10 +1,17 @@
 package me.rosuh.easywatermark.ui
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import me.rosuh.easywatermark.data.model.ImageInfo
 import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.session.ExportErrorCodes
+import platform.Foundation.NSFileManager
 import kotlin.coroutines.resume
 
 /**
@@ -15,7 +22,8 @@ import kotlin.coroutines.resume
  */
 /** J5: Photos save edge adapter — not a Swift product type. */
 internal fun interface IosPhotosSaveEdge {
-    fun save(bytes: ByteArray, onComplete: (success: Boolean, message: String?) -> Unit)
+    /** [checkAccess]: ask for add-only access first. True for the first photo of a batch only. */
+    fun save(filePath: String, checkAccess: Boolean, onComplete: (success: Boolean, message: String?) -> Unit)
 
     companion object {
         /**
@@ -27,13 +35,13 @@ internal fun interface IosPhotosSaveEdge {
     }
 }
 
-/** Result of applying Photos persistence after Session render successes. */
+/** Result of applying Photos persistence to Session render successes. */
 internal data class PhotosPersistBatchResult(
     /** Items with Session [JobState.Success] and a non-blank result path. */
     val renderSuccessCount: Int,
-    /** Items where Photos edge reported success after await. */
+    /** Items whose present output Photos edge reported saved, after await. */
     val persistedCount: Int,
-    /** Successful Photos writes, retained for retry within the same sheet batch. */
+    /** Those outputs: a photo rendered again since has a new path, its old save is not this picture. */
     val persistedPaths: Set<String> = emptySet(),
     /** Per-item Photos failure messages (order of failed Photos attempts). */
     val photosFailureMessages: List<String> = emptyList(),
@@ -44,7 +52,7 @@ internal data class PhotosPersistBatchResult(
 /**
  * The export failure code of a render at [outPath] that did not reach Photos: the permission
  * reason only when the edge reported an authorization error for it, else the storage reason
- * (guide 11's "保存时出现存储问题…": unreadable export bytes, a failed Photos write).
+ * (guide 11's "保存时出现存储问题…": a missing export file, a failed Photos write).
  */
 internal fun photosPersistFailureCode(outPath: String?, result: PhotosPersistBatchResult?): String =
     if (outPath != null && result != null && outPath in result.accessDeniedPaths) {
@@ -54,53 +62,142 @@ internal fun photosPersistFailureCode(outPath: String?, result: PhotosPersistBat
     }
 
 /**
- * For each Session render success, load encoded bytes and **await** Photos save.
+ * Runs [render] and saves each finished photo of [images] to Photos meanwhile, one at a time and in
+ * batch order: a later photo that is ready first waits, so the library keeps the order of the batch.
+ * Every save is awaited, and a submitted one is always seen to its end (D4).
+ *
  * Does not mutate [ImageInfo.jobState] on Photos failure (render success is preserved).
+ *
+ * @param shouldStop the user cancelled: [render] is not started, nor is the next save.
+ * @param renderTicks emits after [render] changed the job state of a photo (the Session's
+ *   `exportJobState`); only the job states themselves are read.
+ * @param alreadyPersistedPaths outputs that Photos has from an earlier run: they are not saved again,
+ *   and count only while they are still the output of one of [images].
+ * @param onPersisted after each save, the outputs Photos has: those of [alreadyPersistedPaths] that
+ *   were still in use at the start, and the ones saved since. The record a retry needs even when
+ *   [render] throws.
  */
-internal suspend fun persistRenderSuccessesToPhotos(
+internal suspend fun renderAndPersistToPhotos(
     images: List<ImageInfo>,
-    loadBytes: (filePath: String) -> ByteArray?,
     photosSave: IosPhotosSaveEdge,
+    renderTicks: Flow<*>,
     shouldStop: () -> Boolean = { false },
     alreadyPersistedPaths: Set<String> = emptySet(),
-): PhotosPersistBatchResult {
-    val renderedPaths = images.mapNotNull { info ->
-        (info.result?.data as? MediaRef)?.value?.takeIf { info.jobState is JobState.Success && it.isNotBlank() }
+    fileExists: (filePath: String) -> Boolean = { NSFileManager.defaultManager.fileExistsAtPath(it) },
+    onPersisted: (Set<String>) -> Unit = {},
+    render: suspend () -> Unit,
+): PhotosPersistBatchResult = coroutineScope {
+    val queue = PhotosPersistQueue(images, photosSave, shouldStop, alreadyPersistedPaths, fileExists, onPersisted)
+    val wake = Channel<Unit>(Channel.CONFLATED)
+    val ticks = launch { renderTicks.collect { wake.trySend(Unit) } }
+    val saver = launch {
+        for (tick in wake) queue.saveFinished(rendering = true)
+        queue.saveFinished(rendering = false)
     }
-    // Only saves of these outputs: a photo rendered again since has a new path, its old save is not this picture.
-    val persistedPaths = alreadyPersistedPaths.intersect(renderedPaths.toSet()).toMutableSet()
-    val failures = mutableListOf<String>()
-    val denied = mutableSetOf<String>()
-    for (ref in renderedPaths) {
-        // A submitted PhotoKit write must finish; cancellation stops the next submission.
-        if (shouldStop()) break
-        if (ref in persistedPaths) continue
-        val encodedBytes = loadBytes(ref) ?: run {
-            failures += "missing export bytes for $ref"
-            continue
+    try {
+        if (!shouldStop()) render()
+    } finally {
+        ticks.cancel()
+        wake.close()
+    }
+    saver.join()
+    queue.result()
+}
+
+/** The output this photo has now; null while it has none. */
+private fun ImageInfo.renderedPath(): String? =
+    (result?.data as? MediaRef)?.value?.takeIf { jobState is JobState.Success && it.isNotBlank() }
+
+private class PhotosPersistQueue(
+    private val images: List<ImageInfo>,
+    private val photosSave: IosPhotosSaveEdge,
+    private val shouldStop: () -> Boolean,
+    alreadyPersistedPaths: Set<String>,
+    private val fileExists: (String) -> Boolean,
+    private val onPersisted: (Set<String>) -> Unit,
+) {
+    private val failed = mutableSetOf<String>()
+    private val failures = mutableListOf<String>()
+    private val denied = mutableSetOf<String>()
+    private var accessChecked = false
+
+    /**
+     * The outputs of an earlier run. The new run keeps them or renders them again, as the watermark it
+     * reads asks; it has decided by the time it works on its first photo. Until then none is saved.
+     */
+    private val earlier = images.mapNotNullTo(mutableSetOf()) { it.renderedPath() }
+
+    /** Without the outputs no photo has any more: a render never gets their paths again. */
+    private val persisted = alreadyPersistedPaths.intersect(earlier).toMutableSet()
+    private var decided = false
+
+    private fun hasDecided(): Boolean {
+        decided = decided || images.any { info ->
+            info.jobState is JobState.Ing || info.renderedPath().let { it != null && it !in earlier }
         }
-        val (ok, message) = awaitPhotosSave(photosSave, encodedBytes)
-        if (ok) {
-            persistedPaths += ref
-        } else {
-            failures += message ?: "Photos save failed"
-            if (message == IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE) denied += ref
+        return decided
+    }
+
+    suspend fun saveFinished(rendering: Boolean) {
+        if (rendering && !hasDecided()) return
+        for (info in images) {
+            // A submitted PhotoKit write must finish; cancellation stops the next submission.
+            if (shouldStop()) return
+            val job = info.jobState
+            if (rendering && (job is JobState.Ready || job is JobState.Ing)) return
+            val path = info.renderedPath() ?: continue
+            if (path in persisted || path in failed) continue
+            save(path)
         }
     }
-    return PhotosPersistBatchResult(
-        renderSuccessCount = renderedPaths.size,
-        persistedCount = persistedPaths.size,
-        persistedPaths = persistedPaths,
-        photosFailureMessages = failures,
-        accessDeniedPaths = denied,
-    )
+
+    private suspend fun save(path: String) {
+        if (denied.isNotEmpty()) {
+            // Access was refused for this batch; asking again would give the same answer.
+            fail(path, IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE)
+            return
+        }
+        if (!fileExists(path)) {
+            fail(path, "missing export file $path")
+            return
+        }
+        withContext(NonCancellable) {
+            val (ok, message) = awaitPhotosSave(photosSave, path, checkAccess = !accessChecked)
+            accessChecked = true
+            if (ok) {
+                persisted += path
+                onPersisted(persisted.toSet())
+            } else {
+                fail(path, message ?: "Photos save failed")
+            }
+        }
+    }
+
+    private fun fail(path: String, message: String) {
+        failed += path
+        failures += message
+        if (message == IosPhotosSaveEdge.ACCESS_DENIED_MESSAGE) denied += path
+    }
+
+    fun result(): PhotosPersistBatchResult {
+        val rendered = images.mapNotNull { it.renderedPath() }
+        val saved = persisted.intersect(rendered.toSet())
+        return PhotosPersistBatchResult(
+            renderSuccessCount = rendered.size,
+            persistedCount = saved.size,
+            persistedPaths = saved,
+            photosFailureMessages = failures.toList(),
+            accessDeniedPaths = denied.toSet(),
+        )
+    }
 }
 
 internal suspend fun awaitPhotosSave(
     photosSave: IosPhotosSaveEdge,
-    bytes: ByteArray,
+    filePath: String,
+    checkAccess: Boolean,
 ): Pair<Boolean, String?> = suspendCancellableCoroutine { cont ->
-    photosSave.save(bytes) { success, message ->
+    photosSave.save(filePath, checkAccess) { success, message ->
         if (cont.isActive) {
             cont.resume(success to message)
         }

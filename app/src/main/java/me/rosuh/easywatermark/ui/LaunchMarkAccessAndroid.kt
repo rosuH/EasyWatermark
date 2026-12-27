@@ -24,7 +24,7 @@ internal fun rememberAndroidLaunchMarkAccess(): LaunchMarkAccess {
 }
 
 private fun androidLaunchMarkAccess(context: Context): LaunchMarkAccess = LaunchMarkAccess(
-    fonts = AndroidWatermarkFontAccess(context),
+    fonts = AndroidWatermarkFontAccess.shared(context),
     sticker = { wm ->
         withContext(Dispatchers.IO) {
             decodeSampledBitmapFromResourceSync(

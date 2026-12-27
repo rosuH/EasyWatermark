@@ -35,6 +35,7 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorGroup
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorListPresentation
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorRow
 import me.rosuh.easywatermark.ui.kit.content.EwmFontRowTrigger
 import me.rosuh.easywatermark.ui.kit.overlays.EwmPopover
@@ -126,11 +127,8 @@ private fun FontPopover(context: EditorToolPanelContext, open: Boolean, anchorWi
     // Open once each time the list opens, Dismiss when it closes (as the dock's list does).
     if (open) key(fresh) { FontListOpenEvents(context) }
 
-    val fonts = context.fontPanel
     val send = context.events.onFontPanelEvent
     val pick = rememberFontPick(context, state)
-    val loading = fontListLoading(fonts)
-    val sample = context.waterMark.text.ifBlank { stringResource(Res.string.font_sample_fallback) }
     val space = EwmTheme.space
     EwmPopover(
         expanded = open,
@@ -141,18 +139,20 @@ private fun FontPopover(context: EditorToolPanelContext, open: Boolean, anchorWi
             .testTag(EditorTestTags.library(EditorDockList.Fonts)),
         header = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(space.space4)) {
-                FontListControls(fonts, state, send, loading, focusSearchWhenReady = true)
+                val fonts = context.fontPanel
+                FontListControls(fonts, state, send, fontListLoading(fonts), focusSearchWhenReady = true)
             }
         },
-        footer = { FontImportFoot(fonts, state, send) },
+        footer = { FontImportFoot(context.fontPanel, state, send) },
     ) {
         Box(Modifier.testTag(FontTags.Panel)) {
+            val fonts = context.fontPanel
             FontList(
                 fonts = fonts,
                 query = state.query,
-                loading = loading,
-                current = context.waterMark.fontRef,
-                sample = sample,
+                loading = fontListLoading(fonts),
+                current = context.derived { waterMark.fontRef },
+                sample = context.derived { waterMark.text }.ifBlank { stringResource(Res.string.font_sample_fallback) },
                 onPick = pick,
                 onVisible = { send(FontPanelEvent.VisibleEntries(it)) },
                 onRetry = { send(FontPanelEvent.Open) },

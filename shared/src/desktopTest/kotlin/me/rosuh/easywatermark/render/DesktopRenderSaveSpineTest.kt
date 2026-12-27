@@ -536,7 +536,7 @@ class DesktopRenderSaveSpineTest {
         val base = WaterMark.default.copy(
             markMode = WatermarkMode.Image,
             iconUri = MediaRef(icon.absolutePath),
-            textSize = 14f,
+            textSize = textSizeForIconScale(1f, w, 48, 32),
             hGap = 0,
             vGap = 0,
             degree = 0f,
