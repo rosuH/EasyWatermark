@@ -2,8 +2,9 @@ name: Verify nightly
 
 # Release-tier run of the verify gate (scripts/verify.sh, e2e/verify.py) on CI emulators/simulators.
 # Never a PR required check: no pull_request trigger. A FAIL or a device check that did not run turns
-# the job red; other UNCOVERED is a warning (each job covers one platform, so the other platform's items are always
-# listed as not run).
+# the job red; other UNCOVERED is a warning (each job covers one platform, so the other platform's
+# items are always listed as not run, and the screenshot goldens are compared only on the macOS
+# version they were recorded on).
 # Perf (L4) baselines are per device profile: a CI profile has none until a manual run with
 # perf-record=true stores one in the Actions cache; until then L4 shows UNCOVERED here.
 

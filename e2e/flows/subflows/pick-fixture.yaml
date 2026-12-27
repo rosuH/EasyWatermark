@@ -5,7 +5,7 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible:
       id: launchPickImageButton
-    timeout: 30000
+    timeout: 60000
 - runFlow:
     when:
       platform: Android

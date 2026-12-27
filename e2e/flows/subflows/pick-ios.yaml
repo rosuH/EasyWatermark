@@ -4,6 +4,7 @@
 # Do not start another Maestro session while this sheet is up: the driver hangs ~2 min.
 # The system's Photos prompt can come first although launchApp grants access: clearState reinstalls
 # the app, and on a slow Mac the simulator handles the uninstall late and deletes the new grant.
+# The picker showed "Loading..." for up to 62 s on GitHub's hosted Mac, hence the long waits.
 # copyTextFrom tells which of the two came up at once; `when: visible` waits seconds for a missing one.
 appId: ${APP_ID}
 ---
@@ -11,7 +12,7 @@ appId: ${APP_ID}
     id: launchPickImageButton
 - extendedWaitUntil:
     visible: ".*2099.*|Allow Full Access"
-    timeout: 60000
+    timeout: 180000
 - copyTextFrom: ".*2099.*|Allow Full Access"
 - runFlow:
     when:
@@ -20,7 +21,7 @@ appId: ${APP_ID}
       - tapOn: "Allow Full Access"
       - extendedWaitUntil:
           visible: ".*2099.*"
-          timeout: 60000
+          timeout: 180000
 - tapOn: ".*2099.*"
 - tapOn:
     text: Done

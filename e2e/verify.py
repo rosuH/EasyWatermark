@@ -152,6 +152,8 @@ GRADLE = {"desktop": [":shared:desktopTest", ":shared:verifyRoborazziDesktop"], 
           "ios": [":shared:iosSimulatorArm64Test"],  # ios: K/N tests on the host, no booted simulator; macOS only
           "desktopApp": [":desktopApp:test"]}
 GRADLE_PLATFORM = {":shared:iosSimulatorArm64Test": "ios"}  # L1 tasks that need that platform's toolchain
+# macOS major version shared/src/desktopTest/roborazzi was recorded on; change it when re-recording the goldens.
+GOLDEN_MACOS = "27"
 TEST_TASK = {":shared:verifyRoborazziDesktop": ":shared:desktopTest"}  # whose test results a check reports
 # In-process tests only cover changed code they compile: platform-shell owners need their own task.
 # Anything not listed (shared/*) may be covered by any of them. A ref counts only with a passed, non-skipped
@@ -320,6 +322,17 @@ class Run:
 def gradle_cmd(tasks, rerun, *extra):
     return locked([GRADLEW, "--console=plain", "--max-workers=8"] + [
         a for t in tasks for a in ([t, "--rerun"] if rerun else [t])] + list(extra))
+
+
+def golden_host_gap():
+    """Why this host cannot compare the Roborazzi goldens, or None (also when its macOS version is unknown)."""
+    if sys.platform != "darwin":
+        return "goldens are recorded on macOS (host fonts)"
+    rc, out = sh(["sw_vers", "-productVersion"], timeout=30)  # platform.mac_ver() says 10.16 on some Pythons
+    major = out.strip().partition(".")[0]
+    if rc == 0 and major.isdigit() and major != GOLDEN_MACOS:
+        return f"goldens are recorded on macOS {GOLDEN_MACOS}, this host is macOS {out.strip()} (text edges differ)"
+    return None
 
 
 def gradle(run, task, rerun):
@@ -728,8 +741,8 @@ def main():
                 run.skip(f"gradle {task}", f"excluded by --platform {args.platform}", "L1")
             elif need == "ios" and sys.platform != "darwin":
                 run.skip(f"gradle {task}", "needs a macOS host (Kotlin/Native iOS)", "L1")
-            elif task == ":shared:verifyRoborazziDesktop" and sys.platform != "darwin":
-                run.skip(f"gradle {task}", "goldens are recorded on macOS (host fonts)", "L1")
+            elif task == ":shared:verifyRoborazziDesktop" and (gap := golden_host_gap()):
+                run.skip(f"gradle {task}", gap, "L1")
             else:
                 gradle(run, task, args.rerun)
         if "jvm_pipeline_ms" in plan["perf"]:
