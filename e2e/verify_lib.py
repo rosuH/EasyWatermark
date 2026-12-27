@@ -1,5 +1,5 @@
-"""Helpers for e2e/verify.py: process runner, build lock, Gradle output parsing, device bring-up."""
-import json, os, re, shutil, signal, socket, subprocess, time
+"""Helpers for e2e/verify.py: process runner, build lock, Gradle output parsing, device locks and bring-up."""
+import fcntl, json, os, re, shutil, signal, socket, subprocess, sys, time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -108,6 +108,74 @@ def use_adb():
     return adb
 
 
+def try_lock(path):
+    """The lock file, open and locked, or None while another process has it. The kernel drops an flock with its process,
+    SIGKILL included; children do not inherit it, so an emulator that outlives a killed run does not keep the lock."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    while True:
+        f = open(path, "a+")
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if os.path.samestat(os.fstat(f.fileno()), os.stat(path)):
+                return f
+        except BlockingIOError:
+            f.close(); return None
+        except FileNotFoundError:
+            pass
+        f.close()  # someone's `lockf` without -k removed the file: a lock on the old one excludes nobody
+
+
+def lock_holder(path):
+    """What the holder wrote into the lock file. Only information: the flock decides."""
+    try:
+        h = json.loads(path.read_text())
+        os.kill(h["pid"], 0)  # a killed run leaves its record behind
+        return f"held by pid {h['pid']} ({h['worktree']}) since {h['since']}"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "holder unknown"
+
+
+def lock_device(name, cleanups, waits):
+    """Queue for the devices of one kind (android, ios, droidsim), which all gate runs on this machine share. Returns
+    why it was not locked, or None; then its release is on cleanups. A wait of 1 s or more is added to waits."""
+    path = Path(os.environ.get("VERIFY_LOCK_DIR") or Path.home() / ".cache/easywatermark-verify") / f"{name}.lock"
+    limit, start = int(os.environ.get("VERIFY_DEVICE_WAIT", "3600")), time.monotonic()
+    told, who, why = 0, None, None
+    try:
+        while not (f := try_lock(path)):
+            waited, was, who = time.monotonic() - start, who, lock_holder(path)
+            if waited >= limit:
+                why = f"{name} device lock not free after {limit} s, {who}"; break
+            if who != was or waited - told >= 60:
+                told = waited
+                print(f"verify: waiting for the {name} device lock, {who}; waited {waited:.0f} s of {limit} s",
+                      file=sys.stderr, flush=True)
+            time.sleep(1)
+        else:
+            f.truncate(0)
+            f.write(json.dumps({"pid": os.getpid(), "worktree": str(ROOT), "since": time.strftime("%Y-%m-%d %H:%M:%S")}))
+            f.flush()
+    except OSError as e:
+        return f"{name} device lock cannot be used: {e}"
+    waited = time.monotonic() - start
+    if waited >= 1:
+        waits.append({"lock": name, "waited_s": round(waited, 1), "holder": who})
+
+    def release():
+        if not f.closed:  # unwind() repeats it when a SIGTERM came in between
+            f.truncate(0); f.close()
+    if not why:
+        cleanups.append(release)
+    return why
+
+
+def unwind(cleanups):
+    """Run the cleanups, newest first. Each goes only after it ran, so the next unwind finishes an interrupted one."""
+    while cleanups:
+        cleanups[-1]()
+        cleanups.pop()
+
+
 def android_device(cleanups, log, reuse=False):
     adb, emu = use_adb(), sdk_tool("emulator", "emulator")
     if not adb:
@@ -168,12 +236,11 @@ class Droidsim:
     run. Nothing is downloaded: calling `android apksim` without its pack would fetch it, and the `android`
     launcher fetches the CLI itself when that is missing, so the pack directory is looked at before either runs."""
 
-    def __init__(self, cleanups, log):
+    def __init__(self, log):
         self.serial, self.log = f"127.0.0.1:{DROIDSIM_PORT}", log
         self.home = Path(os.environ.get("ANDROID_USER_HOME") or Path.home() / ".android")
         self.data = Path.home() / ".apksim"
         self.proc = self.why = self.cli = self.version = None
-        cleanups.append(self.stop)
 
     def apksim(self, *args):
         return ["android", "--no-metrics", "apksim", "--", *map(str, args)], dict(os.environ, ANDROID_CLI_APKSIM="1")
@@ -206,7 +273,8 @@ class Droidsim:
             self.stop()
             with socket.socket() as s:
                 if s.connect_ex(("127.0.0.1", DROIDSIM_PORT)) == 0:
-                    self.why = f"droidsim port {DROIDSIM_PORT} is in use (another gate run, or one that was killed)"
+                    self.why = (f"droidsim port {DROIDSIM_PORT} is in use (left by a killed run, a run of an older "
+                                "checkout without the device lock, or another program)")
                     return self.why
             shutil.rmtree(self.data / "run" / DROIDSIM_INSTANCE, ignore_errors=True)  # left by a killed run
             cmd, env = self.apksim("adbd", "--port", DROIDSIM_PORT, "--headless", "--instance", DROIDSIM_INSTANCE)
@@ -262,6 +330,11 @@ def sim_devices():
     return None if rc != 0 else [(rt, d) for rt, ds in json.loads(out)["devices"].items() if "iOS" in rt for d in ds]
 
 
+def own_sims(devs):
+    """udids of the gate's simulator in sim_devices(): none before the first run on this machine created it."""
+    return [d["udid"] for _, d in devs or [] if d["name"] == SIM_NAME and d.get("isAvailable", True)]
+
+
 def ios_device(cleanups, log, reuse=False):
     if not shutil.which("xcrun"):
         return None, "xcrun not found"
@@ -272,7 +345,7 @@ def ios_device(cleanups, log, reuse=False):
     own_up = [d["udid"] for _, d in devs if d["state"] == "Booted" and d["name"] == SIM_NAME]
     if own_up or (reuse and booted):
         return (own_up or booted)[0], None
-    mine = [d["udid"] for _, d in devs if d["name"] == SIM_NAME and d.get("isAvailable", True)]
+    mine = own_sims(devs)
     if mine:
         udid = mine[0]
     else:

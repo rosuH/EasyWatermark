@@ -3,7 +3,7 @@
 Device journeys and Android instrumented tests (L2), the desktop shell check (L2, host), released-version checks (L3) and performance
 tripwires (L4) of the verify gate.
 Run them through `scripts/verify.sh`; the skill is `skills/verify/SKILL.md`, the decisions ADR-0048
-and ADR-0049 (droidsim).
+(D9: device locks) and ADR-0049 (droidsim).
 
 ## Layout
 
@@ -38,6 +38,45 @@ after installing `:app:assembleDebugAndroidTest` (several classes: separate them
 on the emulator and on a droidsim started with `ANDROID_CLI_APKSIM=1 android apksim -- adbd --port <port>
 --headless --instance <name>`; use another port and name than the gate's 5611 and `ewm-verify`.
 
+## Several runs at once
+
+Every run on this machine uses the same devices, so runs from different worktrees queue. There is one lock
+per device, a file in `~/.cache/easywatermark-verify/`:
+
+| Lock | Device |
+|---|---|
+| `android.lock` | the emulator (`emulator-5584`) |
+| `ios.lock` | the simulator `EWM-Verify` |
+| `droidsim.lock` | the droidsim instance `ewm-verify` |
+
+- A run holds a lock only for that platform's checks, including the shutdown of the device, and never two at
+  once. It builds the app before it queues.
+- A waiting run prints the holder's pid and worktree, since when it has the lock, and how long this run has
+  waited. The report lists each wait.
+- `VERIFY_DEVICE_WAIT` is the longest wait per lock in seconds (default 3600, `0` = do not wait). After that,
+  the checks that need the device are `UNCOVERED` with the reason. droidsim entries then run on the emulator,
+  or are `UNCOVERED` in `quick`.
+- `--status`, `VERIFY_DRY_RUN=1`, `--skip-device` and checks without a device never wait. `quick` waits only for
+  droidsim.
+- `--reuse-device` takes the same lock, whichever device it ends up on. The lock does not protect that device from
+  its owner.
+- `run_journey.py` takes the lock when its device is one of the gate's.
+- When a run dies, even from `kill -9`, the lock is free at once. Do not delete the lock files. After `kill -9`
+  the emulator, and a Maestro flow that was running, can outlive the run and disturb the next one: stop a run
+  with a plain `kill`, which cleans up.
+- A checkout without this change does not know the locks and uses the devices at any time.
+
+To use a gate device by hand, hold its lock for as long as your command runs. Keep `-k`: without it, `lockf`
+deletes the file. Do not wrap `scripts/verify.sh` or `run_journey.py` like this: they take the lock themselves
+and would wait for yours.
+
+```bash
+mkdir -p ~/.cache/easywatermark-verify
+lockf -k ~/.cache/easywatermark-verify/android.lock <command>
+```
+
+The lock does not limit CPU load: builds in other sessions still slow device checks and performance metrics.
+
 ## Add a journey
 
 1. Only for a cross-process path (system picker, share, save, permission prompts). Anything that stays
@@ -65,8 +104,9 @@ Google's Android CLI: our app on the Android 17 framework as a host process, rea
 | `release` | droidsim and the emulator |
 
 - "Not available" means that the pack `~/.android/cli/packs/<android --version>/apksim` is missing, port
-  5611 is taken, or two starts failed. The report gives the reason. The gate never downloads the pack;
-  the first manual `ANDROID_CLI_APKSIM=1 android apksim -- version` does (about 277 MB).
+  5611 is taken, two starts failed, or another run held droidsim for longer than `VERIFY_DEVICE_WAIT`. The
+  report gives the reason. The gate never downloads the pack; the first manual
+  `ANDROID_CLI_APKSIM=1 android apksim -- version` does (about 277 MB).
 - A test that fails on droidsim is retried once there, then it is a `FAIL`. It is not tried on the emulator.
 - The gate starts a new instance `ewm-verify` for each attempt and removes it afterwards.
 - Only for tests that stay in our app's process. droidsim has no MediaStore and no Photo Picker, Maestro
