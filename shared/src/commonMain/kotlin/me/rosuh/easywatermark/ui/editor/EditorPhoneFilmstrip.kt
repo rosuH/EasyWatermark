@@ -76,6 +76,7 @@ import me.rosuh.easywatermark.ui.EditorFilmstripInteraction
 import me.rosuh.easywatermark.ui.EditorMediaSlot
 import me.rosuh.easywatermark.ui.EditorProgressiveSlotPresentation
 import me.rosuh.easywatermark.ui.centeredItemIndex
+import me.rosuh.easywatermark.ui.isItemCentered
 import me.rosuh.easywatermark.ui.haptics.EwmHapticEvent
 import me.rosuh.easywatermark.ui.haptics.currentEwmHaptics
 import me.rosuh.easywatermark.ui.icons.EwmIcons
@@ -417,8 +418,7 @@ internal fun <T> EditorPhoneFilmstripScaffold(
         if (current.isEmpty() || selectedKey == null) return@LaunchedEffect
         val index = current.indexOfFirst { keyOfState.value(it) == selectedKey }
         if (index < 0) return@LaunchedEffect
-        val centerIdx = centeredItemIndex(listState)
-        val atCenter = centerIdx != null && current.getOrNull(centerIdx)?.let { keyOfState.value(it) } == selectedKey
+        val atCenter = isItemCentered(listState, index)
         val userScrollInProgress = listState.isScrollInProgress && !programmaticScroll
         val needsRecenter = EditorFilmstripInteraction.shouldProgrammaticRecenter(selectedKey, lastAppliedKey, atCenter, userScrollInProgress)
         lastAppliedKey = selectedKey

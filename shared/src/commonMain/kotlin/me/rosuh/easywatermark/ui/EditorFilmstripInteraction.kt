@@ -112,6 +112,17 @@ internal object EditorFilmstripInteraction {
 }
 
 /**
+ * Whether item [index] stands in the middle of the viewport. Being the nearest one
+ * ([centeredItemIndex]) is not enough to skip a re-center: a scroll may only be passing it.
+ */
+internal fun isItemCentered(listState: LazyListState, index: Int): Boolean {
+    val layout = listState.layoutInfo
+    val item = layout.visibleItemsInfo.firstOrNull { it.index == index } ?: return false
+    val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+    return abs(item.offset + item.size / 2 - viewportCenter) <= 1 // px: both halves round
+}
+
+/**
  * Index of the visible item whose center is closest to the viewport center.
  * Correct with large start/end [contentPadding] (center-aligned filmstrip); [LazyListState.firstVisibleItemIndex]
  * alone points at the *leading* cell, not the one under the fixed center frame.

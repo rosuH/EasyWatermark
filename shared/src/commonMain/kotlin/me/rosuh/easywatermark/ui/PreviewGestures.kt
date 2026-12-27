@@ -119,9 +119,10 @@ internal fun photoPoint(point: Offset, box: Size, fitted: FittedImageRect, zoom:
     return Offset((unzoomed.x - fitted.left) / fitted.width, (unzoomed.y - fitted.top) / fitted.height)
 }
 
+/** `+ 0f` turns the -0f that the lower bound is at zoom 1 into 0f: an [Offset] with a -0f is not [Offset.Zero]. */
 internal fun boundedViewPan(pan: Offset, zoom: Float, fitted: FittedImageRect): Offset = Offset(
-    pan.x.coerceIn(-fitted.width * (zoom - 1) / 2, fitted.width * (zoom - 1) / 2),
-    pan.y.coerceIn(-fitted.height * (zoom - 1) / 2, fitted.height * (zoom - 1) / 2),
+    pan.x.coerceIn(-fitted.width * (zoom - 1) / 2, fitted.width * (zoom - 1) / 2) + 0f,
+    pan.y.coerceIn(-fitted.height * (zoom - 1) / 2, fitted.height * (zoom - 1) / 2) + 0f,
 )
 
 /**

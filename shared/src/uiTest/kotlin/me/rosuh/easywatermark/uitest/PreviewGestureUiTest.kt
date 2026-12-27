@@ -658,6 +658,33 @@ class PreviewGestureUiTest {
         assertEquals(-1, hit.column)
         assertEquals(-1, hit.row)
         assertEquals(Offset.Zero, boundedViewPan(Offset(20f, 30f), 1f, fit))
+        // The lower bound is -0f here, and an Offset with a -0f is not equal to Offset.Zero.
+        assertEquals(Offset.Zero, boundedViewPan(Offset(-20f, -30f), 1f, fit))
+    }
+
+    @Test
+    fun draggingTheUnzoomedPhotoUpAndLeft_showsNoResetView() = runComposeUiTest {
+        val photo = bitmap(300, 300, Color.White)
+        val cell = bitmap(60, 30, Color.Red)
+        val config = WaterMark.default.copy(tileMode = WatermarkTileMode.CLAMP)
+        setContent {
+            AppTheme {
+                CompositionLocalProvider(LocalPreviewInteraction provides PreviewInteraction("photo", config, { error("view changed config") }, {})) {
+                    LiveOverlayPreview(OverlayPreviewChrome.LiveLayers, photo,
+                        overlayCellFrom(cell, config, .4f, .4f, 300), null,
+                        modifier = Modifier.size(width = 300.dp, height = 348.dp).testTag("gesturePane"),
+                        onOffsetCommit = { _, _ -> error("view changed Session offset") }, renderGestureCell = { cell })
+                }
+            }
+        }
+        onNodeWithTag("previewGestureSurface").performTouchInput {
+            down(Offset(width * .9f, height * .9f))
+            moveTo(Offset(width * .8f, height * .8f))
+            moveTo(Offset(width * .7f, height * .7f))
+            up()
+        }
+        onNodeWithTag("previewViewTarget").assertExists()
+        onNodeWithTag("previewResetView").assertDoesNotExist()
     }
 
     @Test
