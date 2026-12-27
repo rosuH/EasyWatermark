@@ -70,11 +70,12 @@ class CachedOverlayCellTest {
     }
 
     @Test
-    fun aTextCellFitsItsWidthOnly_anIconCellEveryWidth() = runTest {
+    fun aCellFitsItsWidthOnly() = runTest {
         rendered(text)
         assertNull(cached(text, width = 1001))
         val slow = rendered(mark, icon = icon)
-        assertEquals(slow, cached(mark, width = 77, icon = icon))
+        assertEquals(slow, cached(mark, icon = icon))
+        assertNull(cached(mark, width = 1001, icon = icon))
         assertNull(cached(mark, icon = ImageBitmap(32, 32)), "another icon")
     }
 

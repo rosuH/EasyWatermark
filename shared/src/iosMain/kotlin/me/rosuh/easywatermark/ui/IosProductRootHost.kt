@@ -1425,14 +1425,12 @@ class IosProductRootHost(
                             }
                             val dragItem = launchUi.curImageInfo ?: sessionImages.firstOrNull()
                             val dragPath = dragItem?.uri?.value.orEmpty()
-                            val isTextMode = waterMark.markMode == WatermarkMode.Text
                             val chrome = OverlayPreviewPolicy.decide(
                                 selectedPath = dragPath.takeIf { it.isNotBlank() },
                                 photoPath = previewSourcePath,
                                 photoWidth = previewBitmap?.width,
                                 cellReadyForWidth = overlayCell?.builtForWidth,
                                 hasThumb = dragPath.isNotBlank(),
-                                isTextMode = isTextMode,
                             )
                             val livePhoto =
                                 if (chrome == OverlayPreviewChrome.LiveLayers) previewBitmap else null
@@ -2420,7 +2418,6 @@ class IosProductRootHost(
             canRecover = { !disposed && gen == previewGen },
             compose = { activeWm -> composeIosOverlayCell(activeWm, source.width, ox, oy) },
         )
-        val isText = renderWm.markMode == WatermarkMode.Text
         hostBench.mark("compose")
         if (gen != previewGen) {
             hostBench.finish(mapOf("staleGen" to true, "isDraft" to isDraft))
@@ -2432,7 +2429,6 @@ class IosProductRootHost(
                 photoPath = sourcePath,
                 photoWidth = source.width,
                 cellReadyForWidth = overlay.builtForWidth,
-                isTextMode = isText,
             )
         ) {
             hostBench.finish(mapOf("blockedPublish" to true))
@@ -2537,15 +2533,12 @@ class IosProductRootHost(
     }
 
     private fun publishLiveLayers(path: String, photo: ImageBitmap, overlay: OverlayCell) {
-        val isText = (overlay.renderedConfig ?: services.session.launchScreenUiStateFlow.value.waterMark)
-            .markMode == WatermarkMode.Text
         if (
             !OverlayPreviewPolicy.canPublishLivePhoto(
                 selectedPath = path,
                 photoPath = path,
                 photoWidth = photo.width,
                 cellReadyForWidth = overlay.builtForWidth,
-                isTextMode = isText,
             )
         ) {
             return
@@ -2854,14 +2847,12 @@ class IosProductRootHost(
                 compose = { activeWm -> composeIosOverlayCell(activeWm, bitmap.width, ox, oy) },
             )
         }
-        val isText = renderWm.markMode == WatermarkMode.Text
         if (
             !OverlayPreviewPolicy.canPublishLivePhoto(
                 selectedPath = path,
                 photoPath = path,
                 photoWidth = bitmap.width,
                 cellReadyForWidth = overlay.builtForWidth,
-                isTextMode = isText,
             )
         ) {
             return false

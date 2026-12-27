@@ -37,15 +37,15 @@ class SingleMarkVisibleTest {
         }
 
     private val icons = mapOf(
-        "ring" to bitmap(64, 64) { drawCircle(Color.Red, 64 * .475f, style = Stroke(64 * .05f)) },
-        "frame" to bitmap(64, 64) { drawRect(Color.Red, Offset(1.5f, 1.5f), Size(61f, 61f), style = Stroke(3f)) },
-        "wide frame" to bitmap(64, 40) { drawRect(Color.Red, Offset(1.5f, 1.5f), Size(61f, 37f), style = Stroke(3f)) },
-        "solid" to bitmap(64, 64) { drawRect(Color.Red) },
+        "ring" to bitmap(256, 256) { drawCircle(Color.Red, 256 * .475f, style = Stroke(256 * .05f)) },
+        "frame" to bitmap(256, 256) { drawRect(Color.Red, Offset(6f, 6f), Size(244f, 244f), style = Stroke(12f)) },
+        "wide frame" to bitmap(256, 160) { drawRect(Color.Red, Offset(6f, 6f), Size(244f, 148f), style = Stroke(12f)) },
+        "solid" to bitmap(256, 256) { drawRect(Color.Red) },
     )
 
     private val photos = listOf(IntSize(375, 500), IntSize(500, 375), IntSize(800, 150))
 
-    /** Half of [photos], for [icons] of 64 px, so that the many cases stay fast: a sticker's size follows its own pixels. */
+    /** Half of [photos], so that the many cases stay fast. */
     private val stickerPhotos = listOf(IntSize(188, 250), IntSize(250, 188), IntSize(400, 75))
     private val sizes = listOf(60f, 70f, 80f, 90f, 100f)
     private val default = Offset(.5f, .5f)
@@ -132,6 +132,14 @@ class SingleMarkVisibleTest {
     fun aSticker_showsAtEverySizeAndPlace() =
         assertNone(stickers(sizes), "show nothing") { visible(export(it.photo, it.wm, it.icon, it.offset)) == 0 }
 
+    /** Otherwise the cases above would pass without [singleStart]. */
+    @Test
+    fun enoughStickers_wouldNotShowAtTheirOffset() {
+        val cases = stickers(sizes).filter { it.offset == default }
+        val lost = cases.count { visible(atTheOffset(it.photo, it.wm, it.icon, it.offset)) == 0 }
+        assertTrue(lost > 20, "only $lost of ${cases.size} stickers are off the photo at the default place")
+    }
+
     @Test
     fun aText_showsWithEveryGap() =
         assertNone(texts(listOf(default)), "show nothing") { visible(export(it.photo, it.wm, it.icon, it.offset)) == 0 }
@@ -162,7 +170,7 @@ class SingleMarkVisibleTest {
         val wm = single.copy(markMode = WatermarkMode.Image, textSize = 40f, hGap = 300, vGap = 300, degree = 0f)
         assertEquals(0, visible(atTheOffset(photo, wm, icon, default)))
         val out = export(photo, wm, icon, default)
-        val side = (128 * 40f / 14f).toInt()
+        val side = (128 * WatermarkGeometry.iconScale(40f, photo.width, 128, 128)).toInt()
         // Its edges can lie on half pixels.
         assertTrue(visible(out) in side * side..(side + 1) * (side + 1), "${visible(out)} of ${side * side} pixels show")
         assertTrue(255 - ((out[749 * 1000 + 999] shr 8) and 0xFF) > 0, "not in the nearest corner")
@@ -198,15 +206,15 @@ class SingleMarkVisibleTest {
     /** A size slider moves a ring steadily: rounding must not make it hop between sides as near. */
     @Test
     fun aRingAroundThePhoto_keepsItsSideWhileItGrows() {
-        val photo = IntSize(250, 188)
+        val photo = IntSize(250, 50)
         val icon = icons.getValue("ring")
         var before: Offset? = null
         for (step in 0..40) {
-            val wm = single.copy(markMode = WatermarkMode.Image, textSize = 85f + step * .25f, degree = 0f)
+            val wm = single.copy(markMode = WatermarkMode.Image, textSize = 90f + step * .25f, degree = 0f)
             val cell = CommonWatermarkPipeline.composeCellRaster(photo.width, wm, env, icon)
             val half = Offset(cell.logicalWidth / 2f, cell.logicalHeight / 2f)
-            val centred = Offset((125f - half.x) / 250f, (94f - half.y) / 188f)
-            val center = cell.singleStart(250f, 188f, centred) + half
+            val centred = Offset((125f - half.x) / 250f, (25f - half.y) / 50f)
+            val center = cell.singleStart(250f, 50f, centred) + half
             before?.let { assertTrue((center - it).getDistance() < 15f, "hops from $it to $center at step $step") }
             before = center
         }

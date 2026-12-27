@@ -40,7 +40,8 @@ class WatermarkOversizedCellCanvasTest {
         val config = WaterMark.default.copy(
             markMode = WatermarkMode.Image,
             iconUri = MediaRef("test://oversized-icon"),
-            textSize = 49f,
+            // 3.5 times the pixels of the sticker.
+            textSize = 3.5f / WatermarkGeometry.iconScale(1f, 1080, 511, 511),
             hGap = 114,
             vGap = 221,
             degree = 315f,

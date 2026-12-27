@@ -241,7 +241,7 @@ suspend fun renderOverlayCell(
     }
 }
 
-/** A text cell fits one photo width only; an icon cell fits every width. */
+/** A cell fits one photo width only: marks are sized by the photo. */
 private fun photoOverlayCell(
     raster: RasteredWatermarkCell,
     config: WaterMark,
@@ -253,7 +253,7 @@ private fun photoOverlayCell(
     config = config,
     offsetX = offsetX,
     offsetY = offsetY,
-    builtForWidth = if (config.markMode == WatermarkMode.Text) imageWidth else raster.logicalWidth,
+    builtForWidth = imageWidth,
 )
 
 /**

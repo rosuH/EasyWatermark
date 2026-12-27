@@ -47,10 +47,10 @@ class WatermarkLargeCellTest {
 
     private fun pixels(bitmap: ImageBitmap) = IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) }
 
-    private val icon = transparent(IntSize(40, 24)).also { out ->
+    private val icon = transparent(IntSize(240, 144)).also { out ->
         canvas(out) {
-            drawRect(Color.Red, Offset(0f, 0f), Size(20f, 24f))
-            drawRect(Color.Blue.copy(alpha = .4f), Offset(20f, 4f), Size(18f, 12f))
+            drawRect(Color.Red, Offset(0f, 0f), Size(120f, 144f))
+            drawRect(Color.Blue.copy(alpha = .4f), Offset(120f, 24f), Size(108f, 72f))
         }
     }
 
@@ -213,7 +213,8 @@ class WatermarkLargeCellTest {
         for (icon in listOf(frameIcon(500, 25), ringIcon(500, 25), frameIcon(1100, 55))) {
             for (size in listOf(20f, 25f, 30f, 40f, 100f)) for (degree in listOf(0f, 45f, 315f)) for ((x, y) in listOf(0f to 0f, .5f to -.5f, .2f to 0f)) {
                 val wm = WaterMark.default.copy(
-                    markMode = WatermarkMode.Image, textSize = size, degree = degree, hGap = 0, vGap = 0, repeatOffsetX = x, repeatOffsetY = y,
+                    markMode = WatermarkMode.Image, textSize = textSizeForIconScale(size / 14f, photo.width, icon),
+                    degree = degree, hGap = 0, vGap = 0, repeatOffsetX = x, repeatOffsetY = y,
                 )
                 val shown = exported(photo, wm, icon)
                 assertTrue(shown.visible() > 1000, "${icon.width} $wm: ${shown.visible()}")
@@ -229,7 +230,9 @@ class WatermarkLargeCellTest {
             canvas(out) { for (y in listOf(161f, 857f)) drawRect(Color.Red, Offset(0f, y), Size(1024f, 3f)) }
         }
         val photo = IntSize(700, 400)
-        val wm = WaterMark.default.copy(markMode = WatermarkMode.Image, textSize = 14f, degree = 0f, hGap = 0, vGap = 0)
+        val wm = WaterMark.default.copy(
+            markMode = WatermarkMode.Image, textSize = textSizeForIconScale(1f, photo.width, icon), degree = 0f, hGap = 0, vGap = 0,
+        )
         assertTrue(exported(photo, wm, icon).visible() >= 3 * photo.width)
     }
 

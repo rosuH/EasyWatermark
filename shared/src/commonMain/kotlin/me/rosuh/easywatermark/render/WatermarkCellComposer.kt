@@ -426,7 +426,7 @@ object WatermarkCellComposer {
         )
     }
 
-    /** Android `buildIconShader` derives the icon scale from `config.textSize / 14f` (14 ⇒ 1×). */
+    /** The text size at which a sticker has its base size ([WatermarkGeometry.iconScale]). */
     const val ICON_SCALE_REFERENCE_TEXT_SIZE: Float = 14f
 
     /**
@@ -441,7 +441,7 @@ object WatermarkCellComposer {
  * 2. base cell is a **square** of side `WatermarkGeometry.diagonal(rawHeight, rawWidth)`
  * (`diagonal` is symmetric; the arg order mirrors the Android call), expanded by the gap
  * percents — identical to `buildIconShader`;
- * 3. apply [scaleRatio] (production: `textSize / 14f`, see [ICON_SCALE_REFERENCE_TEXT_SIZE]) to
+ * 3. apply [scaleRatio] (production: [WatermarkGeometry.iconScale]) to
  * both the cell and the drawn image;
  * 4. rotate about the cell centre and draw the image **scaled to `rawW*scale × rawH*scale`,
  * centred** in the cell.
@@ -465,10 +465,8 @@ object WatermarkCellComposer {
  * Android; residual vs native oracle is accepted — **not** byte-identical for
  * rotated non-uniform icons (historical → measurement).
  *
- * Scaling: Android native oracle pre-scales with `Bitmap.createScaledBitmap(..., filter=false)`
- * (nearest-neighbor). The commonMain path mirrors the *intent* — pre-scale via
- * `drawImage(dstSize = …, filterQuality = FilterQuality.None)` (icon filter=false) —
- * but is NOT asserted byte-identical to the native oracle for rotated non-uniform icons.
+ * Scaling: the native oracle pre-scales with nearest-neighbor; this path filters, so pixels at the
+ * edges of a scaled icon differ from it.
  *
  * Opacity: native oracle draws with `Paint.alpha = WaterMark.alpha` (0..255). commonMain takes
  * normalized [alpha] in `0f..1f` (clamped) for `drawImage(alpha = …)`. Platform adapters pass
@@ -489,7 +487,7 @@ object WatermarkCellComposer {
  * @param degree rotation in degrees (matches `WaterMark.degree`)
  * @param hGapPercent horizontal gap percent (0 → adjacent, 100 → 2×); matches `WaterMark.hGap`
  * @param vGapPercent vertical gap percent; matches `WaterMark.vGap`
- * @param scaleRatio icon scale (production passes `textSize / ICON_SCALE_REFERENCE_TEXT_SIZE`)
+ * @param scaleRatio icon scale (production passes [WatermarkGeometry.iconScale])
  * @param alpha normalized watermark opacity in `0f..1f` (clamped); the Android adapter
  * passes `WaterMark.alpha / 255f`. Default `1f` is a bootstrap convenience
  * that matches `WaterMark.alpha = 255`; production wiring must pass the
@@ -518,7 +516,7 @@ object WatermarkCellComposer {
         targetHeight: Int,
         drawCell: (ImageBitmap) -> ImageBitmap,
     ): ImageBitmap {
-        val scaled = scaleIconNearest(icon, targetWidth, targetHeight)
+        val scaled = scaleIcon(icon, targetWidth, targetHeight)
         return try {
             drawCell(scaled)
         } finally {
@@ -527,7 +525,8 @@ object WatermarkCellComposer {
         }
     }
 
-    private fun scaleIconNearest(icon: ImageBitmap, targetWidth: Int, targetHeight: Int): ImageBitmap {
+    /** Filtered, because a sticker is almost never drawn at its own size ([WatermarkGeometry.iconScale]). */
+    private fun scaleIcon(icon: ImageBitmap, targetWidth: Int, targetHeight: Int): ImageBitmap {
         if (targetWidth == icon.width && targetHeight == icon.height) return icon
         val tmp = drawnBitmap(targetWidth, targetHeight) {
             drawImage(
@@ -536,7 +535,7 @@ object WatermarkCellComposer {
                 srcSize = IntSize(icon.width, icon.height),
                 dstOffset = IntOffset.Zero,
                 dstSize = IntSize(targetWidth, targetHeight),
-                filterQuality = FilterQuality.None,
+                filterQuality = FilterQuality.Medium,
             )
         }
         tmp.freezePixels()
@@ -582,8 +581,7 @@ object WatermarkCellComposer {
             val scaledWidth = (rawWidth * safeScale).toInt().coerceAtLeast(1)
             val scaledHeight = (rawHeight * safeScale).toInt().coerceAtLeast(1)
 
-            // Follow Android's TWO-STEP shape: (1) pre-scale the source to scaledWidth×scaledHeight with
-            // nearest sampling (the `Bitmap.createScaledBitmap(..., filter=false)` analogue), then (2) draw
+            // Follow Android's TWO-STEP shape: (1) pre-scale the source to scaledWidth×scaledHeight, then (2) draw
             // that pre-scaled image 1:1 at a FLOAT top-left under the FLOAT-pivot rotation (the
             // `canvas.drawBitmap(scaled, x, y, paint)` analogue — a point draw, NOT a src→dst rect map).
             val bitmap = withScaledIcon(icon, scaledWidth, scaledHeight) { scaledImage ->

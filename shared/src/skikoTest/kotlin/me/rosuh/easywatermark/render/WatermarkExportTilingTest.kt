@@ -170,10 +170,11 @@ class WatermarkExportTilingTest {
         for (mode in listOf(WatermarkTileMode.REPEAT, WatermarkTileMode.CLAMP)) {
             val mark = WaterMark.default.copy(markMode = WatermarkMode.Image, tileMode = mode, alpha = 180, repeatOffsetX = .25f)
             for (size in listOf(1f, 5f, 14f)) for (gap in listOf(0, 150)) {
-                assertSameExport("large icon $mode size $size gap $gap", mark.copy(textSize = size, hGap = gap), icon = sticker)
+                val scaled = textSizeForIconScale(size / 14f, 1600, sticker)
+                assertSameExport("large icon $mode size $size gap $gap", mark.copy(textSize = scaled, hGap = gap), icon = sticker)
             }
             // Drawn smaller than it is on the photo, which is large enough to show some of it.
-            assertSameExport("large icon $mode, capped cell", mark.copy(textSize = 40f, hGap = 0), 2400, 2000, sticker)
+            assertSameExport("large icon $mode, capped cell", mark.copy(textSize = textSizeForIconScale(40f / 14f, 2400, sticker), hGap = 0), 2400, 2000, sticker)
         }
     }
 

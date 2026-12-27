@@ -403,7 +403,6 @@ class DesktopEditorPreview(
             photoPath = request.path,
             photoWidth = photo.width,
             cellReadyForWidth = overlay.builtForWidth,
-            isTextMode = request.config.markMode == WatermarkMode.Text,
         )
         if (!fits) return
         shown = ticket.number
@@ -512,5 +511,4 @@ fun desktopPreviewChrome(layers: DesktopPreviewLayers?, selected: MediaRef?): Ov
         cellReadyForWidth = layers?.overlay?.builtForWidth,
         hasThumb = !selected?.value.isNullOrBlank(),
         // The mode the overlay was made for: right after a switch the config is already in the other one.
-        isTextMode = layers?.overlay?.renderedConfig?.markMode == WatermarkMode.Text,
     )

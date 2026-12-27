@@ -170,7 +170,7 @@ object AndroidCommonRaster {
             WatermarkMode.Image -> {
                 val iconIb = icon?.asImageBitmap()
                     ?: error("AndroidCommonRaster.cellSizePx: Image mode requires icon bitmap")
-                CommonWatermarkPipeline.composeIconCellRaster(config, iconIb)
+                CommonWatermarkPipeline.composeIconCellRaster(imageInfo.width, config, iconIb)
             }
         }
         return cell.logicalWidth to cell.logicalHeight

@@ -317,7 +317,7 @@ class WatermarkIconCellRasterTest {
                 srcSize = IntSize(icon.width, icon.height),
                 dstOffset = IntOffset.Zero,
                 dstSize = IntSize(scaledW, scaledH),
-                filterQuality = FilterQuality.None,
+                filterQuality = FilterQuality.Medium,
             )
         }
         val manualCell = ImageBitmap(raster.logicalWidth, raster.logicalHeight, ImageBitmapConfig.Argb8888)

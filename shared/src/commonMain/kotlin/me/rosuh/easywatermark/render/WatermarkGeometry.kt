@@ -37,6 +37,25 @@ object WatermarkGeometry {
      */
     fun fontPx(textSize: Float, imageWidth: Int): Float = textSize * imageWidth / REF_WIDTH
 
+    /** Photo width at which a sticker of text size 14 is drawn at [ICON_BASE_EDGE_PX]: 17.8 % of the width. */
+    const val ICON_REF_WIDTH: Float = 1440f
+
+    /** Long edge a sticker counts with at most, however many pixels its file or its decode has. */
+    const val ICON_BASE_EDGE_PX: Int = 256
+
+    /**
+     * Scale from the pixels of a decoded [iconWidth] × [iconHeight] sticker to a photo [imageWidth] px
+     * wide. The sticker takes the same part of the photo in the preview and in the export, although both
+     * decode the photo and the sticker at different sizes. A sticker smaller than [ICON_BASE_EDGE_PX]
+     * keeps its smaller size.
+     */
+    fun iconScale(textSize: Float, imageWidth: Int, iconWidth: Int, iconHeight: Int): Float {
+        val longEdge = maxOf(iconWidth, iconHeight, 1)
+        val decodeScale = minOf(longEdge, ICON_BASE_EDGE_PX).toFloat() / longEdge
+        return textSize / WatermarkCellComposer.ICON_SCALE_REFERENCE_TEXT_SIZE *
+            (imageWidth.coerceAtLeast(1) / ICON_REF_WIDTH) * decodeScale
+    }
+
     /** Cell size expanded by the horizontal gap percent: 0 → 1× (adjacent), 100 → 2×. */
     fun horizontalGap(maxSize: Int, hGapPercent: Int): Int =
         (maxSize * ((hGapPercent / 100f) + 1)).toInt()
