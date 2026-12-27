@@ -102,6 +102,9 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarDefaults
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarFile
 import me.rosuh.easywatermark.ui.kit.containers.EwmTopBarVariant
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripAddCell
+import me.rosuh.easywatermark.ui.kit.foundation.EwmEdge
+import me.rosuh.easywatermark.ui.kit.foundation.ewmHairline
+import me.rosuh.easywatermark.ui.kit.foundation.ewmKeepNumbersTogether
 import me.rosuh.easywatermark.ui.kit.foundation.ewmTween
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButton
 import me.rosuh.easywatermark.ui.kit.inputs.EwmButtonSize
@@ -158,7 +161,7 @@ internal fun EditorInspectorScreen(
     memory: EditorInspectorMemory,
     events: EditorToolEvents,
     preview: @Composable (Modifier) -> Unit,
-    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String?, modifier: Modifier) -> Unit,
     onBack: () -> Unit,
     onAddMoreImages: () -> Unit,
     onShowSaveDialog: () -> Unit,
@@ -186,7 +189,7 @@ internal fun EditorInspectorScreen(
     val emptyText = stringResource(if (hasProgressiveSlots) Res.string.ios_import_preparing else Res.string.tips_no_image_selected)
     val lowResolutionHint = selected
         ?.takeIf { PreviewResolutionPolicy.isLowResolutionSource(it.width, it.height) }
-        ?.let { stringResource(Res.string.tips_low_resolution_source, it.width, it.height) }
+        ?.let { ewmKeepNumbersTogether(stringResource(Res.string.tips_low_resolution_source, it.width, it.height)) }
     val ewmDensity = LocalEwmDensity.current
     val pointer = ewmDensity == EwmDensity.Pointer
     val rail = layoutClass == EditorLayoutClass.Short
@@ -462,6 +465,8 @@ internal fun EditorInspectorScreen(
                         Modifier
                             .fillMaxHeight()
                             .background(EwmTheme.colors.surface)
+                            // Outside the insets: the line runs to the window's edges as the surface does.
+                            .ewmHairline(EwmEdge.Start, EwmTheme.colors.line)
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
                     ) {
                         EwmInspectorTabbed(
@@ -543,6 +548,8 @@ internal fun EditorInspectorScreen(
                             Modifier
                                 .fillMaxHeight()
                                 .background(EwmTheme.colors.surface)
+                                // Outside the insets: the line runs on beside the home indicator band.
+                                .ewmHairline(EwmEdge.Start, EwmTheme.colors.line)
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
                                 .testTag("editorExpandedControlsPane"),
                         ) {
@@ -751,7 +758,7 @@ internal fun editorFileNameParts(ref: MediaRef): Pair<String?, String?> {
 private fun EditorRail(
     imageList: List<ImageInfoUi>,
     selected: ImageInfoUi?,
-    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String?, modifier: Modifier) -> Unit,
     onImageSelected: (ImageInfoUi) -> Unit,
     onBack: () -> Unit,
     onAddMoreImages: () -> Unit,

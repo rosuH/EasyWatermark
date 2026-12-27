@@ -109,7 +109,7 @@ class AndroidWatermarkFontAccess(
                     FontImportResult(
                         added = 0,
                         duplicates = 0,
-                        failed = listOf(FontImportFailureText.fromProviderException(e.message)),
+                        failed = listOf(FontImportFailureText.sourceFailure()),
                     )
                 }
             }

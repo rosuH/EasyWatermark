@@ -29,11 +29,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.offset
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_swatch_amber
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_swatch_black
@@ -102,7 +104,8 @@ object EwmSwatchPresets {
 
 /**
  * ColorSwatches (design system v21): the seven watermark presets plus the custom well, one choice.
- * Touch: two rows of four 48 targets, chip `swatch-touch` 32. Pointer: one row of 28 targets
+ * Touch: two rows of four 48 targets, chip `swatch-touch` 32; the first column's chips stand on the
+ * start edge and their targets reach over it. Pointer: one row of 28 targets
  * `space-4` apart, chip `swatch-pointer` 24. Selected = `selected` fill + 2 dp `accent-text` bar; never a
  * ring. The layout follows the density only, never the window.
  *
@@ -174,7 +177,7 @@ fun EwmColorSwatches(
             repeat(cellCount) { cell(it) }
         }
     } else {
-        Column(group) {
+        Column(group.startOutdent((density.target - EwmTheme.size.swatchTouch) / 2)) {
             repeat((cellCount + ColumnsTouch - 1) / ColumnsTouch) { row ->
                 Row(Modifier.height(density.row), verticalAlignment = Alignment.CenterVertically) {
                     repeat(minOf(ColumnsTouch, cellCount - row * ColumnsTouch)) { col ->
@@ -187,6 +190,13 @@ fun EwmColorSwatches(
 }
 
 private const val ColumnsTouch = 4
+
+/** Places the content [inset] before the start edge and reports the width without it. */
+private fun Modifier.startOutdent(inset: Dp): Modifier = layout { measurable, constraints ->
+    val px = inset.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = px))
+    layout(placeable.width - px, placeable.height) { placeable.placeRelative(-px, 0) }
+}
 
 /** What a swatch's chip shows. */
 @Immutable

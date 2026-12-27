@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Orchestration tests for scripts/verify.sh with stub gradlew/adb/emulator/android/maestro/xcrun/xcodebuild/lockf.
+"""Orchestration tests for scripts/verify.sh with stub gradlew/adb/emulator/android/maestro/xcrun/xcodebuild/lockf/
+sw_vers.
 
 Runs in a throwaway git repo (copy of the files verify needs, plus a fixed test journey manifest and
 perf baseline); no real device, build or network. macOS (the export stand-in is encoded with sips).
 usage: python3 -I e2e/test_verify.py [-v]
 """
-import contextlib, fcntl, fnmatch, itertools, json, os, shutil, signal, socket, subprocess, sys, tempfile, time, unittest
+import contextlib, fcntl, fnmatch, itertools, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -35,7 +36,6 @@ def plain_export(path):
 
 def map_refs(text):
     """(Class, method) of every L0/L1 ref in a map.yaml text."""
-    import re
     return sorted(set(re.findall(r"- layer: L[01]\n\s+ref: (\w+)\.(\w+)", text)))
 
 
@@ -44,7 +44,6 @@ NO_DESKTOP_REF = "export-system-share"  # every real desktopApp edge has a deskt
 
 def without_desktop_ref(text, edge):
     """A map.yaml text in which `edge` has lost its one `platform: desktop` case."""
-    import re
     head, start, rest = text.partition(f"  - id: {edge}\n")
     body, end, tail = rest.partition("\n  - id: ")
     body, n = re.subn(r"      - layer: L[01]\n        ref: .+\n        platform: desktop\n", "", body)
@@ -90,6 +89,7 @@ JOURNEYS = [
      "perf": {"metric": "export_ms", "from": {"command": "tapOnElement", "contains": "sharedComposeExportPrimary"},
               "to": {"command": "assertConditionCommand", "contains": "sharedComposeExportCounts"}}},
 ]
+GOLDEN_MACOS = int(re.search(r'^GOLDEN_MACOS = "(\d+)"', (REPO / "e2e/verify.py").read_text(), re.M).group(1))
 L1_ONLY = "shared/src/desktopTest/kotlin/X.kt"  # a product change that needs in-process checks only
 DESKTOP = {"id": "desktop-export", "kind": "desktop-headless", "platforms": ["desktop"], "exportCheck": True,
            "exportCheckArgs": ["--count", "1"], "covers": ["export-save-success"]}
@@ -223,6 +223,8 @@ esac; exit 0''',
 if [ "${@: -1}" = "test" ]; then n=$(cat "$STUB_DIR/xcui-n" 2>/dev/null || echo 0); echo $((n+1)) > "$STUB_DIR/xcui-n"
   [ "$n" -lt "${STUB_XCUITEST_FAILS:-0}" ] && { echo "** TEST FAILED **"; exit 65; }; echo "** TEST SUCCEEDED **"; exit 0; fi
 mkdir -p build/verify/ios-derived/Build/Products/Debug-iphonesimulator/iosApp.app; exit 0''',
+    # sw_vers: $STUB_MACOS; with STUB_SW_VERS_FAIL it still prints that, then fails.
+    "sw_vers": r'''echo "$STUB_MACOS"; exit ${STUB_SW_VERS_FAIL:-0}''',
     "lockf": r'''echo "lockf $1 $2" >> "$STUB_LOG"; shift; exec "$@"''',
 }
 HOST = "testhost"
@@ -263,7 +265,7 @@ class VerifyTest(unittest.TestCase):
                         ANDROID_HOME=str(self.tmp / "sdk"), STUB_LOG=str(self.stub / "calls.log"),
                         STUB_DIR=str(self.stub), VERIFY_GRADLEW=str(self.stub / "bin/gradlew"), VERIFY_BOOT_TIMEOUT="30",
                         VERIFY_PERF_BASELINE=str(self.baseline), VERIFY_PERF_HOST=HOST, VERIFY_PERF_SAMPLES="3",
-                        VERIFY_PERF_SETTLE_S="0",
+                        VERIFY_PERF_SETTLE_S="0", STUB_MACOS=f"{GOLDEN_MACOS}.0",
                         GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
         with socket.socket() as free:  # not the real gate's port, which may be busy
             free.bind(("127.0.0.1", 0)); self.port = free.getsockname()[1]
@@ -397,6 +399,26 @@ class VerifyTest(unittest.TestCase):
         self.change("build.gradle.kts")
         self.assertEqual(self.verify(STUB_GRADLE_MISSING=":shared:verifyRoborazziDesktop"), 2)
         self.assertIn("gradle :shared:verifyRoborazziDesktop: task not found in project (missing)", self.report["uncovered"])
+
+    def test_goldens_of_another_macos_major_version_are_uncovered(self):
+        self.change(L1_ONLY)
+        self.assertEqual(self.verify(STUB_MACOS=f"{GOLDEN_MACOS - 1}.4"), 2, self.out)
+        c = self.check("gradle :shared:verifyRoborazziDesktop")
+        self.assertEqual((c["status"], c["layer"]), ("not-run", "L1"))
+        self.assertIn(f"macOS {GOLDEN_MACOS},", c["reason"]); self.assertIn(f"macOS {GOLDEN_MACOS - 1}.4 ", c["reason"])
+        self.assertEqual(self.report["uncovered"], [f"gradle :shared:verifyRoborazziDesktop: {c['reason']}"])
+        self.assertIn("VERDICT: UNCOVERED", self.out)
+        self.assertEqual(self.check("gradle :shared:desktopTest")["status"], "pass")
+        self.assertNotIn(":shared:verifyRoborazziDesktop", self.calls())
+
+    def test_goldens_are_compared_on_another_minor_version_or_an_unknown_one(self):
+        self.change(L1_ONLY)
+        for env in ({"STUB_MACOS": f"{GOLDEN_MACOS}.9"}, {"STUB_MACOS": ""},
+                    {"STUB_MACOS": f"{GOLDEN_MACOS - 1}.4", "STUB_SW_VERS_FAIL": "1"}):
+            (self.stub / "calls.log").unlink(missing_ok=True)
+            self.assertEqual(self.verify(**env), 0, self.out)
+            self.assertEqual(self.check("gradle :shared:verifyRoborazziDesktop")["status"], "pass", env)
+            self.assertIn(":shared:verifyRoborazziDesktop", self.calls())
 
     def test_gradle_failure_fails(self):
         self.change("shared/src/desktopTest/kotlin/X.kt")
@@ -1270,7 +1292,6 @@ class LiveManifestTest(unittest.TestCase):
 
 
 def re_edge_ids(text):
-    import re
     return re.findall(r"^  - id: (\S+)", text.split("\nedges:", 1)[1], re.M)
 
 

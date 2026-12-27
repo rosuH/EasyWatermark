@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +38,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -48,9 +50,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -62,6 +67,7 @@ import me.rosuh.easywatermark.shared.generated.resources.editor_photo_next
 import me.rosuh.easywatermark.shared.generated.resources.editor_photo_position
 import me.rosuh.easywatermark.shared.generated.resources.editor_photo_previous
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_label
+import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_pending
 import me.rosuh.easywatermark.shared.generated.resources.ewm_content_film_remove
 import me.rosuh.easywatermark.shared.generated.resources.ios_import_remove
 import me.rosuh.easywatermark.shared.generated.resources.ios_import_retry
@@ -75,6 +81,7 @@ import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripCell
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripCounter
 import me.rosuh.easywatermark.ui.kit.content.EwmFilmstripStatus
+import me.rosuh.easywatermark.ui.kit.foundation.ewmFocusRing
 import me.rosuh.easywatermark.ui.kit.foundation.ewmScrollToItem
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenu
 import me.rosuh.easywatermark.ui.kit.overlays.EwmMenuAnchor
@@ -116,7 +123,7 @@ internal fun EditorPhoneFilmstrip(
     imageList: List<ImageInfoUi>,
     selected: ImageInfoUi?,
     progressive: EditorProgressiveSlotPresentation?,
-    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String?, modifier: Modifier) -> Unit,
     onImageSelected: (ImageInfoUi) -> Unit,
     modifier: Modifier = Modifier,
     orientation: Orientation = Orientation.Horizontal,
@@ -153,7 +160,7 @@ internal fun EditorPhoneFilmstrip(
                         contentDescription = position,
                         orientation = orientation,
                         onContextMenu = if (remove != null) ({ menu = EwmMenuAnchor.AtWindow(it) }) else null,
-                        thumbnail = { thumbnail(image, "image", Modifier.fillMaxSize()) },
+                        thumbnail = { thumbnail(image, null, Modifier.fillMaxSize()) },
                     )
                     if (remove != null) {
                         EwmMenu(
@@ -190,7 +197,7 @@ internal fun EditorPhoneFilmstrip(
 @Composable
 private fun ProgressiveFilmstrip(
     presentation: EditorProgressiveSlotPresentation,
-    thumbnail: @Composable (ImageInfoUi, String, Modifier) -> Unit,
+    thumbnail: @Composable (ImageInfoUi, String?, Modifier) -> Unit,
     orientation: Orientation,
     centerLocked: Boolean,
     keysEnabled: () -> Boolean,
@@ -223,7 +230,7 @@ private fun ProgressiveCell(
     selected: Boolean,
     onSelect: () -> Unit,
     presentation: EditorProgressiveSlotPresentation,
-    thumbnail: @Composable (ImageInfoUi, String, Modifier) -> Unit,
+    thumbnail: @Composable (ImageInfoUi, String?, Modifier) -> Unit,
     orientation: Orientation,
 ) {
     val position = stringResource(Res.string.editor_photo_position, index + 1, count)
@@ -231,6 +238,8 @@ private fun ProgressiveCell(
     val removeLabel = stringResource(Res.string.ios_import_remove)
     var menu by remember { mutableStateOf<EwmMenuAnchor?>(null) }
     val id = slot.importId
+    val slotTag = "progressiveImportSlot:$id"
+    val pendingState = stringResource(Res.string.ewm_content_film_pending)
     val actions = buildList {
         if (slot is EditorMediaSlot.Failed) add(CustomAccessibilityAction(retryLabel) { presentation.onRetry(id); true })
         add(CustomAccessibilityAction(removeLabel) { presentation.onRemove(id); true })
@@ -240,9 +249,8 @@ private fun ProgressiveCell(
             selected = selected,
             onClick = if (slot is EditorMediaSlot.Failed) ({ menu = EwmMenuAnchor.Trigger }) else onSelect,
             contentDescription = position,
-            modifier = Modifier
-                .testTag("progressiveImportSlot:$id")
-                .semantics { customActions = actions },
+            // A pending cell is covered by the tap layer below, which speaks for it.
+            modifier = if (slot is EditorMediaSlot.Pending) Modifier.clearAndSetSemantics { testTag = slotTag } else Modifier.testTag(slotTag),
             status = when (slot) {
                 is EditorMediaSlot.Ready -> EwmFilmstripStatus.Ready
                 is EditorMediaSlot.Pending -> EwmFilmstripStatus.Pending
@@ -258,18 +266,26 @@ private fun ProgressiveCell(
                             // Drives the host's 128/160/192 thumbnail buckets, as the old strip did.
                             .onSizeChanged { size -> maxOf(size.width, size.height).takeIf { it > 0 }?.let(presentation.onCellPxMeasured) },
                     ) {
-                        thumbnail(ready.image.toUiProjection(), position, Modifier.fillMaxSize())
+                        thumbnail(ready.image.toUiProjection(), null, Modifier.fillMaxSize())
                     }
                 }
             },
+            customActions = actions,
         )
         if (slot is EditorMediaSlot.Pending) {
             // Today's strip moves a tapped pending photo to the front of the import queue. The kit
-            // cell takes no tap while pending, so a transparent layer above it catches the tap.
+            // cell takes no tap while pending, so a transparent layer above it catches the tap. A
+            // screen reader stops on the layer, not on what it covers: it carries the cell's name,
+            // state and actions.
             Box(
                 Modifier
                     .matchParentSize()
-                    .clickable(remember { MutableInteractionSource() }, indication = null) { presentation.onPrioritize(id) },
+                    .clickable(remember { MutableInteractionSource() }, indication = null) { presentation.onPrioritize(id) }
+                    .semantics {
+                        contentDescription = position
+                        stateDescription = pendingState
+                        customActions = actions
+                    },
             )
         }
         EwmMenu(
@@ -298,6 +314,10 @@ private fun ProgressiveCell(
  * the short window's rail; [centerLocked] false is the Pointer strip (no snapping, no pick on
  * settle, cells centred while they fit, a selection change scrolls its cell into view only when it
  * is not); [keysEnabled] false lets the arrows pass on; [trailing] adds the add cell after the photos.
+ *
+ * Pointer: the strip is one Tab stop with its own ring (guide 10); its photos take no focus, and a
+ * click on one focuses the strip so the arrows go on from it. A failed import keeps its own stop: the
+ * arrows skip it and only a press opens its Retry / Remove menu.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -318,6 +338,7 @@ internal fun <T> EditorPhoneFilmstripScaffold(
     val vertical = orientation == Orientation.Vertical
     val listState = rememberLazyListState()
     val focusRequester = remember { FocusRequester() }
+    val focusSource = remember { MutableInteractionSource() }
     val overscroll = rememberOverscrollEffect()
     val snapFling = rememberSnapFlingBehavior(lazyListState = listState)
     val coroutineScope = rememberCoroutineScope()
@@ -448,7 +469,8 @@ internal fun <T> EditorPhoneFilmstripScaffold(
             }
             .testTag(testTag)
             .focusRequester(focusRequester)
-            .focusable()
+            .focusable(interactionSource = focusSource)
+            .then(if (pointer) Modifier.ewmFocusRing(focusSource, RoundedCornerShape(EwmTheme.radius.radiusMd), inset = true) else Modifier)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || !keysOn()) return@onPreviewKeyEvent false
                 val delta = when (event.key) {
@@ -487,10 +509,13 @@ internal fun <T> EditorPhoneFilmstripScaffold(
                     }
                 },
             ) { index, item ->
-                cell(item, index, keyOf(item) == selectedKey) {
-                    if (canSelect(item)) {
-                        applyCenteredSelection(item, tick = true)
-                        coroutineScope.launch { scrollToIndexProgrammatic(index) }
+                Box(if (pointer && item !is EditorMediaSlot.Failed) Modifier.focusProperties { canFocus = false } else Modifier) {
+                    cell(item, index, keyOf(item) == selectedKey) {
+                        if (pointer) focusRequester.requestFocus()
+                        if (canSelect(item)) {
+                            applyCenteredSelection(item, tick = true)
+                            coroutineScope.launch { scrollToIndexProgrammatic(index) }
+                        }
                     }
                 }
             }

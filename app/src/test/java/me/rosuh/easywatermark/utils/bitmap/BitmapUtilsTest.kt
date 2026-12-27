@@ -210,7 +210,7 @@ class BitmapUtilsTest {
     }
 
     @Test
-    fun probeEncodedSize_readsPngBoundsWithoutFullDecode() {
+    fun probeUprightSize_readsPngBoundsWithoutFullDecode() {
         val app: Application = RuntimeEnvironment.getApplication()
         val source = File(app.cacheDir, "probe-bounds.png").apply {
             outputStream().use { output ->
@@ -220,10 +220,28 @@ class BitmapUtilsTest {
             }
         }
 
-        val (width, height) = probeEncodedSize(app.contentResolver, Uri.fromFile(source))
+        val (width, height) = probeUprightSize(app.contentResolver, Uri.fromFile(source))
 
         assertEquals(9, width)
         assertEquals(7, height)
+    }
+
+    /** The export list shows this size before the export and the decoded one after it: they must agree. */
+    @Test
+    fun probeUprightSize_matchesTheDecodeForExifOrientations1Through8() = runBlocking {
+        val app: Application = RuntimeEnvironment.getApplication()
+        for (orientation in 1..8) {
+            val source = File(app.cacheDir, "probe-orientation-$orientation.jpg").apply {
+                writeBytes(jpegWithOrientation(orientation))
+            }
+
+            val probed = probeUprightSize(app.contentResolver, Uri.fromFile(source))
+
+            val upright = if (orientation in 5..8) BaseHeight to BaseWidth else BaseWidth to BaseHeight
+            assertEquals("orientation $orientation", upright, probed)
+            val decoded = decodeBitmapFromUri(app.contentResolver, Uri.fromFile(source)).data!!.bitmap
+            assertEquals("orientation $orientation decode", decoded.width to decoded.height, probed)
+        }
     }
 
     @Test

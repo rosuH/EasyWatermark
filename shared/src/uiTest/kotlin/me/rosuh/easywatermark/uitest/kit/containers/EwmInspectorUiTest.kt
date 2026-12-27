@@ -54,6 +54,7 @@ import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorTabbed
 import me.rosuh.easywatermark.ui.kit.containers.EwmInspectorWidth
 import me.rosuh.easywatermark.ui.kit.containers.EwmToolTab
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
+import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmSize
 import me.rosuh.easywatermark.ui.theme.EwmSpace
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
@@ -172,6 +173,17 @@ class EwmInspectorUiTest {
         onNodeWithTag("inspector").assertWidthIsEqualTo(360.dp)
         onNodeWithText("Font").assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         onNodeWithText("rows of font").assertIsDisplayed()
+    }
+
+    /** Pointer: the first row stands off the title row, whose segments fill it nearly to the bottom; Touch has the room already. */
+    @Test
+    fun firstRow_standsOffTheTitleRow_onPointerOnly() = runKitTestInEveryTheme(size = size, motion = MotionPolicy.Off, content = {
+        EwmInspector(sections) { key -> Box(Modifier.testTag("rows-$key").height(20.dp).width(100.dp)) }
+    }) { theme ->
+        val header = onNodeWithText("Content").getBoundsInRoot()
+        val rows = onNodeWithTag("rows-content").getBoundsInRoot()
+        val expected = if (theme.density == EwmDensity.Pointer) 4f else 0f
+        assertEquals(expected, (rows.top - header.bottom).value, 0.5f, "$theme")
     }
 
     @Test

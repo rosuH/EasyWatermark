@@ -2,6 +2,7 @@ package me.rosuh.easywatermark.uitest.kit.inputs
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -9,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,7 +36,10 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.InjectionScope
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -49,6 +56,7 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmSliderOriginTag
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSliderSnapRadius
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSliderVariant
 import me.rosuh.easywatermark.ui.kit.inputs.EwmValueField
+import me.rosuh.easywatermark.ui.theme.EwmSpace
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.uitest.kit.KitTheme
 import me.rosuh.easywatermark.uitest.kit.assertMinimumTarget
@@ -179,6 +187,73 @@ class EwmSliderUiTest {
             assertEquals(Color(0xFF33AA77), color)
             color = Color(0xFFFFB800)
         }
+    }
+
+    /**
+     * Guide 10: nothing is cut at 200 %. The Touch value column is 48 at font scale 1 and holds
+     * "100%" and "315°" with space-4 before them at 2, the same width in every row so the tracks stay aligned.
+     */
+    @Test
+    fun touch_valueColumnHoldsFourDigitsAtALargeFontScale_andTracksStayAligned() {
+        listOf(1f, 2f).forEach { fontScale ->
+            var widestPx = 0
+            runKitTest(content = {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    val measurer = rememberTextMeasurer()
+                    val style = EwmTheme.type.value
+                    widestPx = listOf("100%", "315°").maxOf { measurer.measure(it, style).size.width }
+                    Column(Modifier.width(EwmTheme.size.inspectorM)) {
+                        EwmSlider("角度", 315f, {}, Modifier.testTag("angle"), valueRange = 0f..360f, unit = "°", variant = EwmSliderVariant.Ruler)
+                        EwmSlider("大小", 14f, {}, Modifier.testTag("size"), valueRange = 1f..100f)
+                    }
+                }
+            }) {
+                val rows = listOf("angle", "size").map { onNodeWithTag(it).getBoundsInRoot() }
+                val tracks = listOf(0, 1).map { onAllNodes(control)[it].getBoundsInRoot() }
+                assertEquals(tracks[0].left, tracks[1].left, "tracks start together at $fontScale")
+                assertEquals(tracks[0].right, tracks[1].right, "tracks end together at $fontScale")
+                val column = rows[0].right - tracks[0].right - EwmSpace.Default.space12
+                val widest = with(onNodeWithTag("angle").fetchSemanticsNode().layoutInfo.density) { widestPx.toDp() }
+                val needed = widest + EwmSpace.Default.space4
+                assertTrue(column.value >= needed.value - 0.01f, "the column $column holds $widest and its air at $fontScale")
+                if (fontScale == 1f) assertEquals(48f, column.value, 0.01f, "the page's column at font scale 1")
+            }
+        }
+    }
+
+    @Test
+    fun contentDescription_replacesTheLabelAsTheName_inEveryTheme() = runKitTestInEveryTheme(content = {
+        EwmSlider("Horizontal", 0f, {}, Modifier.width(EwmTheme.size.inspectorM), valueRange = 0f..500f, contentDescription = "Horizontal gap")
+    }) {
+        onAllNodes(control).onFirst()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Horizontal gap")))
+        assertEquals(0, onAllNodes(hasContentDescription("Horizontal")).fetchSemanticsNodes().size, "the label is not a second name")
+    }
+
+    /** A long range swipes in tens or fives, so single steps are custom actions; quality keeps its three steps and has none. */
+    @Test
+    fun screenReader_longRangesReportCoarseSteps_andOfferSingleSteps() = runKitTest(content = {
+        var angle by remember { mutableFloatStateOf(315f) }
+        Column(Modifier.width(EwmTheme.size.inspectorM)) {
+            EwmSlider("角度", angle, { angle = it }, onValueChangeFinished = { finishes++ }, valueRange = 0f..360f, unit = "°")
+            EwmSlider("质量", 80f, {}, valueRange = 20f..100f, step = 20f)
+        }
+    }) {
+        finishes = 0
+        fun config(index: Int) = onAllNodes(control)[index].fetchSemanticsNode().config
+        assertEquals(35, config(0)[SemanticsProperties.ProgressBarRangeInfo].steps)
+        assertEquals(3, config(1)[SemanticsProperties.ProgressBarRangeInfo].steps)
+        assertEquals(false, config(1).contains(SemanticsActions.CustomActions))
+        fun run(label: String) {
+            val action = config(0)[SemanticsActions.CustomActions].first { it.label == label }
+            runOnIdle { action.action() }
+        }
+        run("Increase by one step")
+        assertEquals(316f, stateValue())
+        run("Decrease by one step")
+        run("Decrease by one step")
+        assertEquals(314f, stateValue())
+        assertEquals(3, finishes, "each action commits")
     }
 
     // region Drag origin ring and key-position snapping (owner, 2026-12-05)
@@ -471,6 +546,7 @@ class EwmSliderUiTest {
     private companion object {
         var lastValue = 0f
         var programmatic: (Float) -> Unit = {}
+        var finishes = 0
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.stateValue(): Float {

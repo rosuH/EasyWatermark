@@ -5,7 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -109,5 +112,12 @@ class EwmDialogUiTest {
         val cancel = onNodeWithTag("cancel").getBoundsInRoot()
         assertTrue(confirm.bottom <= cancel.top, "confirm stacks above cancel")
         assertEquals(confirm.width, cancel.width, "each full width")
+    }
+
+    @Test
+    fun title_isAHeading() = runKitTest(motion = MotionPolicy.Off, content = {
+        EwmDialog(true, {}, "Delete this template?", { TestButton("Delete", "confirm") }, { TestButton("Cancel", "cancel") })
+    }) {
+        onNodeWithText("Delete this template?").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }
 }

@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.cd_font_selected
@@ -100,9 +99,8 @@ fun EwmFontRow(
     }
     // Fixed line boxes: a font with tall metrics (or a script the interface face lacks) never
     // stretches or squeezes the row, and the glyphs sit centred in their line.
-    val nameStyle = EwmTheme.type.caption.copy(lineHeightStyle = FontRowLineStyle)
+    val nameStyle = EwmTheme.type.caption
     val sampleStyle = (if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body)
-        .copy(lineHeightStyle = FontRowLineStyle)
         .let { if (sampleFamily != null) it.merge(TextStyle(fontFamily = sampleFamily)) else it }
     val localDensity = LocalDensity.current
     val nameLine = with(localDensity) { nameStyle.lineHeight.toDp() }
@@ -204,10 +202,6 @@ fun EwmFontRowTrigger(
         }
     }
 }
-
-
-/** One line box per text line, the glyphs centred in it, no trimming (FontRow heights). */
-private val FontRowLineStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 @Composable
 private fun FontRowMark(density: EwmDensity, content: @Composable () -> Unit) {

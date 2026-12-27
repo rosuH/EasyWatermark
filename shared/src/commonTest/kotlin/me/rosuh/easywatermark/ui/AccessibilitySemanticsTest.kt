@@ -42,7 +42,7 @@ class AccessibilitySemanticsTest {
             selectedPhrase = "Selected",
             unselectedPhrase = "Not selected",
         )
-        assertTrue(emptyName.contains("image"))
+        assertEquals("Not selected", emptyName)
     }
 
     @Test

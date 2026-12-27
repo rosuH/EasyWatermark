@@ -4,7 +4,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -15,14 +19,18 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertRangeInfoEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmBusyMark
 import me.rosuh.easywatermark.ui.kit.containers.EwmEmptyState
 import me.rosuh.easywatermark.ui.kit.containers.EwmLinearProgress
+import me.rosuh.easywatermark.ui.theme.EwmDarkColors
 import me.rosuh.easywatermark.ui.theme.MotionPolicy
 import me.rosuh.easywatermark.uitest.kit.assertClickFires
 import me.rosuh.easywatermark.uitest.kit.runKitTest
@@ -50,6 +58,24 @@ class EwmFeedbackUiTest {
         EwmEmptyState("No matching fonts", icon = EwmIcons.Search, announce = true)
     }) {
         onNodeWithText("No matching fonts").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    /** A list that failed to load tints its glyph `danger`; every other empty state keeps `ink-2`. */
+    @Test
+    fun emptyState_iconTakesTheGivenTint() {
+        listOf(EwmDarkColors.danger to true, Color.Unspecified to false).forEach { (tint, red) ->
+            runKitTest(motion = MotionPolicy.Off, content = {
+                // 3 px per dp: glyph strokes wide enough to show the full colour.
+                CompositionLocalProvider(LocalDensity provides Density(3f)) {
+                    EwmEmptyState("x", Modifier.testTag("empty"), icon = EwmIcons.Failure, iconTint = tint)
+                }
+            }) {
+                waitForIdle()
+                val map = onNodeWithTag("empty").captureToImage().toPixelMap()
+                val found = (0 until map.height).any { y -> (0 until map.width).any { x -> map[x, y] == EwmDarkColors.danger } }
+                assertEquals(red, found, "danger pixels with tint $tint")
+            }
+        }
     }
 
     @Test

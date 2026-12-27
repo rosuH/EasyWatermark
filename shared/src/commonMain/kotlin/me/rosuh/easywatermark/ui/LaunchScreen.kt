@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.rosuh.easywatermark.data.model.WaterMark
@@ -82,6 +83,8 @@ import org.jetbrains.compose.resources.stringResource
  * - [pickShortcut]: display text of the pick shortcut (`⌘O`, `Ctrl+O`) for the Pointer tooltip.
  * - [startLogoAnimation]: false stops the logo's sweep (the host is opening a picker).
  * - [obscured]: a host overlay covers this composed Launch; nothing animates or is prepared behind it.
+ * - [topBarTopInset]: room above the top bar, where the host's window controls stand lower than the
+ *   bar's own middle (macOS): About lines up with them.
  *
  * Tags: `sharedComposeLaunchScreen` (root), `launchPickImageButton`, `launchAboutButton`.
  */
@@ -97,12 +100,13 @@ fun LaunchScreen(
     pickShortcut: String? = null,
     startLogoAnimation: Boolean = true,
     obscured: Boolean = false,
+    topBarTopInset: Dp = 0.dp,
 ) {
     // A host overlay over this composed Launch (the Android in-app gallery, the iOS faster-preview
     // explanation) covers it like the shell's About overlay: the backdrop and the logo stop drawing.
     val covered = LocalShellObscured.current || obscured
     CompositionLocalProvider(LocalShellObscured provides covered) {
-        LaunchScreenContent(onPickImage, onGoAbout, modifier, watermark, markAccess, dropTarget, dragOver, pickShortcut, startLogoAnimation)
+        LaunchScreenContent(onPickImage, onGoAbout, modifier, watermark, markAccess, dropTarget, dragOver, pickShortcut, startLogoAnimation, topBarTopInset)
     }
 }
 
@@ -117,6 +121,7 @@ private fun LaunchScreenContent(
     dragOver: Boolean,
     pickShortcut: String?,
     startLogoAnimation: Boolean,
+    topBarTopInset: Dp,
 ) {
     // Always dark, whatever the system setting (owner's decision, amends ADR-0042-D3): the native
     // launch fills are the dark `stage` in both system modes.
@@ -173,11 +178,12 @@ private fun LaunchScreenContent(
                 topBand = safeTop.value,
                 bottomBand = safeBottom.value,
                 // Pointer windows keep the whole bar row (macOS window controls, About) clear.
-                windowControls = if (pointer) LaunchRect(-1e4f, 0f, 1e4f, bar.value) else null,
+                windowControls = if (pointer) LaunchRect(-1e4f, 0f, 1e4f, (topBarTopInset + bar).value) else null,
                 modifier = Modifier.fillMaxSize(),
             )
             Column(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
                 EwmTopBar(
+                    modifier = Modifier.padding(top = topBarTopInset),
                     variant = EwmTopBarVariant.Editor,
                     action = {
                         EwmIconButton(
@@ -196,7 +202,7 @@ private fun LaunchScreenContent(
                         onPickImage = onPickImage,
                         pickShortcut = pickShortcut,
                         animateLogo = startLogoAnimation,
-                        bottomBand = space.space48 + bar + safeTop - safeBottom,
+                        bottomBand = space.space48 + topBarTopInset + bar + safeTop - safeBottom,
                         measure = measure,
                     )
                 } else {

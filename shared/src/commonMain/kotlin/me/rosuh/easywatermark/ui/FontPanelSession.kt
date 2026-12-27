@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.font.FontEntry
-import me.rosuh.easywatermark.font.FontImportFailure
+import me.rosuh.easywatermark.font.FontImportFailureText
 import me.rosuh.easywatermark.font.FontImportProgress
 import me.rosuh.easywatermark.font.FontImportResult
 import me.rosuh.easywatermark.font.FontResolution
@@ -77,8 +77,8 @@ class FontPanelSession(
                 systemLoading = true,
                 importedLoading = true,
             )
-            val system = runCatching { access.listSystemFonts() }
-            val imported = runCatching { access.listImportedFonts() }
+            val system = listOrFailure { access.listSystemFonts() }
+            val imported = listOrFailure { access.listImportedFonts() }
             val systemFonts = system.getOrDefault(state.systemFonts)
             val importedFonts = imported.getOrDefault(state.importedFonts)
             state = state.copy(
@@ -86,12 +86,21 @@ class FontPanelSession(
                 importedFonts = importedFonts,
                 systemLoading = false,
                 importedLoading = false,
-                systemError = system.exceptionOrNull()?.message,
-                importedError = imported.exceptionOrNull()?.message,
+                systemFailed = system.isFailure,
+                importedFailed = imported.isFailure,
             )
             ensureSamples(visibleEntries().take(SAMPLE_CACHE_MAX))
         }
         scope.launch { refreshCurrent(state.selectedRef) }
+    }
+
+    /** Cancellation is not a failed list: a reopened panel cancels the load it replaces. */
+    private suspend fun listOrFailure(load: suspend () -> List<FontEntry>): Result<List<FontEntry>> = try {
+        Result.success(load())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        Result.failure(t)
     }
 
     fun onEvent(event: FontPanelEvent) {
@@ -220,13 +229,13 @@ class FontPanelSession(
 
     fun importStillCurrent(generation: Int): Boolean = generation == importGeneration
 
-    suspend fun failImport(generation: Int, reason: String) {
+    suspend fun failImport(generation: Int) {
         completeImport(
             generation,
             FontImportResult(
                 added = 0,
                 duplicates = 0,
-                failed = listOf(FontImportFailure("import", reason)),
+                failed = listOf(FontImportFailureText.sourceFailure()),
             ),
         )
     }
@@ -244,10 +253,7 @@ class FontPanelSession(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failImport(
-                generation,
-                e.message?.takeIf { it.isNotBlank() } ?: "Import failed",
-            )
+            failImport(generation)
         }
     }
 

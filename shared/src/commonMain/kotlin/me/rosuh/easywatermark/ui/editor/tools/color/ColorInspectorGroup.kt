@@ -24,6 +24,7 @@ import me.rosuh.easywatermark.ui.kit.content.EwmSwatch
 import me.rosuh.easywatermark.ui.kit.foundation.ewmFadeIn
 import me.rosuh.easywatermark.ui.kit.inputs.EwmHexChip
 import me.rosuh.easywatermark.ui.kit.inputs.EwmHexField
+import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
 import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
 import org.jetbrains.compose.resources.stringResource
@@ -33,7 +34,7 @@ import org.jetbrains.compose.resources.stringResource
  * the seven presets, then the hex value whose colour chip opens the ColorPicker inside
  * the group under that row (and closes it again); the hex value can always be typed. The value
  * stands at the row's end where both fit and on its own line at the start where they do not
- * (`inspector-s` on Pointer, the touch inspector's 4 × 2 presets) ([ColorRowLayout]). No custom
+ * (`inspector-s` on Pointer) or where the presets are 4 × 2 (Touch, any width) ([ColorRowLayout]). No custom
  * well here (`EwmColorSwatches(includeCustom = false)`): the hex value's chip is the current colour.
  *
  * Reads and writes as the dock panel does ([rememberColorWrites]): presets write the old swatch
@@ -56,6 +57,7 @@ object ColorInspectorGroup : EditorInspectorGroup {
         ColorRowLayout(
             gap = EwmTheme.space.space8,
             lineGap = EwmTheme.space.space4,
+            oneLine = LocalEwmDensity.current == EwmDensity.Pointer,
             modifier = Modifier.fillMaxWidth().heightIn(min = LocalEwmDensity.current.row),
         ) {
             EwmColorSwatches(
@@ -92,9 +94,10 @@ object ColorInspectorGroup : EditorInspectorGroup {
  * The colour row (bundle `.ewm-inspector__row:has(> .ewm-color-swatches)`: wrap, space-between):
  * the presets at the start and the hex value at the end, [gap] at least between them, centred on
  * one line; where they do not fit the value takes its own line at the start, [lineGap] below.
+ * [oneLine] false always gives it that line: beside two rows of presets it would line up with neither.
  */
 @Composable
-private fun ColorRowLayout(gap: Dp, lineGap: Dp, modifier: Modifier, content: @Composable () -> Unit) {
+private fun ColorRowLayout(gap: Dp, lineGap: Dp, oneLine: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val (swatches, hex) = measurables
         val loose = Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)
@@ -102,7 +105,7 @@ private fun ColorRowLayout(gap: Dp, lineGap: Dp, modifier: Modifier, content: @C
         val b = hex.measure(loose)
         val gapPx = gap.roundToPx()
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else a.width + gapPx + b.width
-        if (a.width + gapPx + b.width <= width) {
+        if (oneLine && a.width + gapPx + b.width <= width) {
             val height = maxOf(a.height, b.height, constraints.minHeight)
             layout(width, height) {
                 a.placeRelative(0, (height - a.height) / 2)

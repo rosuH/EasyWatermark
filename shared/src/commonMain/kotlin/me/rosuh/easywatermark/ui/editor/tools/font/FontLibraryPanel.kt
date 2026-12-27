@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,8 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -36,8 +40,10 @@ import kotlinx.coroutines.launch
 import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.font.FontEntry
+import me.rosuh.easywatermark.font.FontImportFailureReason
 import me.rosuh.easywatermark.font.FontImportFailureText
 import me.rosuh.easywatermark.font.FontImportProgress
+import me.rosuh.easywatermark.font.FontImportStopReason
 import me.rosuh.easywatermark.font.FontSourceTab
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.cd_font_close
@@ -50,11 +56,21 @@ import me.rosuh.easywatermark.shared.generated.resources.font_import_cancel
 import me.rosuh.easywatermark.shared.generated.resources.font_import_from_folder
 import me.rosuh.easywatermark.shared.generated.resources.font_import_generic_source
 import me.rosuh.easywatermark.shared.generated.resources.font_import_hide_failures
+import me.rosuh.easywatermark.shared.generated.resources.font_import_reason_empty
+import me.rosuh.easywatermark.shared.generated.resources.font_import_reason_full
+import me.rosuh.easywatermark.shared.generated.resources.font_import_reason_too_large
+import me.rosuh.easywatermark.shared.generated.resources.font_import_reason_total
+import me.rosuh.easywatermark.shared.generated.resources.font_import_reason_type
+import me.rosuh.easywatermark.shared.generated.resources.font_import_reason_unreadable
 import me.rosuh.easywatermark.shared.generated.resources.font_import_show_failures
+import me.rosuh.easywatermark.shared.generated.resources.font_import_stop_entries
+import me.rosuh.easywatermark.shared.generated.resources.font_import_stop_files
+import me.rosuh.easywatermark.shared.generated.resources.font_import_stop_total
 import me.rosuh.easywatermark.shared.generated.resources.font_import_summary
 import me.rosuh.easywatermark.shared.generated.resources.font_import_truncated
 import me.rosuh.easywatermark.shared.generated.resources.font_imported_loading
 import me.rosuh.easywatermark.shared.generated.resources.font_importing
+import me.rosuh.easywatermark.shared.generated.resources.font_list_failed
 import me.rosuh.easywatermark.shared.generated.resources.font_no_system_fonts
 import me.rosuh.easywatermark.shared.generated.resources.font_panel_title
 import me.rosuh.easywatermark.shared.generated.resources.font_sample_fallback
@@ -66,11 +82,14 @@ import me.rosuh.easywatermark.shared.generated.resources.font_system_loading
 import me.rosuh.easywatermark.shared.generated.resources.font_tab_imported
 import me.rosuh.easywatermark.shared.generated.resources.font_tab_system
 import me.rosuh.easywatermark.shared.generated.resources.font_unavailable
+import me.rosuh.easywatermark.shared.generated.resources.ios_import_retry
 import me.rosuh.easywatermark.ui.FontNameQuery
 import me.rosuh.easywatermark.ui.FontPanelEvent
 import me.rosuh.easywatermark.ui.FontPanelUiState
 import me.rosuh.easywatermark.ui.editor.tools.EditorDockLibraryPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.icons.EwmGlyph
+import me.rosuh.easywatermark.ui.icons.EwmIcon
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmBusyMark
 import me.rosuh.easywatermark.ui.kit.containers.EwmEmptyState
@@ -89,7 +108,10 @@ import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
 import me.rosuh.easywatermark.ui.kit.overlays.EwmHint
 import me.rosuh.easywatermark.ui.kit.overlays.requestFocusSafely
+import me.rosuh.easywatermark.ui.theme.EwmDensity
 import me.rosuh.easywatermark.ui.theme.EwmTheme
+import me.rosuh.easywatermark.ui.theme.LocalEwmDensity
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** One opening of the font list: the search text, the pick that may reset the weight, dismissed notes. */
@@ -164,6 +186,7 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
                     sample = waterMark.text.ifBlank { stringResource(Res.string.font_sample_fallback) },
                     onPick = pick,
                     onVisible = { send(FontPanelEvent.VisibleEntries(it)) },
+                    onRetry = { send(FontPanelEvent.Open) },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     header = if (scrollControls) {
                         {
@@ -293,12 +316,20 @@ internal fun FontListControls(
 private class FontListItem(val ref: WatermarkFontRef, val name: String, val family: FontFamily?, val available: Boolean, val entry: FontEntry?)
 
 /** What the list says besides its rows (alone and centred when there are none, else after them). */
-private class FontListStatus(val text: String, val tag: String, val busy: Boolean = false, val announce: Boolean = false, val icon: Boolean = false)
+private class FontListStatus(
+    val text: String,
+    val tag: String,
+    val icon: EwmGlyph? = null,
+    val busy: Boolean = false,
+    val announce: Boolean = false,
+    val failed: Boolean = false,
+)
 
 /**
  * The font rows of the shown source (System default first in the system list), each sampling
  * [sample] in its own face, with the list's status (loading, error, empty, no match) alone and
- * centred or after the rows. One Tab stop: ↑ ↓ move and pick, Home / End, unavailable rows skipped.
+ * centred or after the rows; a list that failed to load offers [onRetry] (on one line after the rows). One Tab stop: ↑ ↓ move and
+ * pick, Home / End, unavailable rows skipped.
  * [header] scrolls with the rows (short windows). It scrolls itself: give it a bounded height.
  */
 @Composable
@@ -310,6 +341,7 @@ internal fun FontList(
     sample: String,
     onPick: (WatermarkFontRef) -> Unit,
     onVisible: (List<FontEntry>) -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier,
     header: (@Composable () -> Unit)? = null,
 ) {
@@ -322,20 +354,26 @@ internal fun FontList(
         if (system && FontNameQuery.matches(defaultName, query)) add(FontListItem(WatermarkFontRef.Default, defaultName, null, true, null))
         filtered.forEach { add(FontListItem(it.ref, it.displayName, fonts.sampleFamilies[it.ref.fingerprint()], it.available, it)) }
     }
-    val error = if (system) fonts.systemError else fonts.importedError
+    val failed = if (system) fonts.systemFailed else fonts.importedFailed
     val status = when {
         loading -> FontListStatus(
             stringResource(if (system) Res.string.font_system_loading else Res.string.font_imported_loading),
             if (system) FontTags.SystemLoading else FontTags.ImportedLoading,
             busy = true,
         )
-        error != null && source.isEmpty() -> FontListStatus(error, if (system) FontTags.SystemError else FontTags.ImportedError)
+        failed && source.isEmpty() -> FontListStatus(
+            stringResource(Res.string.font_list_failed),
+            if (system) FontTags.SystemError else FontTags.ImportedError,
+            icon = EwmIcons.Failure,
+            announce = true,
+            failed = true,
+        )
         source.isEmpty() -> if (system) {
-            FontListStatus(stringResource(Res.string.font_no_system_fonts), FontTags.SystemEmpty, icon = true)
+            FontListStatus(stringResource(Res.string.font_no_system_fonts), FontTags.SystemEmpty, icon = EwmIcons.Font)
         } else {
-            FontListStatus(stringResource(Res.string.editor_font_imported_empty), FontTags.ImportedEmpty, icon = true)
+            FontListStatus(stringResource(Res.string.editor_font_imported_empty), FontTags.ImportedEmpty, icon = EwmIcons.Font)
         }
-        filtered.isEmpty() -> FontListStatus(stringResource(Res.string.font_search_no_matches), FontTags.SearchNoMatches, announce = true, icon = true)
+        filtered.isEmpty() -> FontListStatus(stringResource(Res.string.font_search_no_matches), FontTags.SearchNoMatches, icon = EwmIcons.Search, announce = true)
         else -> null
     }
 
@@ -343,10 +381,10 @@ internal fun FontList(
         if (header != null) {
             LazyColumn(modifier) {
                 item(key = "controls") { header() }
-                if (status != null) item(key = "status") { StatusLine(status, Modifier.fillMaxWidth().padding(vertical = EwmTheme.space.space16)) }
+                if (status != null) item(key = "status") { StatusLine(status, onRetry, Modifier.fillMaxWidth().padding(vertical = EwmTheme.space.space16)) }
             }
         } else {
-            Box(modifier, contentAlignment = Alignment.Center) { if (status != null) StatusLine(status) }
+            Box(modifier, contentAlignment = Alignment.Center) { if (status != null) StatusLine(status, onRetry) }
         }
         return
     }
@@ -397,12 +435,17 @@ internal fun FontList(
                 )
             }
         }
-        if (status != null) item(key = "status") { StatusLine(status, Modifier.fillMaxWidth().padding(vertical = EwmTheme.space.space16)) }
+        if (status != null) {
+            item(key = "status") {
+                val below = Modifier.fillMaxWidth().padding(vertical = EwmTheme.space.space16)
+                if (status.failed) FailedLine(status, onRetry, below) else StatusLine(status, onRetry, below)
+            }
+        }
     }
 }
 
 @Composable
-private fun StatusLine(status: FontListStatus, modifier: Modifier = Modifier) {
+private fun StatusLine(status: FontListStatus, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     if (status.busy) {
         Box(modifier.testTag(status.tag), contentAlignment = Alignment.Center) {
             // A wait, not a state: nothing until delay-loading (guide 11).
@@ -412,14 +455,49 @@ private fun StatusLine(status: FontListStatus, modifier: Modifier = Modifier) {
         EwmEmptyState(
             status.text,
             modifier.testTag(status.tag),
-            icon = when {
-                !status.icon -> null
-                status.announce -> EwmIcons.Search
-                else -> EwmIcons.Font
-            },
+            icon = status.icon,
+            iconTint = if (status.failed) EwmTheme.colors.danger else Color.Unspecified,
             announce = status.announce,
+            action = if (status.failed) {
+                { RetryButton(onRetry) }
+            } else {
+                null
+            },
         )
     }
+}
+
+/**
+ * A failed list under its "System default" row: glyph, sentence and Retry on one line. The phone's
+ * dock leaves about one and a half rows there, and stacked (EwmEmptyState) Retry falls below the fold.
+ */
+@Composable
+private fun FailedLine(status: FontListStatus, onRetry: () -> Unit, modifier: Modifier) {
+    Row(
+        modifier.testTag(status.tag),
+        horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space8),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (status.icon != null) EwmIcon(status.icon, EwmTheme.size.iconHero, contentDescription = null, tint = EwmTheme.colors.danger)
+        EwmText(
+            status.text,
+            Modifier.weight(1f).semantics { if (status.announce) liveRegion = LiveRegionMode.Polite },
+            style = if (LocalEwmDensity.current == EwmDensity.Pointer) EwmTheme.type.bodySm else EwmTheme.type.body,
+            color = EwmTheme.colors.ink2,
+        )
+        RetryButton(onRetry)
+    }
+}
+
+@Composable
+private fun RetryButton(onRetry: () -> Unit) {
+    EwmButton(
+        stringResource(Res.string.ios_import_retry),
+        onRetry,
+        Modifier.testTag(FontTags.Retry),
+        variant = EwmButtonVariant.Secondary,
+        size = EwmButtonSize.Sm,
+    )
 }
 
 /** The import progress and result above the pinned "Import from folder" (or "Cancel import" while it runs). */
@@ -438,7 +516,7 @@ internal fun FontImportFoot(fonts: FontPanelUiState, state: FontLibraryState, se
         if (done != null && state.dismissedResult !== done) {
             val result = done.result
             val summary = stringResource(Res.string.font_import_summary, result.added, result.duplicates, result.failed.size)
-            val truncated = result.truncateReason?.let { stringResource(Res.string.font_import_truncated, it) }
+            val truncated = result.truncateReason?.let { stringResource(Res.string.font_import_truncated, stringResource(it.label())) }
             EwmHint(
                 listOfNotNull(summary, truncated).joinToString(" "),
                 Modifier.testTag(FontTags.ImportSummary),
@@ -457,7 +535,7 @@ internal fun FontImportFoot(fonts: FontPanelUiState, state: FontLibraryState, se
                     val generic = stringResource(Res.string.font_import_generic_source)
                     result.failed.take(MaxFailureLines).forEach { failure ->
                         EwmText(
-                            FontImportFailureText.visibleLine(failure.fileName, failure.reason, generic),
+                            FontImportFailureText.visibleLine(failure.fileName, stringResource(failure.reason.label()), generic),
                             style = EwmTheme.type.caption,
                             color = EwmTheme.colors.danger,
                         )
@@ -476,6 +554,21 @@ internal fun FontImportFoot(fonts: FontPanelUiState, state: FontLibraryState, se
             icon = if (importing) null else EwmIcons.Folder,
         )
     }
+}
+
+private fun FontImportFailureReason.label(): StringResource = when (this) {
+    FontImportFailureReason.UnsupportedType -> Res.string.font_import_reason_type
+    FontImportFailureReason.Empty -> Res.string.font_import_reason_empty
+    FontImportFailureReason.TooLarge -> Res.string.font_import_reason_too_large
+    FontImportFailureReason.TotalLimit -> Res.string.font_import_reason_total
+    FontImportFailureReason.StoreFull -> Res.string.font_import_reason_full
+    FontImportFailureReason.Unreadable -> Res.string.font_import_reason_unreadable
+}
+
+private fun FontImportStopReason.label(): StringResource = when (this) {
+    FontImportStopReason.TooManyFiles -> Res.string.font_import_stop_files
+    FontImportStopReason.TooManyEntries -> Res.string.font_import_stop_entries
+    FontImportStopReason.TotalLimit -> Res.string.font_import_stop_total
 }
 
 private val Typefaces = listOf(TextTypeface.Normal, TextTypeface.Bold, TextTypeface.Italic, TextTypeface.BoldItalic)

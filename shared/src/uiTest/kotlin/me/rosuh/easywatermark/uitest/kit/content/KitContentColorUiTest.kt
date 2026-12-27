@@ -96,7 +96,9 @@ class KitContentColorUiTest {
     ) {
         onAllNodesWithContentDescription("Hue").assertCountEquals(2)
         onAllNodesWithContentDescription("Saturation and brightness").assertCountEquals(2)
-        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).assertCountEquals(2)
+        val hues = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).assertCountEquals(2)
+        // VoiceOver divides the range by the steps: 0 would send every swipe to an end.
+        hues.fetchSemanticsNodes().forEach { assertEquals(35, it.config[SemanticsProperties.ProgressBarRangeInfo].steps) }
     }
 
     @Test
@@ -150,6 +152,39 @@ class KitContentColorUiTest {
             run("Brighter")
             assertTrue(abs(EwmHsv.of(color).saturation - 0.5f) < 0.02f && abs(EwmHsv.of(color).value - 0.5f) < 0.02f)
             assertEquals(4, finished)
+        }
+    }
+
+    /** A swipe moves about 10°, so single degrees are custom actions; they stop at the strip's ends. */
+    @Test
+    fun picker_hueOffersSingleDegreeSteps() {
+        var color = EwmHsv(100f, 1f, 1f).toColor()
+        var shown by mutableStateOf(color)
+        var finished = 0
+        runKitTest(content = {
+            EwmColorPicker(shown, { shown = it; color = it }, { finished++ }, Modifier.width(300.dp))
+        }) {
+            fun run(label: String) {
+                val action = onNodeWithContentDescription("Hue").fetchSemanticsNode()
+                    .config[SemanticsActions.CustomActions].first { it.label == label }
+                runOnIdle { assertTrue(action.action()) }
+                waitForIdle()
+            }
+            fun range() = onNodeWithContentDescription("Hue").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+            run("Increase by one step")
+            assertTrue(abs(EwmHsv.of(color).hue - 101f) < 0.5f, "hue ${EwmHsv.of(color).hue}")
+            run("Decrease by one step")
+            run("Decrease by one step")
+            assertTrue(abs(EwmHsv.of(color).hue - 99f) < 0.5f, "hue ${EwmHsv.of(color).hue}")
+            assertEquals(3, finished, "each action commits")
+
+            runOnIdle { shown = Color.Red }
+            waitForIdle()
+            run("Decrease by one step")
+            assertEquals(0f, range().current, "stops at the start")
+            onNodeWithContentDescription("Hue").requestFocus().performKeyInput { pressKey(Key.MoveEnd) }
+            run("Increase by one step")
+            assertEquals(range().range.endInclusive, range().current, "stops at the end, never back to 0")
         }
     }
 

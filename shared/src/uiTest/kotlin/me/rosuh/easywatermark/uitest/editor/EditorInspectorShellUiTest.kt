@@ -31,6 +31,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -548,6 +549,27 @@ class EditorInspectorShellUiTest {
             assertEquals(3, host.commits.size)
             assertEquals(listOf(secondInfo), host.picked)
         }
+    }
+
+    /** Guide 10: on Pointer the filmstrip is one Tab stop; a click on a photo focuses the strip, so the arrows go on from it. */
+    @Test
+    fun theFilmstripIsOneTabStop() = runProduct(DpSize(1280.dp, 800.dp)) { host ->
+        val strip = hasTestTag("editorPhotoStrip")
+        node("editorPhotoStrip").performSemanticsAction(SemanticsActions.RequestFocus)
+        node("editorPhotoStrip").assertIsFocused()
+        onNode(isFocused()).performKeyInput { pressKey(Key.Tab) }
+        waitForIdle()
+        onNode(isFocused() and !strip and !hasAnyAncestor(strip), useUnmergedTree = true).assertExists()
+        onNode(isFocused()).performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        waitForIdle()
+        node("editorPhotoStrip").assertIsFocused()
+
+        onAllNodes(hasContentDescription("Photo 2 of 2")).onFirst().performClick()
+        waitForIdle()
+        node("editorPhotoStrip").assertIsFocused()
+        onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) }
+        waitForIdle()
+        runOnIdle { assertEquals(listOf(secondInfo, photoInfo), host.picked) }
     }
 
     /** A focused text field keeps its arrows (caret), even with a Single watermark selected. */

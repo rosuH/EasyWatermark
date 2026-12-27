@@ -64,18 +64,16 @@ internal suspend fun persistRenderSuccessesToPhotos(
     shouldStop: () -> Boolean = { false },
     alreadyPersistedPaths: Set<String> = emptySet(),
 ): PhotosPersistBatchResult {
-    val renderSuccessCount = images.count {
-        it.jobState is JobState.Success &&
-            !(it.result?.data as? MediaRef)?.value.isNullOrBlank()
+    val renderedPaths = images.mapNotNull { info ->
+        (info.result?.data as? MediaRef)?.value?.takeIf { info.jobState is JobState.Success && it.isNotBlank() }
     }
-    val persistedPaths = alreadyPersistedPaths.toMutableSet()
+    // Only saves of these outputs: a photo rendered again since has a new path, its old save is not this picture.
+    val persistedPaths = alreadyPersistedPaths.intersect(renderedPaths.toSet()).toMutableSet()
     val failures = mutableListOf<String>()
     val denied = mutableSetOf<String>()
-    for (info in images) {
+    for (ref in renderedPaths) {
         // A submitted PhotoKit write must finish; cancellation stops the next submission.
         if (shouldStop()) break
-        val ref = (info.result?.data as? MediaRef)?.value
-        if (info.jobState !is JobState.Success || ref.isNullOrBlank()) continue
         if (ref in persistedPaths) continue
         val encodedBytes = loadBytes(ref) ?: run {
             failures += "missing export bytes for $ref"
@@ -90,7 +88,7 @@ internal suspend fun persistRenderSuccessesToPhotos(
         }
     }
     return PhotosPersistBatchResult(
-        renderSuccessCount = renderSuccessCount,
+        renderSuccessCount = renderedPaths.size,
         persistedCount = persistedPaths.size,
         persistedPaths = persistedPaths,
         photosFailureMessages = failures,

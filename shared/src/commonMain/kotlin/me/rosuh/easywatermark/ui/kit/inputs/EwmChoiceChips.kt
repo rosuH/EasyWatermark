@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -79,7 +81,7 @@ enum class EwmChoiceChipsLayout { Scroll, Wrap }
  * chip matches the current text. [contentDescription] is the group's accessible name (「模板」).
  *
  * Template text is shortened here (user content only): line breaks become spaces, one line, an
- * end ellipsis at 240 wide; the full text is the chip's accessible name. [onAdd] adds a trailing
+ * end ellipsis at 240 wide (more as the font scale grows); the full text is the chip's accessible name. [onAdd] adds a trailing
  * 「添加」 action (a button, its own Tab stop, never shortened).
  *
  * [contentPadding]: for the dock panel's edge-to-edge row pass `PaddingValues(start = gutter)` and
@@ -196,9 +198,11 @@ fun <K> EwmChoiceChips(
 private fun chooseKey(event: KeyEvent): Boolean =
     event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar || event.key == Key.DirectionCenter
 
-/** ChoiceChips page: the widest chip, about 16 CJK characters of template. Private geometry, not a token. */
+/**
+ * ChoiceChips page: the widest chip at font scale 1, about 16 CJK characters of template. [Chip]
+ * widens it with its text, so a larger font does not cut the template shorter. Private geometry, not a token.
+ */
 private val ChipMaxWidth = 240.dp
-
 
 @Composable
 private fun Chip(
@@ -214,6 +218,9 @@ private fun Chip(
     val colors = EwmTheme.colors
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
     val shape = RoundedCornerShape(EwmTheme.radius.radiusSm)
+    val style = if (pointer) EwmTheme.type.labelSm else EwmTheme.type.label
+    // The label's own growth, not 240.sp: Android's font scaling is not linear and leaves large sizes alone.
+    val textGrowth = with(LocalDensity.current) { style.fontSize.toDp() / style.fontSize.value.dp }
     // The ground (pressed, then selected) and the label are each one continuous colour through a tap.
     val ink = ewmSelectableColor(
         source,
@@ -232,7 +239,7 @@ private fun Chip(
             .ewmInteractionGuard(source)
             .ewmMinimumTarget()
             .height(height)
-            .widthIn(max = ChipMaxWidth)
+            .widthIn(max = ChipMaxWidth * textGrowth.coerceAtLeast(1f))
             .ewmFocusRing(source, shape, inset = insetRing)
             .background(colors.field, shape)
             .indication(source, indication)
@@ -241,8 +248,9 @@ private fun Chip(
     ) {
         EwmText(
             ewmSingleLine(text),
-            Modifier.clearAndSetSemantics {},
-            style = if (pointer) EwmTheme.type.labelSm else EwmTheme.type.label,
+            // A line taller than the chip (large font scales) overhangs it evenly, so the glyphs stay centred.
+            Modifier.clearAndSetSemantics {}.wrapContentHeight(unbounded = true),
+            style = style,
             color = ink,
             maxLines = 1,
             softWrap = false,
@@ -277,6 +285,13 @@ private fun AddChip(label: String, enabled: Boolean, height: Dp, insetRing: Bool
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EwmIcon(EwmIcons.Plus, density.iconInline, contentDescription = null, tint = ink)
-        EwmText(label, style = if (pointer) EwmTheme.type.labelSm else EwmTheme.type.label, color = ink, maxLines = 1, softWrap = false)
+        EwmText(
+            label,
+            Modifier.wrapContentHeight(unbounded = true),
+            style = if (pointer) EwmTheme.type.labelSm else EwmTheme.type.label,
+            color = ink,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }

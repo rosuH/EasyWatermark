@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
@@ -49,12 +48,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -483,6 +479,7 @@ internal fun InteractiveOverlayPreview(
         val fadeMs = motionDurationMs(motionPolicy, EwmTheme.motion.durPanel)
         val resetMs = motionDurationMs(motionPolicy, EwmTheme.motion.durView,
             reducedScale = 0f)
+        val ease = EwmTheme.motion.easeStandard
         fun interruptReset() { resetJob?.cancel(); resetJob = null; resetting = false }
         LaunchedEffect(motionPolicy) {
             if (motionPolicy != MotionPolicy.Full && resetting) {
@@ -678,11 +675,11 @@ internal fun InteractiveOverlayPreview(
         val trashTravel = motionAllowsTravel(motionPolicy)
         val trashVisualScale by animateFloatAsState(
             targetValue = if (trashTravel && overTrash && !isRepeatOverlay) 0.72f else 1f,
-            animationSpec = if (trashTravel) tween(fadeMs) else snap(),
+            animationSpec = if (trashTravel) tween(fadeMs, easing = ease) else snap(),
         )
         val trashVisualAlpha by animateFloatAsState(
             targetValue = if (overTrash && !isRepeatOverlay) 0.45f else 1f,
-            animationSpec = tween(fadeMs),
+            animationSpec = tween(fadeMs, easing = ease),
         )
         val originPhoto = Offset(shownOffset.x * photo.width, shownOffset.y * photo.height)
         val activeHitCol = selected?.column ?: activeDraft?.hit?.column ?: 0
@@ -787,7 +784,7 @@ internal fun InteractiveOverlayPreview(
             resetting = true
             resetJob = scope.launch {
                 try {
-                    animate(0f, 1f, animationSpec = tween(resetMs, easing = FastOutSlowInEasing)) { value, _ ->
+                    animate(0f, 1f, animationSpec = tween(resetMs, easing = ease)) { value, _ ->
                         zoom = fromZoom + (1f - fromZoom) * value
                         pan = fromPan * (1f - value)
                     }
@@ -1515,17 +1512,13 @@ internal fun InteractiveOverlayPreview(
                         content = {
                             Text(
                                 text = "${sizePct}% · ${deg}°",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 12.sp,
-                                ),
+                                style = EwmTheme.type.valueSm,
                                 color = hudTextColor,
                                 maxLines = 1,
                                 modifier = Modifier
                                     .background(hudBg, hudShape)
                                     .border(1.dp, hudBorder, hudShape)
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .padding(horizontal = EwmTheme.space.space8, vertical = EwmTheme.space.space4)
                                     .testTag("previewSelectionAngle"),
                             )
                         },

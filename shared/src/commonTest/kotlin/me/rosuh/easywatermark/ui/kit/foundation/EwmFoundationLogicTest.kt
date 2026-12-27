@@ -188,5 +188,18 @@ class EwmFoundationLogicTest {
         assertEquals("a b c d", ewmSingleLine("a\nb\r\nc\rd"))
     }
 
+    @Test
+    fun keepNumbersTogether_joinsSizesAndCounts_andLeavesOtherSpaces() {
+        assertEquals(
+            "This photo is only 640\u00A0\u00D7\u00A0480 pixels.",
+            ewmKeepNumbersTogether("This photo is only 640 \u00D7 480 pixels."),
+        )
+        assertEquals("正在导出 2\u00A0/\u00A03", ewmKeepNumbersTogether("正在导出 2 / 3"))
+        assertEquals("1\u00A0/\u00A02\u00A0/\u00A03", ewmKeepNumbersTogether("1 / 2 / 3"))
+        assertEquals("Exporting 2 of 3", ewmKeepNumbersTogether("Exporting 2 of 3"))
+        assertEquals("JPEG / PNG, 2 / x", ewmKeepNumbersTogether("JPEG / PNG, 2 / x"))
+        assertEquals(ewmPixelSize(640, 480), ewmKeepNumbersTogether(ewmPixelSize(640, 480)))
+    }
+
     // endregion
 }

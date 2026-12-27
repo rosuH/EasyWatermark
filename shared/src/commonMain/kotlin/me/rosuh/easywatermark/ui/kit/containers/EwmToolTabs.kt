@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -259,20 +258,18 @@ internal fun toolTabSlots(width: Int, count: Int, gutter: Float, gap: Float): Li
 internal val LabelMinFontSize = 10.sp
 internal val LabelFontStep = 1.sp
 
-/** The name's line box stays `label-sm`'s 16 whatever the step, so a shrunk name does not move. */
-private val LabelLineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
-
 /**
  * The tab name: one line at `label-sm`, centred, stepping down to [LabelMinFontSize] while it does
  * not fit the fill's inner width; still too long there, it ends in "…" inside the fill (never
- * wrapped, never past the fill). The full name stays the tab's accessible text.
+ * wrapped, never past the fill). Its line box stays `label-sm`'s 16 whatever the step, so a shrunk
+ * name does not move. The full name stays the tab's accessible text.
  */
 @Composable
 private fun FitLabel(text: String, style: TextStyle, color: Color) {
     EwmText(
         text,
         Modifier.fillMaxWidth(),
-        style = style.copy(lineHeightStyle = LabelLineHeightStyle),
+        style = style,
         color = color,
         textAlign = TextAlign.Center,
         maxLines = 1,

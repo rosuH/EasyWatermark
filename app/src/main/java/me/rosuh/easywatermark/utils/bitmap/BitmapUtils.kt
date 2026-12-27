@@ -178,15 +178,22 @@ suspend fun decodeSampledBitmapFromResource(
  * Editor-preview Source decode. Bypasses [BitmapCache] so the preview working set is
  * the single owner of the focus frame. Never recycle the result.
  */
-/** Bounds-only encoded size. Returns (-1, -1) if the stream cannot be read. */
-fun probeEncodedSize(resolver: ContentResolver, uri: Uri): Pair<Int, Int> {
+/**
+ * The size the photo has once decoded, from its header only: the EXIF rotation the decode bakes in is
+ * applied to the encoded bounds. Returns (-1, -1) if the stream cannot be read.
+ */
+fun probeUprightSize(resolver: ContentResolver, uri: Uri): Pair<Int, Int> {
     return try {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri).use { stream ->
             if (stream == null) return -1 to -1
             BitmapFactory.decodeStream(stream, null, options)
         }
-        options.outWidth to options.outHeight
+        if (readExifTransform(resolver, uri).swapsDimensions) {
+            options.outHeight to options.outWidth
+        } else {
+            options.outWidth to options.outHeight
+        }
     } catch (_: Exception) {
         -1 to -1
     }

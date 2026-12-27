@@ -56,6 +56,8 @@ import me.rosuh.easywatermark.render.PreviewSourceReuseProbe
 import me.rosuh.easywatermark.render.PreviewWorkingSetBudget
 import me.rosuh.easywatermark.render.WatermarkIconCache
 import me.rosuh.easywatermark.render.neighborIndices
+import me.rosuh.easywatermark.shared.generated.resources.Res
+import me.rosuh.easywatermark.shared.generated.resources.editor_stage_preview
 import me.rosuh.easywatermark.ui.DraftRenderConflator
 import me.rosuh.easywatermark.ui.LiveOverlayPreview
 import me.rosuh.easywatermark.ui.OverlayCell
@@ -72,6 +74,7 @@ import me.rosuh.easywatermark.utils.bitmap.decodePreviewSourceBypassingCache
 import me.rosuh.easywatermark.utils.bitmap.decodeSampledBitmapFromResourceSync
 import me.rosuh.easywatermark.utils.ktx.obtainTileMode
 import me.rosuh.easywatermark.utils.ktx.toUri
+import org.jetbrains.compose.resources.stringResource
 import java.io.ByteArrayOutputStream
 import kotlin.math.min
 
@@ -274,7 +277,7 @@ fun AndroidEditorScreen(
 @Composable
 private fun EditorFilmstripThumb(
     imageInfo: ImageInfoUi,
-    contentDescription: String,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
 ) {
     ProductAsyncImage(
@@ -617,7 +620,7 @@ private fun WaterMarkCanvas(
                             ref = selectedImage.uri,
                             maxEdgePx = ProductThumb.UI_THUMB_MAX_EDGE,
                         ),
-                        contentDescription = "Watermark preview",
+                        contentDescription = stringResource(Res.string.editor_stage_preview),
                         contentScale = ContentScale.Fit,
                         modifier = thumbMod,
                         // Main preview, not a thumbnail surface: stays a hard cut.

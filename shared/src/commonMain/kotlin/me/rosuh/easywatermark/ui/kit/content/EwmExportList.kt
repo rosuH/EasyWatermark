@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -95,7 +96,9 @@ enum class EwmExportItemState {
  * [heading] is the sentence the host builds from the counts ("已导出 2 / 3（1 失败）", `label`, pointer
  * `label-sm`), read as a polite live region; [status] picks its icon. [retry] is the secondary sm
  * Button "重试失败" at the summary's end (wraps under it when there is no room); [progress] is the
- * Progress bar under the summary while the export runs (processed / total, no number);
+ * Progress bar under the summary while the export runs (processed / total, no number), centred in the
+ * `space-8` between the summary and the first row, which is there with or without a bar: an export
+ * that starts or ends does not move the rows, nor the sheet around them;
  * [EwmExportListDefaults] builds both as the page specifies. [content] holds the
  * [EwmExportListItem] rows; the list scrolls with its panel, so it is a plain column. No outer
  * frame, no lines between rows.
@@ -112,7 +115,7 @@ fun EwmExportList(
     val density = LocalEwmDensity.current
     val pointer = density == EwmDensity.Pointer
     val colors = EwmTheme.colors
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
+    Column(modifier) {
         SummaryLayout(
             minHeight = if (pointer) EwmTheme.size.controlSmPointer else EwmTheme.size.controlSmTouch,
             gap = EwmTheme.space.space8,
@@ -135,7 +138,7 @@ fun EwmExportList(
             },
             trailing = retry,
         )
-        progress?.invoke()
+        Box(Modifier.fillMaxWidth().height(EwmTheme.space.space8), contentAlignment = Alignment.Center) { progress?.invoke() }
         Column(Modifier.fillMaxWidth(), content = content)
     }
 }

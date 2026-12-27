@@ -56,6 +56,15 @@ class DesktopWindowMinimumSizeTest {
     }
 
     @Test
+    fun defaultSize_isTheDesignFrame_withinTheScreen_neverBelowTheMinimum() {
+        assertEquals(DpSize(1280.dp, 800.dp), desktopDefaultSize(DpSize(1920.dp, 1055.dp)))
+        assertEquals(DpSize(1280.dp, 800.dp), desktopDefaultSize(DpSize(1280.dp, 800.dp)))
+        assertEquals(DpSize(1280.dp, 680.dp), desktopDefaultSize(DpSize(1366.dp, 680.dp)))
+        assertEquals(DpSize(1024.dp, 728.dp), desktopDefaultSize(DpSize(1024.dp, 728.dp)))
+        assertEquals(DpSize(360.dp, 52.dp), desktopDefaultSize(DpSize(200.dp, 20.dp)))
+    }
+
+    @Test
     fun update_onlyWhenTheMinimumChanges() {
         // Nothing set yet: set it.
         assertEquals(Dimension(360, 52), desktopMinimumSizeUpdate(null, null))

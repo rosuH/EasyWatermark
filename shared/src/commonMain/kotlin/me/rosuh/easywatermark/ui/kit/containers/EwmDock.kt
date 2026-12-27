@@ -314,7 +314,8 @@ private fun DockLibrary(
                 .fillMaxWidth()
                 .heightIn(min = EwmTheme.size.barTouch)
                 .padding(start = gutter, end = space.space4),
-            horizontalArrangement = Arrangement.spacedBy(space.space4),
+            // 40 boxes space-8 apart: the 48 targets touch and never overlap.
+            horizontalArrangement = Arrangement.spacedBy(space.space8),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (header != null) {

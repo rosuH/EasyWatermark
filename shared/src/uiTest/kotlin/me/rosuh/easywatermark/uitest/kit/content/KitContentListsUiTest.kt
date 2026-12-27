@@ -17,7 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.isFocused
@@ -54,6 +57,7 @@ import me.rosuh.easywatermark.ui.kit.content.EwmStageFoot
 import me.rosuh.easywatermark.ui.kit.content.EwmStageRemoveTarget
 import me.rosuh.easywatermark.ui.kit.content.EwmStageTools
 import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRow
+import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRowDefaults
 import me.rosuh.easywatermark.ui.kit.content.EwmTemplateRowEditor
 import me.rosuh.easywatermark.ui.kit.content.ewmCropMarks
 import me.rosuh.easywatermark.ui.kit.foundation.EwmText
@@ -103,6 +107,18 @@ class KitContentListsUiTest {
         }
     }
 
+    @Test
+    fun templateRow_everyTheme_theTwoActionTargetsNeverOverlap() = runKitTestInEveryTheme(content = {
+        EwmTemplateRow("text", {}, Modifier.width(320.dp), actions = {
+            EwmTemplateRowDefaults.EditButton("Edit", {}, Modifier.testTag("edit"))
+            EwmTemplateRowDefaults.DeleteButton("Delete", {}, Modifier.testTag("delete"))
+        })
+    }) { theme ->
+        val edit = onNodeWithTag("edit").assertMinimumTarget(theme.density).getBoundsInRoot()
+        val delete = onNodeWithTag("delete").assertMinimumTarget(theme.density).getBoundsInRoot()
+        assertEquals(delete.left.value, edit.right.value, 0.5f, "$theme: side by side, no overlap")
+    }
+
     // endregion
 
     // region FontRow
@@ -149,6 +165,22 @@ class KitContentListsUiTest {
             onNodeWithContentDescription("Photo 3 of 4").assertRole(Role.Button).assert(hasStateDescription("Import failed")).assertClickFires { clicks }
             onNodeWithContentDescription("Photo 4 of 4").assert(hasStateDescription("Exported"))
             onNodeWithContentDescription("Add images").assertMinimumTarget(theme.density).assertClickFires { clicks }
+        }
+    }
+
+    /** A screen reader offers custom actions only on the element it reads out: the one with the name. */
+    @Test
+    fun filmstripCell_customActionsSitOnTheNamedNode() {
+        val remove = CustomAccessibilityAction("Remove") { true }
+        runKitTest(content = {
+            Row {
+                EwmFilmstripStatus.entries.forEach { EwmFilmstripCell(false, {}, "Photo $it", status = it, customActions = listOf(remove)) }
+            }
+        }) {
+            EwmFilmstripStatus.entries.forEach {
+                onNodeWithContentDescription("Photo $it")
+                    .assert(SemanticsMatcher.expectValue(SemanticsActions.CustomActions, listOf(remove)))
+            }
         }
     }
 

@@ -53,7 +53,11 @@ tools="${tools_dir}/reproducible-apk-tools"
 mkdir -p "${tools}"
 git -C "${tools}" init -q
 git -C "${tools}" remote add origin "${TOOLS_REPO}"
-GIT_TERMINAL_PROMPT=0 git -C "${tools}" fetch --depth 1 origin "${TOOLS_COMMIT}"
+for i in 1 2 3; do
+  GIT_TERMINAL_PROMPT=0 git -C "${tools}" fetch --depth 1 origin "${TOOLS_COMMIT}" && break
+  [[ $i == 3 ]] && exit 1
+  sleep 15
+done
 git -C "${tools}" -c advice.detachedHead=false checkout --detach FETCH_HEAD
 got="$(git -C "${tools}" rev-parse HEAD)"
 if [[ "${got}" != "${TOOLS_COMMIT}" ]]; then

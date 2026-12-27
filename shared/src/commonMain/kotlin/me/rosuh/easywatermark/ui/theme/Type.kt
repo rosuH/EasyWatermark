@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import me.rosuh.easywatermark.shared.generated.resources.Res
@@ -41,10 +42,15 @@ fun ewmType(numFamily: FontFamily): EwmType {
     // Guide 02: no letter spacing except display's -0.01em. Spelled out as 0 so a parent style
     // (Material's defaults carry tracking) cannot leak into these.
     val noTracking = 0.sp
+    // Every line takes its whole line height with the glyphs centred in it. Compose's default trims
+    // the first and last line to the font's own metrics, so one label would be a different height
+    // in Latin and in Chinese.
+    val fullLines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
     fun ui(size: Int, line: Int, weight: Int) = TextStyle(
         fontFamily = FontFamily.Default,
         fontSize = size.sp,
         lineHeight = line.sp,
+        lineHeightStyle = fullLines,
         fontWeight = FontWeight(weight),
         letterSpacing = noTracking,
     )
@@ -52,6 +58,7 @@ fun ewmType(numFamily: FontFamily): EwmType {
         fontFamily = numFamily,
         fontSize = size.sp,
         lineHeight = line.sp,
+        lineHeightStyle = fullLines,
         fontWeight = FontWeight(weight),
         letterSpacing = noTracking,
     )

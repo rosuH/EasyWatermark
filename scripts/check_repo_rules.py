@@ -308,15 +308,29 @@ REQUIRED_JOB_NAMES = (
 )
 
 
+def _yaml_parent_key(lines: list[str], index: int) -> str | None:
+    """Key of the block mapping that holds lines[index]: the nearest less-indented line above it."""
+    indent = len(lines[index]) - len(lines[index].lstrip())
+    for line in reversed(lines[:index]):
+        if not line.strip() or is_comment(line) or len(line) - len(line.lstrip()) >= indent:
+            continue
+        m = re.match(r"""\s*["']?([\w-]+)["']?\s*:""", line)
+        return m.group(1) if m else None
+    return None
+
+
 @rule("pr-ci-shape",
-      "PR Checks must start on every PR (no `paths:`/`paths-ignore:` filter; docs-only PRs skip "
-      "Gradle inside the jobs), keep the two required job names unchanged, and not package "
-      "Desktop installers (unsigned packaging is slow and not a required check).")
+      "PR Checks must start on every PR (no `paths:`/`paths-ignore:` filter under `pull_request`; one "
+      "under `push` is fine; docs-only PRs skip Gradle inside the jobs), keep the two required job "
+      "names unchanged, and not package Desktop installers (unsigned packaging is slow and not a "
+      "required check).")
 def _pr_ci_shape(repo: Repo):
     text = repo.text(PR_WORKFLOW)
     if text is None:
         return [Violation("pr-ci-shape", PR_WORKFLOW, 0, "missing", "workflow file missing")]
-    out = scan(repo, [PR_WORKFLOW], r"^\s*paths(-ignore)?\s*:", "pr-ci-shape", detail="path filter")
+    lines = repo.lines(PR_WORKFLOW)
+    out = [v for v in scan(repo, [PR_WORKFLOW], r"^\s*paths(-ignore)?\s*:", "pr-ci-shape", detail="path filter")
+           if _yaml_parent_key(lines, v.line - 1) == "pull_request"]
     out += scan(repo, [PR_WORKFLOW],
                 r"\bpackage(Dmg|Msi|Deb|Rpm|Exe|Pkg|DistributionForCurrentOS|Release\w*|UberJarForCurrentOS)\b",
                 "pr-ci-shape", detail="desktop packaging")
@@ -643,6 +657,17 @@ def _launch_screen(repo: Repo):
 def _dorny(repo: Repo):
     files = repo.select(r"^\.github/(workflows|actions)/.*\.ya?ml$")
     return scan(repo, files, r"^\s*-?\s*uses:\s*['\"]?dorny/", "no-dorny-actions")
+
+
+@rule("privileged-workflow-no-pr-code",
+      "A workflow that starts on `workflow_run` or `pull_request_target` has a token that can write, "
+      "also for fork PRs: do not check out, download or run anything from the triggering run in it. "
+      "Read what it needs from the GitHub API and put the script inline.")
+def _privileged_workflow(repo: Repo):
+    files = [f for f in repo.select(r"^\.github/workflows/.*\.ya?ml$")
+             if any(re.match(r"\s*(on:.*\b)?(workflow_run|pull_request_target)\b", line) for line in repo.lines(f))]
+    return scan(repo, files, r"\buses:|\bgit (clone|fetch|pull)\b|\bgh (repo clone|pr checkout|run download)\b",
+                "privileged-workflow-no-pr-code")
 
 
 def _step_run_block(text: str, step_id: str) -> str | None:

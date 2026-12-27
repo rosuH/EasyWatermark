@@ -155,6 +155,7 @@ private fun FontPopover(context: EditorToolPanelContext, open: Boolean, anchorWi
                 sample = sample,
                 onPick = pick,
                 onVisible = { send(FontPanelEvent.VisibleEntries(it)) },
+                onRetry = { send(FontPanelEvent.Open) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }

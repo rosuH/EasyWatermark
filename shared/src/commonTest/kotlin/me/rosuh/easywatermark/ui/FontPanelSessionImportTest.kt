@@ -4,6 +4,7 @@ import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.runBlocking
 import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.font.FontEntry
+import me.rosuh.easywatermark.font.FontImportFailureReason
 import me.rosuh.easywatermark.font.FontImportProgress
 import me.rosuh.easywatermark.font.FontImportResult
 import me.rosuh.easywatermark.font.FontResolution
@@ -215,7 +216,8 @@ class FontPanelSessionImportTest {
         session.runImport(generation) { error("provider exploded") }
         val done = session.state.importProgress
         assertIs<FontImportProgress.Done>(done)
-        assertTrue(done.result.failed.any { it.reason.contains("exploded") }, done.toString())
+        assertEquals(FontImportFailureReason.Unreadable, done.result.failed.single().reason)
+        assertFalse("exploded" in done.toString(), done.toString())
         val second = session.beginImport()
         assertIs<FontImportProgress.Running>(session.state.importProgress)
         session.completeImport(second, FontImportResult(added = 0, duplicates = 0, failed = emptyList()))
@@ -238,17 +240,78 @@ class FontPanelSessionImportTest {
         val done = session.state.importProgress
         assertIs<FontImportProgress.Done>(done)
         val failure = done.result.failed.single()
+        assertEquals(FontImportFailureReason.Unreadable, failure.reason)
+        assertFalse("content://" in failure.toString().lowercase(), failure.toString())
         val line = me.rosuh.easywatermark.font.FontImportFailureText.visibleLine(
             failure.fileName,
-            failure.reason,
+            localizedReason = "The file could not be read",
             localizedSource = "Import",
         )
-        assertFalse("content://" in line.lowercase(), line)
-        assertFalse(uri in line, line)
+        assertEquals("Import: The file could not be read", line)
         val second = session.beginImport()
         assertIs<FontImportProgress.Running>(session.state.importProgress)
         session.completeImport(second, FontImportResult(added = 0, duplicates = 0, failed = emptyList()))
         assertIs<FontImportProgress.Done>(session.state.importProgress)
+        Unit
+    }
+
+    @Test
+    fun a_list_that_throws_is_flagged_and_reopening_clears_the_flag() = runBlocking {
+        val access = FakeFontAccess()
+        access.systemFailure = IllegalStateException("font service died")
+        val session = FontPanelSession(
+            access = access,
+            scope = this,
+            applySelection = { _, _, _ -> true },
+        )
+        session.onOpen()
+        var spins = 0
+        while (!session.state.systemFailed && spins++ < 200) {
+            kotlinx.coroutines.yield()
+        }
+        assertTrue(session.state.systemFailed)
+        assertFalse(session.state.importedFailed)
+        assertFalse(session.state.systemLoading)
+        assertTrue(session.state.systemFonts.isEmpty())
+
+        access.systemFailure = null
+        session.onEvent(FontPanelEvent.Open)
+        spins = 0
+        while (session.state.systemFonts.isEmpty() && spins++ < 200) {
+            kotlinx.coroutines.yield()
+        }
+        assertFalse(session.state.systemFailed)
+        assertEquals(2, session.state.systemFonts.size)
+        Unit
+    }
+
+    @Test
+    fun reopening_while_loading_is_not_a_failed_list() = runBlocking {
+        val access = FakeFontAccess()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        access.listGate = gate
+        val session = FontPanelSession(
+            access = access,
+            scope = this,
+            applySelection = { _, _, _ -> true },
+        )
+        session.onOpen()
+        repeat(10) { kotlinx.coroutines.yield() }
+        assertTrue(session.state.importedLoading)
+
+        session.onOpen()
+        repeat(10) { kotlinx.coroutines.yield() }
+        assertTrue(session.state.importedLoading, "the superseded load must not end the new one's loading state")
+        assertFalse(session.state.systemFailed)
+        assertFalse(session.state.importedFailed)
+
+        gate.complete(Unit)
+        var spins = 0
+        while (session.state.importedLoading && spins++ < 200) {
+            kotlinx.coroutines.yield()
+        }
+        assertFalse(session.state.importedLoading)
+        assertFalse(session.state.importedFailed)
         Unit
     }
 
@@ -354,9 +417,14 @@ class FontPanelSessionImportTest {
         val imported = mutableListOf<FontEntry>()
         var listGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
-        override suspend fun listSystemFonts(): List<FontEntry> = (1..systemCount).map { index ->
-            val key = if (index == 1) "alpha" else if (index == 2) "beta" else "f$index"
-            FontEntry(WatermarkFontRef.System("test", key), "Font $index")
+        var systemFailure: Throwable? = null
+
+        override suspend fun listSystemFonts(): List<FontEntry> {
+            systemFailure?.let { throw it }
+            return (1..systemCount).map { index ->
+                val key = if (index == 1) "alpha" else if (index == 2) "beta" else "f$index"
+                FontEntry(WatermarkFontRef.System("test", key), "Font $index")
+            }
         }
 
         override suspend fun listImportedFonts(): List<FontEntry> {

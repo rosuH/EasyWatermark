@@ -107,7 +107,8 @@ fun EditorScreen(
      */
     templates: List<Template>,
     preview: @Composable (Modifier) -> Unit,
-    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    /** The filmstrip passes no description: the cell around the picture is named by its position. */
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String?, modifier: Modifier) -> Unit,
     onBack: () -> Unit,
     onAddMoreImages: () -> Unit,
     onShowSaveDialog: () -> Unit,

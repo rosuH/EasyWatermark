@@ -334,6 +334,18 @@ class FontColorInspectorGroupUiTest {
         assertTrue(abs((h.left - s.left).value) < 1f, "from the start edge")
     }
 
+    /** Touch: the presets take two rows in every inspector width, so the hex value never stands beside them. */
+    @Test
+    fun touch_wideInspector_theHexValueKeepsItsOwnLine() = run(theme = KitTheme.DarkTouch) { _, _ ->
+        // Into view: bounds are cut to the scrolling column.
+        tagged(hex).performScrollTo()
+        waitForIdle()
+        val s = tagged(swatches).getBoundsInRoot()
+        val h = tagged(hex).getBoundsInRoot()
+        assertTrue(h.top >= s.bottom, "under the two rows of presets")
+        assertTrue(abs((h.left - s.left).value) < 1f, "from the start edge")
+    }
+
     @Test
     fun theChipOpensThePickerInTheGroup_dragAndHexWriteOpaqueCustomColours() = run { shell, _ ->
         chip().performClick()
