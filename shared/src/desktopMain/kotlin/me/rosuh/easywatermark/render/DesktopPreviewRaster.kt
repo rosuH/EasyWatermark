@@ -62,7 +62,7 @@ object DesktopPreviewRaster {
     /**
      * Watermarked preview [ImageBitmap] for encoded [imageBytes] at [offsetX]/[offsetY].
      * [iconBytes] required when [waterMark] is Image mode unless [icon] is already decoded.
-     * When [background] is the decode at [maxEdgePx], skip ImageIO (Source reuse).
+     * When [background] is the decode at [maxEdgePx], nothing is decoded (Source reuse).
      */
     fun renderWatermarked(
         imageBytes: ByteArray,
@@ -104,10 +104,10 @@ object DesktopPreviewRaster {
         )
     }
 
-    /** Decode-only Source placeholder (no watermark). */
+    /** The photo without a watermark, ready to be drawn on every frame. Nothing may draw into it. */
     fun decodeSourcePlaceholder(imageBytes: ByteArray, maxEdgePx: Int = PREVIEW_MAX_EDGE_PX): ImageBitmap {
         PreviewSourceReuseProbe.recordSourceDecode()
-        return DesktopImageDecoder.decodeThumbnail(imageBytes, maxEdgePx = maxEdgePx)
+        return DesktopImageDecoder.decodeThumbnail(imageBytes, maxEdgePx = maxEdgePx).freezeForDraw()
     }
 
     /** Convenience: read [sourcePath] then [renderWatermarked]. */

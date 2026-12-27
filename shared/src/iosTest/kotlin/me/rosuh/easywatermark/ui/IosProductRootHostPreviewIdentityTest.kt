@@ -183,7 +183,7 @@ class IosProductRootHostPreviewIdentityTest {
                     onPickPhoto = {},
                     onPickIcon = {},
                     onShare = {},
-                    onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                    onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
                 try {
@@ -274,7 +274,7 @@ class IosProductRootHostPreviewIdentityTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
             try {
@@ -337,7 +337,7 @@ class IosProductRootHostPreviewIdentityTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
             try {
@@ -389,7 +389,7 @@ class IosProductRootHostPreviewIdentityTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
             return try {
@@ -431,7 +431,7 @@ class IosProductRootHostPreviewIdentityTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
             try {
@@ -486,7 +486,7 @@ class IosProductRootHostPreviewIdentityTest {
                     onPickPhoto = {},
                     onPickIcon = {},
                     onShare = {},
-                    onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                    onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
                 try {
@@ -555,7 +555,7 @@ class IosProductRootHostPreviewIdentityTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = graph.services,
             )
             try {
@@ -635,7 +635,7 @@ class IosProductRootHostPreviewIdentityTest {
                     onPickPhoto = {},
                     onPickIcon = {},
                     onShare = {},
-                    onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                    onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
                 try {
@@ -681,7 +681,7 @@ class IosProductRootHostPreviewIdentityTest {
                     onPickPhoto = {},
                     onPickIcon = {},
                     onShare = {},
-                    onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                    onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
                 try {
@@ -726,7 +726,7 @@ class IosProductRootHostPreviewIdentityTest {
                     onPickPhoto = {},
                     onPickIcon = {},
                     onShare = {},
-                    onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                    onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
                 try {
@@ -773,7 +773,7 @@ class IosProductRootHostPreviewIdentityTest {
                     onPickPhoto = {},
                     onPickIcon = {},
                     onShare = {},
-                    onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                    onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
                 try {
@@ -818,7 +818,7 @@ class IosProductRootHostPreviewIdentityTest {
                     onPickPhoto = {},
                     onPickIcon = {},
                     onShare = {},
-                    onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                    onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
                 try {

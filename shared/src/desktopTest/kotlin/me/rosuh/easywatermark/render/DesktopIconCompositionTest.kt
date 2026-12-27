@@ -74,7 +74,7 @@ class DesktopIconCompositionTest {
         val out = DesktopWatermarkComposer.composeRealImage(
             bg,
             iconRequest(WatermarkTileMode.REPEAT, UserPreferences(ImageFormat.PNG, 100)),
-            iconBytes = redIconPng(),
+            icon = DesktopImageDecoder.decode(redIconPng()),
         )
         assertTrue(isPng(out.png), "PNG request must emit PNG")
         val bgDims = DesktopImageDecoder.decode(bg)
@@ -88,7 +88,7 @@ class DesktopIconCompositionTest {
         val out = DesktopWatermarkComposer.composeRealImage(
             bg,
             iconRequest(WatermarkTileMode.REPEAT, UserPreferences(ImageFormat.JPEG, 85)),
-            iconBytes = redIconPng(),
+            icon = DesktopImageDecoder.decode(redIconPng()),
         )
         assertTrue(isJpeg(out.png), "format=JPEG must emit JPEG bytes (FF D8 FF)")
         assertFalse(isPng(out.png), "JPEG output must not be PNG")
@@ -98,12 +98,12 @@ class DesktopIconCompositionTest {
     fun repeat_and_clamp_both_compose_and_keep_dims() {
         val bg = DesktopWatermarkComposer.sampleBackgroundPng(width = 200, height = 150)
         val prefs = UserPreferences(ImageFormat.PNG, 100)
-        val icon = redIconPng()
+        val icon = DesktopImageDecoder.decode(redIconPng())
         val repeat = DesktopWatermarkComposer.composeRealImage(
-            bg, iconRequest(WatermarkTileMode.REPEAT, prefs), iconBytes = icon,
+            bg, iconRequest(WatermarkTileMode.REPEAT, prefs), icon = icon,
         )
         val clamp = DesktopWatermarkComposer.composeRealImage(
-            bg, iconRequest(WatermarkTileMode.CLAMP, prefs), iconBytes = icon,
+            bg, iconRequest(WatermarkTileMode.CLAMP, prefs), icon = icon,
         )
         assertTrue(isPng(repeat.png) && isPng(clamp.png), "both tile modes must produce valid PNG")
         assertEquals(repeat.width, clamp.width, "tile mode must not change composed width")
@@ -117,7 +117,7 @@ class DesktopIconCompositionTest {
         val out = DesktopWatermarkComposer.composeRealImage(
             bg,
             iconRequest(WatermarkTileMode.REPEAT, UserPreferences(ImageFormat.PNG, 100)),
-            iconBytes = redIconPng(),
+            icon = DesktopImageDecoder.decode(redIconPng()),
         )
         assertTrue(
             redPixelCount(out.png) > 0,

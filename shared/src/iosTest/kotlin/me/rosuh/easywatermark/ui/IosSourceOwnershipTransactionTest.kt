@@ -135,7 +135,7 @@ class IosSourceOwnershipTransactionTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val first = IosSourceStager.stageBytes(byteArrayOf(9, 8, 7, 6, 5, 4, 3, 2))
@@ -174,7 +174,7 @@ class IosSourceOwnershipTransactionTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val firstGen = IosPickGenerationGate.nextPhotoGeneration()
@@ -281,7 +281,7 @@ class IosSourceOwnershipTransactionTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val liveGen = IosPickGenerationGate.nextPhotoGeneration()
@@ -301,7 +301,7 @@ class IosSourceOwnershipTransactionTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val beforeTemps = ewmSrcPathsInTemp()
@@ -351,7 +351,7 @@ class IosSourceOwnershipTransactionTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val liveGen = IosPickGenerationGate.nextPhotoGeneration()
@@ -370,7 +370,7 @@ class IosSourceOwnershipTransactionTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val beforeTemps = ewmSrcPathsInTemp()
@@ -421,7 +421,7 @@ class IosSourceOwnershipTransactionTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val firstGen = IosPickGenerationGate.nextPhotoGeneration()
@@ -495,7 +495,7 @@ class IosSourceOwnershipTransactionTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val liveGen = IosPickGenerationGate.nextPhotoGeneration()
@@ -511,7 +511,7 @@ class IosSourceOwnershipTransactionTest {
                 onPickPhoto = {},
                 onPickIcon = {},
                 onShare = {},
-                onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                 services = services,
             )
             val beforeTemps = ewmSrcPathsInTemp()

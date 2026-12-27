@@ -3,8 +3,7 @@ package me.rosuh.easywatermark.data.repo
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.TextPaintStyle
@@ -15,6 +14,7 @@ import me.rosuh.easywatermark.data.model.WatermarkFontRef
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.font.WatermarkFontCodec
+import me.rosuh.easywatermark.data.repo.LiveWatermarkPreferences.Edit
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository.PreferenceKeys.KEY_ALPHA
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository.PreferenceKeys.KEY_DEGREE
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository.PreferenceKeys.KEY_ENABLE_BOUNDS
@@ -29,16 +29,25 @@ import me.rosuh.easywatermark.data.repo.WaterMarkRepository.PreferenceKeys.KEY_T
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository.PreferenceKeys.KEY_TILE_MODE
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository.PreferenceKeys.KEY_VERTICAL_GAP
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository.PreferenceKeys.KEY_FONT_REF
-import okio.IOException
 
 /**
- * Persisted watermark config ([waterMark]) is the durable product surface.
+ * Owner of the live watermark config ([waterMark]), backed by DataStore.
+ *
+ * Two kinds of edit:
+ * - **Live** (color, alpha, transform, degree, sizes, styles, tile mode, gaps, mark mode, bounds):
+ *   the live value changes before the call returns and is stored right behind it ([flush] waits for
+ *   that). The call suspends only while the store has never been read.
+ * - **Stored** ([updateText], [updateIcon], [updateFontSelection]): "returned" means stored, and
+ *   the live value changes only then. A failure is thrown and changes nothing. Hosts delete files
+ *   after these, so an icon or font reference must never be ahead of the store.
+ *
+ * Export and Save As read the same live value as the preview.
  *
  * Session owns transient image selection and offsets. DataStore keys and defaults are
  * compatibility-critical.
  */
 class WaterMarkRepository(
-    private val dataStore: DataStore<Preferences>,
+    dataStore: DataStore<Preferences>,
     // the localized default watermark text is injected from the Android Koin edge
     // (RepositoryModule), removing the app-resource coupling. A provider lambda (not a precomputed
     // String) preserves the original per-emission resolution inside the flow `.map`.
@@ -72,68 +81,72 @@ class WaterMarkRepository(
         val KEY_FONT_REF = stringPreferencesKey(SP_KEY_FONT_REF)
     }
 
-    val waterMark: Flow<WaterMark> = dataStore.data
-        .catch { exception ->
-            if (exception is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw exception
-            }
-        }
-        .map {
-            WaterMark(
-                text = it[KEY_TEXT] ?: defaultTextProvider(),
-                textSize = WatermarkConfigRules.clampTextSize(
-                    it[KEY_TEXT_SIZE] ?: WatermarkConfigRules.DEFAULT_TEXT_SIZE
-                ),
-                // platform-neutral opaque ARGB constant equal to Color.parseColor("#FFB800")
-                // (pinned by WaterMarkDefaultColorTest), removing the android.graphics.Color edge.
-                textColor = it[KEY_TEXT_COLOR] ?: WaterMark.default.textColor,
-                textStyle = TextPaintStyle.obtainSealedClass(it[KEY_TEXT_STYLE] ?: 0),
-                textTypeface = TextTypeface.obtainSealedClass(it[KEY_TEXT_TYPEFACE] ?: 0),
-                alpha = it[KEY_ALPHA] ?: WaterMark.default.alpha,
-                degree = it[KEY_DEGREE] ?: WaterMark.default.degree,
-                hGap = it[KEY_HORIZON_GAP] ?: WaterMark.default.hGap,
-                vGap = it[KEY_VERTICAL_GAP] ?: WaterMark.default.vGap,
-                iconUri = MediaRef.parse(it[KEY_ICON_URI] ?: ""),
-                markMode = WatermarkMode.fromValue(it[KEY_MODE] ?: WatermarkMode.Text.value),
-                tileMode = tileModeFromStorageId(it[KEY_TILE_MODE]),
-                enableBounds = it[KEY_ENABLE_BOUNDS] ?: false,
-                fontRef = WatermarkFontCodec.decode(it[KEY_FONT_REF]),
-                repeatOffsetX = it[PreferenceKeys.KEY_REPEAT_X]?.takeIf(Float::isFinite) ?: 0f,
-                repeatOffsetY = it[PreferenceKeys.KEY_REPEAT_Y]?.takeIf(Float::isFinite) ?: 0f,
-            )
-        }
+    private val live = LiveWatermarkPreferences(dataStore)
 
-    /** Current DataStore-backed config. Call after an edit to read the committed snapshot. */
-    suspend fun currentConfig(): WaterMark = waterMark.first()
+    /** The live config; its first value waits for the store to load (migrations included). */
+    val waterMark: Flow<WaterMark> = live.data.map(::toWaterMark).distinctUntilChanged()
 
+    private fun toWaterMark(it: Preferences) = WaterMark(
+        text = it[KEY_TEXT] ?: defaultTextProvider(),
+        textSize = WatermarkConfigRules.clampTextSize(
+            it[KEY_TEXT_SIZE] ?: WatermarkConfigRules.DEFAULT_TEXT_SIZE
+        ),
+        // platform-neutral opaque ARGB constant equal to Color.parseColor("#FFB800")
+        // (pinned by WaterMarkDefaultColorTest), removing the android.graphics.Color edge.
+        textColor = it[KEY_TEXT_COLOR] ?: WaterMark.default.textColor,
+        textStyle = TextPaintStyle.obtainSealedClass(it[KEY_TEXT_STYLE] ?: 0),
+        textTypeface = TextTypeface.obtainSealedClass(it[KEY_TEXT_TYPEFACE] ?: 0),
+        alpha = it[KEY_ALPHA] ?: WaterMark.default.alpha,
+        degree = it[KEY_DEGREE] ?: WaterMark.default.degree,
+        hGap = it[KEY_HORIZON_GAP] ?: WaterMark.default.hGap,
+        vGap = it[KEY_VERTICAL_GAP] ?: WaterMark.default.vGap,
+        iconUri = MediaRef.parse(it[KEY_ICON_URI] ?: ""),
+        markMode = WatermarkMode.fromValue(it[KEY_MODE] ?: WatermarkMode.Text.value),
+        tileMode = tileModeFromStorageId(it[KEY_TILE_MODE]),
+        enableBounds = it[KEY_ENABLE_BOUNDS] ?: false,
+        fontRef = WatermarkFontCodec.decode(it[KEY_FONT_REF]),
+        repeatOffsetX = it[PreferenceKeys.KEY_REPEAT_X]?.takeIf(Float::isFinite) ?: 0f,
+        repeatOffsetY = it[PreferenceKeys.KEY_REPEAT_Y]?.takeIf(Float::isFinite) ?: 0f,
+    )
+
+    /** The live config: every edit that returned is in it, stored or not. */
+    suspend fun currentConfig(): WaterMark = toWaterMark(live.current())
+
+    /** Reads the store once if nothing has; after that, live edits do not suspend. */
+    internal suspend fun awaitLoaded() {
+        live.current()
+    }
+
+    /** Returns when every edit made before the call is on disk; throws when the store refuses it. */
+    @OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+    @kotlin.native.HiddenFromObjC
+    suspend fun flush() = live.flush()
 
     suspend fun updateText(text: String) {
-        dataStore.edit {
+        live.editStored {
             it[KEY_MODE] = WatermarkConfigRules.MODE_ON_TEXT_UPDATE.value
             it[KEY_TEXT] = text
         }
     }
 
     suspend fun updateTextSize(size: Float) {
-        dataStore.edit { it[KEY_TEXT_SIZE] = size }
+        live.editLive(Edit(KEY_TEXT_SIZE, size))
     }
 
     suspend fun updateColor(color: Int) {
-        dataStore.edit { it[KEY_TEXT_COLOR] = color }
+        live.editLive(Edit(KEY_TEXT_COLOR, color))
     }
 
     suspend fun updateTextStyle(style: TextPaintStyle) {
-        dataStore.edit { it[KEY_TEXT_STYLE] = style.serializeKey() }
+        live.editLive(Edit(KEY_TEXT_STYLE, style.serializeKey()))
     }
 
     suspend fun updateTypeFace(typeface: TextTypeface) {
-        dataStore.edit { it[KEY_TEXT_TYPEFACE] = typeface.serializeKey() }
+        live.editLive(Edit(KEY_TEXT_TYPEFACE, typeface.serializeKey()))
     }
 
     /**
-     * One DataStore edit: persist [fontRef] and keep or normalize the current typeface
+     * One stored edit: persist [fontRef] and keep or normalize the current typeface
      * against [supportedStyles] (ADR-0035). [supportedStyles] must include at least Normal
      * or the actual loaded face style.
      */
@@ -144,7 +157,7 @@ class WaterMarkRepository(
         } else {
             supportedStyles
         }
-        dataStore.edit { prefs ->
+        live.editStored { prefs ->
             prefs[KEY_FONT_REF] = WatermarkFontCodec.encode(fontRef)
             val current = TextTypeface.obtainSealedClass(prefs[KEY_TEXT_TYPEFACE] ?: 0)
             val next = when {
@@ -157,57 +170,55 @@ class WaterMarkRepository(
     }
 
     suspend fun updateAlpha(alpha: Int) {
-        dataStore.edit { it[KEY_ALPHA] = WatermarkConfigRules.clampAlphaByte(alpha) }
+        live.editLive(Edit(KEY_ALPHA, WatermarkConfigRules.clampAlphaByte(alpha)))
     }
 
     suspend fun updateHorizon(gap: Int) {
-        dataStore.edit { it[KEY_HORIZON_GAP] = WatermarkConfigRules.clampHorizontalGap(gap) }
+        live.editLive(Edit(KEY_HORIZON_GAP, WatermarkConfigRules.clampHorizontalGap(gap)))
     }
 
     suspend fun updateVertical(gap: Int) {
-        dataStore.edit {
-            it[KEY_VERTICAL_GAP] = WatermarkConfigRules.clampVerticalGap(gap)
-        }
+        live.editLive(Edit(KEY_VERTICAL_GAP, WatermarkConfigRules.clampVerticalGap(gap)))
     }
 
     suspend fun updateTransform(size: Float, degree: Float, repeatX: Float? = null, repeatY: Float? = null) {
         require(size.isFinite() && degree.isFinite() && (repeatX == null || repeatX.isFinite()) && (repeatY == null || repeatY.isFinite()))
-        dataStore.edit {
-            it[KEY_TEXT_SIZE] = size.coerceIn(WatermarkConfigRules.MIN_TEXT_SIZE, WatermarkConfigRules.MAX_TEXT_SIZE)
-            it[KEY_DEGREE] = ((degree % 360f) + 360f) % 360f
-            if (repeatX != null) it[PreferenceKeys.KEY_REPEAT_X] = repeatX
-            if (repeatY != null) it[PreferenceKeys.KEY_REPEAT_Y] = repeatY
-        }
+        live.editLive(
+            *listOfNotNull(
+                Edit(KEY_TEXT_SIZE, size.coerceIn(WatermarkConfigRules.MIN_TEXT_SIZE, WatermarkConfigRules.MAX_TEXT_SIZE)),
+                Edit(KEY_DEGREE, ((degree % 360f) + 360f) % 360f),
+                repeatX?.let { Edit(PreferenceKeys.KEY_REPEAT_X, it) },
+                repeatY?.let { Edit(PreferenceKeys.KEY_REPEAT_Y, it) },
+            ).toTypedArray(),
+        )
     }
 
     suspend fun updateDegree(degree: Float) {
-        dataStore.edit { it[KEY_DEGREE] = WatermarkConfigRules.clampDegree(degree) }
+        live.editLive(Edit(KEY_DEGREE, WatermarkConfigRules.clampDegree(degree)))
     }
 
     suspend fun updateIcon(iconUri: MediaRef) {
-        dataStore.edit {
+        live.editStored {
             it[KEY_MODE] = WatermarkConfigRules.MODE_ON_ICON_UPDATE.value
             it[KEY_ICON_URI] = iconUri.value
         }
     }
 
     suspend fun updateTileMode(mode: WatermarkTileMode) {
-        dataStore.edit {
-            it[KEY_TILE_MODE] = mode.storageId
-        }
+        live.editLive(Edit(KEY_TILE_MODE, mode.storageId))
     }
 
     suspend fun resetModeToText() {
-        dataStore.edit { it[KEY_MODE] = WatermarkMode.Text.value }
+        live.editLive(Edit(KEY_MODE, WatermarkMode.Text.value))
     }
 
     /** Persist mark mode only (form Text|Icon segment); does not touch text/icon payloads. */
     suspend fun updateMarkMode(mode: WatermarkMode) {
-        dataStore.edit { it[KEY_MODE] = mode.value }
+        live.editLive(Edit(KEY_MODE, mode.value))
     }
 
     suspend fun toggleBounds(enable: Boolean) {
-        dataStore.edit { it[KEY_ENABLE_BOUNDS] = enable }
+        live.editLive(Edit(KEY_ENABLE_BOUNDS, enable))
     }
 
     companion object {

@@ -1,8 +1,12 @@
 package me.rosuh.easywatermark.render
 
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.native.HiddenFromObjC
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -10,10 +14,12 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import me.rosuh.easywatermark.data.model.ImageInfoUi
 
 /**
  * One host-owned source/preview cache state machine.
@@ -29,6 +35,11 @@ import kotlinx.coroutines.withContext
  * lives under [ownerScope]'s lifecycle, while individual waiters are allowed to cancel normally:
  * cancelling one visible cell never strands an in-flight map entry or forces another waiter to
  * wait in NonCancellable. `clear` and `close` both gate late completions before caching them.
+ *
+ * The repository never recycles or closes a value, because a caller may still show it. A host that
+ * wants the memory back at once passes `onReleased`: it hears once of every value the repository lets
+ * go of or never kept, with the key it was decoded for. Those who are in [load] for that key may still
+ * receive the value afterwards. It is called with [mutex] held, so it must not call the repository.
  *
  * Hidden from Shared.framework (J5). Not a Swift product API.
  */
@@ -48,6 +59,7 @@ open class PreviewImageRepository<T : Any>(
     sourcePlaceholderBytesMax: Long = DEFAULT_SOURCE_PLACEHOLDER_BYTES_MAX,
     private val exportThumbnailBytesMax: Long = DEFAULT_EXPORT_THUMBNAIL_BYTES_MAX,
     private val sourceFastPathBytesMax: Long = DEFAULT_SOURCE_FAST_PATH_BYTES_MAX,
+    private val onReleased: ((PreviewKey, T) -> Unit)? = null,
 ) {
     private var sourceAndPreviewBytesMax: Long = sourceAndPreviewBytesMax
     private var watermarkedEntriesMax: Int = watermarkedEntriesMax
@@ -65,6 +77,10 @@ open class PreviewImageRepository<T : Any>(
     private val inFlight = mutableMapOf<PreviewKey, InFlight<T>>()
     private var epoch = 0L
     private var closed = false
+
+    /** Written without [mutex]: the next eviction has to see it even while a put holds the lock. */
+    @Volatile
+    private var focus: PreviewKey? = null
 
     private val completionJob = SupervisorJob(ownerScope.coroutineContext[Job])
     private val completionScope = CoroutineScope(ownerScope.coroutineContext + completionJob)
@@ -92,6 +108,112 @@ open class PreviewImageRepository<T : Any>(
             inFlight[key]?.deferred ?: startCompletionLocked(key, decoder)
         }
         return deferred.await()
+    }
+
+    /**
+     * [load] for a neighbour prefetch: returns null without decoding when [key] could only be cached
+     * by evicting the focus ([setFocusFromOwner]) or one of [keep] (the nearer neighbours).
+     * A cached or in-flight [key] is served as by [load].
+     *
+     * [estimatedBytes] is trusted ([PreviewWorkingSetBudget.estimatedFrameBytes]); a [keep] entry
+     * still decoding counts as that size too. [keep] (nearest first) becomes the most recently
+     * used, so that the eviction [key] causes takes the photos outside the window first.
+     */
+    suspend fun loadIfFits(
+        key: PreviewKey,
+        estimatedBytes: Long,
+        keep: Collection<PreviewKey>,
+        decoder: suspend () -> T?,
+    ): T? {
+        val skip = mutex.withLock {
+            !closed && key !in cache && key !in inFlight && !fitsLocked(key, estimatedBytes, keep)
+        }
+        return if (skip) null else load(key, decoder)
+    }
+
+    private fun fitsLocked(key: PreviewKey, estimatedBytes: Long, keep: Collection<PreviewKey>): Boolean {
+        keep.reversed().forEach(::touchLocked)
+        val protectedKeys = keep.toSet() + setOfNotNull(focus) - key
+        fun bytesOf(protected: PreviewKey): Long = cache[protected]?.let(approxBytes)
+            ?: if (protected in inFlight) estimatedBytes else 0L
+        val present = protectedKeys.filter { it in cache || it in inFlight }
+        val samePurpose = present.filter { it.purpose == key.purpose }
+        if (samePurpose.size + 1 > entriesMaxOf(key.purpose)) return false
+        if (samePurpose.sumOf(::bytesOf) + estimatedBytes > bytesMaxOf(key.purpose)) return false
+        return key.purpose == PreviewPurpose.Filmstrip ||
+            present.filter { it.purpose != PreviewPurpose.Filmstrip }.sumOf(::bytesOf) + estimatedBytes <=
+            sourceAndPreviewBytesMax
+    }
+
+    private fun entriesMaxOf(purpose: PreviewPurpose): Int = when (purpose) {
+        PreviewPurpose.SourcePlaceholder -> sourcePlaceholderEntriesMax
+        PreviewPurpose.Watermarked -> watermarkedEntriesMax
+        PreviewPurpose.Filmstrip -> filmstripEntriesMax
+        PreviewPurpose.ExportThumbnail -> exportThumbnailEntriesMax
+        PreviewPurpose.SourceFastPath -> sourceFastPathEntriesMax
+    }
+
+    private fun bytesMaxOf(purpose: PreviewPurpose): Long = when (purpose) {
+        PreviewPurpose.SourcePlaceholder -> sourcePlaceholderBytesMax
+        PreviewPurpose.Watermarked -> watermarkedBytesMax
+        PreviewPurpose.Filmstrip -> filmstripBytesMax
+        PreviewPurpose.ExportThumbnail -> exportThumbnailBytesMax
+        PreviewPurpose.SourceFastPath -> sourceFastPathBytesMax
+    }
+
+    /**
+     * Names the photo on screen (null: none). Budget eviction never removes it, however recently the
+     * others were used, so a slider tick cannot lose its source to a neighbour prefetch. Takes
+     * effect at once and never waits. Explicit [invalidate], [clear], [evictPurposeExcept] and
+     * [close] still drop it.
+     */
+    fun setFocusFromOwner(key: PreviewKey?) {
+        focus = key
+    }
+
+    /**
+     * Pins [focus] and decodes the photos around it ([neighborIndices]) into the same bucket and
+     * purpose, nearest first, as far as they fit. Call it once per focus and bucket, after the focus
+     * has been painted (ADR-0030); a second call only repeats what is not cached.
+     *
+     * [isStillFocus] must compare the selected path and the size bucket, not a paint counter: a
+     * slider tick must not end the warm-up. It runs on [ownerScope]'s dispatcher, where hosts change
+     * the focus, so a warm-up that is out of date never pins its photo again.
+     *
+     * One decode at a time: the budget does not see the full-size buffers a decoder holds, the next
+     * photo should not share the decoder with a farther one, and after a switch at most one decode
+     * that nobody needs is still running.
+     *
+     * [estimatedBytes] must not be less than what [decoder] returns for the photo, or a farther
+     * neighbour evicts a nearer one. The default fits a decoder that scales to the size bucket.
+     *
+     * A photo that cannot be decoded is skipped. [decoder] follows the contract of [load].
+     */
+    suspend fun warmNeighbors(
+        focus: PreviewKey,
+        photos: List<ImageInfoUi>,
+        isStillFocus: () -> Boolean,
+        estimatedBytes: (ImageInfoUi) -> Long = {
+            PreviewWorkingSetBudget.estimatedFrameBytes(it.width, it.height, focus.pixelBucket)
+        },
+        decoder: suspend (ImageInfoUi) -> T?,
+    ) = withContext(ownerScope.coroutineContext[ContinuationInterceptor] ?: EmptyCoroutineContext) {
+        if (!isStillFocus()) return@withContext
+        setFocusFromOwner(focus)
+        val nearer = mutableListOf<PreviewKey>()
+        for (i in neighborIndices(photos.indexOfFirst { it.uri.value == focus.ownedPath }, photos.size)) {
+            val photo = photos[i]
+            if (photo.uri.value.isBlank()) continue
+            val key = focus.copy(ownedPath = photo.uri.value)
+            try {
+                loadIfFits(key, estimatedBytes(photo), keep = nearer) { decoder(photo) }
+            } catch (_: CancellationException) {
+                // Someone invalidated this entry; only the caller's own cancel ends the warm-up.
+                ensureActive()
+            }
+            if (!isStillFocus()) return@withContext
+            nearer += key
+        }
     }
 
     /** Cache-only lookup; unlike [load], this never begins a decode. */
@@ -126,7 +248,7 @@ open class PreviewImageRepository<T : Any>(
 
     suspend fun invalidate(key: PreviewKey) {
         mutex.withLock {
-            cache.remove(key)
+            dropLocked(key)
             inFlight.remove(key)?.deferred?.cancel()
         }
     }
@@ -137,7 +259,7 @@ open class PreviewImageRepository<T : Any>(
             cache.keys
                 .filter { it.ownedPath == ownedPath && it.purpose == purpose }
                 .toList()
-                .forEach(cache::remove)
+                .forEach(::dropLocked)
             inFlight.keys
                 .filter { it.ownedPath == ownedPath && it.purpose == purpose }
                 .toList()
@@ -149,7 +271,7 @@ open class PreviewImageRepository<T : Any>(
     suspend fun clear() {
         mutex.withLock {
             epoch += 1
-            cache.clear()
+            cache.keys.toList().forEach(::dropLocked)
             inFlight.values.forEach { it.deferred.cancel() }
             inFlight.clear()
         }
@@ -161,7 +283,7 @@ open class PreviewImageRepository<T : Any>(
             cache.keys
                 .filter { it.purpose == purpose }
                 .toList()
-                .forEach(cache::remove)
+                .forEach(::dropLocked)
             inFlight.keys
                 .filter { it.purpose == purpose }
                 .toList()
@@ -178,7 +300,7 @@ open class PreviewImageRepository<T : Any>(
             cache.keys
                 .filter { it.purpose == purpose && it.ownedPath !in keepOwnedPaths }
                 .toList()
-                .forEach(cache::remove)
+                .forEach(::dropLocked)
             inFlight.keys
                 .filter { it.purpose == purpose && it.ownedPath !in keepOwnedPaths }
                 .toList()
@@ -217,7 +339,7 @@ open class PreviewImageRepository<T : Any>(
         if (closed) return emptyList()
         closed = true
         epoch += 1
-        cache.clear()
+        cache.keys.toList().forEach(::dropLocked)
         val pending = inFlight.values.map { it.deferred }
         inFlight.clear()
         return pending
@@ -292,8 +414,7 @@ open class PreviewImageRepository<T : Any>(
     suspend fun putForTests(key: PreviewKey, value: T) {
         mutex.withLock {
             if (closed) return
-            cache[key] = value
-            enforceBudgetsLocked()
+            putLocked(key, value)
         }
     }
 
@@ -302,8 +423,7 @@ open class PreviewImageRepository<T : Any>(
         check(mutex.tryLock()) { "PreviewImageRepository test seam contended" }
         try {
             if (closed) return
-            cache[key] = value
-            enforceBudgetsLocked()
+            putLocked(key, value)
         } finally {
             mutex.unlock()
         }
@@ -353,8 +473,9 @@ open class PreviewImageRepository<T : Any>(
                     }
                     val cacheable = current && !closed && entry.epoch == epoch && decoded != null
                     if (cacheable) {
-                        cache[key] = decoded
-                        enforceBudgetsLocked()
+                        putLocked(key, decoded)
+                    } else if (decoded != null) {
+                        onReleased?.invoke(key, decoded)
                     }
                     if (cacheable || current) decoded else null
                 }
@@ -366,6 +487,18 @@ open class PreviewImageRepository<T : Any>(
 
     private fun completedDeferred(value: T?): CompletableDeferred<T?> =
         CompletableDeferred<T?>().also { it.complete(value) }
+
+    private fun putLocked(key: PreviewKey, value: T) {
+        val replaced = cache.put(key, value)
+        if (replaced != null && replaced !== value) onReleased?.invoke(key, replaced)
+        enforceBudgetsLocked()
+    }
+
+    /** The only way out of [cache]. */
+    private fun dropLocked(key: PreviewKey) {
+        val value = cache.remove(key) ?: return
+        onReleased?.invoke(key, value)
+    }
 
     private fun enforceBudgetsLocked() {
         evictToEntryCapLocked(PreviewPurpose.Watermarked, watermarkedEntriesMax)
@@ -398,9 +531,14 @@ open class PreviewImageRepository<T : Any>(
 
     private fun evictToEntryCapLocked(purpose: PreviewPurpose, maxEntries: Int) {
         while (cache.keys.count { it.purpose == purpose } > maxEntries) {
-            val leastRecent = cache.keys.firstOrNull { it.purpose == purpose } ?: return
-            cache.remove(leastRecent)
+            val leastRecent = evictableLocked { it.purpose == purpose } ?: return
+            dropLocked(leastRecent)
         }
+    }
+
+    private fun evictableLocked(matches: (PreviewKey) -> Boolean): PreviewKey? {
+        val pinned = focus
+        return cache.keys.firstOrNull { it != pinned && matches(it) }
     }
 
     private fun evictLeastRecentlyUsedMatchingLocked(
@@ -408,8 +546,8 @@ open class PreviewImageRepository<T : Any>(
         matches: (PreviewKey) -> Boolean,
     ) {
         while (bytesForLocked(matches) > maxBytes) {
-            val leastRecent = cache.keys.firstOrNull(matches) ?: return
-            cache.remove(leastRecent)
+            val leastRecent = evictableLocked(matches) ?: return
+            dropLocked(leastRecent)
         }
     }
 
@@ -426,16 +564,16 @@ open class PreviewImageRepository<T : Any>(
         fun isNonFilmstrip(key: PreviewKey) =
             key.purpose != PreviewPurpose.Filmstrip
         while (bytesForLocked(::isNonFilmstrip) > maxBytes) {
-            val leastRecent = cache.keys.firstOrNull {
+            val leastRecent = evictableLocked {
                 it.purpose == PreviewPurpose.ExportThumbnail
-            } ?: cache.keys.firstOrNull {
+            } ?: evictableLocked {
                 it.purpose == PreviewPurpose.SourceFastPath
-            } ?: cache.keys.firstOrNull {
+            } ?: evictableLocked {
                 it.purpose == PreviewPurpose.Watermarked
-            } ?: cache.keys.firstOrNull {
+            } ?: evictableLocked {
                 it.purpose == PreviewPurpose.SourcePlaceholder
             } ?: return
-            cache.remove(leastRecent)
+            dropLocked(leastRecent)
         }
     }
 

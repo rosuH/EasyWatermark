@@ -57,6 +57,7 @@ class MyApp : Application() {
         super.onTrimMemory(level)
         val action = BitmapCache.trimForMemoryLevel(level)
         me.rosuh.easywatermark.render.AndroidPreviewWorkingSet.onTrimMemory()
+        me.rosuh.easywatermark.render.CommonWatermarkPipeline.clearCellMemo()
         AndroidMemoryDiagnostics.logTrim(level, action)
     }
 

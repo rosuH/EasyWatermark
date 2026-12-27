@@ -25,6 +25,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -113,9 +114,7 @@ internal fun editorFilmstripHeight() =
  */
 @Composable
 internal fun EditorPhoneFilmstrip(
-    imageList: List<ImageInfoUi>,
-    selected: ImageInfoUi?,
-    progressive: EditorProgressiveSlotPresentation?,
+    inputs: EditorShellInputs,
     thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
     onImageSelected: (ImageInfoUi) -> Unit,
     modifier: Modifier = Modifier,
@@ -125,6 +124,8 @@ internal fun EditorPhoneFilmstrip(
     remove: EditorFilmstripRemove? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val progressive = inputs.progressiveSlots
+    val imageList = inputs.imageList
     if (progressive != null && progressive.state.slots.isNotEmpty()) {
         Box(modifier.testTag("editorMainFilmstrip")) {
             ProgressiveFilmstrip(progressive, thumbnail, orientation, centerLocked, keysEnabled, trailing)
@@ -135,7 +136,7 @@ internal fun EditorPhoneFilmstrip(
             EditorPhoneFilmstripScaffold(
                 items = imageList,
                 keyOf = { it.uri.value },
-                selectedKey = selected?.uri?.value,
+                selectedKey = inputs.selected?.uri?.value,
                 canSelect = { true },
                 onItemSelected = onImageSelected,
                 testTag = "editorPhotoStrip",
@@ -144,46 +145,60 @@ internal fun EditorPhoneFilmstrip(
                 keysEnabled = keysEnabled,
                 trailing = trailing,
             ) { image, index, isSelected, onClick ->
-                val position = stringResource(Res.string.editor_photo_position, index + 1, count)
-                var menu by remember { mutableStateOf<EwmMenuAnchor?>(null) }
-                Box {
-                    EwmFilmstripCell(
-                        selected = isSelected,
-                        onClick = onClick,
-                        contentDescription = position,
-                        orientation = orientation,
-                        onContextMenu = if (remove != null) ({ menu = EwmMenuAnchor.AtWindow(it) }) else null,
-                        thumbnail = { thumbnail(image, "image", Modifier.fillMaxSize()) },
-                    )
-                    if (remove != null) {
-                        EwmMenu(
-                            expanded = menu != null,
-                            onDismissRequest = { menu = null },
-                            contentDescription = position,
-                            // The key the item shows: Delete or Backspace in the open menu is a click on
-                            // Remove for this photo (before the menu's type-ahead sees the key).
-                            modifier = Modifier.onPreviewKeyEvent { event ->
-                                if (!isRemovePhotoKey(event)) return@onPreviewKeyEvent false
-                                remove.onRemove(image)
-                                menu = null
-                                true
-                            },
-                            anchor = menu ?: EwmMenuAnchor.Trigger,
-                        ) {
-                            EwmMenuItem(
-                                stringResource(Res.string.ewm_content_film_remove),
-                                { remove.onRemove(image) },
-                                Modifier.testTag("editorFilmstripRemove:$index"),
-                                icon = EwmIcons.Close,
-                                shortcut = remove.shortcut,
-                            )
-                        }
-                    }
-                }
+                PhotoCell(image, index, count, isSelected, onClick, thumbnail, orientation, remove)
             }
         }
     } else if (trailing != null) {
         Box(modifier) { trailing() }
+    }
+}
+
+@Composable
+private fun PhotoCell(
+    image: ImageInfoUi,
+    index: Int,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    orientation: Orientation,
+    remove: EditorFilmstripRemove?,
+) {
+    val position = stringResource(Res.string.editor_photo_position, index + 1, count)
+    var menu by remember { mutableStateOf<EwmMenuAnchor?>(null) }
+    Box {
+        EwmFilmstripCell(
+            selected = selected,
+            onClick = onClick,
+            contentDescription = position,
+            orientation = orientation,
+            onContextMenu = if (remove != null) ({ menu = EwmMenuAnchor.AtWindow(it) }) else null,
+            thumbnail = { thumbnail(image, "image", Modifier.fillMaxSize()) },
+        )
+        if (remove != null) {
+            EwmMenu(
+                expanded = menu != null,
+                onDismissRequest = { menu = null },
+                contentDescription = position,
+                // The key the item shows: Delete or Backspace in the open menu is a click on
+                // Remove for this photo (before the menu's type-ahead sees the key).
+                modifier = Modifier.onPreviewKeyEvent { event ->
+                    if (!isRemovePhotoKey(event)) return@onPreviewKeyEvent false
+                    remove.onRemove(image)
+                    menu = null
+                    true
+                },
+                anchor = menu ?: EwmMenuAnchor.Trigger,
+            ) {
+                EwmMenuItem(
+                    stringResource(Res.string.ewm_content_film_remove),
+                    { remove.onRemove(image) },
+                    Modifier.testTag("editorFilmstripRemove:$index"),
+                    icon = EwmIcons.Close,
+                    shortcut = remove.shortcut,
+                )
+            }
+        }
     }
 }
 
@@ -196,6 +211,8 @@ private fun ProgressiveFilmstrip(
     keysEnabled: () -> Boolean,
     trailing: (@Composable () -> Unit)?,
 ) {
+    // The cells call the latest callbacks through this: an import tick changes the presentation, not every cell.
+    val latest = rememberUpdatedState(presentation)
     val slots = presentation.state.slots
     val selectedKey = presentation.state.focusedImportId?.takeIf { presentation.state.slot(it) is EditorMediaSlot.Ready }
     EditorPhoneFilmstripScaffold(
@@ -204,14 +221,14 @@ private fun ProgressiveFilmstrip(
         selectedKey = selectedKey,
         // Ready only; a pending cell does nothing, a failed one opens its menu.
         canSelect = { EditorFilmstripInteraction.canSelectSlot(it) },
-        onItemSelected = { slot -> (slot as? EditorMediaSlot.Ready)?.let { presentation.onSelectReady(it.importId) } },
+        onItemSelected = { slot -> (slot as? EditorMediaSlot.Ready)?.let { latest.value.onSelectReady(it.importId) } },
         testTag = "progressiveImportFilmstrip",
         orientation = orientation,
         centerLocked = centerLocked,
         keysEnabled = keysEnabled,
         trailing = trailing,
     ) { slot, index, isSelected, onClick ->
-        ProgressiveCell(slot, index, slots.size, isSelected, onClick, presentation, thumbnail, orientation)
+        ProgressiveCell(slot, index, slots.size, isSelected, onClick, latest, thumbnail, orientation)
     }
 }
 
@@ -222,7 +239,7 @@ private fun ProgressiveCell(
     count: Int,
     selected: Boolean,
     onSelect: () -> Unit,
-    presentation: EditorProgressiveSlotPresentation,
+    presentation: State<EditorProgressiveSlotPresentation>,
     thumbnail: @Composable (ImageInfoUi, String, Modifier) -> Unit,
     orientation: Orientation,
 ) {
@@ -232,8 +249,8 @@ private fun ProgressiveCell(
     var menu by remember { mutableStateOf<EwmMenuAnchor?>(null) }
     val id = slot.importId
     val actions = buildList {
-        if (slot is EditorMediaSlot.Failed) add(CustomAccessibilityAction(retryLabel) { presentation.onRetry(id); true })
-        add(CustomAccessibilityAction(removeLabel) { presentation.onRemove(id); true })
+        if (slot is EditorMediaSlot.Failed) add(CustomAccessibilityAction(retryLabel) { presentation.value.onRetry(id); true })
+        add(CustomAccessibilityAction(removeLabel) { presentation.value.onRemove(id); true })
     }
     Box {
         EwmFilmstripCell(
@@ -256,7 +273,7 @@ private fun ProgressiveCell(
                         Modifier
                             .fillMaxSize()
                             // Drives the host's 128/160/192 thumbnail buckets, as the old strip did.
-                            .onSizeChanged { size -> maxOf(size.width, size.height).takeIf { it > 0 }?.let(presentation.onCellPxMeasured) },
+                            .onSizeChanged { size -> maxOf(size.width, size.height).takeIf { it > 0 }?.let { presentation.value.onCellPxMeasured(it) } },
                     ) {
                         thumbnail(ready.image.toUiProjection(), position, Modifier.fillMaxSize())
                     }
@@ -269,7 +286,7 @@ private fun ProgressiveCell(
             Box(
                 Modifier
                     .matchParentSize()
-                    .clickable(remember { MutableInteractionSource() }, indication = null) { presentation.onPrioritize(id) },
+                    .clickable(remember { MutableInteractionSource() }, indication = null) { presentation.value.onPrioritize(id) },
             )
         }
         EwmMenu(
@@ -279,9 +296,9 @@ private fun ProgressiveCell(
             anchor = menu ?: EwmMenuAnchor.Trigger,
         ) {
             if (slot is EditorMediaSlot.Failed) {
-                EwmMenuItem(retryLabel, { presentation.onRetry(id) }, Modifier.testTag("progressiveImportRetry:$id"), icon = EwmIcons.Retry)
+                EwmMenuItem(retryLabel, { presentation.value.onRetry(id) }, Modifier.testTag("progressiveImportRetry:$id"), icon = EwmIcons.Retry)
             }
-            EwmMenuItem(removeLabel, { presentation.onRemove(id) }, Modifier.testTag("progressiveImportRemove:$id"), icon = EwmIcons.Close)
+            EwmMenuItem(removeLabel, { presentation.value.onRemove(id) }, Modifier.testTag("progressiveImportRemove:$id"), icon = EwmIcons.Close)
         }
     }
 }

@@ -25,6 +25,7 @@ import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorGroup
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorListPresentation
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.kit.inputs.EwmTextField
 import me.rosuh.easywatermark.ui.theme.EwmDensity
 import org.jetbrains.compose.resources.stringResource
@@ -55,7 +56,7 @@ object ContentTextInspectorGroup : EditorInspectorGroup {
 
 @Composable
 private fun InspectorWatermarkTextField(context: EditorToolPanelContext) {
-    val hostText = context.waterMark.text
+    val hostText = context.derived { waterMark.text }
     val state = remember { InspectorTextFieldState(hostText) }
     LaunchedEffect(hostText) { state.hostChanged(hostText) }
     // A template applied or the stage's remove target: the field takes the text before the host shows it.

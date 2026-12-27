@@ -13,7 +13,6 @@ import coil3.size.Precision
 import coil3.size.Scale
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.Sticker
-import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.sticker_all_open
 import me.rosuh.easywatermark.shared.generated.resources.sticker_import
@@ -37,11 +36,10 @@ import org.jetbrains.compose.resources.stringResource
 internal object UnmatchedSticker
 
 /**
- * The grid key of the sticker [waterMark] shows: null for no sticker (无 applied), a
+ * The grid key of the sticker the watermark's [icon] is: null for no sticker (无 applied), a
  * [BuiltInSticker], a user sticker's id, or [UnmatchedSticker].
  */
-internal fun appliedStickerKey(waterMark: WaterMark, mine: List<Sticker>): Any? {
-    val icon = waterMark.iconUri
+internal fun appliedStickerKey(icon: MediaRef, mine: List<Sticker>): Any? {
     if (icon.value.isBlank()) return null
     BuiltInSticker.fromIcon(icon)?.let { return it }
     return mine.firstOrNull { it.icon.value == icon.value }?.id ?: UnmatchedSticker

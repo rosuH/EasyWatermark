@@ -36,6 +36,7 @@ import platform.CoreGraphics.kCGBitmapByteOrder32Little
 import platform.CoreGraphics.kCGColorSpaceSRGB
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
+import platform.Foundation.NSData
 import platform.Foundation.NSDictionary
 import platform.Foundation.NSMutableDictionary
 import platform.Foundation.NSNumber
@@ -261,6 +262,15 @@ internal object IosImageIODecoder {
         }
     }
 
+    /** Full-res HEIF from a mapped file, as a bitmap that the export may draw on. */
+    fun decodePrimaryForExport(encoded: NSData): SkiaBitmap = withDataSource(encoded) { source ->
+        val label = "bytes(${encoded.length})"
+        val metadata = readMetadata(source, label)
+        val edge = maxOf(metadata.width, metadata.height).coerceAtLeast(1)
+        val index = CGImageSourceGetPrimaryImageIndex(source)
+        withThumbnail(source, index, edge, label) { IosCgImageBridge.toSkiaBitmapOwned(it, freeze = false) }
+    }
+
     /**
      * In-memory thumbnail as owned Skia bitmap (export / [IosImageDecoder] HEIF).
      */
@@ -368,16 +378,7 @@ internal object IosImageIODecoder {
         } else {
             NO_SUBSAMPLE
         }
-        val cgImage = createThumbnail(source, index, maxEdgePx, shouldCache, subsampleFactor)
-            ?: error("IosImageIODecoder: thumbnail failed for '$label' @ $maxEdgePx")
-        IosImageIOOwnershipProbe.didCreateImage()
-        try {
-            IosImageIOOwnershipProbe.throwAfterCreateForTests?.invoke()
-            return cgImageToSkia(cgImage)
-        } finally {
-            CGImageRelease(cgImage)
-            IosImageIOOwnershipProbe.didReleaseImage()
-        }
+        return withThumbnail(source, index, maxEdgePx, label, shouldCache, subsampleFactor, ::cgImageToSkia)
     }
 
     private fun decodeThumbnailBitmapFromSource(
@@ -388,12 +389,24 @@ internal object IosImageIODecoder {
         subsampleFactor: Int = NO_SUBSAMPLE,
     ): SkiaBitmap {
         val index = CGImageSourceGetPrimaryImageIndex(source)
+        return withThumbnail(source, index, maxEdgePx, label, shouldCache, subsampleFactor, ::cgImageToSkiaBitmap)
+    }
+
+    private fun <T> withThumbnail(
+        source: CGImageSourceRef,
+        index: ULong,
+        maxEdgePx: Int,
+        label: String,
+        shouldCache: Boolean = false,
+        subsampleFactor: Int = NO_SUBSAMPLE,
+        block: (CGImageRef) -> T,
+    ): T {
         val cgImage = createThumbnail(source, index, maxEdgePx, shouldCache, subsampleFactor)
             ?: error("IosImageIODecoder: thumbnail failed for '$label' @ $maxEdgePx")
         IosImageIOOwnershipProbe.didCreateImage()
         try {
             IosImageIOOwnershipProbe.throwAfterCreateForTests?.invoke()
-            return cgImageToSkiaBitmap(cgImage)
+            return block(cgImage)
         } finally {
             CGImageRelease(cgImage)
             IosImageIOOwnershipProbe.didReleaseImage()
@@ -414,16 +427,18 @@ internal object IosImageIODecoder {
         return withOwnedSource(source, block)
     }
 
-    private inline fun <T> withDataSource(bytes: ByteArray, block: (CGImageSourceRef) -> T): T {
-        val nsData = IosByteArrayInterop.toNSData(bytes)
-        val cfData = CFBridgingRetain(nsData)
-            ?: error("IosImageIODecoder: data bridge failed (${bytes.size} bytes)")
+    private inline fun <T> withDataSource(bytes: ByteArray, block: (CGImageSourceRef) -> T): T =
+        withDataSource(IosByteArrayInterop.toNSData(bytes), block)
+
+    private inline fun <T> withDataSource(encoded: NSData, block: (CGImageSourceRef) -> T): T {
+        val cfData = CFBridgingRetain(encoded)
+            ?: error("IosImageIODecoder: data bridge failed (${encoded.length} bytes)")
         val source = try {
             @Suppress("UNCHECKED_CAST")
             CGImageSourceCreateWithData(cfData as CFDataRef, null)
         } finally {
             CFBridgingRelease(cfData)
-        } ?: error("IosImageIODecoder: unreadable/unsupported ${bytes.size}-byte image")
+        } ?: error("IosImageIODecoder: unreadable/unsupported ${encoded.length}-byte image")
         return withOwnedSource(source, block)
     }
 

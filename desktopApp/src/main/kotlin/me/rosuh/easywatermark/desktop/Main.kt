@@ -134,12 +134,12 @@ private fun runHeadless(args: Array<String>) {
     }
 
     // REAL-image decode path. Produce a deterministic PNG fixture, write it, then DECODE it back
-    // through AWT/ImageIO (DesktopImageDecoder) and watermark the decoded image — the realistic Desktop
+    // through DesktopImageDecoder and watermark the decoded image — the realistic Desktop
     // pipeline: decode (platform) -> render cell + compose (commonMain) -> encode (platform). No binary asset.
     val realDir = File("build/s4d20-desktop-real-image").apply { mkdirs() }
     val fixturePng = DesktopWatermarkComposer.sampleBackgroundPng(width = 640, height = 480)
     File(realDir, "source_fixture.png").writeBytes(fixturePng)
-    println("Desktop real-image decode (ImageIO) + watermark:")
+    println("Desktop real-image decode + watermark:")
     println("  source_fixture.png: ${fixturePng.size} B -> ${File(realDir, "source_fixture.png").path}")
     // Preserve pre-C2 real-image witness defaults: textSize=24, hGap=40, vGap=40
     // (WaterMark.default is 14/0/0 — do not silently change headless paint semantics).
@@ -178,7 +178,7 @@ private fun runHeadless(args: Array<String>) {
     // save spine, extracted to DesktopWatermarkFlow so the Compose window reuses it.
     // A real common WaterMarkRepository persists the watermark config in a desktop DataStore; the shared
     // WatermarkConfigEditor edits it; the persisted WaterMark drives composeRealImage over a real
-    // (ImageIO-decoded) input; the watermarked output is written to disk.
+    // (decoded) input; the watermarked output is written to disk.
     val inputPath = args.getOrNull(0)
     val inputBytes = inputPath?.let { File(it).readBytes() }
     val inputLabel = inputPath ?: "<generated 640x480 fixture>"
@@ -194,6 +194,7 @@ private fun runHeadless(args: Array<String>) {
         // window can render user-set text), so set them here to keep --headless output deterministic.
         configEditor.updateText("请勿转载 DO NOT REDISTRIBUTE")
         configEditor.updateDegree(330f)
+        waterMarkRepo.flush()
         DesktopWatermarkFlow.runSaveFlow(
             waterMarkRepo, saveFlowUserConfig, inputBytes, inputLabel, outputFile,
             offsetX = 0.5f, offsetY = 0.5f,

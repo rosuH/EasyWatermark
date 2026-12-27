@@ -2,12 +2,10 @@ package me.rosuh.easywatermark.render
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageBitmapConfig
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -16,10 +14,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import kotlin.math.roundToInt
 
@@ -41,6 +37,8 @@ data class RasteredWatermarkCell(
     val drawHeight: Int = logicalHeight,
     val contentWidth: Float = drawWidth.toFloat(),
     val contentHeight: Float = drawHeight.toFloat(),
+    /** For placing a cell larger than the photo ([repeatOrigin]); null: only its centre counts. */
+    val spots: MarkSpots? = null,
 ) {
     init {
         require(logicalWidth >= 1 && logicalHeight >= 1) {
@@ -53,6 +51,10 @@ data class RasteredWatermarkCell(
             "RasteredWatermarkCell content dims must be finite and > 0 (got ${contentWidth}x$contentHeight)"
         }
     }
+
+    /** [bitmap] is the whole cell at its pitch: no gap margin left out, no downscale. */
+    internal fun isExactPitch(): Boolean = bitmap.width == logicalWidth && bitmap.height == logicalHeight &&
+        drawWidth == logicalWidth && drawHeight == logicalHeight
 }
 
 /**
@@ -74,6 +76,12 @@ object WatermarkCellComposer {
 
     private const val MAX_LOGICAL_CELL_EDGE_PX: Int = 1 shl 24
     private const val CONTENT_BOX_SAFETY_PAD_PX: Int = 8 // 4 px transparent margin per side
+
+    /** Fewer cells than this over the whole photo are drawn one by one: a tile would not pay off. */
+    private const val MIN_CELLS_TO_STITCH: Long = 512
+
+    /** Reading a cell to crop it costs about as much as drawing it a few times. */
+    private const val MIN_CELLS_TO_CROP: Long = 4
 
     private fun boundedLogicalGap(basePx: Float, gapPercent: Int): Int {
         val safeGap = gapPercent.coerceAtLeast(0)
@@ -187,13 +195,7 @@ object WatermarkCellComposer {
         )
         val (rasterWidth, rasterHeight) = rasterDimensionsFor(drawWidth, drawHeight)
 
-        val bitmap = ImageBitmap(rasterWidth, rasterHeight, ImageBitmapConfig.Argb8888)
-        CanvasDrawScope().draw(
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-            canvas = Canvas(bitmap),
-            size = Size(rasterWidth.toFloat(), rasterHeight.toFloat()),
-        ) {
+        val bitmap = drawnBitmap(rasterWidth, rasterHeight) {
             if (backgroundColor != Color.Transparent) {
                 drawRect(color = backgroundColor)
             }
@@ -220,6 +222,7 @@ object WatermarkCellComposer {
                 }
             }
         }
+        bitmap.freezePixels()
         return RasteredWatermarkCell(
             bitmap = bitmap,
             logicalWidth = finalWidth,
@@ -362,13 +365,7 @@ object WatermarkCellComposer {
         val (rasterWidth, rasterHeight) = rasterDimensionsFor(drawWidth, drawHeight)
 
         // 3) Offscreen raster: rotate about the draw-box centre, then paint the text centred.
-        val bitmap = ImageBitmap(rasterWidth, rasterHeight, ImageBitmapConfig.Argb8888)
-        CanvasDrawScope().draw(
-            density = env.density,
-            layoutDirection = env.layoutDirection,
-            canvas = Canvas(bitmap),
-            size = Size(rasterWidth.toFloat(), rasterHeight.toFloat()),
-        ) {
+        val bitmap = drawnBitmap(rasterWidth, rasterHeight, env.density, env.layoutDirection) {
             if (backgroundColor != Color.Transparent) {
                 drawRect(color = backgroundColor)
             }
@@ -416,6 +413,7 @@ object WatermarkCellComposer {
                 }
             }
         }
+        bitmap.freezePixels()
         return RasteredWatermarkCell(
             bitmap = bitmap,
             logicalWidth = finalWidth,
@@ -424,6 +422,7 @@ object WatermarkCellComposer {
             drawHeight = drawHeight,
             contentWidth = textWidth,
             contentHeight = textHeight,
+            spots = textSpots(layout, degree),
         )
     }
 
@@ -512,15 +511,25 @@ object WatermarkCellComposer {
         alpha = alpha,
     ).bitmap
 
+    /** Draws a cell with [icon] at the given size; a scaled copy lives only until the cell is drawn. */
+    private inline fun withScaledIcon(
+        icon: ImageBitmap,
+        targetWidth: Int,
+        targetHeight: Int,
+        drawCell: (ImageBitmap) -> ImageBitmap,
+    ): ImageBitmap {
+        val scaled = scaleIconNearest(icon, targetWidth, targetHeight)
+        return try {
+            drawCell(scaled)
+        } finally {
+            // At its own size it is the caller's icon.
+            if (scaled !== icon) scaled.releasePixels()
+        }
+    }
+
     private fun scaleIconNearest(icon: ImageBitmap, targetWidth: Int, targetHeight: Int): ImageBitmap {
         if (targetWidth == icon.width && targetHeight == icon.height) return icon
-        val tmp = ImageBitmap(targetWidth, targetHeight, ImageBitmapConfig.Argb8888)
-        CanvasDrawScope().draw(
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-            canvas = Canvas(tmp),
-            size = Size(targetWidth.toFloat(), targetHeight.toFloat()),
-        ) {
+        val tmp = drawnBitmap(targetWidth, targetHeight) {
             drawImage(
                 image = icon,
                 srcOffset = IntOffset.Zero,
@@ -530,6 +539,7 @@ object WatermarkCellComposer {
                 filterQuality = FilterQuality.None,
             )
         }
+        tmp.freezePixels()
         return tmp
     }
 
@@ -576,26 +586,21 @@ object WatermarkCellComposer {
             // nearest sampling (the `Bitmap.createScaledBitmap(..., filter=false)` analogue), then (2) draw
             // that pre-scaled image 1:1 at a FLOAT top-left under the FLOAT-pivot rotation (the
             // `canvas.drawBitmap(scaled, x, y, paint)` analogue — a point draw, NOT a src→dst rect map).
-            val scaledImage = scaleIconNearest(icon, scaledWidth, scaledHeight)
-
-            val bitmap = ImageBitmap(logicalWidth, logicalHeight, ImageBitmapConfig.Argb8888)
-            CanvasDrawScope().draw(
-                density = Density(1f),
-                layoutDirection = LayoutDirection.Ltr,
-                canvas = Canvas(bitmap),
-                size = Size(logicalWidth.toFloat(), logicalHeight.toFloat()),
-            ) {
-                rotate(degrees = degree, pivot = Offset(cellWidth / 2f, cellHeight / 2f)) {
-                    drawImage(
-                        image = scaledImage,
-                        topLeft = Offset(
-                            (cellWidth - scaledWidth) / 2f,
-                            (cellHeight - scaledHeight) / 2f,
-                        ),
-                        alpha = safeAlpha,
-                    )
+            val bitmap = withScaledIcon(icon, scaledWidth, scaledHeight) { scaledImage ->
+                drawnBitmap(logicalWidth, logicalHeight) {
+                    rotate(degrees = degree, pivot = Offset(cellWidth / 2f, cellHeight / 2f)) {
+                        drawImage(
+                            image = scaledImage,
+                            topLeft = Offset(
+                                (cellWidth - scaledWidth) / 2f,
+                                (cellHeight - scaledHeight) / 2f,
+                            ),
+                            alpha = safeAlpha,
+                        )
+                    }
                 }
             }
+            bitmap.freezePixels()
             return RasteredWatermarkCell(
                 bitmap = bitmap,
                 logicalWidth = logicalWidth,
@@ -620,25 +625,21 @@ object WatermarkCellComposer {
         if (rasterWidth == drawWidth && rasterHeight == drawHeight) {
             val scaledIntW = scaledW.toInt().coerceAtLeast(1)
             val scaledIntH = scaledH.toInt().coerceAtLeast(1)
-            val scaledImage = scaleIconNearest(icon, scaledIntW, scaledIntH)
-            val bitmap = ImageBitmap(drawWidth, drawHeight, ImageBitmapConfig.Argb8888)
-            CanvasDrawScope().draw(
-                density = Density(1f),
-                layoutDirection = LayoutDirection.Ltr,
-                canvas = Canvas(bitmap),
-                size = Size(drawWidth.toFloat(), drawHeight.toFloat()),
-            ) {
-                rotate(degrees = degree, pivot = Offset(drawWidth / 2f, drawHeight / 2f)) {
-                    drawImage(
-                        image = scaledImage,
-                        topLeft = Offset(
-                            (drawWidth - scaledIntW) / 2f,
-                            (drawHeight - scaledIntH) / 2f,
-                        ),
-                        alpha = safeAlpha,
-                    )
+            val bitmap = withScaledIcon(icon, scaledIntW, scaledIntH) { scaledImage ->
+                drawnBitmap(drawWidth, drawHeight) {
+                    rotate(degrees = degree, pivot = Offset(drawWidth / 2f, drawHeight / 2f)) {
+                        drawImage(
+                            image = scaledImage,
+                            topLeft = Offset(
+                                (drawWidth - scaledIntW) / 2f,
+                                (drawHeight - scaledIntH) / 2f,
+                            ),
+                            alpha = safeAlpha,
+                        )
+                    }
                 }
             }
+            bitmap.freezePixels()
             return RasteredWatermarkCell(
                 bitmap = bitmap,
                 logicalWidth = logicalWidth,
@@ -655,36 +656,31 @@ object WatermarkCellComposer {
         val preScale = safeScale.toDouble() * minOf(sx, sy).toDouble()
         val preW = (rawWidth.toDouble() * preScale).roundToInt().coerceIn(1, MAX_CELL_RASTER_EDGE_PX)
         val preH = (rawHeight.toDouble() * preScale).roundToInt().coerceIn(1, MAX_CELL_RASTER_EDGE_PX)
-        val scaledImage = scaleIconNearest(icon, preW, preH)
-
-        val bitmap = ImageBitmap(rasterWidth, rasterHeight, ImageBitmapConfig.Argb8888)
-        CanvasDrawScope().draw(
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-            canvas = Canvas(bitmap),
-            size = Size(rasterWidth.toFloat(), rasterHeight.toFloat()),
-        ) {
-            scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) {
-                rotate(degrees = degree, pivot = Offset(drawWidth / 2f, drawHeight / 2f)) {
-                    translate(
-                        left = (drawWidth - scaledW) / 2f,
-                        top = (drawHeight - scaledH) / 2f,
-                    ) {
-                        scale(
-                            scaleX = scaledW / scaledImage.width.toFloat(),
-                            scaleY = scaledH / scaledImage.height.toFloat(),
-                            pivot = Offset.Zero,
+        val bitmap = withScaledIcon(icon, preW, preH) { scaledImage ->
+            drawnBitmap(rasterWidth, rasterHeight) {
+                scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) {
+                    rotate(degrees = degree, pivot = Offset(drawWidth / 2f, drawHeight / 2f)) {
+                        translate(
+                            left = (drawWidth - scaledW) / 2f,
+                            top = (drawHeight - scaledH) / 2f,
                         ) {
-                            drawImage(
-                                image = scaledImage,
-                                topLeft = Offset.Zero,
-                                alpha = safeAlpha,
-                            )
+                            scale(
+                                scaleX = scaledW / scaledImage.width.toFloat(),
+                                scaleY = scaledH / scaledImage.height.toFloat(),
+                                pivot = Offset.Zero,
+                            ) {
+                                drawImage(
+                                    image = scaledImage,
+                                    topLeft = Offset.Zero,
+                                    alpha = safeAlpha,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+        bitmap.freezePixels()
         return RasteredWatermarkCell(
             bitmap = bitmap,
             logicalWidth = logicalWidth,
@@ -703,7 +699,8 @@ object WatermarkCellComposer {
  * graphics so Desktop and the eventual iOS surface composite identically.
  *
  * The result is a NEW [ImageBitmap] the size of [background]; the background is drawn first, then:
- * - [WatermarkTileMode.REPEAT]: the cell is **tiled** in a grid from the origin `(0,0)`, stepping by
+ * - [WatermarkTileMode.REPEAT]: the cell is **tiled** in a grid from the origin `(0,0)` (centred on an
+ * axis where the cell is larger than the photo, see [repeatOrigin]), stepping by
  * the cell's own width/height across the whole background — the commonMain equivalent of an Android
  * `BitmapShader(REPEAT)` filling the region (the cell already carries its gap padding, so adjacent
  * tiles are gap-spaced). Mirrors `compose`'s else-branch (`translate(0,0)` + fill region) for the
@@ -746,34 +743,141 @@ object WatermarkCellComposer {
         drawHeight: Int = tileHeight,
     ): ImageBitmap {
         // Narrow, explicit contract: REPEAT/CLAMP only. MIRROR/DECAL are not product-exposed and the
-        // origin-stepped draw loop here does NOT reproduce their BitmapShader sampling — reject them up
-        // front rather than silently aliasing them to REPEAT (no false parity claim).
-        val bgWidth = background.width.coerceAtLeast(1)
-        val bgHeight = background.height.coerceAtLeast(1)
-
-        val out = ImageBitmap(bgWidth, bgHeight, ImageBitmapConfig.Argb8888)
-        CanvasDrawScope().draw(
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-            canvas = Canvas(out),
-            size = Size(bgWidth.toFloat(), bgHeight.toFloat()),
-        ) {
-            drawImage(image = background, topLeft = Offset.Zero)
-            drawWatermarkTiles(
-                cell = cell,
+        // origin-stepped draw loop here does NOT reproduce their BitmapShader sampling — reject them
+        // rather than silently aliasing them to REPEAT (no false parity claim).
+        return onCopyOf(background) { out ->
+            composeOnto(
+                target = out,
+                cell = RasteredWatermarkCell(
+                    bitmap = cell,
+                    logicalWidth = tileWidth.coerceAtLeast(1),
+                    logicalHeight = tileHeight.coerceAtLeast(1),
+                    drawWidth = drawWidth.coerceIn(1, tileWidth.coerceAtLeast(1)),
+                    drawHeight = drawHeight.coerceIn(1, tileHeight.coerceAtLeast(1)),
+                ),
                 tileMode = tileMode,
-                destWidth = bgWidth.toFloat(),
-                destHeight = bgHeight.toFloat(),
                 offsetX = offsetX,
                 offsetY = offsetY,
                 alpha = alpha,
-                tileWidth = tileWidth,
-                tileHeight = tileHeight,
-                drawWidth = drawWidth,
-                drawHeight = drawHeight,
+                sparse = false,
             )
         }
+    }
+
+    /** A copy of [background] after [compose] drew on it; freed if that fails. */
+    internal inline fun onCopyOf(background: ImageBitmap, compose: (ImageBitmap) -> Unit): ImageBitmap {
+        val out = drawnBitmap(background.width.coerceAtLeast(1), background.height.coerceAtLeast(1)) {
+            // The new bitmap is transparent, so Src gives the pixels of SrcOver and is a plain copy.
+            drawImage(image = background, topLeft = Offset.Zero, blendMode = BlendMode.Src)
+        }
+        try {
+            compose(out)
+        } catch (t: Throwable) {
+            out.releasePixels()
+            throw t
+        }
         return out
+    }
+
+    /**
+     * The watermark half of [composeOverBackground]: draws the tiles onto a photo already in [target].
+     *
+     * Export pixels are those of one draw per cell ([drawWatermarkTiles]). The two shortcuts apply only
+     * where nothing is resampled (REPEAT, an unscaled cell, a whole-pixel phase): a crop to the visible
+     * pixels when the cell is [sparse], and a stitched tile when there are many small cells.
+     *
+     * [cell] stays the caller's, unless [ownsCell]: then nobody else has it, and its pixels are freed as
+     * soon as nothing here draws them. So are those of a crop or tile that the memo does not keep.
+     */
+    internal fun composeOnto(
+        target: ImageBitmap,
+        cell: RasteredWatermarkCell,
+        tileMode: WatermarkTileMode,
+        offsetX: Float,
+        offsetY: Float,
+        alpha: Float,
+        sparse: Boolean,
+        ownsCell: Boolean = false,
+    ) {
+        val owned = ArrayList<ImageBitmap>(2)
+        if (ownsCell) owned += cell.bitmap
+        try {
+            val width = target.width.toFloat()
+            val height = target.height.toFloat()
+            val start = repeatOrigin(width, height, cell.logicalWidth, cell.logicalHeight, offsetX, offsetY, cell.spots)
+            val cells = target.width.toLong() * target.height / (cell.logicalWidth.toLong() * cell.logicalHeight)
+            val copiesPixels = tileMode == WatermarkTileMode.REPEAT && cell.isExactPitch() &&
+                start.x % 1f == 0f && start.y % 1f == 0f
+            val ink = if (copiesPixels && sparse && cells >= MIN_CELLS_TO_CROP) {
+                CommonWatermarkPipeline.inkFor(cell.bitmap, onUnkept = owned::add)
+            } else {
+                null
+            }
+            val stitched = if (copiesPixels && ink == null && cells >= MIN_CELLS_TO_STITCH) {
+                CommonWatermarkPipeline.repeatTileFor(cell.bitmap, onUnkept = owned::add)
+            } else {
+                null
+            }
+            // The crop or the tile is drawn instead.
+            if (ownsCell && (ink != null || stitched != null)) owned.removeAt(0).releasePixels()
+            target.drawInto {
+                when {
+                    ink != null -> forEachRepeat(width, height, start, cell.logicalWidth, cell.logicalHeight) { x, y ->
+                        drawImage(ink.bitmap, Offset(x + ink.left, y + ink.top), alpha = alpha.coerceIn(0f, 1f))
+                    }
+                    stitched != null -> drawWatermarkTiles(
+                        cell = stitched,
+                        tileMode = tileMode,
+                        destWidth = width,
+                        destHeight = height,
+                        offsetX = offsetX,
+                        offsetY = offsetY,
+                        alpha = alpha,
+                        pitchWidth = cell.logicalWidth,
+                        pitchHeight = cell.logicalHeight,
+                        spots = cell.spots,
+                    )
+                    else -> drawWatermarkTiles(
+                        cell = cell.bitmap,
+                        tileMode = tileMode,
+                        destWidth = width,
+                        destHeight = height,
+                        offsetX = offsetX,
+                        offsetY = offsetY,
+                        alpha = alpha,
+                        tileWidth = cell.logicalWidth,
+                        tileHeight = cell.logicalHeight,
+                        drawWidth = cell.drawWidth,
+                        drawHeight = cell.drawHeight,
+                        spots = cell.spots,
+                    )
+                }
+            }
+        } finally {
+            owned.forEach { it.releasePixels() }
+        }
+    }
+}
+
+/** Top-left of every REPEAT cell that touches the destination, row by row; one is at [start]. */
+private inline fun forEachRepeat(
+    destWidth: Float,
+    destHeight: Float,
+    start: Offset,
+    cellWidth: Int,
+    cellHeight: Int,
+    draw: (x: Float, y: Float) -> Unit,
+) {
+    val phaseX = (start.x % cellWidth + cellWidth) % cellWidth
+    val phaseY = (start.y % cellHeight + cellHeight) % cellHeight
+    var y = if (phaseY == 0f) 0f else phaseY - cellHeight
+    while (y < destHeight) {
+        var x = if (phaseX == 0f) 0f else phaseX - cellWidth
+        while (x < destWidth) {
+            draw(x, y)
+            x += cellWidth
+        }
+        y += cellHeight
     }
 }
 
@@ -781,6 +885,10 @@ object WatermarkCellComposer {
  * Tile [cell] over a destination the size of [destWidth]×[destHeight] (image-pixel space).
  * Same REPEAT / CLAMP / alpha / reject-MIRROR-DECAL contract as
  * [WatermarkCellComposer.composeOverBackground].
+ *
+ * @param pitchWidth pitch of a single watermark, when [cell] is a stitched tile of several.
+ * @param pitchHeight like [pitchWidth].
+ * @param spots where a single watermark has something to see ([repeatOrigin]).
  */
 fun DrawScope.drawWatermarkTiles(
     cell: ImageBitmap,
@@ -794,6 +902,9 @@ fun DrawScope.drawWatermarkTiles(
     tileHeight: Int = cell.height,
     drawWidth: Int = tileWidth,
     drawHeight: Int = tileHeight,
+    pitchWidth: Int = tileWidth,
+    pitchHeight: Int = tileHeight,
+    spots: MarkSpots? = null,
 ) {
     require(tileMode == WatermarkTileMode.REPEAT || tileMode == WatermarkTileMode.CLAMP) {
         "drawWatermarkTiles supports only REPEAT and CLAMP; $tileMode needs a separate design/gate " +
@@ -840,17 +951,10 @@ fun DrawScope.drawWatermarkTiles(
             drawTileAt(offsetX * bgWidth, offsetY * bgHeight)
         }
         WatermarkTileMode.REPEAT -> {
-            val phaseX = ((offsetX * bgWidth) % cellWidth + cellWidth) % cellWidth
-            val phaseY = ((offsetY * bgHeight) % cellHeight + cellHeight) % cellHeight
-            var y = if (phaseY == 0f) 0f else phaseY - cellHeight
-            while (y < bgHeight) {
-                var x = if (phaseX == 0f) 0f else phaseX - cellWidth
-                while (x < bgWidth) {
-                    drawTileAt(x, y)
-                    x += cellWidth
-                }
-                y += cellHeight
-            }
+            val start = repeatOrigin(
+                bgWidth, bgHeight, pitchWidth.coerceAtLeast(1), pitchHeight.coerceAtLeast(1), offsetX, offsetY, spots,
+            )
+            forEachRepeat(bgWidth, bgHeight, start, cellWidth, cellHeight) { x, y -> drawTileAt(x, y) }
         }
         else -> error("unreachable: $tileMode rejected above")
     }

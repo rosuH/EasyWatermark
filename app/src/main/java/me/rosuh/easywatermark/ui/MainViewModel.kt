@@ -9,8 +9,13 @@ import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,6 +43,7 @@ import me.rosuh.easywatermark.data.model.TextPaintStyle
 import me.rosuh.easywatermark.data.model.TextTypeface
 import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
+import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
 import me.rosuh.easywatermark.data.model.entity.Template
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
@@ -45,9 +51,13 @@ import me.rosuh.easywatermark.data.repo.TemplateRepository
 import me.rosuh.easywatermark.data.repo.UserConfigRepository
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository
 import me.rosuh.easywatermark.domain.TemplateEditor
+import me.rosuh.easywatermark.font.AndroidWatermarkFontAccess
+import me.rosuh.easywatermark.font.FontResolution
 import me.rosuh.easywatermark.platform.AndroidIconPersistence
 import me.rosuh.easywatermark.platform.AndroidIconSelectionCoordinator
 import me.rosuh.easywatermark.platform.AndroidStickerCatalogStore
+import me.rosuh.easywatermark.render.AndroidCommonRaster
+import me.rosuh.easywatermark.render.CommonWatermarkPipeline
 import me.rosuh.easywatermark.session.AndroidExportPipelinePort
 import me.rosuh.easywatermark.session.AndroidMediaLibraryPort
 import me.rosuh.easywatermark.session.AppIntent
@@ -55,6 +65,7 @@ import me.rosuh.easywatermark.session.ExportErrorCodes
 import me.rosuh.easywatermark.session.ExportJobState
 import me.rosuh.easywatermark.session.MediaLibraryPort
 import me.rosuh.easywatermark.session.WatermarkSessionViewModel
+import me.rosuh.easywatermark.utils.FileUtils
 import me.rosuh.easywatermark.utils.ktx.formatDate
 import me.rosuh.easywatermark.utils.ktx.launch
 import me.rosuh.easywatermark.utils.bitmap.probeEncodedSize
@@ -129,6 +140,9 @@ class MainViewModel (
     private var iconImportJob: Job? = null
     private var pickerImportJob: Job? = null
 
+    /** The type lookup of the newest share; a newer share or pick ends it ([importPhotos]). */
+    private var shareLookupJob: Job? = null
+
     private val _pickerImporting = MutableStateFlow(false)
 
     /**
@@ -192,31 +206,53 @@ class MainViewModel (
      * directly (no app-owned source copies, no process-death restore).
      */
     fun updateImageList(list: List<Uri>) {
-        launch {
-            generateImageInfoList(list)?.run {
-                enterEditor(selected = this, waterMark = persistedWaterMark())
-            }
-        }
+        importPhotos(list.map { it.toMediaRef() }, append = false)
     }
 
     /**
      * ACTION_SEND / ACTION_SEND_MULTIPLE: same-session direct URI entry (no staging directory).
      * Process-death restoration of imported sources is intentionally unsupported.
+     *
+     * Every shared uri is checked, not just the first: a multi-share may mix in non-images. Without
+     * any image nothing happens and the app stays where it is.
      */
     fun enterEditorFromShareUris(list: List<Uri>) {
-        updateImageList(list)
+        warmPreviewText()
+        shareLookupJob?.cancel()
+        shareLookupJob = launch {
+            val images = list.distinct()
+                .mapInParallel { uri -> uri.takeIf { FileUtils.isImage(applicationContext.contentResolver, it) } }
+                .filterNotNull()
+            if (images.isNotEmpty()) updateImageList(images)
+        }
     }
 
     private suspend fun persistedWaterMark(): WaterMark = waterMarkRepo.waterMark.first()
 
-    private suspend fun generateImageInfoList(list: List<Uri>) =
-        withContext(Dispatchers.Default) {
-            return@withContext list.toSet()
-                .map { imageInfoWithProbedSize(it.toMediaRef()) }
-                .takeIf {
-                    it.isNotEmpty()
-                }
+    /**
+     * Loads the text stack and the saved font while the user is still picking: the first preview needs
+     * both, and the first use of either costs more than the cell itself.
+     */
+    fun warmPreviewText() {
+        viewModelScope.launch(Dispatchers.Default) {
+            runCatching {
+                val saved = persistedWaterMark()
+                if (saved.markMode != WatermarkMode.Text) return@launch
+                val font = AndroidWatermarkFontAccess.shared(applicationContext).resolve(saved.fontRef)
+                CommonWatermarkPipeline.composeCellRaster(
+                    imageWidth = WARM_UP_CELL_IMAGE_WIDTH,
+                    config = saved,
+                    env = AndroidCommonRaster.textRasterEnv(applicationContext),
+                    fontFamily = (font as? FontResolution.Success ?: return@launch).family,
+                )
+            }
         }
+    }
+
+    /** The process may be killed in the background: the last edits go to disk now. */
+    fun flushConfigInBackground() {
+        processScope.launch { runCatching { flushConfig() } }
+    }
 
     fun updateText(text: String) =
         applyConfig(WatermarkConfigChange.Text(text))
@@ -458,16 +494,7 @@ class MainViewModel (
 
     fun selectGallery(selectedList: List<Image>, append: Boolean = false) {
         if (selectedList.isEmpty()) return
-        val before = launchScreenUiStateFlow.value
-        pickerImportJob?.cancel()
-        trackPickerImport(
-            launch {
-                val imageInfoList = withContext(Dispatchers.Default) {
-                    selectedList.distinctBy { it.uri }.map { imageInfoWithProbedSize(it.uri) }
-                }
-                commitPickedImages(imageInfoList, selectedList, append, before)
-            },
-        )
+        importPhotos(selectedList.map { it.uri }, append) { selectedList }
     }
 
     fun process(action: Action) {
@@ -495,46 +522,62 @@ class MainViewModel (
             }
 
             is Action.SystemPickerImageSelected -> {
-                val before = launchScreenUiStateFlow.value
-                pickerImportJob?.cancel()
-                trackPickerImport(
-                    launch(Dispatchers.Default) {
-                        enterEditorFromSystemUris(action.uriList, action.append, before)
-                    },
-                )
+                importPhotos(action.uriList.map { it.toMediaRef() }, action.append, ::enrichPickerRefs)
             }
         }
     }
 
     /**
- * System Photo Picker URIs → session editor.
- * Always enter from the raw picker URIs; enrichment is best-effort metadata only and must
- * Not block selection when MediaStore join fails (partial access / non-MediaStore URIs).     */
-    private suspend fun enterEditorFromSystemUris(
-        uriList: List<Uri>,
+     * Photos from a picker or a share → session editor.
+     *
+     * They are published as soon as their identity is known. Sizes and the MediaStore join follow in a
+     * second publication: both read every file, and the preview needs neither. The join is best-effort
+     * metadata and must not block selection when it fails (partial access / non-MediaStore URIs).
+     */
+    private fun importPhotos(
+        photos: List<MediaRef>,
         append: Boolean,
-        before: LaunchScreenState,
+        gallerySnapshot: suspend (List<MediaRef>) -> List<Image> = { emptyList() },
     ) {
-        if (uriList.isEmpty()) return
-        val refs = uriList.distinct().map { it.toMediaRef() }
-        val imageInfoList = refs.map { imageInfoWithProbedSize(it) }
+        val refs = photos.distinct()
+        if (refs.isEmpty()) return
+        val before = launchScreenUiStateFlow.value
+        // A share that comes here itself has nothing left to cancel: this call is its last step.
+        shareLookupJob?.cancel()
+        pickerImportJob?.cancel()
+        trackPickerImport(
+            launch(Dispatchers.Default) {
+                if (!commitPickedImages(refs.map { ImageInfo(it) }, emptyList(), append, before)) return@launch
+                val snapshot = async { gallerySnapshot(refs) }
+                // Batch order: the first photo of a new batch is the one on screen.
+                val sizes = launchScreenUiStateFlow.value.selectedImageList
+                    .filter { it.hasNoSize() }
+                    .mapInParallel { it.uri to probeEncodedSize(applicationContext.contentResolver, it.uri.toUri()) }
+                    .filter { (_, size) -> size.first > 0 && size.second > 0 }
+                    .toMap()
+                completePickedImages(sizes, snapshot.await(), append)
+            },
+        )
+    }
+
+    private suspend fun enrichPickerRefs(refs: List<MediaRef>): List<Image> {
         val library = mediaLibrary ?: AndroidMediaLibraryPort(applicationContext.contentResolver)
-        val gallerySnapshot = try {
+        return try {
             library.enrichPickerRefs(refs)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             emptyList()
         }
-        commitPickedImages(imageInfoList, gallerySnapshot, append, before)
     }
 
+    /** False when the page or the batch the pick started on is gone: nothing was published. */
     private suspend fun commitPickedImages(
         newly: List<ImageInfo>,
         gallerySnapshot: List<Image>,
         append: Boolean,
         before: LaunchScreenState,
-    ) = withContext(Dispatchers.Main.immediate) {
+    ): Boolean = withContext(Dispatchers.Main.immediate) {
         while (true) {
             ensureActive()
             val previous = launchScreenUiStateFlow.value
@@ -542,7 +585,7 @@ class MainViewModel (
             // the batch still lands, under About (ProductShellNav.sessionBase).
             if (ProductShellNav.sessionBase(previous) != ProductShellNav.sessionBase(before) ||
                 previous.selectedImageList.map { it.uri } != before.selectedImageList.map { it.uri }
-            ) return@withContext
+            ) return@withContext false
             val waterMark: WaterMark
             if (append) {
                 waterMark = previous.waterMark
@@ -563,21 +606,55 @@ class MainViewModel (
                     gallerySnapshot = if (append) (previous.imageList + gallerySnapshot).distinctBy { it.uri }
                         else gallerySnapshot,
                 )
+            ) return@withContext true
+        }
+        false
+    }
+
+    /**
+     * Adds what [importPhotos] learned after the photos were published. Only photos without a size are
+     * replaced; focus, offsets and the watermark stay as they are by then.
+     */
+    private suspend fun completePickedImages(
+        sizes: Map<MediaRef, Pair<Int, Int>>,
+        gallerySnapshot: List<Image>,
+        append: Boolean,
+    ) = withContext(Dispatchers.Main.immediate) {
+        while (true) {
+            // The in-app gallery over the editor: publishing now would close it.
+            val previous = launchScreenUiStateFlow.first { it.uiState != LaunchScreenUiState.GalleryDialog }
+            if (ProductShellNav.sessionBase(previous) != LaunchScreenUiState.Editor) return@withContext
+            if (publishEditorSelectionIf(
+                    stillValid = { launchScreenUiStateFlow.value === previous },
+                    selected = previous.selectedImageList.map { image ->
+                        val size = sizes[image.uri]?.takeIf { image.hasNoSize() }
+                        if (size == null) image else image.copy(width = size.first, height = size.second)
+                    },
+                    waterMark = previous.waterMark,
+                    focusUriIfNotFirst = previous.curImageInfo?.uri,
+                    gallerySnapshot = if (append) (previous.imageList + gallerySnapshot).distinctBy { it.uri }
+                        else gallerySnapshot,
+                )
             ) return@withContext
         }
     }
 
-    private fun imageInfoWithProbedSize(ref: MediaRef): ImageInfo {
-        val (w, h) = probeEncodedSize(applicationContext.contentResolver, ref.toUri())
-        return ImageInfo(
-            uri = ref,
-            width = w.coerceAtLeast(1),
-            height = h.coerceAtLeast(1),
-        )
+    private fun ImageInfo.hasNoSize(): Boolean = width <= 1 || height <= 1
+
+    /** Reads the start of many files: a few at a time, so that the first decode keeps its bandwidth. */
+    private suspend fun <T, R> List<T>.mapInParallel(transform: (T) -> R): List<R> = coroutineScope {
+        map { async(probeDispatcher) { transform(it) } }.awaitAll()
     }
 
     companion object {
         const val TYPE_ERROR_FILE_NOT_FOUND = ExportErrorCodes.FILE_NOT_FOUND
         const val TYPE_ERROR_SAVE_OOM = ExportErrorCodes.SAVE_OOM
+
+        private const val WARM_UP_CELL_IMAGE_WIDTH = 320
+
+        private val probeDispatcher = Dispatchers.IO.limitedParallelism(4)
+
+        /** Outlives the screen and its ViewModel. */
+        private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

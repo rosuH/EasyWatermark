@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.time.Clock
-import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
 
@@ -29,26 +28,27 @@ internal class EditorTypingCommit {
 
     /** Drops the after-Done override once the host's text has caught up or moved on. Call once per shell composition. */
     @Composable
-    fun Track(waterMark: WaterMark) {
-        LaunchedEffect(waterMark.text) {
+    fun Track(hostText: () -> String) {
+        val text = hostText()
+        LaunchedEffect(text) {
             val done = doneText ?: return@LaunchedEffect
-            if (waterMark.text == done.committed || waterMark.text != done.before) doneText = null
+            if (text == done.committed || text != done.before) doneText = null
         }
     }
 
-    /** The text the photo shows instead of the host's, or null: the draft while typing the watermark, then the committed text until it lands. */
-    fun previewDraft(dock: EditorDockController, waterMark: WaterMark): String? {
+    /** The text the photo shows instead of the host's [text], or null: the draft while typing the watermark, then the committed text until it lands. */
+    fun previewDraft(dock: EditorDockController, text: String): String? {
         val typingWatermark = dock.state.typing?.takeIf { it.kind == EditorTypingKind.EditWatermark }
         return typingWatermark?.draft
-            ?: doneText?.takeIf { waterMark.text == it.before && waterMark.text != it.committed }?.committed
+            ?: doneText?.takeIf { text == it.before && text != it.committed }?.committed
     }
 
-    /** Done: writes the session (watermark text, edited template or new template). Returns false when there was nothing committable. */
-    fun commit(dock: EditorDockController, waterMark: WaterMark, events: EditorToolEvents): Boolean {
+    /** Done: writes the session over the host's [text] (watermark text, edited template or new template). Returns false when there was nothing committable. */
+    fun commit(dock: EditorDockController, text: String, events: EditorToolEvents): Boolean {
         val session = dock.commitTyping() ?: return false
         when (val kind = session.kind) {
             EditorTypingKind.EditWatermark -> {
-                if (session.draft != waterMark.text) doneText = DoneText(before = waterMark.text, committed = session.draft)
+                if (session.draft != text) doneText = DoneText(before = text, committed = session.draft)
                 events.onConfigChange(WatermarkConfigChange.Text(session.draft))
             }
             // As the old template sheet did: the edit stamps the modification time.

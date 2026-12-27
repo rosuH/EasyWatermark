@@ -55,16 +55,17 @@ object DesktopSaveDecision {
  * - base + `_2` exist while `_1` is free → `watermarked_1.jpg`
      */
     fun resolveUniqueOutputFile(dir: File, format: ImageFormat): File {
-        val ext = format.fileExtension
-        val base = File(dir, "watermarked.$ext")
-        if (!base.exists()) return base
-        var n = 1
+        var n = 0
         while (true) {
-            val candidate = File(dir, "watermarked_${n}.$ext")
+            val candidate = outputFile(dir, format, n)
             if (!candidate.exists()) return candidate
             n++
         }
     }
+
+    /** The [n]th name of the series [resolveUniqueOutputFile] walks: 0 is the plain name. */
+    internal fun outputFile(dir: File, format: ImageFormat, n: Int): File =
+        File(dir, if (n == 0) defaultOutputFileName(format) else "watermarked_$n.${format.fileExtension}")
 
     /**
  * Whether the save composites over caller-provided bytes (`true`) or the generated fixture (`false`).

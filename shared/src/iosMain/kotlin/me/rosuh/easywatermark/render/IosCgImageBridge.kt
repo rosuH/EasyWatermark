@@ -78,8 +78,12 @@ internal object IosCgImageBridge {
         return skia
     }
 
-    /** Phase-1 Bitmap / Coil path. */
-    fun toSkiaBitmapOwned(image: CGImageRef): SkiaBitmap {
+    /**
+     * Phase-1 Bitmap / Coil path.
+     *
+     * @param freeze false for a frame its caller still draws on (export).
+     */
+    fun toSkiaBitmapOwned(image: CGImageRef, freeze: Boolean = true): SkiaBitmap {
         val (width, height, minRowBytes, byteCount) = bufferGeometry(image)
         val info = ImageInfo.makeS32(width, height, ColorAlphaType.PREMUL)
         val bitmap = SkiaBitmap()
@@ -98,7 +102,7 @@ internal object IosCgImageBridge {
             )
         }
         val handoffMark = TimeSource.Monotonic.markNow()
-        bitmap.setImmutable()
+        if (freeze) bitmap.setImmutable()
         recordTransfer(
             surface = "bitmap",
             width = width,

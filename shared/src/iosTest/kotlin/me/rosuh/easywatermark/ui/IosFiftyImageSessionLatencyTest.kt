@@ -94,7 +94,7 @@ class IosFiftyImageSessionLatencyTest {
                     onPickPhoto = {},
                     onPickIcon = {},
                     onShare = {},
-                    onSaveToPhotos = { _, onComplete -> onComplete(true, null) },
+                    onSaveToPhotos = { _, _, onComplete -> onComplete(true, null) },
                     services = graph.services,
                 )
                 try {

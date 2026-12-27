@@ -23,6 +23,7 @@ import me.rosuh.easywatermark.shared.generated.resources.text_typeface_normal
 import me.rosuh.easywatermark.ui.editor.EditorTestTags
 import me.rosuh.easywatermark.ui.editor.EditorTool
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegment
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentGlyph
 import me.rosuh.easywatermark.ui.kit.inputs.EwmSegmentedControl
@@ -37,12 +38,14 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun fontTriggerName(context: EditorToolPanelContext): String {
     val defaultName = stringResource(Res.string.font_system_default)
-    return if (context.waterMark.fontRef is WatermarkFontRef.Default) defaultName else context.fontPanel.currentDisplayName.ifBlank { defaultName }
+    val chosen = context.derived { if (waterMark.fontRef is WatermarkFontRef.Default) "" else fontPanel.currentDisplayName }
+    return chosen.ifBlank { defaultName }
 }
 
 /** The current font's own family for the trigger (null while it is not loaded). */
+@Composable
 internal fun fontTriggerFamily(context: EditorToolPanelContext): FontFamily? =
-    context.fontPanel.sampleFamilies[context.waterMark.fontRef.fingerprint()]
+    context.derived { fontPanel.sampleFamilies[waterMark.fontRef.fingerprint()] }
 
 /**
  * "Aa Fill / Aa Stroke" (SegmentedControl "字形加文字"): both bold, one solid, one hollow. Writes
@@ -51,15 +54,15 @@ internal fun fontTriggerFamily(context: EditorToolPanelContext): FontFamily? =
  */
 @Composable
 internal fun FontPaintControl(context: EditorToolPanelContext, modifier: Modifier = Modifier) {
-    val waterMark = context.waterMark
+    val textStyle = context.derived { waterMark.textStyle }
     Box(modifier.testTag(FontTags.PaintStyle)) {
         EwmSegmentedControl(
             items = listOf(
                 EwmSegment(TextPaintStyle.Fill, stringResource(Res.string.text_paint_fill), glyph = EwmSegmentGlyph(bold = true)),
                 EwmSegment(TextPaintStyle.Stroke, stringResource(Res.string.text_paint_stroke), glyph = EwmSegmentGlyph(outline = true)),
             ),
-            selected = waterMark.textStyle,
-            onSelect = { if (it != waterMark.textStyle) context.events.onConfigChange(WatermarkConfigChange.TextStyle(it)) },
+            selected = textStyle,
+            onSelect = { if (it != context.waterMark.textStyle) context.events.onConfigChange(WatermarkConfigChange.TextStyle(it)) },
             contentDescription = stringResource(Res.string.editor_font_fill_stroke),
             modifier = Modifier.fillMaxWidth().testTag(EditorTestTags.panelControl(EditorTool.Font, "paint")),
             itemTestTag = { EditorTestTags.panelControl(EditorTool.Font, if (it == TextPaintStyle.Stroke) "paint-stroke" else "paint-fill") },
@@ -74,16 +77,16 @@ internal fun FontPaintControl(context: EditorToolPanelContext, modifier: Modifie
  */
 @Composable
 internal fun FontWeightControl(context: EditorToolPanelContext, modifier: Modifier = Modifier) {
-    val waterMark = context.waterMark
-    val supported = context.fontPanel.supportedStyles.toTypefaceSet()
+    val typeface = context.derived { waterMark.textTypeface }
+    val supported = context.derived { fontPanel.supportedStyles }.toTypefaceSet()
     EwmSegmentedControl(
-        items = FontWeights.map { (typeface, glyph) ->
-            EwmSegment(typeface, stringResource(fontWeightLabel(typeface)), glyph = glyph, showLabel = false, enabled = typeface in supported)
+        items = FontWeights.map { (weight, glyph) ->
+            EwmSegment(weight, stringResource(fontWeightLabel(weight)), glyph = glyph, showLabel = false, enabled = weight in supported)
         },
-        selected = waterMark.textTypeface,
+        selected = typeface,
         onSelect = {
             context.stageNotices.clear()
-            if (it != waterMark.textTypeface) context.events.onConfigChange(WatermarkConfigChange.Typeface(it))
+            if (it != context.waterMark.textTypeface) context.events.onConfigChange(WatermarkConfigChange.Typeface(it))
         },
         contentDescription = stringResource(Res.string.editor_font_weight),
         modifier = modifier.testTag(EditorTestTags.panelControl(EditorTool.Font, "weight")),

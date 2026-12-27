@@ -55,3 +55,6 @@ Early KMP/CMP decisions trace to the archived CMP migration plan ([`2026-06-12-c
 | [0046](0046-ui-refresh-micro-decisions.md) | UI refresh micro-decisions: About, colour alpha, style glyphs, templates, desktop ⌘O, button order and sizes | **Accepted** (owner 2026-12-06) |
 | [0047](0047-macos-traffic-lights-on-toolbar-line.md) | macOS traffic lights on the toolbar centre line through FlatLaf's native library (not the Look and Feel); fallback to AppKit default; release pipeline unchanged | **Accepted** (owner 2026-12-03) |
 | [0048](0048-verify-gate-replaces-testmap-confirm.md) | One verification gate (`scripts/verify.sh`) with a machine verdict PASS / FAIL / UNCOVERED; four layers; Testmap replay, console and Human Confirm removed | **Accepted** (owner 2026-12-26) |
+| [0050](0050-live-watermark-config.md) | The watermark config is live in memory and stored behind the edit; hosts flush when they go to the background | **Proposed** |
+| [0051](0051-export-in-place-parallel.md) | Export composes in place, runs photos in parallel within memory, shared PNG encoder, Skia-first Desktop codecs | **Proposed** |
+| [0052](0052-repeat-cell-larger-than-photo.md) | A repeated watermark always shows: a cell larger than the photo is centred, and something visible stays in the photo | **Proposed** |

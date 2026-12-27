@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.PorterDuff
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -13,18 +14,21 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.rosuh.easywatermark.BuildConfig
 import me.rosuh.easywatermark.data.model.ExportedMedia
 import me.rosuh.easywatermark.data.model.ImageFormat
 import me.rosuh.easywatermark.data.model.ImageInfo
+import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.font.AndroidWatermarkFontAccess
 import me.rosuh.easywatermark.font.FontResolution
 import me.rosuh.easywatermark.render.AndroidCommonRaster
+import me.rosuh.easywatermark.render.png.PngEncoder
 import androidx.compose.ui.text.font.FontFamily
 import me.rosuh.easywatermark.utils.FileUtils.Companion.outPutFolderName
 import me.rosuh.easywatermark.utils.bitmap.decodeBitmapFromUri
@@ -33,10 +37,13 @@ import me.rosuh.easywatermark.utils.ktx.toCompressFormat
 import me.rosuh.easywatermark.utils.ktx.toMediaRef
 import me.rosuh.easywatermark.utils.ktx.toMediaStoreMimeType
 import me.rosuh.easywatermark.utils.ktx.toUri
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Android [ExportPipelinePort]: decode → commonMain raster ([AndroidCommonRaster]) → MediaStore /
@@ -53,20 +60,25 @@ class AndroidExportPipelinePort(
      * Injectable encode / FD open for unit tests (A1/A2). Production uses [PersistenceHooks.Default].
      */
     private val hooks: PersistenceHooks = PersistenceHooks.Default,
-    private val fontAccess: AndroidWatermarkFontAccess = AndroidWatermarkFontAccess(appContext),
+    private val fontAccess: AndroidWatermarkFontAccess = AndroidWatermarkFontAccess.shared(appContext),
 ) : ExportPipelinePort {
 
     /**
      * Test/production hooks around the encode/write edge only (not a second persistence stack).
      */
     data class PersistenceHooks(
-        val compress: (
+        val compress: suspend (
             bitmap: Bitmap,
             format: Bitmap.CompressFormat,
             quality: Int,
             out: OutputStream,
         ) -> Boolean = { bitmap, format, quality, out ->
-            bitmap.compress(format, quality, out)
+            if (format == Bitmap.CompressFormat.PNG) {
+                bitmap.encodePng(out)
+                true
+            } else {
+                bitmap.compress(format, quality, out)
+            }
         },
         val openWriteDescriptor: (ContentResolver, Uri) -> ParcelFileDescriptor? = { cr, uri ->
             cr.openFileDescriptor(uri, "w", null)
@@ -77,18 +89,38 @@ class AndroidExportPipelinePort(
         }
     }
 
+    /** Name stamps of the photos the running batch still has to write; see [maxParallelExports]. */
+    private val reservedStamps = ConcurrentHashMap<MediaRef, Long>()
+
+    /** Also hands out the output names, so that they follow the batch order and not the finish order. */
+    override fun maxParallelExports(images: List<ImageInfo>): Int {
+        reservedStamps.clear()
+        images.forEach { reservedStamps[it.uri] = nextNameStamp() }
+        return AndroidExportParallelism.forPhotos(appContext, images)
+    }
+
     override suspend fun exportOne(
         imageInfo: ImageInfo,
         config: WaterMark,
         prefs: UserPreferences,
-    ): ExportOutcome = withContext(Dispatchers.IO) {
+    ): ExportOutcome {
+        // Kept outside the switch back: withContext drops its result when a cancel arrived meanwhile,
+        // and a photo that is already in the album would be exported again by a retry.
+        var outcome: ExportOutcome? = null
         try {
-            exportOneInternal(imageInfo, config, prefs)
-        } catch (_: FileNotFoundException) {
-            ExportOutcome.failure(ExportFailure.SourceDecode())
-        } catch (e: OutOfMemoryError) {
-            ExportOutcome.failure(ExportFailure.Io.outOfMemory(e.message))
+            withContext(Dispatchers.IO) {
+                outcome = try {
+                    exportOneInternal(imageInfo, config, prefs)
+                } catch (_: FileNotFoundException) {
+                    ExportOutcome.failure(ExportFailure.SourceDecode())
+                } catch (e: OutOfMemoryError) {
+                    ExportOutcome.failure(ExportFailure.Io.outOfMemory(e.message))
+                }
+            }
+        } catch (e: CancellationException) {
+            return outcome ?: throw e
         }
+        return outcome!!
     }
 
     private suspend fun exportOneInternal(
@@ -130,61 +162,52 @@ class AndroidExportPipelinePort(
                     imageInfo.width,
                     imageInfo.height,
                 )
-                if (iconBitmapRect.isFailure() || iconBitmapRect.data == null) {
+                iconBitmapRect.data?.bitmap ?: run {
+                    recycleOwnedQuietly(sourceBitmap)
                     return ExportOutcome.failure(
                         ExportFailure.Render(
                             message = "decodeSampledBitmapFromResource == null",
                         ),
                     )
                 }
-                iconBitmapRect.data!!.bitmap
             }
             WatermarkMode.Text -> null
         }
-        val mutableBitmap = try {
-            AndroidCommonRaster.composeToBitmap(
+        // H2: source is decode-owned (decodeBitmapFromUri is not BitmapCache-backed), so the watermark
+        // goes into it. Icon may be BitmapCache-owned via decodeSampledBitmapFromResource — never recycle.
+        val composed = try {
+            AndroidCommonRaster.composeForExport(
                 context = appContext,
-                background = sourceBitmap,
+                source = sourceBitmap,
                 config = config,
                 imageInfo = imageInfo,
                 icon = iconBitmap,
                 fontFamily = fontFamily,
             )
         } catch (e: Exception) {
-            // Failure path: still release owned source (not from BitmapCache).
             recycleOwnedQuietly(sourceBitmap)
             return ExportOutcome.failure(
                 ExportFailure.Render(message = e.message ?: "compose failed"),
             )
         }
-
-        // H2: source is decode-owned (decodeBitmapFromUri is not BitmapCache-backed).
-        // Release as soon as compose has painted into [mutableBitmap] — drops peak of
-        // source+composed(+icon) concurrent retention.
-        // Icon may be BitmapCache-owned via decodeSampledBitmapFromResource — never recycle.
-        recycleOwnedQuietly(sourceBitmap)
+        if (composed !== sourceBitmap) recycleOwnedQuietly(sourceBitmap)
         AndroidExportMemoryProbe.onSourceReleasedAfterCompose()
 
         val outputFormat = prefs.outputFormat
         val compressLevel = prefs.compressLevel
-        val fileExt = outputFormat.fileExtension
-        val displayName = "ewm_${System.currentTimeMillis()}.$fileExt"
-        // JPEG has no alpha: composite over opaque white before encode (Q+ and pre-Q).
-        // PNG keeps premultiplied alpha as-is. Temporary JPEG flatten is recycled in finally.
-        val encodeBitmap = bitmapForEncode(mutableBitmap, outputFormat)
-        val ownsEncodeBitmap = encodeBitmap !== mutableBitmap
+        val stamp = reservedStamps.remove(imageInfo.uri) ?: nextNameStamp()
+        val displayName = "ewm_$stamp.${outputFormat.fileExtension}"
         try {
+            // JPEG has no alpha: opaque white behind the photo (Q+ and pre-Q). PNG keeps alpha as-is.
+            if (outputFormat == ImageFormat.JPEG) composed.paintWhiteBehind()
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                persistQPlus(encodeBitmap, outputFormat, compressLevel, displayName)
+                persistQPlus(composed, outputFormat, compressLevel, displayName)
             } else {
-                persistPreQ(encodeBitmap, outputFormat, compressLevel, displayName)
+                persistPreQ(composed, outputFormat, compressLevel, displayName)
             }
         } finally {
-            if (ownsEncodeBitmap && !encodeBitmap.isRecycled) {
-                encodeBitmap.recycle()
-            }
             // H2: composed export buffer is fully owned by this stack — free after encode/write.
-            recycleOwnedQuietly(mutableBitmap)
+            recycleOwnedQuietly(composed)
             AndroidExportMemoryProbe.onComposedReleasedAfterEncode()
         }
     }
@@ -200,7 +223,7 @@ class AndroidExportPipelinePort(
      * API 29+: insert pending row → write → publish (`IS_PENDING=0`).
      * Any failure/cancel after insert deletes the pending URI (D3).
      */
-    private fun persistQPlus(
+    private suspend fun persistQPlus(
         encodeBitmap: Bitmap,
         outputFormat: ImageFormat,
         compressLevel: Int,
@@ -241,6 +264,7 @@ class AndroidExportPipelinePort(
                         ExportFailure.Encode(message = "Bitmap.compress returned false"),
                     )
                 }
+                counting.flush()
                 counting.count
             }
 
@@ -258,7 +282,7 @@ class AndroidExportPipelinePort(
                     byteCount = byteCount,
                 ),
             )
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             // D2/D3: rethrow after finally cleanup of pending row.
             throw e
         } catch (e: Exception) {
@@ -276,7 +300,7 @@ class AndroidExportPipelinePort(
      * API 23–28: write a hidden temp file, then rename to the final display name and scan.
      * Failed encode/write never leaves a scannable final path (D3).
      */
-    private fun persistPreQ(
+    private suspend fun persistPreQ(
         encodeBitmap: Bitmap,
         outputFormat: ImageFormat,
         compressLevel: Int,
@@ -361,7 +385,7 @@ class AndroidExportPipelinePort(
                     byteCount = byteCount,
                 ),
             )
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return ExportOutcome.failure(
@@ -381,23 +405,12 @@ class AndroidExportPipelinePort(
     }
 
     /**
-     * JPEG cannot retain alpha. Composite [source] over opaque white so transparent pixels
-     * decode near-white, never black. PNG returns [source] unchanged (caller must not recycle it
-     * via the JPEG temp path).
+     * Counts bytes (D1 ExportedMedia.byteCount) on their way through a buffer to [file]: the platform
+     * encoders write a few KB at a time. [flush] before the file counts as written.
      */
-    private fun bitmapForEncode(source: Bitmap, format: ImageFormat): Bitmap {
-        if (format != ImageFormat.JPEG) return source
-        val flat = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(flat)
-        canvas.drawColor(Color.WHITE)
-        canvas.drawBitmap(source, 0f, 0f, null)
-        return flat
-    }
+    private class CountingOutputStream(file: OutputStream) : OutputStream() {
+        private val delegate = BufferedOutputStream(file, WRITE_BUFFER_BYTES)
 
-    /** Counts bytes written while delegating to [delegate] (D1 ExportedMedia.byteCount). */
-    private class CountingOutputStream(
-        private val delegate: OutputStream,
-    ) : OutputStream() {
         var count: Long = 0
             private set
 
@@ -415,4 +428,37 @@ class AndroidExportPipelinePort(
 
         override fun close() = delegate.close()
     }
+
+    private companion object {
+        const val WRITE_BUFFER_BYTES = 256 * 1024
+
+        val lastNameStamp = AtomicLong()
+
+        /** The current time in ms, moved on when that name is taken: pre-Q would overwrite the file. */
+        fun nextNameStamp(): Long {
+            while (true) {
+                val last = lastNameStamp.get()
+                val next = maxOf(System.currentTimeMillis(), last + 1)
+                if (lastNameStamp.compareAndSet(last, next)) return next
+            }
+        }
+    }
 }
+
+/**
+ * JPEG cannot retain alpha: transparent pixels must decode near-white, never black. In place, and
+ * nothing to do for an opaque photo.
+ */
+internal fun Bitmap.paintWhiteBehind() {
+    if (hasAlpha()) Canvas(this).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
+}
+
+internal suspend fun Bitmap.encodePng(out: OutputStream) = PngEncoder.encode(
+    width = width,
+    height = height,
+    rows = { firstRow, rowCount, pixels, offset ->
+        getPixels(pixels, offset, width, 0, firstRow, width, rowCount)
+    },
+    sink = { bytes, offset, length -> out.write(bytes, offset, length) },
+    knownOpaque = !hasAlpha(),
+)

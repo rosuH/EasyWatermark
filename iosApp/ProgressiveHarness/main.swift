@@ -1,7 +1,10 @@
 import Foundation
 
-/// Host-side production-linked harness for [PhotoTransferLimiter] (same actor source as the app).
-/// Compiled with `swiftc` against `../iosApp/PhotoTransferLimiter.swift` — no simulator required.
+/// Host-side production-linked harness for [PhotoTransferLimiter] and [PhotoImportCoordinator] (the
+/// same sources as the app); no simulator required. From iosApp/:
+/// `swiftc -parse-as-library ProgressiveHarness/main.swift iosApp/PhotoTransferLimiter.swift
+/// iosApp/TransferTaskHandleRegistry.swift iosApp/ProgressiveImportNotifications.swift
+/// iosApp/PhotoImportCoordinator.swift -o /tmp/harness`
 @main
 struct ProgressiveHarnessMain {
     static func main() async {
@@ -154,7 +157,131 @@ struct ProgressiveHarnessMain {
             check("registry_remove_gen", removed.count == 2 && reg.count(generation: 9) == 0)
         }
 
+        // 8) Coordinator: lane 2 opens when the first file has landed, not after its preview ACK;
+        //    `finish` still waits for every ACK, and accepted provisional files are gone.
+        do {
+            let host = FakeHost(heldImportId: "gen1-i0")
+            let coordinator = PhotoImportCoordinator()
+            let sources = try! (0..<4).map { try harnessSource(name: "a\($0)") }
+            async let batch = coordinator.importBatch(
+                sources: sources, generation: 1, append: false, prioritizeFirst: true
+            )
+            let othersReady = await eventually { host.readyIds.count == 4 }
+            check("lanes_run_without_first_ack", othersReady, "ready=\(host.readyIds)")
+            check("first_file_ready_first", host.readyIds.first == "gen1-i0", "ready=\(host.readyIds)")
+            check("finish_waits_for_ack", !host.finished.contains(1))
+            check("held_file_still_there", host.provisionalExists("gen1-i0"))
+            host.releaseHeld()
+            let result = await batch
+            check("all_published", result.successCount == 4 && result.failureCount == 0, "\(result)")
+            let settled = await eventually { host.finished.contains(1) && host.existingProvisionalCount == 0 }
+            check("finished_and_cleaned", settled, "left=\(host.existingProvisionalCount)")
+            await coordinator.close()
+            host.stop()
+        }
+
+        // 9) Coordinator: a supersession while an ACK is outstanding ends the old batch at once and
+        //    leaves none of its provisional files.
+        do {
+            let host = FakeHost(heldImportId: "gen2-i0")
+            let coordinator = PhotoImportCoordinator()
+            let sources = try! (0..<6).map { try harnessSource(name: "b\($0)") }
+            async let old = coordinator.importBatch(
+                sources: sources, generation: 2, append: false, prioritizeFirst: true
+            )
+            _ = await eventually { host.readyIds.contains("gen2-i0") }
+            await coordinator.supersede(with: 3)
+            let result = await old
+            check("superseded_first_not_counted", result.successCount < 6, "\(result)")
+            check("superseded_no_finish", !host.finished.contains(2))
+            let cleaned = await eventually { host.existingProvisionalCount == 0 }
+            check("superseded_files_deleted", cleaned, "left=\(host.existingProvisionalCount)")
+            check("superseded_no_live_handles", await coordinator.debugLiveTransferHandleCount == 0)
+            await coordinator.close()
+            host.stop()
+        }
+
         print(failures == 0 ? "HARNESS_OK" : "HARNESS_FAIL count=\(failures)")
         if failures != 0 { exit(1) }
+    }
+}
+
+private func harnessSource(name: String) throws -> PhotoImportCoordinator.PickerFileSource {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("ewm_harness_\(name).png")
+    try Data([0x89, 0x50, 0x4E, 0x47]).write(to: url)
+    let provider = NSItemProvider()
+    provider.registerFileRepresentation(
+        forTypeIdentifier: "public.png", fileOptions: [], visibility: .all
+    ) { completion in
+        completion(url, false, nil)
+        return nil
+    }
+    return PhotoImportCoordinator.PickerFileSource(assetId: nil, itemProvider: provider)
+}
+
+private func eventually(_ condition: () -> Bool) async -> Bool {
+    for _ in 0..<300 {
+        if condition() { return true }
+        try? await Task.sleep(nanoseconds: 10_000_000)
+    }
+    return condition()
+}
+
+/// Kotlin's side of the control plane: acknowledges every ready file, but holds back one of them.
+private final class FakeHost: @unchecked Sendable {
+    private let lock = NSLock()
+    private var paths: [(id: String, path: String)] = []
+    private var finishedGenerations: Set<UInt64> = []
+    private var held: [AnyHashable: Any]?
+    private var observers: [NSObjectProtocol] = []
+
+    init(heldImportId: String) {
+        typealias Key = ProgressiveImportNotifications.Key
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: ProgressiveImportNotifications.fileReady, object: nil, queue: nil
+        ) { [weak self] note in
+            guard let self, let info = note.userInfo, let id = info[Key.importId] as? String,
+                  let path = info[Key.path] as? String else { return }
+            lock.withLock { self.paths.append((id, path)) }
+            if id == heldImportId {
+                lock.withLock { self.held = info }
+            } else {
+                acknowledge(info)
+            }
+        })
+        observers.append(center.addObserver(
+            forName: ProgressiveImportNotifications.finish, object: nil, queue: nil
+        ) { [weak self] note in
+            guard let self, let generation = note.userInfo?[Key.generation] as? UInt64 else { return }
+            _ = lock.withLock { self.finishedGenerations.insert(generation) }
+        })
+    }
+
+    var readyIds: [String] { lock.withLock { paths.map(\.id) } }
+    var finished: Set<UInt64> { lock.withLock { finishedGenerations } }
+    var existingProvisionalCount: Int {
+        lock.withLock { paths.map(\.path) }.filter { FileManager.default.fileExists(atPath: $0) }.count
+    }
+
+    func provisionalExists(_ id: String) -> Bool {
+        guard let path = lock.withLock({ paths.first { $0.id == id }?.path }) else { return false }
+        return FileManager.default.fileExists(atPath: path)
+    }
+
+    func releaseHeld() {
+        if let info = lock.withLock({ held }) { acknowledge(info) }
+    }
+
+    func stop() { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    private func acknowledge(_ ready: [AnyHashable: Any]) {
+        var info = ready
+        info[ProgressiveImportNotifications.Key.ok] = NSNumber(value: 1)
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(
+                name: ProgressiveImportNotifications.fileReadyResult, object: nil, userInfo: info
+            )
+        }
     }
 }

@@ -8,28 +8,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageBitmapConfig
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.font.FontFamily
 import me.rosuh.easywatermark.data.model.WaterMark
+import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
+import me.rosuh.easywatermark.render.CommonWatermarkPipeline
+import me.rosuh.easywatermark.render.MarkSpots
 import me.rosuh.easywatermark.render.OverlayPreviewChrome
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
+import me.rosuh.easywatermark.render.TextRasterEnv
 import me.rosuh.easywatermark.render.drawWatermarkTiles
+import me.rosuh.easywatermark.render.repeatOrigin
+import me.rosuh.easywatermark.render.stitchesRepeatTile
+import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.math.min
+import kotlin.native.HiddenFromObjC
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * One watermark cell plus REPEAT/CLAMP placement for the editor overlay (ADR-0033).
@@ -53,6 +55,8 @@ data class OverlayCell(
     val contentHeight: Float = drawHeight.toFloat(),
     /** Preview-only REPEAT tile built from [cell] off the UI thread ([withPreviewRepeatTile]). */
     val previewRepeatTile: PreviewRepeatTile? = null,
+    /** [RasteredWatermarkCell.spots] of [cell]. */
+    val spots: MarkSpots? = null,
 )
 
 /**
@@ -61,46 +65,46 @@ data class OverlayCell(
  * of one per cell: the default text at size 1 is a ~15 px cell, ~14 000 draws per frame over a
  * 1440 × 1920 photo (owner, 2026-12-06: Size sweeps drop frames). Its grid is a subset of the
  * cell grid, so the tiling math and placement are unchanged. Used only while [source] is still
- * the overlay's cell (a gesture draft that swaps the cell falls back to the per-cell loop).
- * Export never uses it.
+ * the overlay's cell (a gesture draft swaps the cell and brings its own tile).
  */
+@OptIn(ExperimentalObjCRefinement::class)
+@HiddenFromObjC
 class PreviewRepeatTile internal constructor(
     internal val source: ImageBitmap,
     val bitmap: ImageBitmap,
-)
+) {
+    override fun equals(other: Any?): Boolean =
+        other is PreviewRepeatTile && source === other.source && bitmap === other.bitmap
+
+    override fun hashCode(): Int = bitmap.width * 31 + bitmap.height
+}
 
 /**
- * Only a cell smaller than this many pixels is stitched: past it the photo takes at most a couple
- * of hundred cells, and a bigger tile would only add raster time and texture upload per paint.
- */
-private const val PreviewRepeatTileMaxCellAreaPx = 128 * 128
-
-/** A stitched tile's sides aim at this (px): a few dozen draws over a phone photo, ≤ 512 px a side. */
-private const val PreviewRepeatTileTargetPx = 256
-
-/**
- * This overlay with a [PreviewRepeatTile] for a small REPEAT cell, else unchanged. Allocates and
- * rasters: call it off the UI thread, where the cell itself was rastered.
+ * This overlay with a [PreviewRepeatTile] for a small REPEAT cell, else unchanged. The tile is kept
+ * with its cell, so a repeated cell costs no raster; the first call for a cell does: call it off the
+ * UI thread, where the cell itself was rastered.
  */
 fun OverlayCell.withPreviewRepeatTile(): OverlayCell {
-    if (tileMode != WatermarkTileMode.REPEAT || alpha <= 0f) return this
-    // Only an exact-pitch cell (no omitted gap margins, no downscale) stitches without resampling.
-    if (cell.width != logicalWidth || cell.height != logicalHeight) return this
-    if (drawWidth != logicalWidth || drawHeight != logicalHeight) return this
-    if (previewRepeatTile?.source === cell) return this
-    if (logicalWidth.toLong() * logicalHeight >= PreviewRepeatTileMaxCellAreaPx) return this
-    val columns = ((PreviewRepeatTileTargetPx + logicalWidth - 1) / logicalWidth).coerceAtLeast(1)
-    val rows = ((PreviewRepeatTileTargetPx + logicalHeight - 1) / logicalHeight).coerceAtLeast(1)
-    if (columns == 1 && rows == 1) return this
-    val w = columns * logicalWidth
-    val h = rows * logicalHeight
-    val tile = ImageBitmap(w, h, ImageBitmapConfig.Argb8888)
-    // 1:1 at integer pitch: repeated sampling copies the cell's pixels exactly, in one draw.
-    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(tile), Size(w.toFloat(), h.toFloat())) {
-        drawRect(ShaderBrush(ImageShader(cell, TileMode.Repeated, TileMode.Repeated)))
+    if (alpha <= 0f) return this
+    val tile = if (!drawsWholeCells()) {
+        null
+    } else {
+        previewRepeatTile?.takeIf { it.source === cell }
+            ?: CommonWatermarkPipeline.repeatTileFor(cell)?.let { PreviewRepeatTile(source = cell, bitmap = it) }
     }
-    return copy(previewRepeatTile = PreviewRepeatTile(source = cell, bitmap = tile))
+    return withTile(tile)
 }
+
+private fun OverlayCell.withTile(tile: PreviewRepeatTile?): OverlayCell {
+    (tile?.bitmap ?: cell).prepareToDraw()
+    return if (tile == null || tile === previewRepeatTile) this else copy(previewRepeatTile = tile)
+}
+
+private fun OverlayCell.drawsWholeCells(): Boolean = tileMode == WatermarkTileMode.REPEAT && isExactPitch()
+
+// Only an exact-pitch cell (no omitted gap margins, no downscale) stitches without resampling.
+private fun OverlayCell.isExactPitch(): Boolean = cell.width == logicalWidth && cell.height == logicalHeight &&
+    drawWidth == logicalWidth && drawHeight == logicalHeight
 
 private val EmptyOverlayPixel: ImageBitmap by lazy { ImageBitmap(1, 1) }
 
@@ -167,6 +171,84 @@ fun overlayCellFrom(
     drawHeight = raster.drawHeight,
     contentWidth = raster.contentWidth,
     contentHeight = raster.contentHeight,
+    spots = raster.spots,
+)
+
+/** Nothing to draw: Image mode before an icon is chosen, or Text mode without visible text. */
+private fun WaterMark.hasNoSticker(): Boolean = when (markMode) {
+    WatermarkMode.Text -> text.isBlank()
+    WatermarkMode.Image -> iconUri.value.isBlank()
+}
+
+/**
+ * The overlay [renderOverlayCell] would return, from memory only: null when its cell or stitched tile
+ * is not there yet. For the UI thread, to publish a cached photo and its overlay in one frame, and
+ * for edits that move or fade the cell without changing its pixels.
+ *
+ * [icon] and [fontFamily] must be the ones that [renderOverlayCell] got.
+ */
+@OptIn(ExperimentalObjCRefinement::class)
+@HiddenFromObjC
+fun cachedOverlayCell(
+    config: WaterMark,
+    imageWidth: Int,
+    offsetX: Float,
+    offsetY: Float,
+    env: TextRasterEnv,
+    icon: ImageBitmap? = null,
+    fontFamily: FontFamily? = null,
+): OverlayCell? {
+    if (config.hasNoSticker()) return emptyOverlayCellFor(config, imageWidth)
+    val raster = CommonWatermarkPipeline.cachedCellRaster(imageWidth, config, env, icon, fontFamily) ?: return null
+    val overlay = photoOverlayCell(raster, config, imageWidth, offsetX, offsetY)
+    if (overlay.alpha <= 0f) return overlay
+    val tile = CommonWatermarkPipeline.repeatTileOrNull(raster.bitmap).takeIf { overlay.drawsWholeCells() }
+    if (tile == null && overlay.drawsWholeCells() && stitchesRepeatTile(overlay.cell.width, overlay.cell.height)) {
+        return null
+    }
+    return overlay.withTile(tile?.let { PreviewRepeatTile(source = overlay.cell, bitmap = it) })
+}
+
+/**
+ * The ready-to-draw overlay of [config] for a photo [imageWidth] px wide: the cell and its stitched
+ * tile are rastered on [Dispatchers.Default] unless they are memoised. It always fits that photo
+ * ([OverlayPreviewPolicy.canPublishLivePhoto][me.rosuh.easywatermark.render.OverlayPreviewPolicy.canPublishLivePhoto]);
+ * whether the photo is still the selected one is for the caller to check.
+ *
+ * @param icon the decoded icon; Image mode with an icon chosen throws without it.
+ * @param fontFamily the resolved family of [WaterMark.fontRef] in Text mode.
+ */
+@OptIn(ExperimentalObjCRefinement::class)
+@HiddenFromObjC
+suspend fun renderOverlayCell(
+    config: WaterMark,
+    imageWidth: Int,
+    offsetX: Float,
+    offsetY: Float,
+    env: TextRasterEnv,
+    icon: ImageBitmap? = null,
+    fontFamily: FontFamily? = null,
+): OverlayCell {
+    if (config.hasNoSticker()) return emptyOverlayCellFor(config, imageWidth)
+    return withContext(Dispatchers.Default) {
+        val raster = CommonWatermarkPipeline.composeCellRaster(imageWidth, config, env, icon, fontFamily)
+        photoOverlayCell(raster, config, imageWidth, offsetX, offsetY).withPreviewRepeatTile()
+    }
+}
+
+/** A text cell fits one photo width only; an icon cell fits every width. */
+private fun photoOverlayCell(
+    raster: RasteredWatermarkCell,
+    config: WaterMark,
+    imageWidth: Int,
+    offsetX: Float,
+    offsetY: Float,
+): OverlayCell = overlayCellFrom(
+    raster = raster,
+    config = config,
+    offsetX = offsetX,
+    offsetY = offsetY,
+    builtForWidth = if (config.markMode == WatermarkMode.Text) imageWidth else raster.logicalWidth,
 )
 
 /**
@@ -244,8 +326,19 @@ internal fun DrawScope.drawOverlayTiles(overlay: OverlayCell, destWidth: Float, 
         tileHeight = tile?.height ?: overlay.logicalHeight,
         drawWidth = tile?.width ?: overlay.drawWidth,
         drawHeight = tile?.height ?: overlay.drawHeight,
+        pitchWidth = overlay.logicalWidth,
+        pitchHeight = overlay.logicalHeight,
+        spots = overlay.spots,
     )
 }
+
+/** Top-left of the overlay's cell in photo pixels, as [drawOverlayTiles] draws it: of one cell in REPEAT. */
+internal fun OverlayCell.cellStart(photoWidth: Int, photoHeight: Int): Offset =
+    if (tileMode == WatermarkTileMode.REPEAT) {
+        repeatOrigin(photoWidth.toFloat(), photoHeight.toFloat(), logicalWidth, logicalHeight, offsetX, offsetY, spots)
+    } else {
+        Offset(offsetX * photoWidth, offsetY * photoHeight)
+    }
 
 internal fun fitDestRect(
     srcW: Float,

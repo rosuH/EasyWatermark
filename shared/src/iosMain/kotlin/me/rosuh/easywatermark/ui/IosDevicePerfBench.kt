@@ -14,6 +14,7 @@ import me.rosuh.easywatermark.render.IosByteArrayInterop
 import me.rosuh.easywatermark.render.IosImageIODecoder
 import me.rosuh.easywatermark.render.IosPhotoKitImageSource
 import me.rosuh.easywatermark.render.IosWatermarkRenderer
+import me.rosuh.easywatermark.render.drawInto
 import me.rosuh.easywatermark.render.PreviewResolutionPolicy
 import me.rosuh.easywatermark.session.IosAssetIdentityRegistry
 import me.rosuh.easywatermark.session.IosPhotoLibraryAccess
@@ -43,14 +44,9 @@ import platform.ImageIO.CGImageDestinationCreateWithURL
 import platform.ImageIO.CGImageDestinationFinalize
 import platform.ImageIO.CGImageSourceCreateWithURL
 import kotlin.time.TimeSource
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 
 /**
  * One-shot device timing for filmstrip switch + HEIC thumbs.
@@ -524,12 +520,7 @@ internal object IosDevicePerfBench {
 
     private fun writeBusyPng(width: Int, height: Int): String? {
         val bmp = ImageBitmap(width, height, ImageBitmapConfig.Argb8888)
-        CanvasDrawScope().draw(
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-            canvas = Canvas(bmp),
-            size = Size(width.toFloat(), height.toFloat()),
-        ) {
+        bmp.drawInto {
             drawRect(Color(0xFF224466))
             for (i in 0 until 40) {
                 drawCircle(

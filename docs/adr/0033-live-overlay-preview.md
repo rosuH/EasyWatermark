@@ -42,3 +42,8 @@ Owner chose the sticker route over “hold the last baked frame.” Three forks 
 - [x] CLAMP overlay-only drag; ADR-0029 / 0018 / 0030 sentences amended.
 - [ ] Owner device sign-off (then this ADR can leave Proposed).
 - [ ] Later slice: shrink `PreviewPurpose.Watermarked` residency.
+
+## Amendment 2026-12-26 (Proposed)
+
+- While a slider moves, a finished cell of the same photo is shown even when a newer edit is already waiting. Before, it was discarded, and a slow cell could leave the preview standing still for the whole drag.
+- On iOS, PhotoKit and the file decode race during import. The first one that has its matching overlay is shown; a Library frame that arrives later is dropped.

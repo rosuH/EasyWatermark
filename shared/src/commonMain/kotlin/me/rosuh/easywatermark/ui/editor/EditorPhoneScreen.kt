@@ -35,16 +35,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -68,7 +66,6 @@ import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.entity.Template
-import me.rosuh.easywatermark.render.PreviewResolutionPolicy
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.cd_add_more_images
@@ -86,11 +83,6 @@ import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
 import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_text
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.FontPanelUiState
-import me.rosuh.easywatermark.ui.LocalEditorProgressiveSlotPresentation
-import me.rosuh.easywatermark.ui.LocalEditorPreviewTextDraft
-import me.rosuh.easywatermark.ui.LocalPreviewInteraction
-import me.rosuh.easywatermark.ui.withPreviewTextDraft
-import me.rosuh.easywatermark.ui.PreviewInteraction
 import me.rosuh.easywatermark.ui.editor.tools.EditorDockLibraryPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorStageNotices
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
@@ -169,248 +161,283 @@ internal fun EditorPhoneScreen(
      */
     titleBar: EditorTitleBarInsets = EditorTitleBarInsets.None,
 ) {
-    val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
+    val inputs = rememberEditorShellInputs(imageList, selectedImage, waterMark, templates, fontPanelState, stickers)
+    // What an ancestor already padded for (Android's product root pads for the keyboard).
+    val consumedInsets = remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+    Box(modifier.fillMaxSize().onConsumedWindowInsetsChanged { consumedInsets.value = it }.testTag("sharedComposeEditorScreen")) {
+        PhoneShell(
+            inputs = inputs,
+            dock = dock,
+            events = rememberLatest(events),
+            preview = preview,
+            thumbnail = thumbnail,
+            onBack = rememberLatest(onBack),
+            onAddMoreImages = rememberLatest(onAddMoreImages),
+            onShowSaveDialog = rememberLatest(onShowSaveDialog),
+            onGoAboutScreen = onGoAboutScreen?.let { rememberLatest(it) },
+            onImageSelected = rememberLatest(onImageSelected),
+            onTemplatesWanted = rememberLatest(onTemplatesWanted),
+            overlayBackHandler = overlayBackHandler,
+            layoutClass = layoutClass,
+            tools = tools,
+            typingCommit = typingCommit,
+            stageSelection = stageSelection,
+            exportOpen = exportOpen,
+            filmstripRemove = rememberLatest(filmstripRemove),
+            titleBar = titleBar,
+            consumedInsets = consumedInsets,
+        )
+    }
+}
+
+/**
+ * [EditorPhoneScreen] on what stays the same from one host pass to the next ([EditorShellInputs]), so
+ * that a slider tick, a typed letter or an imported photo recomposes the parts that show it, not this.
+ */
+@Composable
+private fun PhoneShell(
+    inputs: EditorShellInputs,
+    dock: EditorDockController,
+    events: EditorToolEvents,
+    preview: @Composable (Modifier) -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    onBack: () -> Unit,
+    onAddMoreImages: () -> Unit,
+    onShowSaveDialog: () -> Unit,
+    onGoAboutScreen: (() -> Unit)?,
+    onImageSelected: (ImageInfoUi) -> Unit,
+    onTemplatesWanted: (Boolean) -> Unit,
+    overlayBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit,
+    layoutClass: EditorLayoutClass,
+    tools: EditorPhoneToolSet,
+    typingCommit: EditorTypingCommit,
+    stageSelection: StageSelectionSink?,
+    exportOpen: Boolean,
+    filmstripRemove: EditorFilmstripRemove?,
+    titleBar: EditorTitleBarInsets,
+    consumedInsets: State<WindowInsets>,
+) {
     val pointer = LocalEwmDensity.current == EwmDensity.Pointer
-    val selected = selectedImage ?: imageList.firstOrNull()
-    val hasProgressiveSlots = progressiveSlots?.state?.slots?.isNotEmpty() == true
-    val hasPreviewContent = selected != null || hasProgressiveSlots
-    // Pending / Failed import slots alone are not a photo: no list may grow over their import strip.
-    val photoReady = selected != null
-    val emptyText = stringResource(if (hasProgressiveSlots) Res.string.ios_import_preparing else Res.string.tips_no_image_selected)
-    val lowResolutionHint = selected
-        ?.takeIf { PreviewResolutionPolicy.isLowResolutionSource(it.width, it.height) }
-        ?.let { stringResource(Res.string.tips_low_resolution_source, it.width, it.height) }
+    val hasPreviewContent = inputs.photoReady || inputs.hasProgressiveSlots
+    val emptyText = stringResource(if (inputs.hasProgressiveSlots) Res.string.ios_import_preparing else Res.string.tips_no_image_selected)
+    val lowResolutionHint = inputs.lowResolutionSize?.let { (width, height) -> stringResource(Res.string.tips_low_resolution_source, width, height) }
 
     // The Content panel's template chips need the list at rest: ask the host to load it while shown.
-    val templatesWanted by rememberUpdatedState(onTemplatesWanted)
     DisposableEffect(Unit) {
-        templatesWanted(true)
-        onDispose { templatesWanted(false) }
+        onTemplatesWanted(true)
+        onDispose { onTemplatesWanted(false) }
     }
     LaunchedEffect(hasPreviewContent) {
         if (!hasPreviewContent) dock.dispatch(EditorDockEvent.PhotoLost)
     }
-    overlayBackHandler(dock.canGoBack) { dock.goBack() }
+    overlayBackHandler(dock.rememberCanGoBack()) { dock.goBack() }
 
     val stageNotices = remember { StageNoticeState() }
     val keyboard = LocalSoftwareKeyboardController.current
     // ADR-0043-D7: the photo follows the draft while the watermark text is typed (EditorTypingCommit).
-    typingCommit.Track(waterMark)
-    val typingWatermark = dock.state.typing?.takeIf { it.kind == EditorTypingKind.EditWatermark }
-    val previewTextDraft = typingCommit.previewDraft(dock, waterMark)
+    typingCommit.Track { inputs.text }
     fun commitTyping() {
-        if (typingCommit.commit(dock, waterMark, events)) keyboard?.hide()
+        if (typingCommit.commit(dock, inputs.text, events)) keyboard?.hide()
     }
     fun cancelTyping() {
         typingCommit.cancel(dock)
         keyboard?.hide()
     }
 
-    val interaction = PreviewInteraction(
-        identity = selected?.uri?.value.orEmpty(),
-        // Gestures while typing start from what the photo shows (the draft); they never write text.
-        config = waterMark.withPreviewTextDraft(previewTextDraft),
-        onConfig = events.onConfigChange,
-        // No watermark edits in any typing state (a drag from the draft's bounds would outlive
-        // Cancel; the remove target would clear the real watermark while a template is typed).
-        // Photo pan and zoom stay.
-        watermarkGestures = dock.state.typing == null,
-        // ADR-0040-A5 with 0043-D7 (lead's ruling): the second tap on a selected text watermark types.
-        onEditText = { dock.enterTyping(EditorTypingKind.EditWatermark, waterMark.text) },
-        onClear = {
-            when {
-                waterMark.markMode == WatermarkMode.Image -> events.onClearWatermark()
-                // Nothing is written before Done: removing while typing empties the draft.
-                typingWatermark != null -> dock.editDraft("")
-                else -> events.onConfigChange(WatermarkConfigChange.Text(""))
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(EwmTheme.colors.stage)
+            .onKeyEvent { event ->
+                // Bubbling, after the focused child: a field's own Esc (search clear) goes first.
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && dock.canGoBack) {
+                    dock.goBack()
+                    true
+                } else {
+                    false
+                }
             }
-        },
-    )
-
-    CompositionLocalProvider(
-        LocalPreviewInteraction provides interaction,
-        LocalEditorPreviewTextDraft provides previewTextDraft,
+            .then(if (stageSelection != null) Modifier.stageNudgeKeys(stageSelection, pointer) else Modifier)
+            .testTag(EditorTestTags.Shell),
     ) {
-        // What an ancestor already padded for (Android's product root pads for the keyboard).
-        var consumedInsets by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
-        Box(modifier.fillMaxSize().onConsumedWindowInsetsChanged { consumedInsets = it }.testTag("sharedComposeEditorScreen")) {
-            BoxWithConstraints(
+        // Guide 04 "紧凑、矮" (under 600 wide and under 560 high, phone split screen): the panel
+        // floats and the filmstrip folds into the top bar, as the window's layout spec says.
+        val layoutSpec = EditorLayoutSpec.of(layoutClass, maxWidth.value)
+        val compactShort = layoutSpec.dock == EditorDockPlacement.Floating
+        val windowHeight = maxHeight
+        val view = rememberDockView(dock, inputs, compactShort)
+
+        val density = LocalDensity.current
+        val navBottom = with(density) { WindowInsets.navigationBars.exclude(consumedInsets.value).getBottom(this).toDp() }
+        val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+        // The keyboard-area template list stands where the keyboard was (Dock): the keyboard's
+        // height when the list was opened, less what of the keyboard is still on screen, so
+        // list and keyboard together never take more than the keyboard alone while it slides
+        // away. Without a soft keyboard (Desktop) it takes the expanded list's height (guide 07
+        // is silent).
+        var keyboardAtToggle by remember { mutableStateOf<Dp?>(null) }
+        val keyboardHeight = ((keyboardAtToggle ?: ewmDockLibraryHeight(windowHeight)) - imeBottom).coerceAtLeast(0.dp)
+        // The preview keeps its size (and the host its preview bucket) while typing or while a
+        // soft keyboard is up: see EditorPhoneStage's hold.
+        val holdStage = view.typing != null || imeBottom > 0.dp
+
+        val toolDensity = LocalEwmDensity.current
+        val context = remember(inputs, dock, events, toolDensity, windowHeight) {
+            EditorToolPanelContext(
+                inputs = inputs,
+                density = toolDensity,
+                windowHeight = windowHeight,
+                gapSlidersEnabled = true,
+                dock = dock,
+                events = events,
+                stageNotices = stageNotices,
+                memory = dock.memory,
+            )
+        }
+
+        Column(Modifier.fillMaxSize()) {
+            Box(
                 Modifier
-                    .fillMaxSize()
-                    .background(EwmTheme.colors.stage)
-                    .onKeyEvent { event ->
-                        // Bubbling, after the focused child: a field's own Esc (search clear) goes first.
-                        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && dock.canGoBack) {
-                            dock.goBack()
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    .then(if (stageSelection != null) Modifier.stageNudgeKeys(stageSelection, pointer) else Modifier)
-                    .testTag(EditorTestTags.Shell),
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(top = titleBar.toolbarTop),
             ) {
-                // Guide 04 "紧凑、矮" (under 600 wide and under 560 high, phone split screen): the panel
-                // floats and the filmstrip folds into the top bar, as the window's layout spec says.
-                val layoutSpec = EditorLayoutSpec.of(layoutClass, maxWidth.value)
-                val compactShort = layoutSpec.dock == EditorDockPlacement.Floating
-                val windowHeight = maxHeight
-                val view = dock.viewState(compactShort, waterMark.markMode, photoReady)
-                SideEffect { dock.syncFacts(compactShort, waterMark.markMode, photoReady) }
-
-                val density = LocalDensity.current
-                val navBottom = with(density) { WindowInsets.navigationBars.exclude(consumedInsets).getBottom(this).toDp() }
-                val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
-                // The keyboard-area template list stands where the keyboard was (Dock): the keyboard's
-                // height when the list was opened, less what of the keyboard is still on screen, so
-                // list and keyboard together never take more than the keyboard alone while it slides
-                // away. Without a soft keyboard (Desktop) it takes the expanded list's height (guide 07
-                // is silent).
-                var keyboardAtToggle by remember { mutableStateOf<Dp?>(null) }
-                val keyboardHeight = ((keyboardAtToggle ?: ewmDockLibraryHeight(windowHeight)) - imeBottom).coerceAtLeast(0.dp)
-                // The preview keeps its size (and the host its preview bucket) while typing or while a
-                // soft keyboard is up: see EditorPhoneStage's hold.
-                val holdStage = view.typing != null || imeBottom > 0.dp
-
-                val context = EditorToolPanelContext(
-                    waterMark = waterMark,
-                    templates = templates,
-                    fontPanel = fontPanelState,
-                    density = LocalEwmDensity.current,
-                    windowHeight = windowHeight,
-                    gapSlidersEnabled = true,
-                    dock = dock,
-                    events = events,
-                    stageNotices = stageNotices,
-                    stickers = stickers,
-                    memory = dock.memory,
+                // Guide 05 输入文字: the bar's content fades in over dur-quick, the one it replaces
+                // gives way at once; a recomposition does not replay it.
+                val barIn = ewmFadeIn()
+                AnimatedContent(
+                    targetState = view.typing,
+                    contentKey = { it != null },
+                    transitionSpec = { (barIn togetherWith fadeOut(snap())) using null },
+                    label = "EditorPhoneTopBar",
+                ) { typing ->
+                    if (typing != null) {
+                        TypingTopBar(typing, onCancel = ::cancelTyping, onDone = ::commitTyping, startInset = titleBar.toolbarStart)
+                    } else {
+                        EditorTopBar(
+                            counter = if (layoutSpec.filmstrip == EditorFilmstripPlacement.TopBarCounter) {
+                                { showCount ->
+                                    EditorPhoneFilmstripCounter(inputs.imageList, inputs.selected, inputs.progressiveSlots, onImageSelected, showCount)
+                                }
+                            } else {
+                                null
+                            },
+                            onBack = onBack,
+                            onAddMoreImages = onAddMoreImages,
+                            onShowSaveDialog = onShowSaveDialog,
+                            exportOpen = exportOpen,
+                            onGoAboutScreen = onGoAboutScreen,
+                            startInset = titleBar.toolbarStart,
+                        )
+                    }
+                }
+            }
+            EditorPhoneStage(
+                hasImage = hasPreviewContent,
+                emptyText = emptyText,
+                lowResolutionHint = lowResolutionHint,
+                notice = stageNotices.text,
+                onDismissNotice = stageNotices::clear,
+                short = compactShort,
+                onPress = if (view.drawsFloating && view.floatOpen) ({ dock.dispatch(EditorDockEvent.StageTapped) }) else null,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                hold = holdStage,
+                holdShrinksOnly = view.typing != null,
+                selection = stageSelection,
+                preview = { previewModifier ->
+                    EditorPreviewSlot(
+                        inputs = inputs,
+                        events = events,
+                        textDraft = { typingCommit.previewDraft(dock, inputs.text) },
+                        // No watermark edits in any typing state (a drag from the draft's bounds would outlive
+                        // Cancel; the remove target would clear the real watermark while a template is typed).
+                        // Photo pan and zoom stay.
+                        watermarkGestures = { dock.typing == null },
+                        // ADR-0040-A5 with 0043-D7 (lead's ruling): the second tap on a selected text watermark types.
+                        onEditText = { dock.enterTyping(EditorTypingKind.EditWatermark, inputs.text) },
+                        onClear = {
+                            when {
+                                inputs.markMode == WatermarkMode.Image -> events.onClearWatermark()
+                                // Nothing is written before Done: removing while typing empties the draft.
+                                dock.typing?.kind == EditorTypingKind.EditWatermark -> dock.editDraft("")
+                                else -> events.onConfigChange(WatermarkConfigChange.Text(""))
+                            }
+                        },
+                        modifier = previewModifier,
+                        preview = preview,
+                    )
+                },
+            )
+            if (layoutSpec.filmstrip == EditorFilmstripPlacement.UnderStage) {
+                // Expanded and typing give the filmstrip's height to the photo (guide 05: out
+                // over dur-fast, back over dur-quick once the dock has settled: "工具坞收起 …
+                // 之后胶片条淡入"). Reduced and Off: the dock's height jumps, so nothing waits.
+                val motionPolicy = currentMotionPolicy()
+                val motion = EwmTheme.motion
+                val dockTravels = motionAllowsTravel(motionPolicy) && !view.drawsFloating
+                val filmstripInSpec = tween<Float>(
+                    durationMillis = motionDurationMs(motionPolicy, motion.durQuick),
+                    delayMillis = if (dockTravels) motion.durSheet else 0,
+                    easing = motion.easeStandard,
                 )
-
-                Column(Modifier.fillMaxSize()) {
+                AnimatedVisibility(view.filmstripVisible, enter = fadeIn(filmstripInSpec), exit = ewmFadeOut()) {
+                    // The fade's own alpha, on the same transition and spec: 0 through the wait
+                    // for the dock and while the strip leaves. Not drawn means not there for
+                    // input either: it keeps its room but takes no pointer, key or focus.
+                    val shown by transition.animateFloat(
+                        transitionSpec = { if (targetState == EnterExitState.Visible) filmstripInSpec else snap() },
+                        label = "EditorPhoneFilmstripShown",
+                    ) { if (it == EnterExitState.Visible) 1f else 0f }
+                    val inert by remember { derivedStateOf { shown == 0f } }
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                            .padding(top = titleBar.toolbarTop),
+                            .height(editorFilmstripHeight())
+                            .ewmInertWhile(inert)
+                            .then(if (inert) Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier),
                     ) {
-                        // Guide 05 输入文字: the bar's content fades in over dur-quick, the one it replaces
-                        // gives way at once; a recomposition does not replay it.
-                        val barIn = ewmFadeIn()
-                        AnimatedContent(
-                            targetState = view.typing,
-                            contentKey = { it != null },
-                            transitionSpec = { (barIn togetherWith fadeOut(snap())) using null },
-                            label = "EditorPhoneTopBar",
-                        ) { typing ->
-                            if (typing != null) {
-                                TypingTopBar(typing, onCancel = ::cancelTyping, onDone = ::commitTyping, startInset = titleBar.toolbarStart)
-                            } else {
-                                EditorTopBar(
-                                    counter = if (layoutSpec.filmstrip == EditorFilmstripPlacement.TopBarCounter) {
-                                        { showCount ->
-                                            EditorPhoneFilmstripCounter(imageList, selected, progressiveSlots, onImageSelected, showCount)
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onBack = onBack,
-                                    onAddMoreImages = onAddMoreImages,
-                                    onShowSaveDialog = onShowSaveDialog,
-                                    exportOpen = exportOpen,
-                                    onGoAboutScreen = onGoAboutScreen,
-                                    startInset = titleBar.toolbarStart,
-                                )
-                            }
-                        }
-                    }
-                    EditorPhoneStage(
-                        hasImage = hasPreviewContent,
-                        emptyText = emptyText,
-                        lowResolutionHint = lowResolutionHint,
-                        notice = stageNotices.text,
-                        onDismissNotice = stageNotices::clear,
-                        short = compactShort,
-                        onPress = if (view.drawsFloating && view.floatOpen) ({ dock.dispatch(EditorDockEvent.StageTapped) }) else null,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-                        hold = holdStage,
-                        holdShrinksOnly = view.typing != null,
-                        selection = stageSelection,
-                        preview = preview,
-                    )
-                    if (layoutSpec.filmstrip == EditorFilmstripPlacement.UnderStage) {
-                        // Expanded and typing give the filmstrip's height to the photo (guide 05: out
-                        // over dur-fast, back over dur-quick once the dock has settled: "工具坞收起 …
-                        // 之后胶片条淡入"). Reduced and Off: the dock's height jumps, so nothing waits.
-                        val motionPolicy = currentMotionPolicy()
-                        val motion = EwmTheme.motion
-                        val dockTravels = motionAllowsTravel(motionPolicy) && !view.drawsFloating
-                        val filmstripInSpec = tween<Float>(
-                            durationMillis = motionDurationMs(motionPolicy, motion.durQuick),
-                            delayMillis = if (dockTravels) motion.durSheet else 0,
-                            easing = motion.easeStandard,
+                        EditorPhoneFilmstrip(
+                            inputs,
+                            thumbnail,
+                            onImageSelected,
+                            // A selected Single watermark takes the arrows on Pointer (ADR-0040-A3).
+                            keysEnabled = { !(pointer && stageSelection?.single == true) },
+                            remove = filmstripRemove?.takeIf { pointer && !exportOpen && inputs.severalPhotos },
                         )
-                        AnimatedVisibility(view.filmstripVisible, enter = fadeIn(filmstripInSpec), exit = ewmFadeOut()) {
-                            // The fade's own alpha, on the same transition and spec: 0 through the wait
-                            // for the dock and while the strip leaves. Not drawn means not there for
-                            // input either: it keeps its room but takes no pointer, key or focus.
-                            val shown by transition.animateFloat(
-                                transitionSpec = { if (targetState == EnterExitState.Visible) filmstripInSpec else snap() },
-                                label = "EditorPhoneFilmstripShown",
-                            ) { if (it == EnterExitState.Visible) 1f else 0f }
-                            val inert by remember { derivedStateOf { shown == 0f } }
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(editorFilmstripHeight())
-                                    .ewmInertWhile(inert)
-                                    .then(if (inert) Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier),
-                            ) {
-                                EditorPhoneFilmstrip(
-                                    imageList,
-                                    selected,
-                                    progressiveSlots,
-                                    thumbnail,
-                                    onImageSelected,
-                                    // A selected Single watermark takes the arrows on Pointer (ADR-0040-A3).
-                                    keysEnabled = { !(pointer && stageSelection?.single == true) },
-                                    remove = filmstripRemove?.takeIf { pointer && !exportOpen && imageList.size > 1 },
-                                )
-                            }
-                        }
                     }
-                    PhoneDock(
-                        view = view,
-                        dock = dock,
-                        context = context,
-                        tools = tools,
-                        windowHeight = windowHeight,
-                        // Typing: the bar rides the keyboard; with the list open the list stands in the
-                        // keyboard's place. Inset padding, not raw values: a host that already pads for the
-                        // keyboard (Android's product root `imePadding`) has consumed it.
-                        bottomInsets = when (val mode = view.mode) {
-                            is EditorDockMode.Typing -> if (mode.templatesOpen) {
-                                Modifier.windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom))
-                            } else {
-                                Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom))
-                            }
-                            else -> Modifier
-                        },
-                        safeBottom = navBottom,
-                        keyboardHeight = keyboardHeight,
-                        onToggleTemplates = { open ->
-                            if (open) {
-                                // The keyboard's height now, not the tallest seen since the editor opened.
-                                if (imeBottom > 0.dp) keyboardAtToggle = imeBottom
-                                keyboard?.hide()
-                            }
-                            dock.dispatch(EditorDockEvent.ToggleTypingTemplates)
-                        },
-                    )
                 }
             }
+            PhoneDock(
+                view = view,
+                dock = dock,
+                context = context,
+                tools = tools,
+                windowHeight = windowHeight,
+                // Typing: the bar rides the keyboard; with the list open the list stands in the
+                // keyboard's place. Inset padding, not raw values: a host that already pads for the
+                // keyboard (Android's product root `imePadding`) has consumed it.
+                bottomInsets = when (val mode = view.mode) {
+                    is EditorDockMode.Typing -> if (mode.templatesOpen) {
+                        Modifier.windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom))
+                    } else {
+                        Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom))
+                    }
+                    else -> Modifier
+                },
+                safeBottom = navBottom,
+                keyboardHeight = keyboardHeight,
+                onToggleTemplates = { open ->
+                    if (open) {
+                        // The keyboard's height now, not the tallest seen since the editor opened.
+                        if (imeBottom > 0.dp) keyboardAtToggle = imeBottom
+                        keyboard?.hide()
+                    }
+                    dock.dispatch(EditorDockEvent.ToggleTypingTemplates)
+                },
+            )
         }
     }
 }
@@ -532,6 +559,7 @@ private fun <S> bindTypedLibrary(list: EditorDockList, panel: EditorDockLibraryP
 
 @Composable
 private fun PhoneDock(
+    /** [rememberDockView]'s: the text being typed is in [dock]. */
     view: EditorDockState,
     dock: EditorDockController,
     context: EditorToolPanelContext,
@@ -619,7 +647,7 @@ private fun PhoneDock(
             )
         },
         input = {
-            typingMode?.let { Box(Modifier.testTag(EditorTestTags.TypingInput)) { tools.typing.Input(context, it.session) } }
+            typingMode?.let { Box(Modifier.testTag(EditorTestTags.TypingInput)) { tools.typing.Input(context, dock.typing ?: it.session) } }
         },
         templates = {
             typingMode?.let {

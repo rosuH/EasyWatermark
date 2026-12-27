@@ -329,46 +329,9 @@ class DesktopImportExportSemanticsTest {
             "Save As must read bytes from frozen Session source path",
         )
 
-        // Light preview freezes same-item path+offset via refreshPreviewLight + DesktopPreviewRaster
-        // (H0.1); must not route preview through full runSaveFlow.
-        val previewStart = text.indexOf("suspend fun refreshPreviewLight")
-        assertTrue(previewStart >= 0, "preview must use refreshPreviewLight (not full runSaveFlow)")
-        val previewEndMarker = text.indexOf("\n    // Config / import", previewStart)
-        val previewEnd = if (previewEndMarker > previewStart) {
-            previewEndMarker
-        } else {
-            text.indexOf("LaunchedEffect(previewGeneration)", previewStart)
-        }
-        val previewBody = text.substring(previewStart, if (previewEnd > previewStart) previewEnd else text.length)
-        assertTrue("freezeCurrentItemInput" in previewBody)
-        assertTrue("frozen.sourcePath" in previewBody)
-        assertTrue("frozen.offsetX" in previewBody)
-        assertTrue(
-            "DesktopPreviewRaster" in previewBody,
-            "light preview must paint via DesktopPreviewRaster",
-        )
-        assertFalse(
-            "runSaveFlow" in previewBody,
-            "preview must not call runSaveFlow (full save spine is export/Save As only)",
-        )
-        // Filmstrip selection must await Session SelectCurrent before preview generation bump.
-        val selectStart = text.indexOf("onImageSelected = { info ->")
-        assertTrue(selectStart >= 0, "must define onImageSelected")
-        val selectEnd = text.indexOf("onConfigChange", selectStart)
-        val selectBody = text.substring(selectStart, if (selectEnd > selectStart) selectEnd else text.length)
-        assertTrue(
-            "dispatchAndAwait" in selectBody && "SelectCurrent" in selectBody,
-            "onImageSelected must await AppIntent.SelectCurrent before preview freeze",
-        )
-        val awaitIdx = selectBody.indexOf("dispatchAndAwait")
-        val previewBumpIdx = selectBody.indexOf("previewGeneration++")
-        assertTrue(awaitIdx >= 0 && previewBumpIdx > awaitIdx,
-            "SelectCurrent must complete before previewGeneration++ (awaitIdx=$awaitIdx bump=$previewBumpIdx)")
-        assertFalse(
-            Regex("""current\.bytes[\s\S]{0,300}currentItemOffsetSnapshot""").containsMatchIn(previewBody),
-            "Preview must not use lastImage bytes with a separate offset snapshot helper",
-        )
-        assertFalse("currentItemOffsetSnapshot" in text, "offset-only helper must be removed")
+        // The live preview takes the photo, its offset and the config from the Session in one place
+        // (DesktopEditorPreview, tested in DesktopEditorPreviewTest).
+        assertTrue("editorPreview.select(info.uri)" in text)
 
         // onDrop body — import-only
         val dropStart = text.indexOf("override fun onDrop")

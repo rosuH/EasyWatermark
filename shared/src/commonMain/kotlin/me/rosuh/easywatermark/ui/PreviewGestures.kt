@@ -62,7 +62,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import me.rosuh.easywatermark.data.model.*
+import me.rosuh.easywatermark.render.CommonWatermarkPipeline
+import me.rosuh.easywatermark.render.MarkSpots
 import me.rosuh.easywatermark.render.RasteredWatermarkCell
+import me.rosuh.easywatermark.render.heldMarkCenter
+import me.rosuh.easywatermark.render.repeatOffsetFor
 import me.rosuh.easywatermark.ui.editor.LocalStagePhotoFrameSink
 import me.rosuh.easywatermark.ui.editor.LocalStageSelectionSink
 import me.rosuh.easywatermark.ui.editor.StageNudgeOrigin
@@ -92,7 +96,9 @@ internal data class PreviewInteraction(
     val watermarkGestures: Boolean = true,
 )
 internal val PreviewToolbarHeight = 48.dp
-internal val LocalPreviewInteraction = staticCompositionLocalOf<PreviewInteraction?> { null }
+
+/** Not static: hosts build a new value per slider tick, and only the preview reads it. */
+internal val LocalPreviewInteraction = compositionLocalOf<PreviewInteraction?> { null }
 
 internal data class PreviewCellHit(val origin: Offset, val column: Int, val row: Int)
 
@@ -439,12 +445,12 @@ private data class PreviewDraft(
         cellHeight: Int,
         contentWidth: Float,
         contentHeight: Float,
+        spots: MarkSpots?,
     ): Offset {
         committedOffset?.let { return it }
         if (repeat) {
-            return Offset(
-                (center.x - (hit.column + .5f) * cellWidth) / photoSize.width,
-                (center.y - (hit.row + .5f) * cellHeight) / photoSize.height,
+            return repeatOffsetFor(
+                photoSize.width.toFloat(), photoSize.height.toFloat(), cellWidth, cellHeight, center, hit.column, hit.row, spots,
             )
         }
         val clamped = clampSingleWatermarkCenter(
@@ -459,6 +465,62 @@ private data class PreviewDraft(
             (clamped.y - (hit.row + .5f) * cellHeight) / photoSize.height,
         )
     }
+}
+
+/** The cell rastered for a draft's [config], with the stitched tile if one was built with it. */
+private class DraftRaster(
+    val config: WaterMark,
+    val cell: RasteredWatermarkCell,
+    val tile: PreviewRepeatTile?,
+)
+
+private fun draftRaster(config: WaterMark, cell: RasteredWatermarkCell): DraftRaster = DraftRaster(
+    config = config,
+    cell = cell,
+    // Only looked up: the renderer already stitched it off the UI thread.
+    tile = CommonWatermarkPipeline.repeatTileOrNull(cell.bitmap)?.let { PreviewRepeatTile(cell.bitmap, it) },
+)
+
+/**
+ * The raster already on screen when it was rendered for exactly [config]: a REPEAT drag moves the
+ * pattern and leaves its cell alone.
+ */
+private fun OverlayCell.draftRasterFor(config: WaterMark): DraftRaster? {
+    if (tileMode != WatermarkTileMode.REPEAT || renderedConfig != config || contentWidth <= 0f || contentHeight <= 0f) return null
+    return DraftRaster(
+        config = config,
+        cell = RasteredWatermarkCell(cell, logicalWidth, logicalHeight, drawWidth, drawHeight, contentWidth, contentHeight, spots),
+        tile = previewRepeatTile,
+    )
+}
+
+/**
+ * Whether a visible pixel of [cell] lies under ([x], [y]) or within the touch margin around it; all
+ * in cell pixels, with [scaleX] / [scaleY] cell pixels per photo pixel and [radius] in photo pixels.
+ * Reads only the touched part of the cell (a cell can be 2048 × 2048).
+ */
+internal fun hitsVisibleCellPixel(
+    cell: ImageBitmap,
+    x: Float,
+    y: Float,
+    radius: Float,
+    scaleX: Float,
+    scaleY: Float,
+): Boolean {
+    val direct = x >= 0f && x < cell.width.toFloat() && y >= 0f && y < cell.height.toFloat()
+    // Check the whole visible touch margin: sparse samples miss thin glyphs.
+    val xs = ceil(x - radius * scaleX).toInt().coerceAtLeast(0)..
+        floor(x + radius * scaleX).toInt().coerceAtMost(cell.width - 1)
+    val ys = ceil(y - radius * scaleY).toInt().coerceAtLeast(0)..
+        floor(y + radius * scaleY).toInt().coerceAtMost(cell.height - 1)
+    if (direct && cell.toPixelMap(x.toInt(), y.toInt(), 1, 1)[0, 0].alpha > .05f) return true
+    if (xs.isEmpty() || ys.isEmpty()) return false
+    val pixels = cell.toPixelMap(xs.first, ys.first, xs.last - xs.first + 1, ys.last - ys.first + 1)
+    return ys.any { py -> xs.any { px ->
+        val dxPhoto = (px - x) / scaleX
+        val dyPhoto = (py - y) / scaleY
+        dxPhoto * dxPhoto + dyPhoto * dyPhoto <= radius * radius && pixels[px - xs.first, py - ys.first].alpha > .05f
+    } }
 }
 
 /** UI-only view/selection/draft state; hosts retain Session and source ownership. */
@@ -491,7 +553,7 @@ internal fun InteractiveOverlayPreview(
         }
         var selected by remember { mutableStateOf<PreviewCellHit?>(null) }
         var draft by remember { mutableStateOf<PreviewDraft?>(null) }
-        var raster by remember { mutableStateOf<Pair<WaterMark, RasteredWatermarkCell>?>(null) }
+        var raster by remember { mutableStateOf<DraftRaster?>(null) }
         var dragging by remember { mutableStateOf(false) }
         var transforming by remember { mutableStateOf(false) }
         var gestureMultiTransform by remember { mutableStateOf(false) }
@@ -552,8 +614,10 @@ internal fun InteractiveOverlayPreview(
         LaunchedEffect(Unit) {
             snapshotFlow { draft }.filterNotNull().conflate().collect { request ->
                 if (request.stage == 2) return@collect
-                val cell = try {
-                    if (raster?.first == request.config) raster!!.second else currentRender(request.config)
+                val rendered = try {
+                    raster?.takeIf { it.config == request.config }
+                        ?: currentOverlay.draftRasterFor(request.config)
+                        ?: draftRaster(request.config, currentRender(request.config))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -569,20 +633,22 @@ internal fun InteractiveOverlayPreview(
                     if (draft == request) { draft = null; raster = null }
                     return@collect
                 }
-                raster = request.config to cell
+                raster = rendered
+                val cell = rendered.cell
                 if (request.stage == 1 && draft == request && current.config == request.baseConfig) {
                     val offset = request.offset(
                         cell.logicalWidth,
                         cell.logicalHeight,
                         cell.contentWidth,
                         cell.contentHeight,
+                        cell.spots,
                     )
                     val config = request.config.copy(
                         repeatOffsetX = if (request.repeat) offset.x else request.config.repeatOffsetX,
                         repeatOffsetY = if (request.repeat) offset.y else request.config.repeatOffsetY,
                     )
                     draft = request.copy(config = config, committedOffset = offset, stage = 2)
-                    raster = config to cell
+                    raster = DraftRaster(config, cell, rendered.tile)
                     if (config != request.baseConfig) current.onConfig(WatermarkConfigChange.Transform(
                         config.textSize, config.degree,
                         if (request.repeat) offset.x else null, if (request.repeat) offset.y else null,
@@ -598,6 +664,7 @@ internal fun InteractiveOverlayPreview(
                 overlay.logicalHeight,
                 overlay.contentWidth,
                 overlay.contentHeight,
+                overlay.spots,
             )
             if (!dragging && !transforming && pending?.stage == 2 && expectedOffset != null && (
                 (overlay.renderedConfig == pending.config &&
@@ -607,7 +674,8 @@ internal fun InteractiveOverlayPreview(
             )) { draft = null; raster = null }
         }
         val activeDraft = draft?.takeIf { it.photoSize == photoSize }
-        val activeRaster = raster?.takeIf { activeDraft != null }?.second
+        val activeDraftRaster = raster?.takeIf { activeDraft != null }
+        val activeRaster = activeDraftRaster?.cell
         val shownCell = activeRaster?.bitmap ?: overlay.cell
         val shownLogicalW = activeRaster?.logicalWidth ?: overlay.logicalWidth
         val shownLogicalH = activeRaster?.logicalHeight ?: overlay.logicalHeight
@@ -615,11 +683,13 @@ internal fun InteractiveOverlayPreview(
         val shownDrawH = activeRaster?.drawHeight ?: overlay.drawHeight
         val shownContentW = activeRaster?.contentWidth ?: overlay.contentWidth
         val shownContentH = activeRaster?.contentHeight ?: overlay.contentHeight
+        val shownSpots = if (activeRaster != null) activeRaster.spots else overlay.spots
         val shownOffset = activeDraft?.offset(
             shownLogicalW,
             shownLogicalH,
             shownContentW,
             shownContentH,
+            shownSpots,
         ) ?: Offset(overlay.offsetX, overlay.offsetY)
         val shownOverlay = overlay.copy(
             cell = shownCell,
@@ -631,6 +701,8 @@ internal fun InteractiveOverlayPreview(
             drawHeight = shownDrawH,
             contentWidth = shownContentW,
             contentHeight = shownContentH,
+            previewRepeatTile = if (activeDraftRaster != null) activeDraftRaster.tile else overlay.previewRepeatTile,
+            spots = shownSpots,
         )
         val density = LocalDensity.current
         val fitted = computeFittedImageRect(box.width.toFloat(), box.height.toFloat(), photo.width.toFloat(), photo.height.toFloat())
@@ -654,10 +726,10 @@ internal fun InteractiveOverlayPreview(
         val onSelectionColor = if (selectionColor == accentText) MaterialTheme.colorScheme.onPrimary else chromeColor
         val isRepeatOverlay = shownOverlay.tileMode == WatermarkTileMode.REPEAT
         val isSingleOverlay = !isRepeatOverlay && shownOverlay.alpha > 0.01f && !isTextBlank
-        val renderedSize = activeRaster?.let { raster?.first?.textSize }
+        val renderedSize = activeDraftRaster?.config?.textSize
             ?: shownOverlay.renderedConfig?.textSize
             ?: current.config.textSize
-        val renderedDegree = activeRaster?.let { raster?.first?.degree }
+        val renderedDegree = activeDraftRaster?.config?.degree
             ?: shownOverlay.renderedConfig?.degree
             ?: current.config.degree
         val displaySize = activeDraft?.config?.textSize ?: renderedSize
@@ -684,7 +756,7 @@ internal fun InteractiveOverlayPreview(
             targetValue = if (overTrash && !isRepeatOverlay) 0.45f else 1f,
             animationSpec = tween(fadeMs),
         )
-        val originPhoto = Offset(shownOffset.x * photo.width, shownOffset.y * photo.height)
+        val originPhoto = shownOverlay.cellStart(photo.width, photo.height)
         val activeHitCol = selected?.column ?: activeDraft?.hit?.column ?: 0
         val activeHitRow = selected?.row ?: activeDraft?.hit?.row ?: 0
         val liveCenterPhoto = Offset(
@@ -696,7 +768,9 @@ internal fun InteractiveOverlayPreview(
             val sy = fit.height / photo.height
             Offset(fit.left + liveCenterPhoto.x * sx, fit.top + liveCenterPhoto.y * sy)
         }
-        val liveSingleFrame: RotatedSelectionFrame? = if (isSingleOverlay && fitted != null && liveCenterCanvas != null) {
+        // Reads the zoom, so it is computed only while the selection or the HUD shows it.
+        val frameShown = selected != null || transforming || gestureMultiTransform
+        val liveSingleFrame: RotatedSelectionFrame? = if (frameShown && isSingleOverlay && fitted != null && liveCenterCanvas != null) {
             val sx = fitted.width / photo.width
             val sy = fitted.height / photo.height
             val framePadPx = with(density) { 8.dp.toPx() / zoom }
@@ -723,9 +797,6 @@ internal fun InteractiveOverlayPreview(
             val nudgeable = selected != null && isSingleOverlay && interaction.watermarkGestures &&
                 !dragging && !transforming && draft == null
             val frameForSink by rememberUpdatedState(singleFrame)
-            val zoomForSink by rememberUpdatedState(zoom)
-            val panForSink by rememberUpdatedState(pan)
-            val boxForSink by rememberUpdatedState(box)
             SideEffect { selectionSink.single = nudgeable }
             DisposableEffect(selectionSink) {
                 // Presses faster than the overlay shows each commit build on the previous step.
@@ -759,11 +830,11 @@ internal fun InteractiveOverlayPreview(
                 }
                 val frame: () -> Rect? = frame@{
                     val f = frameForSink ?: return@frame null
-                    val b = boxForSink
+                    val b = box
                     if (b.width <= 0) return@frame null
                     val c = Offset(b.width / 2f, b.height / 2f)
                     val corners = listOf(f.topLeftCanvas, f.topRightCanvas, f.bottomLeftCanvas, f.bottomRightCanvas)
-                        .map { (it - c) * zoomForSink + c + panForSink }
+                        .map { (it - c) * zoom + c + pan }
                     Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
                 }
                 selectionSink.nudge = nudge
@@ -805,6 +876,7 @@ internal fun InteractiveOverlayPreview(
                 onDispose { if (selectionSink.resetView === reset) selectionSink.resetView = null }
             }
         }
+        val viewMoved by remember { derivedStateOf { zoom != 1f || pan != Offset.Zero } }
         Column(Modifier.fillMaxSize()) {
             // Keep controls outside the photo and reserve their height across selection changes.
             // UI refresh 4C: drawn with the kit's Stage tools (filled IconButtons in two fixed slots,
@@ -814,7 +886,7 @@ internal fun InteractiveOverlayPreview(
             Row(Modifier.fillMaxWidth().height(PreviewToolbarHeight),
                 horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 EwmStageTools(
-                    showReset = zoom != 1f || pan != Offset.Zero || resetting,
+                    showReset = viewMoved || resetting,
                     showDone = selected != null,
                     reset = {
                         EwmIconButton(
@@ -1071,7 +1143,7 @@ internal fun InteractiveOverlayPreview(
                             val config = current.config
                             val startOverlay = currentOverlay
                             val repeat = startOverlay.tileMode == WatermarkTileMode.REPEAT
-                            val origin = Offset(startOverlay.offsetX * photo.width, startOverlay.offsetY * photo.height)
+                            val origin = startOverlay.cellStart(photo.width, photo.height)
                             val cellSize = Size(startOverlay.logicalWidth.toFloat(), startOverlay.logicalHeight.toFloat())
                             val drawW = startOverlay.drawWidth
                                 .coerceIn(1, startOverlay.logicalWidth.coerceAtLeast(1))
@@ -1081,7 +1153,6 @@ internal fun InteractiveOverlayPreview(
                                 .toFloat()
                             val padX = (cellSize.width - drawW) / 2f
                             val padY = (cellSize.height - drawH) / 2f
-                            val pixels by lazy(LazyThreadSafetyMode.NONE) { startOverlay.cell.toPixelMap() }
                             fun snapEnterPhotoPx(): Float = 5.dp.toPx() * photo.width / fit.width / zoom
                             fun snapExitPhotoPx(): Float = 9.dp.toPx() * photo.width / fit.width / zoom
                             fun hitAt(position: Offset): PreviewCellHit? {
@@ -1114,32 +1185,19 @@ internal fun InteractiveOverlayPreview(
                                     }
                                 }
                                 val candidate = previewCellHit(point, Size(photo.width.toFloat(), photo.height.toFloat()), cellSize, origin, true)
-                                val pxMap = pixels
-                                val pxScaleX = pxMap.width.toFloat() / drawW
-                                val pxScaleY = pxMap.height.toFloat() / drawH
+                                val pxScaleX = startOverlay.cell.width.toFloat() / drawW
+                                val pxScaleY = startOverlay.cell.height.toFloat() / drawH
                                 // Transparent gap is photo space; keep a bounded margin for small text.
                                 return candidate?.takeIf {
                                     val local = point - it.origin
-                                    val localPxX = (local.x - padX) * pxScaleX
-                                    val localPxY = (local.y - padY) * pxScaleY
-                                    // Check the whole visible touch margin: sparse samples miss thin glyphs.
-                                    val radius = 12.dp.toPx() * photo.width / fit.width / zoom
-                                    val radiusPxX = radius * pxScaleX
-                                    val radiusPxY = radius * pxScaleY
-                                    val xs = ceil(localPxX - radiusPxX).toInt().coerceAtLeast(0)..
-                                        floor(localPxX + radiusPxX).toInt().coerceAtMost(pxMap.width - 1)
-                                    val ys = ceil(localPxY - radiusPxY).toInt().coerceAtLeast(0)..
-                                        floor(localPxY + radiusPxY).toInt().coerceAtMost(pxMap.height - 1)
-                                    val inDirectBounds =
-                                        localPxX >= 0f && localPxX < pxMap.width.toFloat() &&
-                                            localPxY >= 0f && localPxY < pxMap.height.toFloat()
-                                    val hitDirectly = inDirectBounds &&
-                                        pxMap[localPxX.toInt(), localPxY.toInt()].alpha > .05f
-                                    hitDirectly || ys.any { y -> xs.any { x ->
-                                        val dxPhoto = (x - localPxX) / pxScaleX
-                                        val dyPhoto = (y - localPxY) / pxScaleY
-                                        dxPhoto * dxPhoto + dyPhoto * dyPhoto <= radius * radius && pxMap[x, y].alpha > .05f
-                                    } }
+                                    hitsVisibleCellPixel(
+                                        cell = startOverlay.cell,
+                                        x = (local.x - padX) * pxScaleX,
+                                        y = (local.y - padY) * pxScaleY,
+                                        radius = 12.dp.toPx() * photo.width / fit.width / zoom,
+                                        scaleX = pxScaleX,
+                                        scaleY = pxScaleY,
+                                    )
                                 }
                             }
                             val down = firstDown
@@ -1222,6 +1280,14 @@ internal fun InteractiveOverlayPreview(
                                                     (deltaPan.x / zoom) * photo.width / fit.width,
                                                     (deltaPan.y / zoom) * photo.height / fit.height,
                                                 )
+                                                if (repeat) {
+                                                    // A pinch changes the pitch: go by the cell shown now.
+                                                    val shown = raster?.cell
+                                                    rawDragCenter = Offset(
+                                                        heldMarkCenter(photo.width.toFloat(), shown?.logicalWidth ?: startOverlay.logicalWidth, rawDragCenter.x),
+                                                        heldMarkCenter(photo.height.toFloat(), shown?.logicalHeight ?: startOverlay.logicalHeight, rawDragCenter.y),
+                                                    )
+                                                }
                                                 val nextTextSize = if (multi) {
                                                     (safeStartSize * scale).coerceIn(
                                                         WatermarkConfigRules.MIN_TEXT_SIZE,

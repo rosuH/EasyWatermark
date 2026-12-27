@@ -21,6 +21,7 @@ import me.rosuh.easywatermark.data.repo.IosUserConfigBridge
 import me.rosuh.easywatermark.data.repo.IosWatermarkConfigBridge
 import me.rosuh.easywatermark.data.repo.UserConfigRepository
 import me.rosuh.easywatermark.data.repo.WaterMarkRepository
+import me.rosuh.easywatermark.render.IosExportIcon
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.config_default_water_mark_text
 import me.rosuh.easywatermark.ui.sharedString
@@ -49,6 +50,9 @@ class IosAppServices(
     val userConfigBridge: IosUserConfigBridge,
     val session: WatermarkSessionViewModel,
 ) {
+    /** The port [session] exports with; null where a test brings its own. */
+    internal var exportPort: IosExportPipelinePort? = null
+
     /**
      * Stage + export (legacy WatermarkWorkflow.render path). Issues a **new** process-wide photo
      * generation so this path never hard-codes gen 0 after live picks (F14).
@@ -232,6 +236,15 @@ class IosAppServices(
         }
     }
 
+    /** [WatermarkSessionViewModel.exportAndAwait], after which the run's icon is freed. */
+    internal suspend fun exportAndAwait(images: List<ImageInfo>) {
+        try {
+            session.exportAndAwait(images)
+        } finally {
+            IosExportIcon.release()
+        }
+    }
+
     @Throws(Exception::class)
     suspend fun exportFocusedPreview(): String {
         val launch = session.launchScreenUiStateFlow.first()
@@ -239,7 +252,7 @@ class IosAppServices(
             ?: launch.selectedImageList.firstOrNull()
             ?: error("exportFocusedPreview: no current image")
         val live = launch.selectedImageList.firstOrNull { it.uri == focus.uri } ?: focus
-        session.exportAndAwait(listOf(live))
+        exportAndAwait(listOf(live))
         return when (val st = live.jobState) {
             is JobState.Success -> {
                 val ref = live.result?.data as? MediaRef
@@ -285,10 +298,11 @@ private object IosAppServicesHolder {
             tileModeFromStorageId = { WatermarkTileMode.fromStorageId(it) },
         )
         val userConfigRepo = UserConfigRepository(createUserConfigDataStore())
+        val exportPort = IosExportPipelinePort()
         val session = WatermarkSessionViewModel(
             waterMarkRepo = waterMarkRepo,
             userConfigRepo = userConfigRepo,
-            exportPipeline = IosExportPipelinePort(),
+            exportPipeline = exportPort,
         )
         IosAppServices(
             waterMarkRepo = waterMarkRepo,
@@ -297,6 +311,7 @@ private object IosAppServicesHolder {
             userConfigBridge = IosUserConfigBridge(userConfigRepo),
             session = session,
         ).also {
+            it.exportPort = exportPort
             me.rosuh.easywatermark.ui.StartupTrace.mark("app_create_end")
         }
     }

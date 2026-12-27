@@ -63,6 +63,7 @@ import me.rosuh.easywatermark.shared.generated.resources.export_failure_render
 import me.rosuh.easywatermark.shared.generated.resources.export_view_in_folder
 import me.rosuh.easywatermark.shared.generated.resources.share
 import me.rosuh.easywatermark.ui.editor.EditorInspectorExportPage
+import me.rosuh.easywatermark.ui.editor.rememberLatest
 import me.rosuh.easywatermark.ui.icons.EwmGlyph
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.image.ProductAsyncImage
@@ -150,13 +151,14 @@ internal fun EditorExportSheet(binding: EditorExportBinding) {
     val panel = live ?: held[0] ?: return
     val handoff = remember { ExportFocusHandoff() }
     val locked = panel.running || (binding.open && binding.running)
+    val dismiss = rememberLatest(binding.onDismiss)
     EwmSheet(
         visible = binding.open,
-        onDismissRequest = binding.onDismiss,
+        onDismissRequest = dismiss,
         title = stringResource(Res.string.desktop_export),
         locked = locked,
-        closeButton = { EwmSheetCloseButton(binding.onDismiss, Modifier.testTag(EditorExportTags.Close), enabled = !locked) },
-        actions = { EditorExportActions(panel, handoff) },
+        closeButton = { EwmSheetCloseButton(dismiss, Modifier.testTag(EditorExportTags.Close), enabled = !locked) },
+        actions = { ExportActions(panel, handoff) },
     ) {
         Column(
             Modifier
@@ -165,7 +167,7 @@ internal fun EditorExportSheet(binding: EditorExportBinding) {
                 .testTag(EditorExportTags.Content),
             verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space16),
         ) {
-            EditorExportOptions(panel, page = false)
+            ExportOptions(panel, page = false)
             EditorExportResults(panel, handoff)
         }
     }
@@ -182,15 +184,18 @@ internal fun editorInspectorExportPage(binding: EditorExportBinding, onOpen: () 
     val latest by rememberUpdatedState(binding)
     val open by rememberUpdatedState(onOpen)
     val handoff = remember { ExportFocusHandoff() }
-    return EditorInspectorExportPage(
-        title = title,
-        running = binding.running,
-        onCancelExport = { latest.onCancel() },
-        footer = { EditorExportPageFooter(latest, handoff) },
-        open = binding.open,
-        onOpenChange = { if (it) open() else latest.onDismiss() },
-    ) {
-        EditorExportPageBody(latest, handoff)
+    // One page while its facts stay: a host's new binding alone recomposes the page's content, not the shell around it.
+    return remember(title, binding.running, binding.open) {
+        EditorInspectorExportPage(
+            title = title,
+            running = binding.running,
+            onCancelExport = { latest.onCancel() },
+            footer = { EditorExportPageFooter(latest, handoff) },
+            open = binding.open,
+            onOpenChange = { if (it) open() else latest.onDismiss() },
+        ) {
+            EditorExportPageBody(latest, handoff)
+        }
     }
 }
 
@@ -228,7 +233,7 @@ private fun EditorExportPageBody(binding: EditorExportBinding, handoff: ExportFo
             .padding(horizontal = gutter)
             .testTag(EditorExportTags.Content),
     ) {
-        EditorExportOptions(panel, page = true)
+        ExportOptions(panel, page = true)
         // ExportDesktop: a `line` between the options and the list, `space-12` on either side.
         Spacer(Modifier.height(EwmTheme.space.space12))
         Box(Modifier.fillMaxWidth().height(1.dp).ewmHairline(EwmEdge.Top, EwmTheme.colors.line))
@@ -240,29 +245,56 @@ private fun EditorExportPageBody(binding: EditorExportBinding, handoff: ExportFo
 @Composable
 private fun ColumnScope.EditorExportPageFooter(binding: EditorExportBinding, handoff: ExportFocusHandoff) {
     val panel = binding.panel()
-    EditorExportActions(panel, handoff)
+    ExportActions(panel, handoff)
+}
+
+/** [EditorExportOptions] on [panel], which is a new one for every exported photo: only what the options show passes on. */
+@Composable
+private fun ExportOptions(panel: EditorExportPanel, page: Boolean) {
+    val destination = when (val to = panel.destination) {
+        is EditorExportDestination.Folder -> {
+            val choose = rememberLatest(to.onChoose)
+            remember(to.path) { EditorExportDestination.Folder(to.path, choose) }
+        }
+        else -> to
+    }
+    EditorExportOptions(
+        running = panel.running,
+        format = panel.format,
+        quality = panel.quality,
+        destination = destination,
+        onFormatChange = rememberLatest(panel.onFormatChange),
+        onQualityChange = rememberLatest(panel.onQualityChange),
+        page = page,
+    )
 }
 
 /** Format, quality and destination (ExportPhone "面板", ExportDesktop "选项"); disabled while the export runs. */
 @Composable
-private fun EditorExportOptions(panel: EditorExportPanel, page: Boolean) {
-    val running = panel.running
+private fun EditorExportOptions(
+    running: Boolean,
+    format: ImageFormat,
+    quality: Int,
+    destination: EditorExportDestination,
+    onFormatChange: (ImageFormat) -> Unit,
+    onQualityChange: (Int) -> Unit,
+    page: Boolean,
+) {
     val formatLabel = stringResource(Res.string.dialog_save_config_format)
     val qualityLabel = stringResource(Res.string.dialog_save_config_quality)
-    val writeFormat by rememberUpdatedState(panel.onFormatChange)
     // The last format this control asked for while the store has not answered yet, else null. A
     // choice is compared with it, not with the stored value: JPEG → PNG → JPEG before the store has
     // answered PNG must still write the final JPEG. Plain array: read and written in the callback.
     val requestedFormat = remember { arrayOfNulls<ImageFormat>(1) }
-    if (requestedFormat[0] == panel.format) requestedFormat[0] = null
-    val format: @Composable (Modifier) -> Unit = { modifier ->
+    if (requestedFormat[0] == format) requestedFormat[0] = null
+    val formatControl: @Composable (Modifier) -> Unit = { modifier ->
         EwmSegmentedControl(
             items = listOf(EwmSegment(ImageFormat.JPEG, "JPEG"), EwmSegment(ImageFormat.PNG, "PNG")),
-            selected = panel.format,
+            selected = format,
             onSelect = { choice ->
-                if (choice != (requestedFormat[0] ?: panel.format)) {
+                if (choice != (requestedFormat[0] ?: format)) {
                     requestedFormat[0] = choice
-                    writeFormat(choice)
+                    onFormatChange(choice)
                 }
             },
             contentDescription = formatLabel,
@@ -271,23 +303,30 @@ private fun EditorExportOptions(panel: EditorExportPanel, page: Boolean) {
             itemTestTag = EditorExportTags::format,
         )
     }
-    val quality: @Composable (Modifier) -> Unit = { modifier ->
-        QualitySlider(panel, qualityLabel, labelWidth = if (page) EwmTheme.size.inspectorLabel else null, modifier = modifier)
+    val qualityControl: @Composable (Modifier) -> Unit = { modifier ->
+        QualitySlider(
+            quality,
+            onQualityChange,
+            enabled = !running && format == ImageFormat.JPEG,
+            label = qualityLabel,
+            labelWidth = if (page) EwmTheme.size.inspectorLabel else null,
+            modifier = modifier,
+        )
     }
     if (page) {
         Column {
             EwmInspectorRow {
                 EwmInspectorLabel(formatLabel)
-                format(Modifier.weight(1f))
+                formatControl(Modifier.weight(1f))
             }
-            EwmInspectorRow { quality(Modifier.weight(1f)) }
-            Destination(panel, page = true)
+            EwmInspectorRow { qualityControl(Modifier.weight(1f)) }
+            Destination(destination, running, page = true)
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
-            format(Modifier.fillMaxWidth())
-            quality(Modifier.fillMaxWidth())
-            Destination(panel, page = false)
+            formatControl(Modifier.fillMaxWidth())
+            qualityControl(Modifier.fillMaxWidth())
+            Destination(destination, running, page = false)
         }
     }
 }
@@ -300,13 +339,19 @@ private fun EditorExportOptions(panel: EditorExportPanel, page: Boolean) {
  * (`UserConfigRepository.DEFAULT_COMPRESS_LEVEL`, 80) and to where they started.
  */
 @Composable
-private fun QualitySlider(panel: EditorExportPanel, label: String, labelWidth: androidx.compose.ui.unit.Dp?, modifier: Modifier) {
-    val write by rememberUpdatedState(panel.onQualityChange)
-    var shown by remember { mutableFloatStateOf(panel.quality.toFloat()) }
+private fun QualitySlider(
+    quality: Int,
+    write: (Int) -> Unit,
+    enabled: Boolean,
+    label: String,
+    labelWidth: androidx.compose.ui.unit.Dp?,
+    modifier: Modifier,
+) {
+    var shown by remember { mutableFloatStateOf(quality.toFloat()) }
     var dragging by remember { mutableFloatStateOf(Float.NaN) }
     // The last step written; none yet. Read and written only in the callback (no state).
     val requested = remember { intArrayOf(Int.MIN_VALUE) }
-    val value = if (dragging.isNaN()) panel.quality.toFloat().coerceIn(QualityRange) else shown
+    val value = if (dragging.isNaN()) quality.toFloat().coerceIn(QualityRange) else shown
     EwmSlider(
         label = label,
         value = value,
@@ -325,7 +370,7 @@ private fun QualitySlider(panel: EditorExportPanel, label: String, labelWidth: a
         valueRange = QualityRange,
         step = QualityStep,
         snapPoints = QualitySnapPoints,
-        enabled = !panel.running && panel.format == ImageFormat.JPEG,
+        enabled = enabled,
         labelWidth = labelWidth,
     )
 }
@@ -339,8 +384,8 @@ private val QualitySnapPoints = listOf(UserConfigRepository.DEFAULT_COMPRESS_LEV
  * on Desktop the row 目标 · the folder (cut at its end) · 选择文件夹 (ExportDesktop "选项").
  */
 @Composable
-private fun Destination(panel: EditorExportPanel, page: Boolean) {
-    when (val destination = panel.destination) {
+private fun Destination(destination: EditorExportDestination, running: Boolean, page: Boolean) {
+    when (destination) {
         is EditorExportDestination.Folder -> {
             val label = stringResource(Res.string.export_destination_label)
             val pointer = LocalEwmDensity.current == EwmDensity.Pointer
@@ -363,7 +408,7 @@ private fun Destination(panel: EditorExportPanel, page: Boolean) {
                     destination.path,
                     Modifier.weight(1f),
                     style = if (pointer) EwmTheme.type.bodySm else EwmTheme.type.body,
-                    color = if (panel.running) EwmTheme.colors.ink3 else EwmTheme.colors.ink,
+                    color = if (running) EwmTheme.colors.ink3 else EwmTheme.colors.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     softWrap = false,
@@ -374,7 +419,7 @@ private fun Destination(panel: EditorExportPanel, page: Boolean) {
                     Modifier.testTag(EditorExportTags.ChooseFolder),
                     size = EwmButtonSize.Sm,
                     icon = EwmIcons.Folder,
-                    enabled = !panel.running,
+                    enabled = !running,
                 )
             }
         }
@@ -440,15 +485,7 @@ private fun EditorExportResults(panel: EditorExportPanel, handoff: ExportFocusHa
             },
         ) {
             panel.items.forEachIndexed { index, item ->
-                EwmExportListItem(
-                    stem = item.stem ?: stringResource(Res.string.editor_photo_position, index + 1, panel.items.size),
-                    extension = item.extension,
-                    widthPx = item.widthPx,
-                    heightPx = item.heightPx,
-                    state = item.state,
-                    failureText = item.failure?.let { failureText(it) },
-                    thumbnail = { ExportThumbnail(panel, item) },
-                )
+                ExportRow(item, index, panel.items.size, panel.thumbnail)
             }
         }
         Probe(EditorExportTags.Status, status)
@@ -458,6 +495,20 @@ private fun EditorExportResults(panel: EditorExportPanel, handoff: ExportFocusHa
     }
 }
 
+/** One photo's row, by what it shows: an exported photo changes its own row and the next one's. */
+@Composable
+private fun ExportRow(item: EditorExportItem, index: Int, count: Int, thumbnail: (@Composable (EditorExportItem) -> Unit)?) {
+    EwmExportListItem(
+        stem = item.stem ?: stringResource(Res.string.editor_photo_position, index + 1, count),
+        extension = item.extension,
+        widthPx = item.widthPx,
+        heightPx = item.heightPx,
+        state = item.state,
+        failureText = item.failure?.let { failureText(it) },
+        thumbnail = { ExportThumbnail(item, thumbnail) },
+    )
+}
+
 /** An unpainted node the tests and the Maestro journeys read (the old sheet's 0 dp status nodes). */
 @Composable
 private fun Probe(tag: String, text: String) {
@@ -465,8 +516,7 @@ private fun Probe(tag: String, text: String) {
 }
 
 @Composable
-private fun ExportThumbnail(panel: EditorExportPanel, item: EditorExportItem) {
-    val custom = panel.thumbnail
+private fun ExportThumbnail(item: EditorExportItem, custom: (@Composable (EditorExportItem) -> Unit)?) {
     if (custom != null) {
         custom(item)
     } else {
@@ -497,14 +547,35 @@ private fun failureText(kind: ExportFailureUserKind): String = stringResource(
     },
 )
 
+/** [EditorExportActions] on [panel], which is a new one for every exported photo: while the export runs its button stays. */
+@Composable
+private fun ExportActions(panel: EditorExportPanel, handoff: ExportFocusHandoff) {
+    val stage = panel.stage
+    EditorExportActions(
+        stage = stage,
+        startEnabled = panel.startEnabled && panel.items.isNotEmpty(),
+        onExport = rememberLatest(panel.onExport),
+        onCancel = rememberLatest(panel.onCancel),
+        result = panel.takeIf { stage != EditorExportStage.Ready && stage != EditorExportStage.Running },
+        handoff = handoff,
+    )
+}
+
 /**
  * The commit slot (Sheet `__actions`, the inspector page's foot): one lg button per moment — 导出
  * (primary) before, 取消导出 (secondary) while running, then the next steps as secondary buttons
  * (Android 分享 · 在相册中查看 side by side or stacked; iOS 分享; Desktop 在文件夹中查看).
  */
 @Composable
-private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHandoff) {
-    val stage = panel.stage
+private fun EditorExportActions(
+    stage: EditorExportStage,
+    startEnabled: Boolean,
+    onExport: () -> Unit,
+    onCancel: () -> Unit,
+    /** The panel once the export is over (its next steps), else null. */
+    result: EditorExportPanel?,
+    handoff: ExportFocusHandoff,
+) {
     LaunchedEffect(stage) {
         if (handoff.armed) {
             handoff.armed = false
@@ -515,7 +586,7 @@ private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHa
     val first = Modifier.focusRequester(handoff.next)
     when (stage) {
         EditorExportStage.Ready -> {
-            val (focus, export) = handoff.ending(panel.onExport)
+            val (focus, export) = handoff.ending(onExport)
             EwmButton(
                 stringResource(Res.string.desktop_export),
                 export,
@@ -524,11 +595,11 @@ private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHa
                 size = EwmButtonSize.Lg,
                 fill = true,
                 icon = EwmIcons.Export,
-                enabled = panel.startEnabled && panel.items.isNotEmpty(),
+                enabled = startEnabled,
             )
         }
         EditorExportStage.Running -> {
-            val (focus, cancel) = handoff.ending(panel.onCancel)
+            val (focus, cancel) = handoff.ending(onCancel)
             EwmButton(
                 stringResource(Res.string.dialog_save_cancel_export),
                 cancel,
@@ -538,7 +609,7 @@ private fun EditorExportActions(panel: EditorExportPanel, handoff: ExportFocusHa
                 fill = true,
             )
         }
-        else -> ResultActions(panel, first)
+        else -> if (result != null) ResultActions(result, first)
     }
 }
 

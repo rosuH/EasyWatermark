@@ -2,19 +2,17 @@ package me.rosuh.easywatermark.render
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.WatermarkTileMode
+import org.jetbrains.skia.impl.use
 
 /**
- * Desktop composition over sample or real decoded image bytes (ImageIO + Skiko encode).
+ * Desktop composition over sample or real decoded image bytes.
  *
  * Production real-image paint uses [composeRealImage] → [CommonWatermarkPipeline] (C2).
  * Deterministic [composeSample] / [composeSampleResult] remain sample/witness helpers and may call
@@ -31,12 +29,7 @@ object DesktopWatermarkComposer {
         val w = width.coerceAtLeast(1)
         val h = height.coerceAtLeast(1)
         val bmp = ImageBitmap(w, h, ImageBitmapConfig.Argb8888)
-        CanvasDrawScope().draw(
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-            canvas = Canvas(bmp),
-            size = Size(w.toFloat(), h.toFloat()),
-        ) {
+        bmp.drawInto {
             drawRect(color = Color(0xFF1E2630))
             val band = (w / 16).coerceAtLeast(4)
             var x = 0
@@ -127,44 +120,32 @@ object DesktopWatermarkComposer {
     }
 
     /**
-     * Deterministic encoded-PNG fixture (generated sample background, AWT-encoded) for real-image
+     * Deterministic encoded-PNG fixture (generated sample background) for real-image
      * decode tests without checked-in binary assets.
      */
     fun sampleBackgroundPng(width: Int = 640, height: Int = 480): ByteArray =
         DesktopWatermarkTextRenderer.encodePng(sampleBackground(width, height))
 
     /**
-     * Production Desktop real-image composition (C2): decode → [CommonWatermarkPipeline.compose] →
-     * encode. Paint policy (tile, alpha-once, geometry, Text/Image) is owned by the common pipeline.
-     * Desktop supplies EXIF-baked decode, system-default [FontFamily] (ADR-0025), icon file bytes
-     * (caller), and encode format/quality from [DesktopRenderRequest.prefs].
+     * Production Desktop real-image composition (C2) on one bitmap: decode, draw the watermark into
+     * the decoded photo, encode, release. Paint policy (tile, alpha-once, geometry, Text/Image) is
+     * owned by [CommonWatermarkPipeline]. Desktop supplies the upright decode, the system-default
+     * [FontFamily] (ADR-0025) and the encode format/quality from [DesktopRenderRequest.prefs].
      *
-     * [iconBytes] is required when [DesktopRenderRequest.config] is Image mode; ignored for Text.
+     * [icon] is required when [DesktopRenderRequest.config] is Image mode; ignored for Text. It stays
+     * usable afterwards.
      */
     fun composeRealImage(
         imageBytes: ByteArray,
         request: DesktopRenderRequest,
-        iconBytes: ByteArray? = null,
+        icon: ImageBitmap? = null,
         fontFamily: FontFamily? = FontFamily.Default,
     ): ComposedImage {
-        // H2: nested scope so decode/compose ImageBitmap refs become unreachable as soon as
-        // encoded bytes + dims are captured. Skiko ImageBitmap has no recycle(); GC is the
-        // release path — still avoid returning a structure that holds all three bitmaps.
-        val width: Int
-        val height: Int
-        val encoded: ByteArray
-        run {
-            val background = DesktopImageDecoder.decode(imageBytes)
-            val icon = if (request.config.markMode == WatermarkMode.Image) {
-                require(iconBytes != null && iconBytes.isNotEmpty()) {
-                    "Image-mode composeRealImage requires non-empty iconBytes"
-                }
-                DesktopImageDecoder.decode(iconBytes)
-            } else {
-                null
-            }
-            val composed = CommonWatermarkPipeline.compose(
-                background = background,
+        val photo = DesktopImageDecoder.decode(imageBytes)
+        // The photo's pixels are outside the Java heap, where the garbage collector does not see them.
+        return photo.asSkiaBitmap().use {
+            CommonWatermarkPipeline.composeInto(
+                target = photo,
                 config = request.config,
                 env = DesktopWatermarkTextRenderer.textRasterEnv(),
                 icon = icon,
@@ -172,15 +153,15 @@ object DesktopWatermarkComposer {
                 offsetY = request.offsetY,
                 fontFamily = if (request.config.markMode == WatermarkMode.Text) fontFamily else null,
             )
-            width = composed.width
-            height = composed.height
-            encoded = DesktopWatermarkTextRenderer.encode(
-                composed,
-                request.prefs.outputFormat,
-                request.prefs.compressLevel,
+            ComposedImage(
+                width = photo.width,
+                height = photo.height,
+                png = DesktopWatermarkTextRenderer.encode(
+                    photo,
+                    request.prefs.outputFormat,
+                    request.prefs.compressLevel,
+                ),
             )
-            // background / icon / composed fall out of scope here (only bytes retained).
         }
-        return ComposedImage(width, height, encoded)
     }
 }

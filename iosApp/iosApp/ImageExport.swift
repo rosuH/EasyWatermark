@@ -42,10 +42,28 @@ enum ImageExport {
     /// preserves the exact encoded bytes via `addResource(with: .photo, data:)` (no re-encode).
     /// Requires `NSPhotoLibraryAddUsageDescription` at runtime (added as an Info.plist build setting).
     static func saveToPhotos(_ data: Data) async throws {
+        try await checkAddAccess()
+        try await addToPhotos(data)
+    }
+
+    /// `saveToPhotos` for a file the shared export wrote. A batch asks for access once
+    /// (`checkingAccess` on its first photo). The file is mapped, not read, and handed over as data:
+    /// with `addResource(with:fileURL:)` the asset would take the temporary file's name.
+    static func saveToPhotos(fileAt path: String, checkingAccess: Bool) async throws {
+        if checkingAccess {
+            try await checkAddAccess()
+        }
+        try await addToPhotos(Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped))
+    }
+
+    private static func checkAddAccess() async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             throw ImageExportError.photoLibraryAccessDenied
         }
+    }
+
+    private static func addToPhotos(_ data: Data) async throws {
         try await PHPhotoLibrary.shared().performChanges {
             let request = PHAssetCreationRequest.forAsset()
             request.addResource(with: .photo, data: data, options: nil)

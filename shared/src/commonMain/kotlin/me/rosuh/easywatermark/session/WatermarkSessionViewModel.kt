@@ -2,17 +2,24 @@ package me.rosuh.easywatermark.session
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.rosuh.easywatermark.data.model.ImageInfo
@@ -20,6 +27,7 @@ import me.rosuh.easywatermark.data.model.JobState
 import me.rosuh.easywatermark.data.model.MediaRef
 import me.rosuh.easywatermark.data.model.Result
 import me.rosuh.easywatermark.data.model.TextPaintStyle
+import me.rosuh.easywatermark.data.model.UserPreferences
 import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.entity.Template
@@ -41,6 +49,14 @@ import me.rosuh.easywatermark.ui.UiState
  * - Reducer publish writes launch via [MutableStateFlow.update] + pure [mergeLaunchPreservingLiveImages]
  * so a concurrent [applyOffset] is not lost on final write.
  * - [requestExport] freezes images from the Session snapshot only; [exportAndAwait] joins its own job.
+ *
+ * Config edits ([applyConfig], [applyTextStyle], [applyConfigIf], [AppIntent.ApplyConfig]):
+ * - They apply in call order ([configEdits] is a fair queue). A stored edit (text, icon, font) that
+ *   is still being written holds back the edits made after it.
+ * - The launch state gets the config only on Main, always the repository's newest live value, so a
+ *   late collector emission cannot replace a newer one.
+ * - A live edit from the main thread is in [launchScreenUiStateFlow] when the call returns, unless
+ *   an earlier edit is still pending or the store has never been read.
  */
 open class WatermarkSessionViewModel(
     protected val waterMarkRepo: WaterMarkRepository,
@@ -71,16 +87,27 @@ open class WatermarkSessionViewModel(
 
     /**
  * Serializes non-export publication (coroutine Mutex — not JVM synchronized).
- * Mutual exclusion only; not a FIFO queue for independent [dispatch] launchers.
+ * Fair, and [dispatch] asks for it in the call itself: intents of one thread apply in call order.
      */
     private val sessionMutex = Mutex()
-    private var exportJob: Job? = null
-    /** Bumps on each [startExport] so a cancelled job's finally cannot clobber a newer run. */
-    private var exportGeneration: Int = 0
-    private var hasSyncedInitialWatermark = false
 
     /**
-     * Test hook: runs after a DataStore emission is observed and **before** [sessionMutex]
+     * Held by one config edit at a time; kotlinx [Mutex] serves waiters first come, first served.
+     * Taken before [sessionMutex], never inside it.
+     */
+    private val configEdits = Mutex()
+
+    /** The config last given to the launch state from the repository; null before the first. Written on Main. */
+    @Volatile
+    private var syncedWaterMark: WaterMark? = null
+    private var exportJob: Job? = null
+    /** The newest export job, also after a cancel: the next run starts when it has ended. */
+    private var lastExportRun: Job? = null
+    /** Bumps on each [startExport] so a cancelled job's finally cannot clobber a newer run. */
+    private var exportGeneration: Int = 0
+
+    /**
+     * Test hook: runs after a config emission is observed and **before** [sessionMutex]
      * is acquired. Production leaves this null.
      */
     internal var beforeWaterMarkSyncLock: (suspend () -> Unit)? = null
@@ -90,22 +117,31 @@ open class WatermarkSessionViewModel(
             waterMarkRepo.waterMark.collect {
                 beforeWaterMarkSyncLock?.invoke()
                 sessionMutex.withLock {
-                    val latest = waterMarkRepo.currentConfig()
-                    // First emission initializes Session config; it is not a user edit and
+                    // The first emission initializes Session config; it is not a user edit and
                     // must not erase an in-flight export result.
-                    if (hasSyncedInitialWatermark) {
-                        resetJobStatus()
+                    onMain {
+                        // The edit paths publish on their own: their echo has nothing left to do.
+                        if (waterMarkRepo.currentConfig() != syncedWaterMark) {
+                            publishLiveConfig(isEdit = syncedWaterMark != null)
+                        }
                     }
-                    hasSyncedInitialWatermark = true
-                    publishLaunchWaterMark(latest)
                 }
             }
         }
     }
 
     fun dispatch(intent: AppIntent) {
-        viewModelScope.launch(Dispatchers.Default) {
-            applyIntent(intent)
+        when (intent) {
+            is AppIntent.ApplyConfig -> applyConfig(intent.change)
+            is AppIntent.ApplyTextStyle -> applyTextStyle(intent.style)
+            is AppIntent.RequestExport, AppIntent.CancelExport -> {
+                viewModelScope.launch(Dispatchers.Default) { applyIntent(intent) }
+            }
+            // Undispatched, as in applyConfig: the intent takes its place in the order in this call,
+            // and from the main thread it is published when the call returns unless one is pending.
+            else -> viewModelScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                applyIntent(intent)
+            }
         }
     }
 
@@ -119,28 +155,48 @@ open class WatermarkSessionViewModel(
                 exportJob = null
             }
             is AppIntent.ApplyConfig -> {
-                applyConfigChange(intent.change)
+                applyConfigInOrder(intent.change)
             }
             is AppIntent.ApplyTextStyle -> {
-                configEditor.updateTextStyle(intent.style)
+                applyConfigInOrder(WatermarkConfigChange.TextStyle(intent.style))
             }
             else -> {
-                // Production UI awaits editor entry before select.
+                val configAtCall = syncedWaterMark
                 sessionMutex.withLock {
-                    reduceAndPublish(intent)
+                    reduceAndPublish(intent, configAtCall)
                 }
             }
         }
     }
 
     /**
- * Snapshot read → reduce → write on [Dispatchers.Main.immediate] with no suspend between.
+     * Runs [block] on the main thread, in place when already there: `withContext` may queue it
+     * behind an outer unconfined block, and then a same-frame edit would not be done on return.
+     */
+    private suspend inline fun <T> onMain(crossinline block: suspend () -> T): T =
+        if (Dispatchers.Main.immediate.isDispatchNeeded(EmptyCoroutineContext)) {
+            withContext(Dispatchers.Main.immediate) { block() }
+        } else {
+            block()
+        }
+
+    /** [proposed], or the newer config when an edit was published since [configAtCall]. Main only. */
+    private fun newestConfig(proposed: WaterMark, configAtCall: WaterMark?): WaterMark =
+        syncedWaterMark?.takeIf { configAtCall != null && it != configAtCall } ?: proposed
+
+    /**
+ * Snapshot read → reduce → write on the main thread ([onMain]) with no suspend between.
  * Launch is published with CAS [MutableStateFlow.update] so concurrent [applyOffset] is merged.
      */
-    private suspend fun reduceAndPublish(intent: AppIntent) {
-        withContext(Dispatchers.Main.immediate) {
+    private suspend fun reduceAndPublish(intent: AppIntent, configAtCall: WaterMark?) {
+        onMain {
             val before = currentSnapshot()
-            val result = reduceSessionUi(before, intent)
+            val upToDate = if (intent is AppIntent.EnterEditor) {
+                intent.copy(waterMark = newestConfig(intent.waterMark, configAtCall))
+            } else {
+                intent
+            }
+            val result = reduceSessionUi(before, upToDate)
             if (result !== before &&
                 (intent is AppIntent.EnterEditor || intent is AppIntent.DismissGallery && intent.selected)
             ) {
@@ -199,7 +255,7 @@ open class WatermarkSessionViewModel(
     fun resetJobStatus() {
         // E1: product export path owns job flags on Session list entries.
         _launchScreenUiStateFlow.value.selectedImageList.forEach {
-            it.jobState = JobState.Ready
+            if (it.jobState !is JobState.Ready) it.jobState = JobState.Ready
         }
         _exportJobState.value = ExportJobState()
     }
@@ -268,6 +324,7 @@ open class WatermarkSessionViewModel(
         focusUriIfNotFirst: MediaRef? = null,
         gallerySnapshot: List<Image> = emptyList(),
     ): Boolean {
+        val configAtCall = syncedWaterMark
         return sessionMutex.withLock {
             var published = false
             withContext(Dispatchers.Main.immediate) {
@@ -283,7 +340,7 @@ open class WatermarkSessionViewModel(
                     AppIntent.EnterEditor(
                         selected = selected,
                         gallerySnapshot = gallerySnapshot,
-                        waterMark = waterMark,
+                        waterMark = newestConfig(waterMark, configAtCall),
                     ),
                 )
                 var mid = enter
@@ -322,26 +379,62 @@ open class WatermarkSessionViewModel(
      * "config was never attempted" when [stillValid] flipped during a suspending store edit —
      * icon host code re-checks generation after return and skips host-side bind when stale.
      *
-     * On success, publishes the **DataStore snapshot** into LaunchScreenState so preview does
-     * not patch a lagged Session object, and returns that committed [WaterMark].
+     * On success, publishes the **live repository config** into LaunchScreenState so preview does
+     * not patch a lagged Session object, and returns that [WaterMark]. A stored edit (text, icon,
+     * font) is on disk by then; a live edit is stored right behind it.
      */
     suspend fun applyConfigIf(
         stillValid: () -> Boolean,
         change: WatermarkConfigChange,
-    ): WaterMark? {
-        return sessionMutex.withLock {
-            if (!stillValid()) return@withLock null
-            applyConfigChange(change)
-            val committed = waterMarkRepo.currentConfig()
-            publishLaunchWaterMark(committed)
-            committed
+    ): WaterMark? = applyConfigInOrder(change, stillValid)
+
+    private val WatermarkConfigChange.isStoredEdit: Boolean
+        get() = this is WatermarkConfigChange.Text ||
+            this is WatermarkConfigChange.Icon ||
+            this is WatermarkConfigChange.FontSelection
+
+    /**
+     * The one path of every config edit. It waits in the caller's context and goes to Main only for
+     * steps that do not suspend, so a caller that blocks the main thread cannot deadlock on it.
+     */
+    private suspend fun applyConfigInOrder(
+        change: WatermarkConfigChange,
+        stillValid: (() -> Boolean)? = null,
+    ): WaterMark? = configEdits.withLock {
+        when {
+            !change.isStoredEdit -> {
+                waterMarkRepo.awaitLoaded()
+                // One uninterrupted main-thread step, as every selection publication is.
+                onMain { if (stillValid?.invoke() == false) null else writeAndPublish(change) }
+            }
+            // No selection may be published between the check and the write.
+            stillValid != null -> sessionMutex.withLock {
+                if (stillValid()) writeAndPublish(change) else null
+            }
+            else -> writeAndPublish(change)
         }
     }
 
-    private suspend fun publishLaunchWaterMark(wm: WaterMark) {
-        withContext(Dispatchers.Main.immediate) {
-            _launchScreenUiStateFlow.update { it.copy(waterMark = wm) }
-        }
+    private suspend fun writeAndPublish(change: WatermarkConfigChange): WaterMark {
+        applyConfigChange(change)
+        return onMain { publishLiveConfig(isEdit = true) }
+    }
+
+    /** Main only. Does not suspend: every caller has read the store. */
+    private suspend fun publishLiveConfig(isEdit: Boolean): WaterMark {
+        val latest = waterMarkRepo.currentConfig()
+        if (isEdit && latest != syncedWaterMark) resetJobStatus()
+        syncedWaterMark = latest
+        _launchScreenUiStateFlow.update { if (it.waterMark == latest) it else it.copy(waterMark = latest) }
+        return latest
+    }
+
+    /** Returns when every config edit made before the call is on disk; throws when the store refuses it. */
+    @OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+    @kotlin.native.HiddenFromObjC
+    suspend fun flushConfig() {
+        configEdits.withLock { }
+        waterMarkRepo.flush()
     }
 
     suspend fun exportAndAwait(images: List<ImageInfo>) {
@@ -349,28 +442,23 @@ open class WatermarkSessionViewModel(
         startExport(resolved)?.join()
     }
 
+    /**
+     * One export run. [ExportPipelinePort.maxParallelExports] photos run at once, claimed in batch
+     * order. Everything but [ExportPipelinePort.exportOne] itself runs on one confined dispatcher,
+     * so counts and [ImageInfo] job flags have a single writer.
+     */
     private fun startExport(images: List<ImageInfo>): Job? {
         val pipeline = exportPipeline ?: return null
         val generation = ++exportGeneration
         exportJob?.cancel()
-        val job = viewModelScope.launch(Dispatchers.Default) {
+        val previousRun = lastExportRun
+        val job = viewModelScope.launch(Dispatchers.Default.limitedParallelism(1)) {
             if (images.isEmpty()) {
                 if (generation == exportGeneration) setExportJobState(ExportJobState())
                 return@launch
             }
-            // D2 retry policy: preserve prior Success (no double-export); clear stuck Ing;
-            // re-queue Failure as Ready so retry can re-run failed items only.
-            for (info in images) {
-                when (info.jobState) {
-                    is JobState.Ing -> info.jobState = JobState.Ready
-                    is JobState.Failure -> {
-                        info.jobState = JobState.Ready
-                        info.result = null
-                    }
-                    else -> Unit
-                }
-            }
-            var successCount = images.count { it.jobState is JobState.Success }
+            val runJob = coroutineContext.job
+            var successCount = 0
             var failureCount = 0
             var cancelledInFlight = 0
             fun publishExportState(saving: Boolean, finished: Boolean) {
@@ -385,64 +473,102 @@ open class WatermarkSessionViewModel(
                         successCount = successCount,
                         failureCount = failureCount,
                         processedCount = processed,
+                        inFlightCount = images.count { it.jobState is JobState.Ing },
                     ),
                 )
             }
-            try {
-                publishExportState(saving = true, finished = false)
-                val config = waterMarkRepo.waterMark.first()
-                val prefs = userConfigRepo.userPreferences.first()
-                for (info in images) {
-                    // Do not re-export items that already succeeded (retry-after-cancel).
-                    if (info.jobState is JobState.Success) continue
-                    // Cooperative cancel: stop starting later items.
-                    ensureActive()
-                    try {
-                        info.jobState = JobState.Ing
-                        publishExportState(saving = true, finished = false)
-                        // D1: consume typed ExportOutcome; bridge to Result<MediaRef> for hosts until D5.
-                        val outcome = pipeline.exportOne(info, config, prefs)
-                        when (outcome) {
-                            is ExportOutcome.Success -> {
-                                val media = outcome.media
-                                info.width = media.width
-                                info.height = media.height
-                                val result = outcome.toLegacyResult()
-                                info.result = result
-                                info.jobState = JobState.Success(result)
-                                successCount += 1
-                            }
-                            is ExportOutcome.Failure -> {
-                                val result = outcome.toLegacyResult()
-                                info.result = result
-                                info.jobState = JobState.Failure(result)
-                                failureCount += 1
-                            }
+            suspend fun exportPhoto(info: ImageInfo, config: WaterMark, prefs: UserPreferences) {
+                try {
+                    // D1: consume typed ExportOutcome; bridge to Result<MediaRef> for hosts until D5.
+                    when (val outcome = pipeline.exportOffRunThread(info, config, prefs)) {
+                        is ExportOutcome.Success -> {
+                            val media = outcome.media
+                            info.width = media.width
+                            info.height = media.height
+                            val result = outcome.toLegacyResult()
+                            info.result = result
+                            info.jobState = JobState.Success(result)
+                            successCount += 1
                         }
-                    } catch (e: CancellationException) {
-                        // Never map cancel to FILE_NOT_FOUND. Leave item terminal if it was in-flight.
-                        if (info.jobState is JobState.Ing) {
-                            val cancelled = Result.failure<MediaRef>(
-                                null,
-                                code = ExportErrorCodes.CANCELLED,
-                                message = e.message ?: "export cancelled",
-                            )
-                            info.result = cancelled
-                            info.jobState = JobState.Failure(cancelled)
-                            cancelledInFlight += 1
+                        is ExportOutcome.Failure -> {
+                            val result = outcome.toLegacyResult()
+                            info.result = result
+                            info.jobState = JobState.Failure(result)
+                            failureCount += 1
                         }
-                        throw e
-                    } catch (e: Exception) {
-                        val failure = Result.failure<MediaRef>(
-                            null,
-                            code = ExportErrorCodes.FILE_NOT_FOUND,
-                            message = e.message ?: "export failed",
-                        )
-                        info.result = failure
-                        info.jobState = JobState.Failure(failure)
-                        failureCount += 1
                     }
-                    publishExportState(saving = true, finished = false)
+                } catch (e: CancellationException) {
+                    // Never map cancel to FILE_NOT_FOUND. Leave item terminal if it was in-flight.
+                    if (info.jobState is JobState.Ing) {
+                        val cancelled = Result.failure<MediaRef>(
+                            null,
+                            code = ExportErrorCodes.CANCELLED,
+                            message = e.message ?: "export cancelled",
+                        )
+                        info.result = cancelled
+                        info.jobState = JobState.Failure(cancelled)
+                        cancelledInFlight += 1
+                    }
+                    // A cancel that came from the port ends the whole run, not only this photo.
+                    runJob.cancel(e)
+                    throw e
+                } catch (e: Exception) {
+                    val failure = Result.failure<MediaRef>(
+                        null,
+                        code = ExportErrorCodes.FILE_NOT_FOUND,
+                        message = e.message ?: "export failed",
+                    )
+                    info.result = failure
+                    info.jobState = JobState.Failure(failure)
+                    failureCount += 1
+                }
+                publishExportState(saving = true, finished = false)
+            }
+            try {
+                // A cancelled run may still be inside its last photos, and a retry has the same
+                // ImageInfo objects: they get their final state before this run touches them.
+                withContext(NonCancellable) { previousRun?.join() }
+                ensureActive()
+                // D2 retry policy: preserve prior Success (no double-export); clear stuck Ing;
+                // re-queue Failure as Ready so retry can re-run failed items only.
+                for (info in images) {
+                    when (info.jobState) {
+                        is JobState.Ing -> info.jobState = JobState.Ready
+                        is JobState.Failure -> {
+                            info.jobState = JobState.Ready
+                            info.result = null
+                        }
+                        else -> Unit
+                    }
+                }
+                successCount = images.count { it.jobState is JobState.Success }
+                publishExportState(saving = true, finished = false)
+                val config = waterMarkRepo.currentConfig()
+                val prefs = userConfigRepo.userPreferences.first()
+                val remaining = images.filter { it.jobState !is JobState.Success }
+                if (remaining.isNotEmpty()) {
+                    val slots = Semaphore(pipeline.maxParallelExports(remaining).coerceIn(1, remaining.size))
+                    coroutineScope {
+                        for (info in remaining) {
+                            slots.acquire()
+                            // Cooperative cancel: stop starting later items.
+                            ensureActive()
+                            // The same item listed twice: exported once, as after a success before it.
+                            if (info.jobState is JobState.Success || info.jobState is JobState.Ing) {
+                                slots.release()
+                                continue
+                            }
+                            info.jobState = JobState.Ing
+                            publishExportState(saving = true, finished = false)
+                            launch(start = CoroutineStart.UNDISPATCHED) {
+                                try {
+                                    exportPhoto(info, config, prefs)
+                                } finally {
+                                    slots.release()
+                                }
+                            }
+                        }
+                    }
                 }
             } finally {
                 // Always leave isSaving and clear any stuck Ing (cancel / failure / success).
@@ -455,7 +581,6 @@ open class WatermarkSessionViewModel(
                         )
                         info.result = cancelled
                         info.jobState = JobState.Failure(cancelled)
-                        cancelledInFlight += 1
                     }
                 }
                 successCount = images.count { it.jobState is JobState.Success }
@@ -475,7 +600,27 @@ open class WatermarkSessionViewModel(
             }
         }
         exportJob = job
+        lastExportRun = job
         return job
+    }
+
+    /**
+     * Runs the photo on [Dispatchers.Default], away from the run's single thread (a port may work
+     * without changing dispatcher). An outcome the port returned counts even when a cancel arrived
+     * meanwhile: the file exists, and a retry must not write it twice.
+     */
+    private suspend fun ExportPipelinePort.exportOffRunThread(
+        info: ImageInfo,
+        config: WaterMark,
+        prefs: UserPreferences,
+    ): ExportOutcome {
+        var outcome: ExportOutcome? = null
+        try {
+            withContext(Dispatchers.Default) { outcome = exportOne(info, config, prefs) }
+        } catch (e: CancellationException) {
+            return outcome ?: throw e
+        }
+        return outcome!!
     }
 
     fun goTemplate() = dispatch(AppIntent.GoTemplate)
@@ -515,9 +660,14 @@ open class WatermarkSessionViewModel(
         dispatch(AppIntent.EnterEditor(selected, gallerySnapshot, waterMark))
     }
 
-    fun applyConfig(change: WatermarkConfigChange) = dispatch(AppIntent.ApplyConfig(change))
+    fun applyConfig(change: WatermarkConfigChange) {
+        // Undispatched: the edit takes its place in the order, and a live one finishes, in this call.
+        viewModelScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            applyConfigInOrder(change)
+        }
+    }
 
-    fun applyTextStyle(style: TextPaintStyle) = dispatch(AppIntent.ApplyTextStyle(style))
+    fun applyTextStyle(style: TextPaintStyle) = applyConfig(WatermarkConfigChange.TextStyle(style))
 
     /**
      * Synchronous offset commit — sole production entry (UI/Main callers only).

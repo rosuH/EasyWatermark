@@ -37,31 +37,74 @@ class PreviewWorkingSetBudgetTest {
     }
 
     /**
-     * The square fence raises every byte cap by 4/3, so the entry headroom must be bounded by
-     * bytes rather than trusted. Worst case is six square sources at the phone 1920 cap.
+     * Source has the bytes that Watermarked no longer uses: six square frames at the phone 1920
+     * cap fit under the unchanged 128 MiB ceiling, four under the 64 MiB one.
      */
     @Test
-    fun squareFence_worstCaseResidentBytes_areClampedByTheJointCeiling() {
+    fun squareSources_atPhone1920_useTheJointWithoutRaisingItsCeiling() {
         val edge = PreviewResolutionPolicy.PHONE_PREVIEW_MAX_LONG_EDGE_PX
         val squareFrame = PreviewWorkingSetBudget.bytesPerFrame(edge)
 
         val high = PreviewWorkingSetBudget.caps(edge, eightGib)
-        assertTrue(
-            high.sourceEntriesMax * squareFrame > high.sourceBytesMax,
-            "the entry headroom must be unreachable for square frames — otherwise the fence is " +
-                "not what bounds memory",
-        )
-        assertEquals(4, (high.sourceBytesMax / squareFrame).toInt())
-        assertEquals(
-            PreviewWorkingSetBudget.HIGH_MEMORY_JOINT_MAX,
-            high.jointBytesMax,
-            "worst-case resident non-filmstrip bytes are the joint cap, and it must not drift " +
-                "above the approved 128 MiB ceiling",
-        )
+        assertEquals(high.sourceEntriesMax * squareFrame, high.sourceBytesMax)
+        assertEquals(128L * 1024 * 1024, PreviewWorkingSetBudget.HIGH_MEMORY_JOINT_MAX)
+        assertEquals(PreviewWorkingSetBudget.HIGH_MEMORY_JOINT_MAX, high.jointBytesMax)
 
         val low = PreviewWorkingSetBudget.caps(edge, threeGib)
+        assertEquals(64L * 1024 * 1024, PreviewWorkingSetBudget.LOW_MEMORY_JOINT_MAX)
         assertEquals(PreviewWorkingSetBudget.LOW_MEMORY_JOINT_MAX, low.jointBytesMax)
-        assertEquals(2, (low.sourceBytesMax / squareFrame).toInt())
+        assertEquals(PreviewWorkingSetBudget.LOW_MEMORY_JOINT_MAX, low.sourceBytesMax)
+        assertEquals(4, (low.sourceBytesMax / squareFrame).toInt())
+    }
+
+    /** The table in the [PreviewWorkingSetBudget] KDoc. */
+    @Test
+    fun residentSourceFrames_perLongEdge() {
+        fun frames(edge: Int, memory: Long, width: Int, height: Int): Int {
+            val caps = PreviewWorkingSetBudget.caps(edge, memory)
+            val frame = PreviewWorkingSetBudget.estimatedFrameBytes(width, height, edge)
+            return minOf(caps.sourceEntriesMax, (caps.sourceBytesMax / frame).toInt())
+        }
+        val expected = mapOf(
+            1920 to listOf(6, 6, 6, 4),
+            2560 to listOf(6, 5, 3, 2),
+            3840 to listOf(3, 2, 1, 1),
+        )
+        for ((edge, row) in expected) {
+            val actual = listOf(
+                frames(edge, eightGib, 8000, 6000),
+                frames(edge, eightGib, 8000, 8000),
+                frames(edge, threeGib, 8000, 6000),
+                frames(edge, threeGib, 8000, 8000),
+            )
+            assertEquals(row, actual, "long edge $edge")
+        }
+    }
+
+    @Test
+    fun estimatedFrameBytes_followsAspect_neverUpscales_andAssumesTheWorstWhenUnknown() {
+        assertEquals(1920L * 1440 * 4, PreviewWorkingSetBudget.estimatedFrameBytes(4000, 3000, 1920))
+        assertEquals(1920L * 1440 * 4, PreviewWorkingSetBudget.estimatedFrameBytes(3000, 4000, 1920))
+        assertEquals(800L * 600 * 4, PreviewWorkingSetBudget.estimatedFrameBytes(800, 600, 1920))
+        assertEquals(1920L * 1920 * 4, PreviewWorkingSetBudget.estimatedFrameBytes(1, 1, 1920))
+        assertEquals(1920L * 1 * 4, PreviewWorkingSetBudget.estimatedFrameBytes(100_000, 2, 1920))
+    }
+
+    @Test
+    fun caps_neverExceedTheCeiling_andSplitTheJointExactly() {
+        for (memory in listOf(threeGib, eightGib)) {
+            val ceiling = if (memory == threeGib) {
+                PreviewWorkingSetBudget.LOW_MEMORY_JOINT_MAX
+            } else {
+                PreviewWorkingSetBudget.HIGH_MEMORY_JOINT_MAX
+            }
+            for (edge in listOf(1, 720, 1080, 1440, 1920, 2560, 3840)) {
+                val caps = PreviewWorkingSetBudget.caps(edge, memory)
+                assertTrue(caps.jointBytesMax <= ceiling, "edge $edge: ${caps.jointBytesMax}")
+                assertEquals(caps.jointBytesMax, caps.sourceBytesMax + caps.watermarkedBytesMax)
+                assertTrue(caps.watermarkedBytesMax >= 0L)
+            }
+        }
     }
 
     @Test
@@ -80,27 +123,6 @@ class PreviewWorkingSetBudgetTest {
             caps.sourceEntriesMax,
             "sources need one slot of headroom for the CLAMP draft decode",
         )
-    }
-
-    @Test
-    fun phone1920_highMemory_holdsFiveRealFramesPerLayerWithinTheCeiling() {
-        val caps = PreviewWorkingSetBudget.caps(
-            PreviewResolutionPolicy.PHONE_PREVIEW_MAX_LONG_EDGE_PX,
-            eightGib,
-        )
-        // Five worst-case square frames per layer exceed the 128 MiB joint ceiling, so the caps
-        // compress evenly. The fence is deliberately generous; entry counts hold the working set.
-        assertEquals(caps.sourceBytesMax, caps.watermarkedBytesMax)
-        assertEquals(PreviewWorkingSetBudget.HIGH_MEMORY_JOINT_MAX, caps.jointBytesMax)
-
-        // What matters is that real frames at the aspect ratios that reach 1920 still fit five up.
-        for ((name, shortEdgeRatio) in listOf("4:3" to 0.75, "5:4" to 0.8)) {
-            val realFrame = 1920L * (1920 * shortEdgeRatio).toLong() * 4L
-            assertTrue(
-                5 * realFrame <= caps.watermarkedBytesMax,
-                "$name: five real frames (${5 * realFrame} B) must fit ${caps.watermarkedBytesMax} B",
-            )
-        }
     }
 
     @Test
@@ -136,7 +158,7 @@ class PreviewWorkingSetBudgetTest {
         )
         assertTrue(caps.jointBytesMax <= PreviewWorkingSetBudget.HIGH_MEMORY_JOINT_MAX)
         assertTrue(
-            5 * PreviewWorkingSetBudget.bytesPerFrame(3840) > caps.watermarkedBytesMax,
+            5 * PreviewWorkingSetBudget.bytesPerFrame(3840) > caps.sourceBytesMax,
             "3840 five-frame formula must be compressed by the 128 MiB joint ceiling",
         )
     }

@@ -47,3 +47,7 @@ retains N full payloads at once.
   ACSP `20260806-084724--ios-preview-list-parity` owner retest 2026-08-07.
 - **Future:** multi-scene still requires scene-scoped Session (ADR-0020); do not
   process-share progressive Host observers across windows without a new design.
+
+## Amendment 2026-12-26 (Proposed)
+
+The cap of two transfers and the first item's priority stand. Priority now lasts until the first item's file has landed, not until its preview is acknowledged, so the second transfer starts earlier.

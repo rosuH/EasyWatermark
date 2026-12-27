@@ -71,6 +71,7 @@ import me.rosuh.easywatermark.ui.FontPanelEvent
 import me.rosuh.easywatermark.ui.FontPanelUiState
 import me.rosuh.easywatermark.ui.editor.tools.EditorDockLibraryPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.icons.EwmIcons
 import me.rosuh.easywatermark.ui.kit.containers.EwmBusyMark
 import me.rosuh.easywatermark.ui.kit.containers.EwmEmptyState
@@ -142,7 +143,8 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
     override fun ColumnScope.Body(context: EditorToolPanelContext, state: FontLibraryState) {
         val fonts = context.fontPanel
         val send = context.events.onFontPanelEvent
-        val waterMark = context.waterMark
+        val fontRef = context.derived { waterMark.fontRef }
+        val text = context.derived { waterMark.text }
         val pick = rememberFontPick(context, state)
         val loading = fontListLoading(fonts)
         val space = EwmTheme.space
@@ -160,8 +162,8 @@ object FontLibraryPanel : EditorDockLibraryPanel<FontLibraryState> {
                     fonts = fonts,
                     query = state.query,
                     loading = loading,
-                    current = waterMark.fontRef,
-                    sample = waterMark.text.ifBlank { stringResource(Res.string.font_sample_fallback) },
+                    current = fontRef,
+                    sample = text.ifBlank { stringResource(Res.string.font_sample_fallback) },
                     onPick = pick,
                     onVisible = { send(FontPanelEvent.VisibleEntries(it)) },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -207,20 +209,21 @@ internal fun FontListOpenEvents(context: EditorToolPanelContext) {
  */
 @Composable
 internal fun rememberFontPick(context: EditorToolPanelContext, state: FontLibraryState): (WatermarkFontRef) -> Unit {
-    val waterMark = context.waterMark
+    val fontRef = context.derived { waterMark.fontRef }
+    val typeface = context.derived { waterMark.textTypeface }
     val send = context.events.onFontPanelEvent
     val resetNotices = Typefaces.associateWith { stringResource(Res.string.font_style_reset_to, stringResource(fontWeightLabel(it))) }
-    LaunchedEffect(waterMark.fontRef, waterMark.textTypeface) {
+    LaunchedEffect(fontRef, typeface) {
         val awaiting = state.awaitingRef ?: return@LaunchedEffect
-        if (waterMark.fontRef != awaiting) return@LaunchedEffect
+        if (fontRef != awaiting) return@LaunchedEffect
         state.awaitingRef = null
-        if (waterMark.textTypeface != state.weightBefore) resetNotices[waterMark.textTypeface]?.let(context.stageNotices::show)
+        if (typeface != state.weightBefore) resetNotices[typeface]?.let(context.stageNotices::show)
     }
     return { ref ->
         context.stageNotices.clear()
-        if (ref != waterMark.fontRef) {
+        if (ref != fontRef) {
             state.awaitingRef = ref
-            state.weightBefore = waterMark.textTypeface
+            state.weightBefore = typeface
         }
         send(FontPanelEvent.Select(ref))
     }

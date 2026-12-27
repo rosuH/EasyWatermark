@@ -17,7 +17,7 @@ Research: [official product interaction evidence](https://github.com/rosuH/EasyW
 - A first tap selects a text watermark/group; a subsequent tap on watermark pixels opens the existing WatermarkTextEditSheet regardless of elapsed time. A quick double-tap works through the same two taps. Dragging or multi-touch never opens editing. Its Confirm/Cancel/template behavior is shared with the Content editor. Image watermarks retain their image-content controls.
 - Gesture drafts render cells only, using the same font resolution and raster pipeline as committed preview/export. No photo re-decode or persistent edit during a gesture. A successful end submits one atomic config change for size/rotation/repeated origin; CLAMP offset uses the existing Session commit and one non-draft overlay paint.
 - A gesture draft owns its source pixel dimensions. Normalization uses that coordinate frame; pending rasters from an obsolete resolution cannot commit. The final normalized offset is retained until matching host layers arrive.
-- Repeat origin is global config, normalized to photo dimensions. New preference keys default to zero, preserving existing repeated output. CLAMP offsets remain per-photo Session state. The two are not interchangeable.
+- Repeat origin is global config, normalized to photo dimensions. New preference keys default to zero, preserving existing repeated output. (ADR-0052 changes this for a cell larger than the photo: zero then centres the mark.) CLAMP offsets remain per-photo Session state. The two are not interchangeable.
 - Fit + viewing transform is inverted before hit-testing. Transparent inter-cell gap belongs to the photo; small text gets a bounded touch margin. Selection chrome is not rastered into watermark cells.
 
 ## Acceptance

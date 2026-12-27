@@ -24,6 +24,7 @@ import me.rosuh.easywatermark.shared.generated.resources.sticker_label_user
 import me.rosuh.easywatermark.ui.editor.EditorDockList
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRow
 import me.rosuh.easywatermark.ui.kit.containers.EwmDockRowSpan
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerActionKind
@@ -69,7 +70,7 @@ object ContentStickerToolPanel : EditorToolPanel {
 private fun StickerRow(context: EditorToolPanelContext, modifier: Modifier) {
     val binding = context.stickers
     val mine = binding.stickers
-    val applied = appliedStickerKey(context.waterMark, mine)
+    val applied = appliedStickerKey(context.derived { waterMark.iconUri }, mine)
     val labels = stickerGridLabels()
     val groupLabel = stringResource(Res.string.ewm_content_sticker_grid_label)
     val shape = EwmStickerTileShape.Row

@@ -21,6 +21,7 @@ import me.rosuh.easywatermark.shared.generated.resources.ewm_content_sticker_gri
 import me.rosuh.easywatermark.shared.generated.resources.sticker_selected_count
 import me.rosuh.easywatermark.ui.editor.tools.EditorDockLibraryPanel
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolPanelContext
+import me.rosuh.easywatermark.ui.editor.tools.derived
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGrid
 import me.rosuh.easywatermark.ui.kit.content.EwmStickerGridLayout
 import me.rosuh.easywatermark.ui.kit.inputs.EwmIconButtonSize
@@ -136,7 +137,7 @@ object StickerLibraryPanel : EditorDockLibraryPanel<StickerLibraryState> {
             // Manage mode draws no applied highlight, and it never scrolls (StickerGrid): a library
             // opened straight into manage mode (a long press in the row) stays at its top, on 我的,
             // because the kit's reveal-on-opening treats "nothing applied" as the top.
-            applied = if (manage != null) null else appliedStickerKey(context.waterMark, mine),
+            applied = if (manage != null) null else appliedStickerKey(context.derived { waterMark.iconUri }, mine),
             labels = stickerGridLabels(),
             onApply = { key -> binding.apply(key, content.painter(key), mine) },
             onClear = context.events.onClearWatermark,

@@ -12,17 +12,11 @@ class ClampPreviewOffsetHostWiringTest {
 
     private fun callback(source: String): String = source.substringAfter("onOffsetCommit = {").substringBefore("renderGestureCell =")
 
+    /** That the commit stores the offset, keeps the layers and paints once is in DesktopEditorPreviewTest. */
     @Test
-    fun desktop_commit_keeps_session_then_one_committed_paint() {
+    fun desktop_commit_goes_through_the_editor_preview() {
         val source = read("desktopApp/src/main/kotlin/me/rosuh/easywatermark/desktop/DesktopWindow.kt")
-        val commit = callback(source)
-        assertTrue("curImageInfo" in commit && "it.uri == dragItem?.uri" in commit)
-        assertEquals(1, Regex("session\\.applyOffset\\(").findAll(commit).count())
-        assertEquals(1, Regex("offsetPreviewGeneration\\+\\+").findAll(commit).count())
-        assertEquals(1, Regex("paintConflator\\.submit\\(").findAll(commit).count())
-        assertTrue(commit.indexOf("session.applyOffset") < commit.indexOf("offsetPreviewGeneration++"))
-        assertTrue("isDraft = false" in commit)
-        assertFalse("overlayCell = null" in commit || "previewPhoto = null" in commit || "runSaveFlow" in commit)
+        assertEquals("{ x, y -> if (photoRef != null) editorPreview.commitOffset(photoRef, x, y) },", "{" + callback(source).trimEnd())
         assertFalse("repo.updateOffset" in source || "detectDragGestures" in source)
         val request = read("shared/src/desktopMain/kotlin/me/rosuh/easywatermark/render/DesktopRenderSaveSpine.kt")
         val offsets = request.lineSequence().filter { it.trim().startsWith("val offsetX") || it.trim().startsWith("val offsetY") }.toList()

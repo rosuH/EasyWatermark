@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -67,7 +66,6 @@ import me.rosuh.easywatermark.data.model.WaterMark
 import me.rosuh.easywatermark.data.model.WatermarkConfigChange
 import me.rosuh.easywatermark.data.model.WatermarkMode
 import me.rosuh.easywatermark.data.model.entity.Template
-import me.rosuh.easywatermark.render.PreviewResolutionPolicy
 import me.rosuh.easywatermark.shared.generated.resources.Res
 import me.rosuh.easywatermark.shared.generated.resources.about_title_about
 import me.rosuh.easywatermark.shared.generated.resources.desktop_export
@@ -79,11 +77,6 @@ import me.rosuh.easywatermark.shared.generated.resources.tips_low_resolution_sou
 import me.rosuh.easywatermark.shared.generated.resources.tips_no_image_selected
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.FontPanelUiState
-import me.rosuh.easywatermark.ui.LocalEditorPreviewTextDraft
-import me.rosuh.easywatermark.ui.LocalEditorProgressiveSlotPresentation
-import me.rosuh.easywatermark.ui.LocalPreviewInteraction
-import me.rosuh.easywatermark.ui.PreviewInteraction
-import me.rosuh.easywatermark.ui.withPreviewTextDraft
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorActions
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorListPresentation
 import me.rosuh.easywatermark.ui.editor.tools.EditorToolEvents
@@ -178,39 +171,88 @@ internal fun EditorInspectorScreen(
     shortcuts: EditorShortcutLabels = EditorShortcutLabels.None,
     onRemovePhoto: ((ImageInfoUi) -> Unit)? = null,
 ) {
-    val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
-    val selected = selectedImage ?: imageList.firstOrNull()
-    val hasProgressiveSlots = progressiveSlots?.state?.slots?.isNotEmpty() == true
-    val hasPreviewContent = selected != null || hasProgressiveSlots
-    val photoReady = selected != null
-    val emptyText = stringResource(if (hasProgressiveSlots) Res.string.ios_import_preparing else Res.string.tips_no_image_selected)
-    val lowResolutionHint = selected
-        ?.takeIf { PreviewResolutionPolicy.isLowResolutionSource(it.width, it.height) }
-        ?.let { stringResource(Res.string.tips_low_resolution_source, it.width, it.height) }
+    val inputs = rememberEditorShellInputs(imageList, selectedImage, waterMark, templates, fontPanelState, stickers)
+    Box(modifier, propagateMinConstraints = true) {
+        InspectorShell(
+            inputs = inputs,
+            dock = dock,
+            memory = memory,
+            events = rememberLatest(events),
+            preview = preview,
+            thumbnail = thumbnail,
+            onBack = rememberLatest(onBack),
+            onAddMoreImages = rememberLatest(onAddMoreImages),
+            onShowSaveDialog = rememberLatest(onShowSaveDialog),
+            onGoAboutScreen = onGoAboutScreen?.let { rememberLatest(it) },
+            onImageSelected = rememberLatest(onImageSelected),
+            onTemplatesWanted = rememberLatest(onTemplatesWanted),
+            overlayBackHandler = overlayBackHandler,
+            layoutClass = layoutClass,
+            tools = tools,
+            groups = groups,
+            typingCommit = typingCommit,
+            stageSelection = stageSelection,
+            exportPage = exportPage,
+            titleBar = titleBar,
+            shortcuts = shortcuts,
+            onRemovePhoto = onRemovePhoto?.let { rememberLatest(it) },
+        )
+    }
+}
+
+/**
+ * [EditorInspectorScreen] on what stays the same from one host pass to the next ([EditorShellInputs]),
+ * so that a slider tick, a typed letter or an imported photo recomposes the parts that show it, not this.
+ */
+@Composable
+private fun InspectorShell(
+    inputs: EditorShellInputs,
+    dock: EditorDockController,
+    memory: EditorInspectorMemory,
+    events: EditorToolEvents,
+    preview: @Composable (Modifier) -> Unit,
+    thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
+    onBack: () -> Unit,
+    onAddMoreImages: () -> Unit,
+    onShowSaveDialog: () -> Unit,
+    onGoAboutScreen: (() -> Unit)?,
+    onImageSelected: (ImageInfoUi) -> Unit,
+    onTemplatesWanted: (Boolean) -> Unit,
+    overlayBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit,
+    layoutClass: EditorLayoutClass,
+    tools: EditorPhoneToolSet,
+    groups: EditorInspectorToolSet,
+    typingCommit: EditorTypingCommit,
+    stageSelection: StageSelectionSink,
+    exportPage: EditorInspectorExportPage?,
+    titleBar: EditorTitleBarInsets,
+    shortcuts: EditorShortcutLabels,
+    onRemovePhoto: ((ImageInfoUi) -> Unit)?,
+) {
+    val hasPreviewContent = inputs.photoReady || inputs.hasProgressiveSlots
+    val emptyText = stringResource(if (inputs.hasProgressiveSlots) Res.string.ios_import_preparing else Res.string.tips_no_image_selected)
+    val lowResolutionHint = inputs.lowResolutionSize?.let { (width, height) -> stringResource(Res.string.tips_low_resolution_source, width, height) }
     val ewmDensity = LocalEwmDensity.current
     val pointer = ewmDensity == EwmDensity.Pointer
     val rail = layoutClass == EditorLayoutClass.Short
 
     // The Content group's template chips and list need the list: ask the host to load it while shown.
-    val templatesWanted by rememberUpdatedState(onTemplatesWanted)
     DisposableEffect(Unit) {
-        templatesWanted(true)
-        onDispose { templatesWanted(false) }
+        onTemplatesWanted(true)
+        onDispose { onTemplatesWanted(false) }
     }
     LaunchedEffect(hasPreviewContent) {
         if (!hasPreviewContent) dock.dispatch(EditorDockEvent.PhotoLost)
     }
     // No floating panel on inspector windows; the mark mode and photo facts as on the phone.
-    val view = dock.viewState(float = false, markMode = waterMark.markMode, photoReady = photoReady)
-    SideEffect { dock.syncFacts(float = false, markMode = waterMark.markMode, photoReady = photoReady) }
+    val view = rememberDockView(dock, inputs, float = false)
     val markMode = view.markMode
 
     val stageNotices = remember { StageNoticeState() }
     val keyboard = LocalSoftwareKeyboardController.current
-    typingCommit.Track(waterMark)
-    val previewTextDraft = typingCommit.previewDraft(dock, waterMark)
+    typingCommit.Track { inputs.text }
     fun commitTyping() {
-        if (typingCommit.commit(dock, waterMark, events)) keyboard?.hide()
+        if (typingCommit.commit(dock, inputs.text, events)) keyboard?.hide()
     }
     fun cancelTyping() {
         typingCommit.cancel(dock)
@@ -262,7 +304,7 @@ internal fun EditorInspectorScreen(
     // the Content group's field; without one (and in the rail layout) it opens the typing page.
     fun editText() {
         if (rail) {
-            dock.enterTyping(EditorTypingKind.EditWatermark, waterMark.text)
+            dock.enterTyping(EditorTypingKind.EditWatermark, inputs.text)
             return
         }
         memory.setExpanded(EditorTool.Content, true)
@@ -270,35 +312,16 @@ internal fun EditorInspectorScreen(
             withFrameNanos { }
             // False (or a throw, on older runtimes) when no field is attached: then type on the page.
             val focused = runCatching { textFieldFocus.requestFocus() }.getOrDefault(false)
-            if (!focused) dock.enterTyping(EditorTypingKind.EditWatermark, waterMark.text)
+            if (!focused) dock.enterTyping(EditorTypingKind.EditWatermark, inputs.text)
         }
     }
 
-    val typingWatermark = view.typing?.takeIf { it.kind == EditorTypingKind.EditWatermark }
     // The export worker writes its results to the batch's photos: no edit may replace them meanwhile.
     val batchRunning = exportPage?.running == true
     // EditorDesktopMenus: the filmstrip's right-click Remove, Pointer only, never for the only
     // photo, never while an export runs.
-    val filmstripRemove = onRemovePhoto?.takeIf { pointer && !batchRunning && imageList.size > 1 }
+    val filmstripRemove = onRemovePhoto?.takeIf { pointer && !batchRunning && inputs.severalPhotos }
     val filmstripRemoveMenu = remember(filmstripRemove, shortcuts.removePhoto) { filmstripRemove?.let { EditorFilmstripRemove(it, shortcuts.removePhoto) } }
-    val interaction = PreviewInteraction(
-        identity = selected?.uri?.value.orEmpty(),
-        // Gestures while typing start from what the photo shows (the draft); they never write text.
-        config = waterMark.withPreviewTextDraft(previewTextDraft),
-        onConfig = events.onConfigChange,
-        watermarkGestures = view.typing == null && !batchRunning,
-        onEditText = ::editText,
-        onClear = {
-            when {
-                waterMark.markMode == WatermarkMode.Image -> events.onClearWatermark()
-                typingWatermark != null -> dock.editDraft("")
-                else -> {
-                    actions.replaceWatermarkText("")
-                    events.onConfigChange(WatermarkConfigChange.Text(""))
-                }
-            }
-        },
-    )
 
     // Pages: typing, export, then an expanded list where the window shows lists as pages.
     // Whether the export page is open: the host's when it holds it (EditorInspectorExportPage.open), else the shell's.
@@ -340,7 +363,6 @@ internal fun EditorInspectorScreen(
         if (exportShown && view.expandedList != null) dock.collapse()
     }
     // Back closes the top layer; during a running export it does nothing (‹ is disabled too).
-    val canGoBack = exportShown || dock.canGoBack
     fun goBack(): Boolean = when {
         exportShown -> {
             if (!exportRunning) setExportOpen(false)
@@ -348,7 +370,7 @@ internal fun EditorInspectorScreen(
         }
         else -> dock.goBack()
     }
-    overlayBackHandler(canGoBack) { goBack() }
+    overlayBackHandler(exportShown || dock.rememberCanGoBack()) { goBack() }
     // The ‹ that leaves the editor: an open export page first, as system Back and Esc.
     fun leave() {
         if (exportShown) goBack() else onBack()
@@ -359,257 +381,269 @@ internal fun EditorInspectorScreen(
     }
     val exportText = stringResource(Res.string.desktop_export)
 
-    CompositionLocalProvider(
-        LocalPreviewInteraction provides interaction,
-        LocalEditorPreviewTextDraft provides previewTextDraft,
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(EwmTheme.colors.stage)
+            .onKeyEvent { event ->
+                // Bubbling, after the focused child: a popover, a search field or a value field has had its Esc.
+                if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return@onKeyEvent false
+                if (exportRunning) {
+                    exportPage.onCancelExport()
+                    true
+                } else {
+                    (exportShown || dock.canGoBack) && goBack()
+                }
+            }
+            .stageNudgeKeys(stageSelection, pointer)
+            .testTag("sharedComposeEditorScreen"),
     ) {
-        BoxWithConstraints(
-            modifier
-                .fillMaxSize()
-                .background(EwmTheme.colors.stage)
-                .onKeyEvent { event ->
-                    // Bubbling, after the focused child: a popover, a search field or a value field has had its Esc.
-                    if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) return@onKeyEvent false
-                    if (exportRunning) {
-                        exportPage.onCancelExport()
-                        true
-                    } else {
-                        canGoBack && goBack()
+        val spec = EditorLayoutSpec.of(layoutClass, maxWidth.value)
+        val windowHeight = maxHeight
+        actions.width = spec.inspectorWidth ?: EwmInspectorWidth.S
+        // Whether [tool]'s group shows its rows: every group from `bp-wide` on, whatever its saved fold.
+        fun groupShown(tool: EditorTool) = !spec.inspectorCollapsible || memory.isExpanded(tool)
+        // ADR-0041-A7: a library that opens with the five-group inspector reveals its applied row once.
+        if (!rail) memory.noteFirstShowing(inputs.markMode == WatermarkMode.Image, groupShown(EditorTool.Content))
+        // A list a group presents inside itself (its Popover, its inline rows) goes when the group
+        // does not show its rows: folded, or a narrower window brought a saved fold back.
+        val listOfHiddenGroup = view.expandedList?.takeIf { list ->
+            !rail && !groupShown(list.owner) &&
+                groups.group(list.owner, markMode).listPresentation(list, ewmDensity) != EditorInspectorListPresentation.Page
+        }
+        LaunchedEffect(listOfHiddenGroup) {
+            if (listOfHiddenGroup != null && dock.expandedList == listOfHiddenGroup) dock.collapse()
+        }
+        // The dock panels' context, and the groups' with the inspector's extras.
+        val (toolContext, groupContext) = remember(inputs, dock, events, ewmDensity, windowHeight) {
+            listOf(null, actions).map { inspector ->
+                EditorToolPanelContext(
+                    inputs = inputs,
+                    density = ewmDensity,
+                    windowHeight = windowHeight,
+                    gapSlidersEnabled = true,
+                    dock = dock,
+                    events = events,
+                    stageNotices = stageNotices,
+                    memory = dock.memory,
+                    inspector = inspector,
+                )
+            }
+        }
+        val stage: @Composable (Modifier) -> Unit = { stageModifier ->
+            EditorPhoneStage(
+                hasImage = hasPreviewContent,
+                emptyText = emptyText,
+                lowResolutionHint = lowResolutionHint,
+                notice = stageNotices.text,
+                onDismissNotice = stageNotices::clear,
+                short = rail,
+                onPress = null,
+                modifier = stageModifier,
+                selection = stageSelection,
+                preview = { previewModifier ->
+                    EditorPreviewSlot(
+                        inputs = inputs,
+                        events = events,
+                        textDraft = { typingCommit.previewDraft(dock, inputs.text) },
+                        watermarkGestures = { dock.typing == null && !batchRunning },
+                        onEditText = ::editText,
+                        onClear = {
+                            when {
+                                inputs.markMode == WatermarkMode.Image -> events.onClearWatermark()
+                                dock.typing?.kind == EditorTypingKind.EditWatermark -> dock.editDraft("")
+                                else -> {
+                                    actions.replaceWatermarkText("")
+                                    events.onConfigChange(WatermarkConfigChange.Text(""))
+                                }
+                            }
+                        },
+                        modifier = previewModifier,
+                        preview = preview,
+                    )
+                },
+            )
+        }
+        val filmstripKeys = { !(pointer && stageSelection.single) }
+        val pageContent: @Composable () -> Unit = {
+            InspectorPage(
+                page = page,
+                context = toolContext,
+                tools = tools,
+                dock = dock,
+                exportPage = exportPage,
+                onCloseExport = { if (exportPage?.running != true) setExportOpen(false) },
+                onCancelTyping = ::cancelTyping,
+                onCommitTyping = ::commitTyping,
+            )
+        }
+        // One tag per node: a second testTag on the same node would hide the first.
+        if (rail) Box(Modifier.fillMaxSize().padding(top = titleBar.top).testTag(EditorTestTags.InspectorShell)) {
+            Row(Modifier.fillMaxSize().testTag(EditorTestTags.RailLayout)) {
+                EditorRail(
+                    inputs = inputs,
+                    thumbnail = thumbnail,
+                    onImageSelected = onImageSelected,
+                    onBack = ::leave,
+                    onAddMoreImages = onAddMoreImages,
+                    onGoAboutScreen = onGoAboutScreen,
+                    keysEnabled = filmstripKeys,
+                    batchRunning = batchRunning,
+                    remove = filmstripRemoveMenu,
+                )
+                stage(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)),
+                )
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .background(EwmTheme.colors.surface)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
+                ) {
+                    EwmInspectorTabbed(
+                        tabs = view.visibleTools.map { EwmToolTab(it, stringResource(EditorToolCatalog.label(it)), EditorToolCatalog.icon(it, markMode)) },
+                        selected = view.tool,
+                        onSelect = dock::selectTool,
+                        modifier = Modifier.testTag(EditorTestTags.Inspector),
+                        width = EwmInspectorWidth.S,
+                        pageKey = page,
+                        footer = {
+                            EwmInspectorDefaults.ExportButton(
+                                exportText,
+                                ::toggleExport,
+                                Modifier.testTag("sharedComposeSaveButton"),
+                                shortcut = shortcuts.export,
+                            )
+                        },
+                        tabTestTag = { EditorTestTags.tool(it) },
+                        page = pageContent,
+                    ) { tool ->
+                        Column(Modifier.fillMaxWidth().testTag(EditorTestTags.panel(tool))) {
+                            ToolRows(tool, markMode, toolContext, tools)
+                        }
                     }
                 }
-                .stageNudgeKeys(stageSelection, pointer)
-                .testTag("sharedComposeEditorScreen"),
-        ) {
-            val spec = EditorLayoutSpec.of(layoutClass, maxWidth.value)
-            val windowHeight = maxHeight
-            actions.width = spec.inspectorWidth ?: EwmInspectorWidth.S
-            // Whether [tool]'s group shows its rows: every group from `bp-wide` on, whatever its saved fold.
-            fun groupShown(tool: EditorTool) = !spec.inspectorCollapsible || memory.isExpanded(tool)
-            // ADR-0041-A7: a library that opens with the five-group inspector reveals its applied row once.
-            if (!rail) memory.noteFirstShowing(waterMark.markMode == WatermarkMode.Image, groupShown(EditorTool.Content))
-            // A list a group presents inside itself (its Popover, its inline rows) goes when the group
-            // does not show its rows: folded, or a narrower window brought a saved fold back.
-            val listOfHiddenGroup = view.expandedList?.takeIf { list ->
-                !rail && !groupShown(list.owner) &&
-                    groups.group(list.owner, markMode).listPresentation(list, ewmDensity) != EditorInspectorListPresentation.Page
             }
-            LaunchedEffect(listOfHiddenGroup) {
-                if (listOfHiddenGroup != null && dock.expandedList == listOfHiddenGroup) dock.collapse()
-            }
-            fun context(inspector: EditorInspectorActions?) = EditorToolPanelContext(
-                waterMark = waterMark,
-                templates = templates,
-                fontPanel = fontPanelState,
-                density = ewmDensity,
-                windowHeight = windowHeight,
-                gapSlidersEnabled = true,
-                dock = dock,
-                events = events,
-                stageNotices = stageNotices,
-                stickers = stickers,
-                memory = dock.memory,
-                inspector = inspector,
-            )
-            val stage: @Composable (Modifier) -> Unit = { stageModifier ->
-                EditorPhoneStage(
-                    hasImage = hasPreviewContent,
-                    emptyText = emptyText,
-                    lowResolutionHint = lowResolutionHint,
-                    notice = stageNotices.text,
-                    onDismissNotice = stageNotices::clear,
-                    short = rail,
-                    onPress = null,
-                    modifier = stageModifier,
-                    selection = stageSelection,
-                    preview = preview,
-                )
-            }
-            val filmstripKeys = { !(pointer && stageSelection.single) }
-            val pageContent: @Composable () -> Unit = {
-                InspectorPage(
-                    page = page,
-                    context = context(null),
-                    tools = tools,
-                    dock = dock,
-                    exportPage = exportPage,
-                    onCloseExport = { if (exportPage?.running != true) setExportOpen(false) },
-                    onCancelTyping = ::cancelTyping,
-                    onCommitTyping = ::commitTyping,
-                )
-            }
-            // One tag per node: a second testTag on the same node would hide the first.
-            if (rail) Box(Modifier.fillMaxSize().padding(top = titleBar.top).testTag(EditorTestTags.InspectorShell)) {
-                Row(Modifier.fillMaxSize().testTag(EditorTestTags.RailLayout)) {
-                    EditorRail(
-                        imageList = imageList,
-                        selected = selected,
-                        thumbnail = thumbnail,
-                        onImageSelected = onImageSelected,
+        } else Box(Modifier.fillMaxSize().testTag(EditorTestTags.InspectorShell)) {
+            val wide = layoutClass == EditorLayoutClass.Wide
+            Column(Modifier.fillMaxSize().testTag(if (wide) "editorLayoutWide" else "editorLayoutExpanded")) {
+                // The toolbar's ground runs under the status bar; its content stays in the safe area.
+                Box(Modifier.fillMaxWidth().background(EwmTheme.colors.surface)) {
+                    InspectorToolbar(
+                        inputs = inputs,
+                        exportOpen = exportShown,
+                        batchRunning = batchRunning,
                         onBack = ::leave,
                         onAddMoreImages = onAddMoreImages,
+                        onExport = ::toggleExport,
                         onGoAboutScreen = onGoAboutScreen,
-                        keysEnabled = filmstripKeys,
-                        batchRunning = batchRunning,
-                        remove = filmstripRemoveMenu,
+                        startInset = titleBar.toolbarStart,
+                        shortcuts = shortcuts,
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                            .padding(top = titleBar.toolbarTop)
+                            .testTag(EditorTestTags.Toolbar),
                     )
-                    stage(
+                }
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag(if (wide) "editorWidePaneRow" else "editorExpandedPaneRow"),
+                ) {
+                    Column(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)),
-                    )
-                    Box(
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Bottom))
+                            .testTag("editorPrimaryPreviewPane"),
+                    ) {
+                        stage(Modifier.weight(1f).fillMaxWidth())
+                        Box(Modifier.fillMaxWidth().height(editorFilmstripHeight())) {
+                            EditorPhoneFilmstrip(
+                                inputs,
+                                thumbnail,
+                                onImageSelected,
+                                centerLocked = !pointer,
+                                keysEnabled = filmstripKeys,
+                                remove = filmstripRemoveMenu,
+                            )
+                        }
+                    }
+                    val foot = feet.lastOrNull { it.enabled }
+                    Column(
                         Modifier
                             .fillMaxHeight()
                             .background(EwmTheme.colors.surface)
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                            .testTag("editorExpandedControlsPane"),
                     ) {
-                        EwmInspectorTabbed(
-                            tabs = view.visibleTools.map { EwmToolTab(it, stringResource(EditorToolCatalog.label(it)), EditorToolCatalog.icon(it, markMode)) },
-                            selected = view.tool,
-                            onSelect = dock::selectTool,
-                            modifier = Modifier.testTag(EditorTestTags.Inspector),
-                            width = EwmInspectorWidth.S,
-                            pageKey = page,
-                            footer = {
-                                EwmInspectorDefaults.ExportButton(
-                                    exportText,
-                                    ::toggleExport,
-                                    Modifier.testTag("sharedComposeSaveButton"),
-                                    shortcut = shortcuts.export,
-                                )
-                            },
-                            tabTestTag = { EditorTestTags.tool(it) },
-                            page = pageContent,
-                        ) { tool ->
-                            val tabContext = context(null)
-                            Column(Modifier.fillMaxWidth().testTag(EditorTestTags.panel(tool))) {
-                                ToolRows(tool, markMode, tabContext, tools)
-                            }
-                        }
-                    }
-                }
-            } else Box(Modifier.fillMaxSize().testTag(EditorTestTags.InspectorShell)) {
-                val wide = layoutClass == EditorLayoutClass.Wide
-                Column(Modifier.fillMaxSize().testTag(if (wide) "editorLayoutWide" else "editorLayoutExpanded")) {
-                    // The toolbar's ground runs under the status bar; its content stays in the safe area.
-                    Box(Modifier.fillMaxWidth().background(EwmTheme.colors.surface)) {
-                        InspectorToolbar(
-                            selected = selected,
-                            exportOpen = exportShown,
-                            batchRunning = batchRunning,
-                            onBack = ::leave,
-                            onAddMoreImages = onAddMoreImages,
-                            onExport = ::toggleExport,
-                            onGoAboutScreen = onGoAboutScreen,
-                            startInset = titleBar.toolbarStart,
-                            shortcuts = shortcuts,
-                            modifier = Modifier
-                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                                .padding(top = titleBar.toolbarTop)
-                                .testTag(EditorTestTags.Toolbar),
-                        )
-                    }
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag(if (wide) "editorWidePaneRow" else "editorExpandedPaneRow"),
-                    ) {
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Bottom))
-                                .testTag("editorPrimaryPreviewPane"),
-                        ) {
-                            stage(Modifier.weight(1f).fillMaxWidth())
-                            Box(Modifier.fillMaxWidth().height(editorFilmstripHeight())) {
-                                EditorPhoneFilmstrip(
-                                    imageList,
-                                    selected,
-                                    progressiveSlots,
-                                    thumbnail,
-                                    onImageSelected,
-                                    centerLocked = !pointer,
-                                    keysEnabled = filmstripKeys,
-                                    remove = filmstripRemoveMenu,
-                                )
-                            }
-                        }
-                        val groupContext = context(actions)
-                        val foot = feet.lastOrNull { it.enabled }
-                        Column(
-                            Modifier
-                                .fillMaxHeight()
-                                .background(EwmTheme.colors.surface)
-                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
-                                .testTag("editorExpandedControlsPane"),
-                        ) {
-                            Box(Modifier.weight(1f).testTag("editorInspectorPanel")) {
-                                EwmInspector(
-                                    sections = sections,
-                                    modifier = Modifier.testTag(EditorTestTags.Inspector),
-                                    width = spec.inspectorWidth ?: EwmInspectorWidth.S,
-                                    collapsible = spec.inspectorCollapsible,
-                                    isExpanded = memory::isExpanded,
-                                    onExpandedChange = { tool, expanded ->
-                                        memory.setExpanded(tool, expanded)
-                                        if (!expanded) {
-                                            // A list the group presents inside itself (its Popover, its inline
-                                            // rows) goes with it; a page is the shell's and stays.
-                                            val list = dock.expandedList
-                                            if (list != null && list.owner == tool &&
-                                                groups.group(tool, markMode).listPresentation(list, ewmDensity) != EditorInspectorListPresentation.Page
-                                            ) {
-                                                dock.collapse()
-                                            }
-                                            if (tool == EditorTool.Content) memory.dropStickerReveal()
+                        Box(Modifier.weight(1f).testTag("editorInspectorPanel")) {
+                            EwmInspector(
+                                sections = sections,
+                                modifier = Modifier.testTag(EditorTestTags.Inspector),
+                                width = spec.inspectorWidth ?: EwmInspectorWidth.S,
+                                collapsible = spec.inspectorCollapsible,
+                                isExpanded = memory::isExpanded,
+                                onExpandedChange = { tool, expanded ->
+                                    memory.setExpanded(tool, expanded)
+                                    if (!expanded) {
+                                        // A list the group presents inside itself (its Popover, its inline
+                                        // rows) goes with it; a page is the shell's and stays.
+                                        val list = dock.expandedList
+                                        if (list != null && list.owner == tool &&
+                                            groups.group(tool, markMode).listPresentation(list, ewmDensity) != EditorInspectorListPresentation.Page
+                                        ) {
+                                            dock.collapse()
                                         }
-                                    },
-                                    pageKey = page,
-                                    scrollState = groupsScroll,
-                                    headerTrailing = { tool ->
-                                        if (tool == EditorTool.Content) {
-                                            ContentModeControl(markMode, groupContext, Modifier, fill = false, onSwitch = { next ->
-                                                // ADR-0041-A7: only the user's switch to Sticker reveals the applied row.
-                                                if (next == WatermarkMode.Image) memory.requestStickerReveal(groupShown(EditorTool.Content)) else memory.dropStickerReveal()
-                                            })
-                                        } else {
-                                            with(groups.group(tool, markMode)) { HeaderTrailing(groupContext) }
-                                        }
-                                    },
-                                    groupModifier = { tool ->
-                                        Modifier
-                                            .testTag(EditorTestTags.inspectorGroup(tool))
-                                            .onPlaced { c ->
-                                                val top = c.positionInParent().y.toInt()
-                                                groupSpans[tool] = InspectorGroupSpan(top, top + c.size.height)
-                                                groupCoords[tool] = c
-                                            }
-                                    },
-                                    footer = if (foot != null) {
-                                        { foot.content(this) }
-                                    } else {
-                                        null
-                                    },
-                                    page = pageContent,
-                                ) { tool ->
-                                    Column(
-                                        Modifier.fillMaxWidth().testTag(EditorTestTags.panel(tool)),
-                                        verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space4),
-                                    ) {
-                                        with(groups.group(tool, markMode)) { Rows(groupContext) }
+                                        if (tool == EditorTool.Content) memory.dropStickerReveal()
                                     }
+                                },
+                                pageKey = page,
+                                scrollState = groupsScroll,
+                                headerTrailing = { tool ->
+                                    if (tool == EditorTool.Content) {
+                                        ContentModeControl(markMode, groupContext, Modifier, fill = false, onSwitch = { next ->
+                                            // ADR-0041-A7: only the user's switch to Sticker reveals the applied row.
+                                            if (next == WatermarkMode.Image) memory.requestStickerReveal(groupShown(EditorTool.Content)) else memory.dropStickerReveal()
+                                        })
+                                    } else {
+                                        with(groups.group(tool, markMode)) { HeaderTrailing(groupContext) }
+                                    }
+                                },
+                                groupModifier = { tool ->
+                                    Modifier
+                                        .testTag(EditorTestTags.inspectorGroup(tool))
+                                        .onPlaced { c ->
+                                            val top = c.positionInParent().y.toInt()
+                                            groupSpans[tool] = InspectorGroupSpan(top, top + c.size.height)
+                                            groupCoords[tool] = c
+                                        }
+                                },
+                                footer = if (foot != null) {
+                                    { foot.content(this) }
+                                } else {
+                                    null
+                                },
+                                page = pageContent,
+                            ) { tool ->
+                                Column(
+                                    Modifier.fillMaxWidth().testTag(EditorTestTags.panel(tool)),
+                                    verticalArrangement = Arrangement.spacedBy(EwmTheme.space.space4),
+                                ) {
+                                    with(groups.group(tool, markMode)) { Rows(groupContext) }
                                 }
                             }
-                            // The home indicator band under the inspector (iPad): `surface`, no content.
-                            Spacer(Modifier.width(1.dp).windowInsetsBottomHeight(WindowInsets.safeDrawing))
                         }
+                        // The home indicator band under the inspector (iPad): `surface`, no content.
+                        Spacer(Modifier.width(1.dp).windowInsetsBottomHeight(WindowInsets.safeDrawing))
                     }
                 }
-                InspectorToolSync(dock, view, groupsScroll, groupSpans, sections.map { it.value }, onReveal = { reveal(it, animate = false) })
             }
+            InspectorToolSync(dock, view, groupsScroll, groupSpans, sections.map { it.value }, onReveal = { reveal(it, animate = false) })
         }
     }
 }
@@ -650,7 +684,7 @@ private fun InspectorToolSync(
 /** The toolbar of the five-group layout (TopBar `--toolbar`, EditorDesktop / EditorTablet). */
 @Composable
 private fun InspectorToolbar(
-    selected: ImageInfoUi?,
+    inputs: EditorShellInputs,
     exportOpen: Boolean,
     batchRunning: Boolean,
     onBack: () -> Unit,
@@ -668,7 +702,7 @@ private fun InspectorToolbar(
     EwmTopBar(
         variant = EwmTopBarVariant.Toolbar,
         modifier = modifier,
-        file = selected?.let { editorTopBarFile(it) },
+        file = inputs.selected?.let { editorTopBarFile(it) },
         startInset = startInset,
         navigation = { EwmTopBarDefaults.BackButton(onBack, Modifier.testTag(EditorTestTags.Back), enabled = !batchRunning) },
         action = { iconOnly ->
@@ -749,8 +783,7 @@ internal fun editorFileNameParts(ref: MediaRef): Pair<String?, String?> {
 /** The short window's start-edge rail (EditorLandscape): back, the vertical filmstrip with its add cell, About on touch hosts. */
 @Composable
 private fun EditorRail(
-    imageList: List<ImageInfoUi>,
-    selected: ImageInfoUi?,
+    inputs: EditorShellInputs,
     thumbnail: @Composable (image: ImageInfoUi, contentDescription: String, modifier: Modifier) -> Unit,
     onImageSelected: (ImageInfoUi) -> Unit,
     onBack: () -> Unit,
@@ -760,7 +793,6 @@ private fun EditorRail(
     batchRunning: Boolean,
     remove: EditorFilmstripRemove?,
 ) {
-    val progressiveSlots = LocalEditorProgressiveSlotPresentation.current
     val space = EwmTheme.space
     Column(
         Modifier
@@ -776,9 +808,7 @@ private fun EditorRail(
             EwmTopBarDefaults.BackButton(onBack, Modifier.testTag(EditorTestTags.Back), enabled = !batchRunning)
         }
         EditorPhoneFilmstrip(
-            imageList,
-            selected,
-            progressiveSlots,
+            inputs,
             thumbnail,
             onImageSelected,
             modifier = Modifier.weight(1f),
@@ -842,7 +872,7 @@ private fun InspectorPage(
             }
         }
         EditorInspectorPageKey.Typing -> {
-            val session = dock.typing ?: return
+            val session = dock.rememberTypingSession() ?: return
             EwmInspectorPage(
                 title = typingTitle(session),
                 modifier = Modifier.testTag(EditorTestTags.inspectorPage(page.key)),
@@ -868,7 +898,7 @@ private fun InspectorPage(
                 },
             ) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = gutter).testTag(EditorTestTags.TypingInput)) {
-                    tools.typing.Input(context, session)
+                    TypingInput(tools, context, session)
                 }
                 Column(
                     Modifier
@@ -893,6 +923,12 @@ private fun InspectorPage(
             )
         }
     }
+}
+
+/** The typing page's field, in its own scope: it follows the letters typed, the page around it does not. */
+@Composable
+private fun TypingInput(tools: EditorPhoneToolSet, context: EditorToolPanelContext, session: EditorTypingSession) {
+    tools.typing.Input(context, context.dock.typing ?: session)
 }
 
 /** [EditorInspectorActions] for the five-group inspector; [revealTool], [revealSpan] and [width] are set by the shell each composition. */
