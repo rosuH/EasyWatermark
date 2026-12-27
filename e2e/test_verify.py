@@ -190,13 +190,13 @@ trap 'rm -f "$STUB_DIR/droidsim-up"; kill $app; exit 0' TERM
 wait $app''',
     "emulator": r'''echo "emulator $*" >> "$STUB_LOG"; echo "emulator-5584 boot $PWD" >> "$STUB_DIR/devices.log"
 touch "$STUB_DIR/emu-up"; while [ -f "$STUB_DIR/emu-up" ]; do sleep 0.2; done''',
-    # maestro: fails the first $STUB_MAESTRO_FAILS calls; on iOS success drops an export into the sim DCIM;
+    # maestro: fails the first $STUB_MAESTRO_FAILS calls per device; on iOS success drops an export into the sim DCIM;
     # writes commands.json where tap-export -> success counts spans STUB_EXPORT_MS. It takes STUB_MAESTRO_S seconds,
-    # and as long as $STUB_DIR/hold-<device> exists.
+    # and as long as $STUB_DIR/hold-<device> exists. Its pid and that of a child go to $STUB_DIR/pids.
     "maestro": r'''echo "maestro $*" >> "$STUB_LOG"; echo "$2 journey $PWD" >> "$STUB_DIR/devices.log"
-sleep "${STUB_MAESTRO_S:-0}"; while [ -f "$STUB_DIR/hold-$2" ]; do sleep 0.1; done
-echo "$2 journey $PWD" >> "$STUB_DIR/devices.log"; n=$(cat "$STUB_DIR/maestro-n" 2>/dev/null || echo 0)
-echo $((n+1)) > "$STUB_DIR/maestro-n"; [ "$n" -lt "${STUB_MAESTRO_FAILS:-0}" ] && { echo "Assertion is false"; exit 1; }
+sleep "${STUB_MAESTRO_S:-0}" & echo "$$ $!" >> "$STUB_DIR/pids"; wait; while [ -f "$STUB_DIR/hold-$2" ]; do sleep 0.1; done
+echo "$2 journey $PWD" >> "$STUB_DIR/devices.log"; n=$(cat "$STUB_DIR/maestro-n-$2" 2>/dev/null || echo 0)
+echo $((n+1)) > "$STUB_DIR/maestro-n-$2"; [ "$n" -lt "${STUB_MAESTRO_FAILS:-0}" ] && { echo "Assertion is false"; exit 1; }
 out=""; prev=""; for a in "$@"; do [ "$prev" = "--test-output-dir" ] && out="$a"; prev="$a"; done
 mkdir -p "$out/2026-12-12_000000/flow"; e=${STUB_EXPORT_MS:-3000}
 cat > "$out/2026-12-12_000000/flow/commands.json" <<J
@@ -225,9 +225,11 @@ case "$*" in
   "simctl shutdown "*) echo "$3 kill $PWD" >> "$STUB_DIR/devices.log" ;;
   "simctl launch --console-pty"*) echo "EWM_STARTUP mark=first_screen t_ms=5"; echo "EWM_STARTUP mark=fully_drawn t_ms=9" ;;
 esac; exit 0''',
-    # xcodebuild: `... test` (XCUITest) fails the first $STUB_XCUITEST_FAILS calls.
+    # xcodebuild: `test-without-building` (XCUITest) fails the first $STUB_XCUITEST_FAILS calls; `build-for-testing` fails
+    # with STUB_UI_BUILD_FAIL.
     "xcodebuild": r'''echo "xcodebuild $*" >> "$STUB_LOG"
-if [ "${@: -1}" = "test" ]; then n=$(cat "$STUB_DIR/xcui-n" 2>/dev/null || echo 0); echo $((n+1)) > "$STUB_DIR/xcui-n"
+case " $* " in *" build-for-testing "*) exit ${STUB_UI_BUILD_FAIL:-0} ;; esac
+if [[ " $* " = *" test-without-building "* ]]; then n=$(cat "$STUB_DIR/xcui-n" 2>/dev/null || echo 0); echo $((n+1)) > "$STUB_DIR/xcui-n"
   [ "$n" -lt "${STUB_XCUITEST_FAILS:-0}" ] && { echo "** TEST FAILED **"; exit 65; }; echo "** TEST SUCCEEDED **"; exit 0; fi
 mkdir -p build/verify/ios-derived/Build/Products/Debug-iphonesimulator/iosApp.app; exit 0''',
     # sw_vers: $STUB_MACOS; with STUB_SW_VERS_FAIL it still prints that, then fails.
@@ -403,7 +405,7 @@ class VerifyTest(unittest.TestCase):
     def test_fail_then_pass_is_flaky_pass(self):
         self.change("build.gradle.kts")
         self.assertEqual(self.verify(STUB_MAESTRO_FAILS="1"), 0, self.out)
-        self.assertEqual(self.report["flaky"], ["journey cold-launch@android"])
+        self.assertEqual(self.report["flaky"], ["journey cold-launch@android", "journey cold-launch@ios"])
 
     def test_skip_device_on_product_diff_is_uncovered(self):
         self.change("app/src/main/java/me/rosuh/easywatermark/ui/MainActivity.kt")
@@ -499,13 +501,16 @@ class VerifyTest(unittest.TestCase):
         c = self.check("xcuitest upsell-ui@ios")
         self.assertEqual((c["layer"], c["status"], c["attempts"]), ("L2", "flaky", 2))
         self.assertIn("-destination platform=iOS Simulator,id=NEW-SIM -derivedDataPath build/verify/ios-derived "
-                      "-only-testing:iosAppUITests/PickerFlowUITests/testPhotosPickerOpens CODE_SIGNING_ALLOWED=NO",
-                      self.calls())
+                      "-only-testing:iosAppUITests/PickerFlowUITests/testPhotosPickerOpens test-without-building "
+                      "CODE_SIGNING_ALLOWED=NO", self.calls())
         self.assertEqual(self.report["edge_coverage"]["ios-library-read-upsell"]["iosApp"], "xcuitest upsell-ui")
         self.assertFalse(any(u.startswith("edge ios-library-read-upsell") for u in self.report["uncovered"]))
         self.verify(STUB_XCUITEST_FAILS="5")
         self.assertEqual(self.check("xcuitest upsell-ui@ios")["status"], "fail")
         self.assertIsNotNone(self.edge_gap("ios-library-read-upsell"))
+        self.assertEqual(self.verify("--platform", "ios", STUB_UI_BUILD_FAIL="65"), 1, self.out)
+        self.assertEqual(self.check("build ios UI tests")["status"], "fail")
+        self.assertIn("xcuitest upsell-ui@ios: UI test build failed", self.report["uncovered"])
 
     def test_instrumented_entry_runs_on_own_emulator_and_covers_app_shell(self):
         entry = {"id": "gestures-android", "kind": "instrumented", "platforms": ["android"],
@@ -797,7 +802,7 @@ class VerifyTest(unittest.TestCase):
         out = self.tmp / f"{repo.name}.out"
         with open(out, "w") as f:
             p = subprocess.Popen([str(repo / "scripts/verify.sh"), *args], cwd=repo, stdout=f, stderr=subprocess.STDOUT,
-                                 env=dict(self.env, **env))
+                                 env=dict(self.env, **env), start_new_session=True)
         p.repo, p.text = repo, out.read_text
         self.addCleanup(lambda: (p.kill(), p.wait()))
         return p
@@ -807,9 +812,9 @@ class VerifyTest(unittest.TestCase):
         while not cond():
             self.assertLess(time.time(), deadline, "timed out; calls:\n" + self.calls()); time.sleep(0.05)
 
-    def all_journeys(self, *platforms):
+    def all_journeys(self, *platforms, journeys=JOURNEYS):
         """A committed diff that needs only the JOURNEYS, on these platforms."""
-        self.journeys([dict(j, platforms=list(platforms)) for j in JOURNEYS])
+        self.journeys([dict(j, platforms=list(platforms)) for j in journeys])
         self.change("e2e/flows/x.yaml", commit=True)
 
     def second_worktree(self):
@@ -932,17 +937,16 @@ class VerifyTest(unittest.TestCase):
             self.assertIn(f"journey cold-launch@{p}: {p} device lock not free after 0 s, {HELD}", self.report["uncovered"])
         self.assertNotIn("maestro", self.calls()); self.assertNotIn("-s emulator-5554", self.calls())
 
-    def test_emulator_and_its_lock_are_given_back_before_the_ios_journeys(self):
-        self.all_journeys("android", "ios")
-        (self.stub / "hold-NEW-SIM").touch()
-        p = self.start()
-        self.until(lambda: "maestro --device NEW-SIM" in self.calls())
-        self.assertFalse((self.stub / "emu-up").exists())
-        self.assertTrue(self.is_free("android")); self.assertFalse(self.is_free("ios"))
-        self.assertEqual(json.loads((self.locks / "ios.lock").read_text())["pid"], p.pid)
-        p.send_signal(signal.SIGTERM)
-        self.assertEqual(p.wait(30), 143)
-        self.assertIn("simctl shutdown NEW-SIM", self.calls()); self.assertTrue(self.is_free("ios"))
+    def test_a_signal_lets_the_cleanup_of_one_lane_finish_while_the_other_waits(self):
+        self.all_journeys("android", "ios", journeys=JOURNEYS[:1])
+        with self.held("ios"):
+            p = self.start(STUB_OWN_OFF="1", STUB_KILL_S="1")
+            self.until(lambda: "emu kill" in self.calls())
+            self.assertIn(f"waiting for the ios device lock, {HELD}", p.text())
+            p.send_signal(signal.SIGTERM)
+            self.assertEqual(p.wait(30), 143)
+        self.assertIn("emulator-5584 kill", (self.stub / "devices.log").read_text())  # written at the end of the kill
+        self.assertTrue(self.is_free("android")); self.assertNotIn("simctl boot", self.calls())
 
     def test_sigterm_while_waiting_ends_the_run_and_not_the_holder(self):
         self.all_journeys("android")
@@ -952,6 +956,120 @@ class VerifyTest(unittest.TestCase):
             p.send_signal(signal.SIGTERM)
             self.assertEqual(p.wait(30), 143)
         self.assertNotIn("emulator -avd", self.calls())
+
+    # --- lanes: Android and iOS at the same time --------------------------------------------------------
+    BUILDS = r"^(?:lockf .*|gradlew .*|xcodebuild (?!.*test-without-building).*)$"
+    DEVICE_USE = r"^(?:emulator -avd|adb -s|maestro|xcrun simctl (?:boot|install|launch)|xcodebuild .*test-without-building).*$"
+
+    def hold(self, *devices):
+        """Every flow on these devices runs until the returned function lets it end."""
+        for d in devices:
+            (self.stub / f"hold-{d}").touch()
+        return lambda dev: (self.stub / f"hold-{dev}").unlink()
+
+    def in_both_lanes(self):
+        return all(f"maestro --device {d}" in self.calls() for d in ("emulator-5584", "NEW-SIM"))
+
+    def assert_all_given_back(self):
+        """Both devices stopped, both locks free, and no process of a flow left."""
+        log = (self.stub / "devices.log").read_text()
+        for dev, lock in (("emulator-5584", "android"), ("NEW-SIM", "ios")):
+            self.assertEqual(log.count(f"{dev} boot"), 1); self.assertEqual(log.count(f"{dev} kill"), 1, log)
+            self.assertTrue(self.is_free(lock)); self.assertEqual((self.locks / f"{lock}.lock").read_text(), "")
+        for pid in map(int, (self.stub / "pids").read_text().split()):
+            self.assertRaises(ProcessLookupError, os.kill, pid, 0)
+
+    def test_lanes_overlap_after_every_build_and_before_every_timing(self):
+        self.journeys(JOURNEYS + [dict(DESKTOP), {k: v for k, v in GESTURES.items() if k != "device"},
+                                  {"id": "ui", "kind": "xcuitest", "platforms": ["ios"], "target": "T/C/m", "covers": []}])
+        self.change("build.gradle.kts")
+        let_end = self.hold("emulator-5584", "NEW-SIM")
+        p = self.start()
+        self.until(self.in_both_lanes)  # neither flow can end: the lanes overlap
+        for lock in ("android", "ios"):
+            self.assertEqual(json.loads((self.locks / f"{lock}.lock").read_text())["pid"], p.pid)
+            self.assertFalse(self.is_free(lock))
+        let_end("NEW-SIM")
+        self.until(lambda: "simctl shutdown NEW-SIM" in self.calls() and self.is_free("ios"))
+        timing = r"^adb .* am start -W .*$|^xcrun simctl launch --console-pty .*$"
+        self.assertIsNone(re.search(timing, self.calls(), re.M))
+        self.assertFalse(self.is_free("android"))
+        let_end("emulator-5584")
+        self.assertEqual(p.wait(60), 0, p.text())
+        calls = self.calls()
+        builds, uses, timed = ([m.start() for m in re.finditer(r, calls, re.M)] for r in (self.BUILDS, self.DEVICE_USE, timing))
+        self.assertLess(max(builds), min(uses))
+        for build in (":app:assembleDebug\n", ":app:assembleDebugAndroidTest\n", ":desktopApp:run ", " build CODE", " build-for-testing "):
+            self.assertEqual(calls.count(build), 1, build)
+        self.assertLess(calls.index("simctl create"), calls.index("xcodebuild"))  # the first run on a machine
+        self.assertLess(max(calls.index("emu kill"), calls.index("simctl shutdown")), min(timed))
+        log = [line.split()[:2] for line in (self.stub / "devices.log").read_text().splitlines()]
+        self.assertEqual([e for e in log if e[1] != "journey"][-4:],  # the timings: one device up at a time
+                         [["emulator-5584", "boot"], ["emulator-5584", "kill"], ["NEW-SIM", "boot"], ["NEW-SIM", "kill"]], log)
+        # iOS was faster here, and is still listed after Android.
+        report = json.loads((self.repo / "build/verify/latest.json").read_text())
+        names = [c["name"] for c in report["checks"]]
+        ran = [f"journey {j['id']}" for j in JOURNEYS]
+        self.assertEqual(names[names.index("install android"):],
+                         ["install android"] + [f"{n}@android" for n in ran] + ["instrumented gestures@android"]
+                         + ["install ios"] + [f"{n}@ios" for n in ran] + ["xcuitest ui@ios"]
+                         + ["install android for timings", "perf android_cold_start_ms", "perf android_export_ms"]
+                         + ["install ios for timings", "perf ios_cold_launch_ms", "perf ios_export_ms"])
+
+    def test_serial_runs_the_ios_lane_after_the_android_lane(self):
+        self.all_journeys("android", "ios", journeys=JOURNEYS[:1])
+        self.assertEqual(self.verify("--serial"), 0, self.out)
+        calls = self.calls()
+        self.assertLess(calls.index("emu kill"), calls.index("simctl boot"))
+        self.assertTrue(self.report["selection"]["serial"])
+
+    def test_a_failing_check_does_not_end_the_other_lane(self):
+        self.all_journeys("android", "ios", journeys=JOURNEYS[:1])
+        (self.stub / "maestro-n-NEW-SIM").write_text("99")  # only the Android flows are left to fail
+        self.assertEqual(self.verify(STUB_MAESTRO_FAILS="99"), 1, self.out)
+        status = {c["name"]: c["status"] for c in self.report["checks"] if c.get("journey")}
+        self.assertEqual(status, {"journey cold-launch@android": "fail", "journey cold-launch@ios": "pass"})
+
+    def test_an_exception_in_a_lane_ends_the_run_without_a_verdict(self):
+        self.all_journeys("android", "ios")
+        gate = self.tmp / "gate.py"  # the real gate, with an Android lane that breaks once the iOS lane is in a flow
+        gate.write_text(f"""import sys, time
+sys.path.insert(0, {str(self.repo / "e2e")!r})
+import verify
+real, calls = verify.journey, {str(self.stub / "calls.log")!r}
+def journey(run, j, plat, *rest):
+    while plat == "android":
+        if "maestro --device NEW-SIM" in open(calls).read():
+            raise ValueError("the lane broke")
+        time.sleep(0.05)
+    return real(run, j, plat, *rest)
+verify.journey = journey
+sys.exit(verify.main())
+""")
+        self.hold("NEW-SIM")
+        r = subprocess.run([sys.executable, str(gate)], cwd=self.repo, env=dict(self.env, STUB_MAESTRO_S="300"),
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("ValueError: the lane broke", r.stderr); self.assertNotIn("VERDICT", r.stdout)
+        self.assertFalse((self.repo / "build/verify/latest.json").exists())
+        self.assert_all_given_back()
+
+    def test_a_signal_ends_both_lanes_and_later_ones_do_not_cut_the_cleanup(self):
+        self.all_journeys("android", "ios")
+        # `kill <pid>` reaches the gate only, Ctrl-C its children too.
+        for sig, send, code in ((signal.SIGTERM, os.kill, 143), (signal.SIGINT, os.killpg, -signal.SIGINT)):
+            with self.subTest(sig=sig):
+                for f in ("calls.log", "devices.log", "pids"):
+                    (self.stub / f).unlink(missing_ok=True)
+                p = self.start(STUB_MAESTRO_S="300", STUB_KILL_S="1")
+                self.until(self.in_both_lanes)
+                send(p.pid, sig)
+                self.until(lambda: "emu kill" in self.calls())
+                for again in (signal.SIGTERM, signal.SIGINT):
+                    os.killpg(p.pid, again)
+                self.assertEqual(p.wait(30), code, p.text())
+                self.assertNotIn("VERDICT", p.text()); self.assertEqual(self.calls().count("maestro --device"), 2)
+                self.assert_all_given_back()
 
     def test_run_journey_takes_the_lock_of_a_gate_device_only(self):
         def run(plat, dev):
@@ -1694,6 +1812,13 @@ class DeviceLockTest(unittest.TestCase):
         cleanups = []
         self.assertIsNone(self.lib.lock_device("android", cleanups, []))  # a killed run's record locks nothing
         self.lib.unwind(cleanups)
+
+    def test_the_simulator_is_created_under_the_lock_and_built_for_without_it(self):
+        path, held = self.tmp / "ios.lock", []
+        with mock.patch.object(self.lib, "sim_devices", lambda: []), \
+                mock.patch.object(self.lib, "own_sim", lambda devs: (held.append(path.read_text()), ("NEW", None))[1]):
+            self.assertEqual(self.lib.sim_to_build_for([], []), ("NEW", None))
+        self.assertIn(f'"pid": {os.getpid()}', held[0]); self.assertEqual(path.read_text(), "")
 
     def test_unwind_finishes_what_a_sigterm_interrupted(self):
         ran, cleanups = [], []

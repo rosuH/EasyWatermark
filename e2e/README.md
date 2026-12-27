@@ -67,11 +67,24 @@ python3 -I e2e/run_journey.py pick-edit-export ios <EWM-Verify udid>
 
 It runs setup, the flow and the export check like the gate, with no retry. Logs go to
 `build/verify/logs/local-<id>-<platform>-<n>.log`. Entries with a `kind` are not Maestro journeys:
-run an `xcuitest` with `xcodebuild ... -only-testing:<target> test`, an `instrumented` one with
+run an `xcuitest` with `xcodebuild ... -only-testing:<target> test` (the gate builds the UI tests first and
+then uses `test-without-building`), an `instrumented` one with
 `adb shell am instrument -w -e class <target> me.rosuh.easywatermark.debug.test/androidx.test.runner.AndroidJUnitRunner`
 after installing `:app:assembleDebugAndroidTest` (several classes: separate them with commas). It works the same
 on the emulator and on a droidsim started with `ANDROID_CLI_APKSIM=1 android apksim -- adbd --port <port>
 --headless --instance <name>`; use another port and name than the gate's 5611 and `ewm-verify`.
+
+## Order of a run
+
+1. Gradle tests, and the JVM metric.
+2. Every build: the Android app and its test APK, the iOS app and its UI tests. Then the size metrics and the desktop check.
+3. Two lanes at the same time. Android: droidsim, then the emulator. iOS: the simulator. A lane with nothing to
+   run does not start.
+4. Timings on a device (cold start, export), after both lanes, with one device up at a time.
+
+Nothing is built while a lane runs. `--serial` runs the iOS lane after the Android lane, for debugging or a weak
+machine. The report lists Android before iOS, whichever was faster. When a lane breaks with an exception, or the run
+gets Ctrl-C or a plain `kill`, both lanes stop their device and give back their lock before the run exits.
 
 ## Several runs at once
 
@@ -84,8 +97,9 @@ per device, a file in `~/.cache/easywatermark-verify/`:
 | `ios.lock` | the simulator `EWM-Verify` |
 | `droidsim.lock` | the droidsim instance `ewm-verify` |
 
-- A run holds a lock only for that platform's checks, including the shutdown of the device, and never two at
-  once. It builds the app before it queues.
+- A lane holds a lock only while it uses that device, including its shutdown, and never two at once. No lane
+  waits for the other one, so two runs cannot block each other. The run builds before it queues; the first iOS
+  run on a machine takes the lock once more, briefly, to create the simulator.
 - A waiting run prints the holder's pid and worktree, since when it has the lock, and how long this run has
   waited. The report lists each wait.
 - `VERIFY_DEVICE_WAIT` is the longest wait per lock in seconds (default 3600, `0` = do not wait). After that,

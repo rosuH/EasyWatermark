@@ -25,8 +25,9 @@ scripts/verify.sh --status --tier merge   # ... and are its device timings measu
 
 - Exit code and last line are the verdict: `0 PASS`, `1 FAIL`, `2 UNCOVERED`.
 - The report is `build/verify/latest.md` (and `latest.json`); each run keeps its own folder under `build/verify/runs/`.
-- Useful flags: `--platform android,ios,desktop`, `--skip-device`, `--skip-build`, `--rerun` (force Gradle tests to execute), `--base <ref>`.
+- Useful flags: `--platform android,ios,desktop`, `--skip-device`, `--skip-build`, `--rerun` (force Gradle tests to execute), `--serial` (Android and iOS checks one after the other), `--base <ref>`.
 - When other Gradle work may be running, set `VERIFY_GRADLE_LOCK=<file>` so builds queue instead of overlapping. Keep to one Gradle build at a time (`AGENTS.md`, Machines).
+- Android and iOS checks run at the same time, after all builds. Do not start a build of your own next to them: it slows the device checks.
 - Runs from other worktrees share the gate's devices, so a run may wait. It prints which run holds the device and for how long it has waited. Let it wait; do not stop the other run and do not delete the lock file. After `VERIFY_DEVICE_WAIT` seconds (default 3600) the affected checks are `UNCOVERED`: report that and run the gate again later. To drive a gate device by hand, take its lock first (`e2e/README.md`, "Several runs at once").
 - The gate boots and shuts down its own devices. Do not pass `--reuse-device` unless the owner asked: it clears the app's data on that device.
 - Entries with `"device": "droidsim"` run on droidsim (`android apksim`) when its pack is installed. The gate never installs or updates it. Without it they run on the emulator, or are `UNCOVERED` in `quick`; the report line `droidsim unavailable:` gives the reason. Report that line.

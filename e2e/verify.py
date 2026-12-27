@@ -2,7 +2,7 @@
 """One-command verification gate. Run through scripts/verify.sh; prints one verdict.
 
 usage: scripts/verify.sh [--tier quick|change|merge|release] [--all] [--platform android,ios,desktop]
-                         [--skip-device] [--skip-build] [--reuse-device] [--rerun] [--base REF]
+                         [--skip-device] [--skip-build] [--reuse-device] [--rerun] [--serial] [--base REF]
        scripts/verify.sh --status       is the current tree verified? no builds, < 2 s. exit 0 yes, 3 no
                                         with --tier merge: and are its device timings measured too?
        scripts/verify.sh --perf-record [--platform ..] [--metrics a,b]    re-record L4 baselines (explicit only)
@@ -29,13 +29,20 @@ Tiers:
 and reported as such per task, with the test counts from build/test-results; a cached test task that left
 no JUnit XML is executed again, since its XML is the coverage evidence).
 
+Order: Gradle tests and the JVM metric; then every build (Android app and test APK, iOS app and UI tests), the size
+metrics and the desktop check; then two lanes at the same time, Android (droidsim, then the emulator) and iOS (the
+simulator); then the timings on a device, one platform at a time. Nothing is built once a lane runs. A lane with
+nothing to run does not start. --serial runs the iOS lane after the Android lane (debugging, weak machines).
+A signal, or an exception in a lane, ends both lanes: child processes are killed, devices stopped, locks freed.
+
 Devices: its own only by default (Maestro clearState wipes app data): AVD EWM_API35 on port 5584
 (read-only; booted and killed by verify unless already up) and the simulator EWM-Verify (created,
 booted and shut down unless already booted). --reuse-device runs on the first already-booted
 emulator / simulator instead, whoever owns it.
 Runs on one machine share these devices, so they queue: one lock each for android, ios and droidsim (flock on
-<VERIFY_LOCK_DIR>/<name>.lock; the kernel drops it when its run dies). A run builds first, holds the lock only while
-it uses the device, cleanup included, never holds two, and prints who has the one it waits for. After
+<VERIFY_LOCK_DIR>/<name>.lock; the kernel drops it when its run dies). A run builds first (the first iOS run on
+a machine takes the lock before that too, just to create the simulator). Each lane holds a lock only while it uses the
+device, cleanup included, never two, and prints who has the one it waits for. After
 VERIFY_DEVICE_WAIT that device's checks are UNCOVERED (droidsim: as when it is not installed). --reuse-device takes
 the same locks, but they do not keep the owner of a reused device away. --status, dry runs, --skip-device and
 platforms with nothing to run on a device take none.
@@ -81,7 +88,7 @@ Journey manifest e2e/journeys.json: a JSON list of
                                                 downloaded). The flow must not clearState.
    "kind": "xcuitest", "target": "iosAppUITests/PickerFlowUITests/testX"
                                                 optional, instead of flow: an XCUITest run with
-                                                xcodebuild test -only-testing:<target> on the gate's
+                                                xcodebuild, -only-testing:<target>, on the gate's
                                                 simulator (ios only; no maestro needed)
    "kind": "desktop-headless"                  optional, platforms ["desktop"]: `:desktopApp:run --args='--headless
                                                 <e2e/fixtures/ewm-e2e-fixture.jpg> <out>/export.jpg'` (Main.kt), then
@@ -120,14 +127,16 @@ per path by RULES "credit"). The XML is read right after the task ran and counts
 executed, was up-to-date or came from the build cache (SKIPPED / NO-SOURCE / failed: no evidence).
 Anything else is UNCOVERED, with the refs and what their results said.
 """
-import argparse, ast, fnmatch, functools, glob, json, os, re, shutil, signal, sys, time
+import argparse, ast, copy, fnmatch, functools, glob, json, os, re, shutil, signal, sys, threading, time, traceback
+from functools import partial
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in e2e/
 _HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(_HERE), str(_HERE / "perf")]  # python3 -I does not add the script dir
-from verify_lib import (APP_IDS, ROOT, Droidsim, android_device, install_cmd, ios_device, lock_device,  # noqa: E402
-                        locked, own_sims, sh, sim_devices, task_outcomes, test_counts, test_results, uninstall_cmd, unwind)
+from verify_lib import (APP_IDS, ROOT, Droidsim, Stopped, android_device, install_cmd, ios_device,  # noqa: E402
+                        lock_device, locked, sh, sim_to_build_for, stop_children, task_outcomes, test_counts, test_results,
+                        uninstall_cmd, unwind, use_adb)
 import verify_perf as perf  # noqa: E402
 import verify_record as rec  # noqa: E402
 
@@ -477,10 +486,22 @@ def reuse(plan):
 class Run:
     def __init__(self):
         self.checks, self.uncovered, self.coverage = [], [], {}
-        self.apps, self.test_apk, self.test_apk_on = {}, None, set()  # built once; devices that have the test APK
+        self.apps, self.test_apk, self.ui_tests = {}, None, False  # prepare() builds them; the lanes only read them
+        self.gaps = {}  # platform -> why its emulator / simulator cannot be used, or None
+        self.test_apk_on = set()  # devices that have the test APK
         self.done, self.fallback = set(), None  # droidsim entries that need no emulator; why droidsim was not used
         self.waits = []  # device locks this run had to wait for
         self.results = {}  # in-process test task -> test_results() read right after it ran (later runs overwrite XML)
+
+    def part(self):
+        """This run for one lane: with lists of its own, which join() adds in a fixed order whichever lane was faster."""
+        p = copy.copy(self)
+        p.checks, p.uncovered, p.waits = [], [], []
+        return p
+
+    def join(self, part):
+        self.checks += part.checks; self.uncovered += part.uncovered; self.waits += part.waits
+        self.fallback = self.fallback or part.fallback
 
     def check(self, name, cmd, log_name, layer, timeout=None, env=None):
         log, t = LOGS / log_name, time.time()
@@ -572,11 +593,10 @@ def perf_jvm(run, pdata, record):
     run.perf(perf.evaluate("jvm_pipeline_ms", perf.jvm_profile(), collect, pdata, record), t0, log)
 
 
-def build(run, plat, dev, skip_build):
-    """build_app, once per run and platform."""
-    if plat not in run.apps:
-        run.apps[plat] = build_app(run, plat, dev, skip_build)
-    return run.apps[plat]
+def xcodebuild(dev, *args):
+    return ["xcodebuild", "-project", "iosApp/iosApp.xcodeproj", "-scheme", "iosApp", "-configuration", "Debug", "-sdk",
+            "iphonesimulator", "-destination", f"platform=iOS Simulator,id={dev}", "-derivedDataPath",
+            "build/verify/ios-derived", *args, "CODE_SIGNING_ALLOWED=NO"]
 
 
 def build_app(run, plat, dev, skip_build):
@@ -584,10 +604,7 @@ def build_app(run, plat, dev, skip_build):
     if plat == "android":
         cmd = gradle_cmd([":app:assembleDebug"], False)
     else:
-        cmd = locked(["xcodebuild", "-project", "iosApp/iosApp.xcodeproj", "-scheme", "iosApp", "-configuration",
-                      "Debug", "-sdk", "iphonesimulator", "-destination", f"platform=iOS Simulator,id={dev}",
-                      "-derivedDataPath", "build/verify/ios-derived", "CODE_SIGNING_ALLOWED=NO",
-                      "GRADLE_OPTS=-Dorg.gradle.workers.max=8", "build"])  # the Kotlin/Native phase runs Gradle
+        cmd = locked(xcodebuild(dev, "GRADLE_OPTS=-Dorg.gradle.workers.max=8", "build"))  # Kotlin/Native runs Gradle
     if not skip_build and run.check(f"build {plat}", cmd, f"build-{plat}.log", "setup")["status"] == "fail":
         return None
     found = sorted((p for p in glob.glob(str(ROOT / APPS[plat])) if "UITests" not in p), key=os.path.getmtime)
@@ -616,16 +633,16 @@ def check_name(j, plat):
 
 
 def xcuitest(run, j, plat, dev):
-    """kind xcuitest: `xcodebuild test -only-testing:<target>` on the gate's simulator; one retry like journeys."""
+    """kind xcuitest: the UI tests prepare() built, `-only-testing:<target>` on the gate's simulator; one retry like
+    journeys. `test-without-building`, because plain `test` would build next to the other lane."""
     name, t0 = check_name(j, plat), time.time()
     if plat != "ios" or not j.get("target"):
         return run.skip(name, "xcuitest entries need \"target\" and run on ios only", "L2")
+    if not run.ui_tests:
+        return run.skip(name, "UI test build failed", "L2")
     for attempt in (1, 2):
         log = LOGS / f"xcuitest-{j['id']}-{attempt}.log"; log.write_text("")
-        rc = sh(locked(["xcodebuild", "-project", "iosApp/iosApp.xcodeproj", "-scheme", "iosApp", "-destination",
-                        f"platform=iOS Simulator,id={dev}", "-derivedDataPath", "build/verify/ios-derived",
-                        f"-only-testing:{j['target']}", "CODE_SIGNING_ALLOWED=NO",
-                        "GRADLE_OPTS=-Dorg.gradle.workers.max=8", "test"]), log, 3600)[0]
+        rc = sh(xcodebuild(dev, f"-only-testing:{j['target']}", "test-without-building"), log, 3600)[0]
         if rc == 0 or attempt == 2:
             break
     run.checks.append({"name": name, "layer": "L2", "status": "fail" if rc else ("flaky" if attempt == 2 else "pass"),
@@ -634,12 +651,10 @@ def xcuitest(run, j, plat, dev):
                        "log": str(log.relative_to(ROOT))})
 
 
-def build_test_apk(run, log):
-    """The androidTest APK, built once per run, or None."""
-    if run.test_apk is None:
-        built = sh(gradle_cmd([":app:assembleDebugAndroidTest"], False), log)[0] == 0
-        run.test_apk = max(glob.glob(str(ROOT / INSTRUMENTED_APK)) if built else [], key=os.path.getmtime, default="")
-    return run.test_apk or None
+def build_test_apk(run):
+    """Build the androidTest APK into run.test_apk ("" when that failed)."""
+    built = sh(gradle_cmd([":app:assembleDebugAndroidTest"], False), LOGS / "instrumented-build.log")[0] == 0
+    run.test_apk = max(glob.glob(str(ROOT / INSTRUMENTED_APK)) if built else [], key=os.path.getmtime, default="")
 
 
 def am_instrument(j, dev, log, timeout):
@@ -661,14 +676,14 @@ def instrumented_result(run, j, name, dev, ok, attempt, t0, log, **extra):
 
 
 def instrumented(run, j, plat, dev):
-    """kind instrumented on the emulator: build + install the androidTest APK (once per run), then per attempt clear
-    the app's data (like a flow's clearState) and run the targets; one retry like journeys."""
+    """kind instrumented on the emulator: install the androidTest APK (once per run), then per attempt clear the app's
+    data (like a flow's clearState) and run the targets; one retry like journeys."""
     name, t0 = check_name(j, plat), time.time()
     if plat != "android" or not j.get("target"):
         return run.skip(name, "instrumented entries need \"target\" and run on android only", "L2")
     why = {"fallback": fallback(run, j)} if fallback(run, j) else {}
     log = LOGS / "instrumented-build.log"
-    apk = build_test_apk(run, log)
+    apk = run.test_apk
     if not apk or dev not in run.test_apk_on and sh(["adb", "-s", dev, "install", "-r", "-t", apk], log, 300)[0]:
         return instrumented_result(run, j, name, dev, False, 0, t0, log,
                                    reason="androidTest APK build or install failed", **why)
@@ -692,10 +707,10 @@ def droidsim_entry(run, j, sim, app):
     """One instrumented entry on droidsim, a new instance per attempt (its `pm clear` hangs). Returns why droidsim
     could not be used, before any test ran; else records the result, which is final."""
     name, t0, extra, ok = check_name(j, "droidsim"), time.time(), {}, False
-    build_log = LOGS / "instrumented-build.log"
-    apk = build_test_apk(run, build_log)
+    apk = run.test_apk
     if not apk:
-        return instrumented_result(run, j, name, "droidsim", False, 0, t0, build_log, reason="androidTest APK build failed")
+        return instrumented_result(run, j, name, "droidsim", False, 0, t0, LOGS / "instrumented-build.log",
+                                   reason="androidTest APK build failed")
     for attempt in (1, 2):
         why = sim.start()
         if why and attempt == 1:
@@ -711,18 +726,20 @@ def droidsim_entry(run, j, sim, app):
     instrumented_result(run, j, name, "droidsim", ok, attempt, t0, log, **extra)
 
 
+def droidsim_entries(args, plan):
+    return [j for j, p in plan["runs"] if on_droidsim(j, p) and "android" in args.platforms and not args.skip_device]
+
+
 def droidsim(run, args, plan, sim, cleanups):
-    """The plan's droidsim entries, before the emulator boots. What is not in run.done afterwards is platform()'s: on
-    the emulator, or listed UNCOVERED."""
-    todo = [j for j, p in plan["runs"] if on_droidsim(j, p)]
-    if not todo or "android" not in args.platforms or args.skip_device:
+    """The Android lane's first step: the plan's droidsim entries, before the emulator boots. What is not in run.done
+    afterwards is device()'s: on the emulator, or listed UNCOVERED."""
+    todo, app = droidsim_entries(args, plan), run.apps.get("android")
+    if not todo or not app or run.fallback:
         return
-    run.fallback = sim.check()
-    app = None if run.fallback else build(run, "android", None, args.skip_build)
-    if app and build_test_apk(run, LOGS / "instrumented-build.log"):  # else droidsim_entry() reports the failed build
+    if run.test_apk:  # else droidsim_entry() reports the failed build
         run.fallback = lock_device("droidsim", cleanups, run.waits)
         cleanups.append(sim.stop)
-    for j in todo if app else []:
+    for j in todo:
         run.fallback = run.fallback or droidsim_entry(run, j, sim, app)
         if run.fallback:
             break
@@ -830,61 +847,166 @@ def perf_device(run, m, plat, dev, journeys, pdata, record):
     run.perf(perf.evaluate(m, profile, collect, pdata, record), t0, log)
 
 
-def platform(run, args, plan, plat, cleanups, journeys, pdata, record):
-    todo = [j for j, p in plan["runs"] if p == plat and j["id"] not in run.done]
-    metrics = [m for m in plan["perf"] if perf.METRICS[m]["platform"] == plat]
-    on_dev = [m for m in metrics if perf.METRICS[m]["needs"] == "device"]
-    on_build = [m for m in metrics if perf.METRICS[m]["needs"] == "build"]
-    if not (todo or metrics):
-        return
-    if plat not in args.platforms:
-        reason, on_build = f"excluded by --platform {args.platform}", []
-    else:
-        reason = "--skip-device" if args.skip_device else \
-            "app build failed or missing" if plat in run.apps and not run.apps[plat] else \
-            "no emulator in --tier quick" if args.tier == "quick" else None
-    no_maestro = None if shutil.which("maestro") else "maestro not installed"
-    j_why = {j["id"]: None if j.get("kind") in ("xcuitest", "instrumented") else no_maestro for j in todo}
-    m_why = {m: no_maestro if perf.METRICS[m].get("journey_metric") else None for m in on_dev}
-    dev = app = None
-    if not reason and not any(v is None for v in list(j_why.values()) + list(m_why.values())):
-        reason = no_maestro  # nothing left to run on a device
-    if (todo or on_dev) and not reason:
-        # Build before queueing: a build must not hold a device. Only xcodebuild needs one to name, so the first run on
-        # a machine, which still has to create the simulator, builds below.
-        sims = own_sims(sim_devices()) if plat == "ios" else [None]
-        if sims and not build(run, plat, sims[0], args.skip_build):
-            reason = "app build failed or missing"
-        elif plat == "android" and any(j.get("kind") == "instrumented" for j in todo):
-            build_test_apk(run, LOGS / "instrumented-build.log")
-        reason = reason or lock_device(plat, cleanups, run.waits)
-        if not reason:
-            dev, reason = (android_device if plat == "android" else ios_device)(
-                cleanups, LOGS / f"device-{plat}.log", args.reuse_device)
-    if dev or on_build:
-        app = build(run, plat, dev, args.skip_build)
-        if dev and not app:
-            reason = "app build failed or missing"
-        elif dev and run.check(f"install {plat}", install_cmd(plat, dev, app), f"install-{plat}.log", "setup",
-                               300)["status"] == "fail":
-            reason = "app install failed"
-    for j in todo:
-        if reason or j_why[j["id"]]:
-            why = f"{fallback(run, j)}; " if fallback(run, j) else ""
-            run.skip(check_name(j, plat), why + (reason or j_why[j["id"]]), "L3" if j.get("baseline") else "L2")
+def no_maestro(item):
+    """Why this manifest entry or metric cannot run for want of Maestro, or None."""
+    flow = perf.METRICS[item].get("journey_metric") if isinstance(item, str) else \
+        item.get("kind") not in ("xcuitest", "instrumented")
+    return "maestro not installed" if flow and not shutil.which("maestro") else None
+
+
+def entries(run, plan, plat):
+    """The plan's entries for this platform's emulator / simulator, without those that droidsim settled."""
+    return [j for j, p in plan["runs"] if p == plat and j["id"] not in run.done]
+
+
+def metrics(plan, plat, needs):
+    return [m for m in plan["perf"] if perf.METRICS[m]["platform"] == plat and perf.METRICS[m]["needs"] == needs]
+
+
+def prepare(run, args, plan, plat, sim, cleanups):
+    """Build all that this platform's lane, timings and size metrics need, because nothing is built once a lane runs.
+    run.gaps[plat] tells the later steps why the emulator / simulator is of no use."""
+    gap = f"excluded by --platform {args.platform}" if plat not in args.platforms else "--skip-device" if args.skip_device \
+        else "no emulator in --tier quick" if args.tier == "quick" else None
+    jobs = [] if gap else [j for j in entries(run, plan, plat) if not no_maestro(j)]
+    timed = [] if gap else [m for m in metrics(plan, plat, "device") if not no_maestro(m)]
+    sizes, dev = metrics(plan, plat, "build") if plat in args.platforms else [], None
+    if plat == "android" and droidsim_entries(args, plan):
+        run.fallback = sim.check()
+        jobs = jobs or ([] if run.fallback else droidsim_entries(args, plan))
+    if plat == "android":
+        use_adb()  # it may change PATH: not while the other lane starts processes
+    elif jobs or timed:
+        dev, gap = sim_to_build_for(cleanups, run.waits, args.reuse_device)
+    if sizes or (jobs or timed) and (dev or plat == "android"):
+        run.apps[plat] = build_app(run, plat, dev, args.skip_build)
+        kinds = {j.get("kind") for j in jobs} if run.apps[plat] else ()
+        if not run.apps[plat] and not args.skip_device:
+            gap = "app build failed or missing"
+        if plat == "android" and "instrumented" in kinds:
+            build_test_apk(run)
+        if plat == "ios" and "xcuitest" in kinds:
+            run.ui_tests = run.check("build ios UI tests", locked(xcodebuild(
+                dev, "GRADLE_OPTS=-Dorg.gradle.workers.max=8", "build-for-testing")), "build-ios-ui-tests.log",
+                "setup")["status"] == "pass"
+    run.gaps[plat] = gap
+
+
+def size_metrics(run, args, plan, plat, pdata, record):
+    for m in metrics(plan, plat, "build"):
+        t0, app = time.time(), run.apps.get(plat)
+        if app:
+            run.perf(perf.evaluate(m, "build", lambda: perf.apk_values(app, m), pdata, record), t0)
         else:
-            journey(run, j, plat, dev, app)
-    for m in on_dev:
-        if reason or m_why[m]:
-            run.perf({"metric": m, "status": "not-run", "reason": reason or m_why[m]}, time.time())
+            run.perf({"metric": m, "status": "not-run", "reason": "app build failed or missing" if plat in args.platforms
+                      else run.gaps[plat]}, t0)
+
+
+def bring_up(run, args, plat, cleanups, what=""):
+    """Lock the emulator / simulator, start it, install the app. None when that failed: then run.gaps[plat] says why, and
+    this run does not try that device again."""
+    dev, why = None, lock_device(plat, cleanups, run.waits)
+    if not why:
+        dev, why = (android_device if plat == "android" else ios_device)(cleanups, LOGS / f"device-{plat}.log",
+                                                                         args.reuse_device)
+    if dev and run.check(f"install {plat}{what}", install_cmd(plat, dev, run.apps[plat]),
+                         f"install-{plat}{what.replace(' ', '-')}.log", "setup", 300)["status"] == "fail":
+        why = "app install failed"
+    run.gaps[plat] = why
+    return None if why else dev
+
+
+def device(run, args, plan, plat, cleanups):
+    """A lane's step on the emulator / simulator: the entries that are left for it."""
+    todo = entries(run, plan, plat)
+    dev = bring_up(run, args, plat, cleanups) if not run.gaps[plat] and not all(map(no_maestro, todo)) else None
+    for j in todo:
+        why = run.gaps[plat] or no_maestro(j)
+        if why:
+            why = f"{fallback(run, j)}; {why}" if fallback(run, j) else why
+            run.skip(check_name(j, plat), why, "L3" if j.get("baseline") else "L2")
+        else:
+            journey(run, j, plat, dev, run.apps[plat])
+
+
+def timings(run, args, plan, plat, cleanups, journeys, pdata, record):
+    """The metrics measured on a device, after the lanes: they need the machine for themselves."""
+    todo = metrics(plan, plat, "device")
+    dev = bring_up(run, args, plat, cleanups, " for timings") if not run.gaps[plat] and not all(map(no_maestro, todo)) \
+        else None
+    for m in todo:
+        why = run.gaps[plat] or no_maestro(m)
+        if why:
+            run.perf({"metric": m, "status": "not-run", "reason": why}, time.time())
         else:
             perf_device(run, m, plat, dev, journeys, pdata, record)
-    for m in [m for m in metrics if perf.METRICS[m]["needs"] == "build"]:
-        t0 = time.time()
-        if not app:
-            run.perf({"metric": m, "status": "not-run", "reason": reason or "no built app"}, t0)
-        else:
-            run.perf(perf.evaluate(m, "build", lambda: perf.apk_values(app, m), pdata, record), t0)
+
+
+def lanes(run, args, plan, sim):
+    """[(its part of the run, its steps, does it use a device)] per platform, in report order. A lane's steps run in this
+    order, one device each: step(cleanups) locks and starts its device. A step that settles an entry puts it in run.done,
+    and the steps after it leave it out."""
+    a, i = run.part(), run.part()
+    on_ds = droidsim_entries(args, plan) and run.apps.get("android") and not run.fallback
+    return [(part, steps, bool(on_ds and plat == "android" or not run.gaps[plat]
+                               and not all(map(no_maestro, entries(run, plan, plat)))))
+            for plat, part, steps in (
+                ("android", a, [partial(droidsim, a, args, plan, sim), partial(device, a, args, plan, "android")]),
+                ("ios", i, [partial(device, i, args, plan, "ios")]))]
+
+
+def run_lanes(lanes, serial=False):
+    """Run lanes (lists of steps) in a thread each, at the same time or (serial) one after the other. The cleanups of a
+    step run before the next step, so a lane holds one lock at most. When a signal raises here or a step raises, all
+    lanes end: their child processes are killed, their cleanups run, and then the exception goes on."""
+    errors, cleanups = [], [[] for _ in lanes]
+
+    def work(steps, cleanups):
+        try:
+            for step in steps:
+                try:
+                    step(cleanups)
+                finally:
+                    unwind(cleanups)
+        except Stopped:
+            pass
+        except BaseException as e:
+            errors.append(e)
+    threads = [threading.Thread(target=work, args=a) for a in zip(lanes, cleanups)]
+    try:
+        for group in [[t] for t in threads] if serial else [threads]:
+            for t in group:
+                t.start()
+            while any(t.is_alive() for t in group) and not errors:
+                time.sleep(0.1)  # not join(): a signal must raise here at once
+            if errors:
+                raise errors[0]
+    except BaseException as raised:
+        ignore_signals()
+        stop_children()
+        for t in threads:
+            if t.ident:
+                t.join()
+        for e in errors:
+            if e is not raised:
+                traceback.print_exception(type(e), e, e.__traceback__)
+        for c in cleanups:
+            unwind(c)  # what a cleanup that raised has left
+        raise
+
+
+def ignore_signals():
+    for s in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(s, signal.SIG_IGN)
+
+
+def on_signal(number, _):
+    """The first signal ends the run. The next ones must not cut the cleanup short, neither here nor in the processes that
+    the cleanup starts, which inherit this."""
+    ignore_signals()
+    if number == signal.SIGINT:
+        raise KeyboardInterrupt
+    sys.exit(143)
 
 
 def main():
@@ -894,6 +1016,7 @@ def main():
     ap.add_argument("--skip-device", action="store_true"); ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--base", default=None); ap.add_argument("--platform", default="android,ios,desktop")
     ap.add_argument("--reuse-device", action="store_true"); ap.add_argument("--rerun", action="store_true")
+    ap.add_argument("--serial", action="store_true", help="the Android and iOS lanes one after the other")
     ap.add_argument("--status", action="store_true"); ap.add_argument("--perf-record", action="store_true")
     ap.add_argument("--metrics", default=None, help="--perf-record only: comma-separated metric ids")
     args = ap.parse_args()
@@ -947,7 +1070,8 @@ def main():
     run.uncovered += plan["uncovered"]
     if args.tier == "quick":
         run.uncovered += [f"{d}: not run in --tier quick (L1 and droidsim only)" for d in plan["deferred"]]
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    for s in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(s, on_signal)
     try:
         if plan["gate_tests"]:
             gate_tests(run)
@@ -963,14 +1087,23 @@ def main():
                 gradle(run, task, args.rerun)
         if "jvm_pipeline_ms" in plan["perf"]:
             perf_jvm(run, pdata, args.perf_record)
-        desktop(run, args, plan)
-        droidsim(run, args, plan, sim, cleanups)
-        unwind(cleanups)  # stops the device, then releases its lock: with never more than one, runs cannot deadlock
         for plat in BOTH:
-            platform(run, args, plan, plat, cleanups, journeys, pdata, args.perf_record)
+            prepare(run, args, plan, plat, sim, cleanups)
+        for plat in BOTH:
+            size_metrics(run, args, plan, plat, pdata, args.perf_record)
+        desktop(run, args, plan)
+        # No build from here on.
+        todo = lanes(run, args, plan, sim)
+        run_lanes([steps for _, steps, busy in todo if busy], args.serial)
+        for part, steps, busy in todo:
+            for step in steps if not busy else []:
+                step([])  # uses no device: it only lists what did not run
+            run.join(part)
+        for plat in BOTH:
+            timings(run, args, plan, plat, cleanups, journeys, pdata, args.perf_record)
             unwind(cleanups)
     finally:
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a second one must not cut the cleanup short
+        ignore_signals()
         unwind(cleanups)
     by_id = {j["id"]: j for j in journeys}
     cover = {}  # edge -> platform -> the passing journey / entry that asserts it there
@@ -1065,7 +1198,8 @@ def report(args, plan, run, verdict, run_dir, tree, started, sim):
     sel = {"mode": "perf-record" if args.perf_record else "verify", "tier": plan["tier"],
            "base": "--all" if args.tier == "release" else args.base, "merge_base": plan.get("merge_base"),
            "platforms": args.platforms, "skip_device": args.skip_device, "skip_build": args.skip_build,
-           "reuse_device": args.reuse_device, "rerun": args.rerun, "metrics": args.metrics}
+           "reuse_device": args.reuse_device, "rerun": args.rerun, "serial": args.serial,
+           "metrics": args.metrics}
     data = {"run": run_dir.name, "sha": sha, "dirty": dirty, "tree": tree, "tree_end": tree_end,
             "base": sel["base"], "verdict": verdict, "selection": sel,
             "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
