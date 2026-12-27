@@ -422,7 +422,7 @@ object WatermarkCellComposer {
             drawHeight = drawHeight,
             contentWidth = textWidth,
             contentHeight = textHeight,
-            spots = textSpots(layout, degree),
+            spots = textSpots(layout, measurer, degree),
         )
     }
 

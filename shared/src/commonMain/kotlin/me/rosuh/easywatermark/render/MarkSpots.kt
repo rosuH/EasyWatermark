@@ -3,6 +3,8 @@ package me.rosuh.easywatermark.render
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.unit.sp
 import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalObjCRefinement
 import kotlin.math.PI
@@ -45,7 +47,15 @@ class MarkSpots internal constructor(
     /** How much around a spot belongs to it, to each side: half a character. */
     internal val reachX: Float,
     internal val reachY: Float,
+    even: MarkSpots? = null,
 ) {
+    /**
+     * The same spots without the whole pixels to which a layout rounds its lines, which are others at
+     * each size. Only for choosing one of them: two can stay about as near while the mark grows, and by
+     * [at] the mark would hop between them, and lie elsewhere in the export than in the preview.
+     */
+    internal val even: MarkSpots = even ?: this
+
     @Volatile
     private var ink: MarkInk? = null
 
@@ -67,34 +77,41 @@ class MarkSpots internal constructor(
 
     override fun equals(other: Any?): Boolean =
         other is MarkSpots && reachX == other.reachX && reachY == other.reachY &&
-            at.contentEquals(other.at) && weight.contentEquals(other.weight)
+            at.contentEquals(other.at) && weight.contentEquals(other.weight) &&
+            even.at.contentEquals(other.even.at)
 
     override fun hashCode(): Int = at.contentHashCode()
 }
 
+/** The size at which every text is laid out once more for [MarkSpots.even]. */
+private const val EVEN_TEXT_SIZE = 100f
+
 /** The characters of a text cell, null when there are none. Reads the finished [layout], no pixels. */
-internal fun textSpots(layout: TextLayoutResult, degree: Float): MarkSpots? {
-    val text = layout.layoutInput.text.text
-    fun isDrawn(i: Int) = !text[i].isWhitespace() && !text[i].isLowSurrogate()
-    val drawn = text.indices.count(::isDrawn)
-    val step = (drawn + MAX_TEXT_SPOTS - 1) / MAX_TEXT_SPOTS
-    val at = FloatArray(2 * if (step == 0) 0 else (drawn + step - 1) / step)
-    var found = 0
-    var seen = 0
+internal fun textSpots(layout: TextLayoutResult, measurer: TextMeasurer, degree: Float): MarkSpots? {
+    val input = layout.layoutInput
+    val text = input.text.text
+    val drawn = text.indices.filter { !text[it].isWhitespace() && !text[it].isLowSurrogate() }
+    val step = (drawn.size + MAX_TEXT_SPOTS - 1) / MAX_TEXT_SPOTS
+    val characters = drawn.filterIndexed { n, i -> n % step == 0 && layout.getBoundingBox(i).run { width > 0f && height > 0f } }
+    if (characters.isEmpty()) return null
+    val size = input.style.fontSize
+    val even = if (size.isSp) measurer.measure(input.text, input.style.copy(fontSize = EVEN_TEXT_SIZE.sp)) else layout
+    val scale = if (size.isSp) size.value / EVEN_TEXT_SIZE else 1f
+    return characterSpots(layout, characters, 1f, degree, characterSpots(even, characters, scale, degree))
+}
+
+private fun characterSpots(layout: TextLayoutResult, characters: List<Int>, scale: Float, degree: Float, even: MarkSpots? = null): MarkSpots {
+    val at = FloatArray(2 * characters.size)
     var width = 0f
     var height = 0f
-    for (i in text.indices) {
-        if (!isDrawn(i)) continue
-        if (seen++ % step != 0) continue
+    for ((n, i) in characters.withIndex()) {
         val box = layout.getBoundingBox(i)
-        if (box.width <= 0f || box.height <= 0f) continue
-        at[2 * found] = box.center.x - layout.size.width / 2f
-        at[2 * found + 1] = box.center.y - layout.size.height / 2f
-        found++
-        width = maxOf(width, box.width)
-        height = maxOf(height, box.height)
+        at[2 * n] = (box.center.x - layout.size.width / 2f) * scale
+        at[2 * n + 1] = (box.center.y - layout.size.height / 2f) * scale
+        width = maxOf(width, box.width * scale)
+        height = maxOf(height, box.height * scale)
     }
-    return if (found == 0) null else rotated(at.copyOf(2 * found), width, height, degree)
+    return rotated(at, width, height, degree, even)
 }
 
 /**
@@ -158,7 +175,7 @@ internal fun iconSpots(ink: FloatArray, width: Float, height: Float, degree: Flo
 }
 
 /** Turns [at] in place, like the cell. [width] and [height]: the size of what one spot stands for. */
-internal fun rotated(at: FloatArray, width: Float, height: Float, degree: Float): MarkSpots {
+internal fun rotated(at: FloatArray, width: Float, height: Float, degree: Float, even: MarkSpots? = null): MarkSpots {
     val radians = degree * PI / 180.0
     val cos = cos(radians).toFloat()
     val sin = sin(radians).toFloat()
@@ -177,5 +194,6 @@ internal fun rotated(at: FloatArray, width: Float, height: Float, degree: Float)
         weight = weight,
         reachX = (width * abs(cos) + height * abs(sin)) / 2f,
         reachY = (width * abs(sin) + height * abs(cos)) / 2f,
+        even = even,
     )
 }

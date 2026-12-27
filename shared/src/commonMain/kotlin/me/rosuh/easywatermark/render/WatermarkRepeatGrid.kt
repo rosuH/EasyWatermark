@@ -19,8 +19,8 @@ import kotlin.math.round
  *
  * A centre in the photo does not always show the mark: a slanted line passes a corner outside, and a
  * frame is empty in the middle. If none of [spots] is well inside, the cell moves on its larger axes
- * until the nearest one is, by [MarkSpots.weight], even if that takes the centre outside. A way of 0
- * weighs nothing, so nothing jumps when a drag takes the last spot out.
+ * until the nearest one is, by [MarkSpots.even] and [MarkSpots.weight], even if that takes the centre
+ * outside. A way of 0 weighs nothing, so nothing jumps when a drag takes the last spot out.
  *
  * @param cellWidth the pitch of a single cell, also when a stitched tile of several cells is drawn.
  */
@@ -38,6 +38,7 @@ internal fun repeatOrigin(
     // Of a larger cell. Not from the rounded start: half a pixel would choose between equal ways.
     val centerX = (.5f + withinPhoto(offsetX)) * photoWidth
     val centerY = (.5f + withinPhoto(offsetY)) * photoHeight
+    val even = spots.even
     var wayX = 0f
     var wayY = 0f
     var least = Float.MAX_VALUE
@@ -45,7 +46,9 @@ internal fun repeatOrigin(
         val x = moveInto(photoWidth, cellWidth, centerX + spots.at[2 * i], spots.reachX)
         val y = moveInto(photoHeight, cellHeight, centerY + spots.at[2 * i + 1], spots.reachY)
         if (x == 0f && y == 0f) return start
-        val weighted = hypot(x, y) * spots.weight[i]
+        val evenX = moveInto(photoWidth, cellWidth, centerX + even.at[2 * i], even.reachX)
+        val evenY = moveInto(photoHeight, cellHeight, centerY + even.at[2 * i + 1], even.reachY)
+        val weighted = hypot(evenX, evenY) * even.weight[i]
         if (weighted < least) {
             least = weighted
             wayX = x

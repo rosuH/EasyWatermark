@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -34,7 +35,10 @@ import kotlin.test.assertTrue
  * Marks that are empty in the middle, with the spots of the real stickers and texts: from one tick of a
  * slider to the next they stay in place, although several of their sides are as near to the photo.
  */
-class WatermarkLargeCellSweepTest {
+open class WatermarkLargeCellSweepTest {
+
+    /** Of the texts; null: the default font of the system. */
+    protected open val fontFamily: FontFamily? = null
 
     private class Cell(val width: Int, val height: Int, val spots: MarkSpots?)
 
@@ -68,14 +72,14 @@ class WatermarkLargeCellSweepTest {
     }
 
     private fun text(text: String) = Mark(text) { photoWidth, size, degree, gap ->
-        val style = TextStyle(fontSize = WatermarkGeometry.fontPx(size, photoWidth).sp, textAlign = TextAlign.Center)
+        val style = TextStyle(fontFamily = fontFamily, fontSize = WatermarkGeometry.fontPx(size, photoWidth).sp, textAlign = TextAlign.Center)
         val layout = measurer.measure(text, style)
         val width = layout.size.width.toFloat()
         val height = layout.size.height.toFloat()
         Cell(
             WatermarkGeometry.horizontalGap(WatermarkGeometry.rotatedCellWidth(width, height, degree).toInt(), gap),
             WatermarkGeometry.verticalGap(WatermarkGeometry.rotatedCellHeight(width, height, degree).toInt(), gap),
-            textSpots(layout, degree),
+            textSpots(layout, measurer, degree),
         )
     }
 
@@ -121,7 +125,7 @@ class WatermarkLargeCellSweepTest {
             val wm = WaterMark.default.copy(text = texts[0].name, textSize = 40f, degree = degree, hGap = gap, vGap = gap)
             for ((mode, mark) in listOf(WatermarkMode.Text to texts[0], WatermarkMode.Image to stickers[2])) {
                 val size = if (mode == WatermarkMode.Image) textSizeForIconScale(40f / 14f, 1000, icon) else 40f
-                val real = CommonWatermarkPipeline.composeCellRaster(1000, wm.copy(markMode = mode, textSize = size), env, icon)
+                val real = CommonWatermarkPipeline.composeCellRaster(1000, wm.copy(markMode = mode, textSize = size), env, icon, fontFamily)
                 val here = mark.cell(1000, 40f, degree, gap)
                 assertEquals(IntSize(real.logicalWidth, real.logicalHeight), IntSize(here.width, here.height), "$mode $degree $gap")
                 assertEquals(real.spots, here.spots, "$mode $degree $gap")

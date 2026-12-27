@@ -103,6 +103,21 @@ class WatermarkLargeCellTest {
         )
     }
 
+    /**
+     * How many visible pixels of [mark] have none of [other] within [by] of the photo on both axes. Those
+     * nearer than that to an edge do not count: the other one can have lost them behind it, even the tips
+     * of a whole line of text.
+     */
+    private fun apart(photo: IntSize, mark: IntArray, otherPhoto: IntSize, other: IntArray, by: Float): Int {
+        fun near(at: Float, size: Int) = ((at - by) * size).toInt().coerceAtLeast(0)..((at + by) * size).toInt().coerceAtMost(size - 1)
+        return mark.indices.count { i ->
+            val x = (i % photo.width + .5f) / photo.width
+            val y = (i / photo.width + .5f) / photo.height
+            mark[i] ushr 24 > 40 && minOf(x, 1f - x, y, 1f - y) > by &&
+                near(y, otherPhoto.height).none { row -> near(x, otherPhoto.width).any { other[row * otherPhoto.width + it] ushr 24 > 40 } }
+        }
+    }
+
     private fun IntArray.visible() = count { it ushr 24 > 40 }
 
     private fun frameIcon(side: Int, border: Int) = transparent(IntSize(side, side)).also { out ->
@@ -141,7 +156,8 @@ class WatermarkLargeCellTest {
     @Test
     fun longSlantedText_showsOnThePhoto() {
         val photo = IntSize(300, 300)
-        val slanted = WaterMark.default.copy(text = "Only for someone to apply something, not valid for other use", textSize = 100f, degree = 315f, hGap = 0, vGap = 0)
+        // Long enough for narrow fonts too.
+        val slanted = WaterMark.default.copy(text = "Only for someone to apply something, not valid for any other use or by another person", textSize = 100f, degree = 315f, hGap = 0, vGap = 0)
         assertTrue(cell(photo, slanted).logicalWidth > 2 * photo.width)
         assertTrue(exported(photo, slanted).any { it != 0 })
     }
@@ -199,10 +215,12 @@ class WatermarkLargeCellTest {
         for ((x, y) in listOf(0f to 0f, .3f to -.4f, -.5f to .5f)) {
             val wm = reported.copy(vGap = 496, repeatOffsetX = x, repeatOffsetY = y)
             assertTrue(cell(small, wm).logicalHeight > small.height)
-            val shown = inkBounds(small, previewed(small, wm))
-            inkBounds(full, exported(full, wm)).forEachIndexed { side, at ->
-                assertEquals(at, shown[side], .012f, "offset $x/$y side $side")
-            }
+            val shown = previewed(small, wm)
+            val saved = exported(full, wm)
+            assertTrue(shown.visible() > 100, "offset $x/$y: ${shown.visible()}")
+            // 2.4 rows of the preview, where the lines, the cell and the drawn edge are each rounded to a pixel.
+            assertEquals(0, apart(small, shown, full, saved, .012f), "offset $x/$y: only in the preview")
+            assertEquals(0, apart(full, saved, small, shown, .012f), "offset $x/$y: only in the export")
         }
     }
 
