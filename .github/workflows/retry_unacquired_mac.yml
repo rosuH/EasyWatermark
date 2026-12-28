@@ -1,14 +1,14 @@
 name: Retry unacquired Mac
 
-# GitHub drops a job that no hosted Mac picks up within about 15 minutes. The PR Checks run then ends
-# red although no code was checked. This re-runs the iOS job of such a run, and nothing else.
+# GitHub drops a job that no hosted Mac picks up within about 15 minutes. The PR Checks or nightly run
+# then ends red although no iOS code was checked. This re-runs the iOS job of such a run, and nothing else.
 #
 # workflow_run uses the copy of this file on master and a token that can write, also for fork PRs.
 # Never check out, download or run anything from the triggering run here.
 
 on:
   workflow_run:
-    workflows: [PR Checks]
+    workflows: [PR Checks, Verify nightly]
     types: [completed]
 
 permissions: {}
@@ -17,7 +17,8 @@ jobs:
   retry:
     name: Re-run the iOS job if it never got a Mac
     # At most 4 attempts in total; manual re-runs count too. No delay is needed between them: each one
-    # waits in GitHub's queue again. A run cancelled by a newer push ends as `cancelled`, not `failure`.
+    # waits in GitHub's queue again. A run cancelled by hand or by a newer push ends as `cancelled`, not
+    # `failure`, also when one of its jobs had failed before.
     if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -30,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          IOS_JOB: iOS simulator tests + host build (macos)
+          WORKFLOW: ${{ github.event.workflow_run.name }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
@@ -39,6 +40,12 @@ jobs:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
+          case "$WORKFLOW" in
+            'PR Checks') export IOS_JOB='iOS simulator tests + host build (macos)' ;;
+            'Verify nightly') export IOS_JOB='Verify release tier (iOS simulator)' ;;
+            *) echo "::error::No iOS job is listed here for this workflow."; exit 1 ;;
+          esac
+
           job="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
             --jq '.jobs[] | select(.name == env.IOS_JOB and (.steps | length) == 0) | .id')"
           if [ -z "$job" ]; then
@@ -53,7 +60,8 @@ jobs:
             exit 0
           fi
 
-          # A re-run joins the run's concurrency group again, where it would cancel a newer run.
+          # A re-run joins the run's concurrency group again. There it would cancel a newer run: a waiting
+          # one in both workflows, on a PR also a running one. Scheduled and manual nightlies share a group.
           newest="$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" \
             -f branch="$HEAD_BRANCH" -f per_page=100 \
             --jq '[.workflow_runs[]
