@@ -347,4 +347,23 @@
     <string name="export_choose_folder">选择文件夹</string>
     <string name="export_view_in_folder">在文件夹中查看</string>
     <string name="export_failure_render">无法应用水印。请重试。</string>
+    <string name="export_destination_share">目标：仅分享，不保存</string>
+    <string name="export_save_to_gallery">保存到相册</string>
+    <string name="export_share_cancelled">已取消（%1$d / %2$d 可分享）</string>
+    <string name="editor_stage_preview">水印预览</string>
+    <string name="editor_tile_gap_horizontal">水平间距</string>
+    <string name="editor_tile_gap_vertical">垂直间距</string>
+    <string name="ewm_inputs_step_more">增加一档</string>
+    <string name="ewm_inputs_step_less">减少一档</string>
+    <string name="export_needs_sticker">还没有选择贴纸。请选择一张，或切换到“文字”。</string>
+    <string name="font_list_failed">无法加载字体。请重试。</string>
+    <string name="font_import_reason_type">不支持的字体文件</string>
+    <string name="font_import_reason_empty">文件为空</string>
+    <string name="font_import_reason_too_large">文件过大</string>
+    <string name="font_import_reason_total">超出单次导入的大小上限</string>
+    <string name="font_import_reason_full">导入的字体数量或大小已达上限</string>
+    <string name="font_import_reason_unreadable">无法读取文件</string>
+    <string name="font_import_stop_files">文件过多</string>
+    <string name="font_import_stop_entries">文件夹中的项目过多</string>
+    <string name="font_import_stop_total">已达到大小上限</string>
 </resources>
