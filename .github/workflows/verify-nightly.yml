@@ -171,6 +171,7 @@ jobs:
             *) echo "::error::verify FAIL on android (rc=${{ steps.verify.outputs.rc }})"; exit 1 ;;
           esac
 
+  # When GitHub has no Mac for it, retry_unacquired_mac.yml starts it again.
   ios:
     name: Verify release tier (iOS simulator)
     runs-on: macos-latest
