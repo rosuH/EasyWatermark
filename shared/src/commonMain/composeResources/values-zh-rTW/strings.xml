@@ -339,4 +339,23 @@
     <string name="dialog_save_error_oom">記憶體不足，無法匯出。請嘗試較少或較小的圖片。</string>
     <string name="dialog_save_error_permission">需要權限才能儲存。請檢查系統設定。</string>
     <string name="dialog_save_error_source">無法讀取圖片。請嘗試另一張照片。</string>
+    <string name="export_destination_share">目標：僅分享，不儲存</string>
+    <string name="export_save_to_gallery">儲存到相簿</string>
+    <string name="export_share_cancelled">已取消（%1$d / %2$d 可分享）</string>
+    <string name="editor_stage_preview">浮水印預覽</string>
+    <string name="editor_tile_gap_horizontal">水平間距</string>
+    <string name="editor_tile_gap_vertical">垂直間距</string>
+    <string name="ewm_inputs_step_more">增加一級</string>
+    <string name="ewm_inputs_step_less">減少一級</string>
+    <string name="export_needs_sticker">還沒有選擇貼紙。請選擇一張，或切換到「文字」。</string>
+    <string name="font_list_failed">無法載入字型。請再試一次。</string>
+    <string name="font_import_reason_type">不支援的字型檔案</string>
+    <string name="font_import_reason_empty">檔案是空的</string>
+    <string name="font_import_reason_too_large">檔案過大</string>
+    <string name="font_import_reason_total">超出單次匯入的大小上限</string>
+    <string name="font_import_reason_full">匯入的字型數量或大小已達上限</string>
+    <string name="font_import_reason_unreadable">無法讀取檔案</string>
+    <string name="font_import_stop_files">檔案過多</string>
+    <string name="font_import_stop_entries">資料夾中的項目過多</string>
+    <string name="font_import_stop_total">已達到大小上限</string>
 </resources>

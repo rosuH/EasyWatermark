@@ -1,0 +1,11 @@
+Faster exports that match what you see.
+
+• Batch export is much faster; preview and photo switching are smoother
+• Exported watermarks match the preview: none missing, moved or resized
+• Share directly, without saving to the gallery first
+• More regions see the app in their own language
+• Templates apply with one tap
+
+Note: stickers export larger than before on high-resolution photos, the size the preview always showed.
+
+Still offline. Still no tracking. Still yours.

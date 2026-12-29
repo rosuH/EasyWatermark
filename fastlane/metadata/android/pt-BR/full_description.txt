@@ -16,7 +16,7 @@ A marca d'água está visível em toda a imagem e seria um pouco difícil para o
 
 - Segurança:
 
-O código é completamente livre e usa a licença MIT, fique a vontade para modificar e remover o código que você acha problemático ;)
+Você pode consultar o código-fonte no GitHub. A licença MITNC-1.0 exclui a Anthropic e partes relacionadas.
 Nenhuma permissão de acesso à Internet é solicitada, pode ficar tranquilo e sem medo de que suas fotos sejam comprometidas. Usuários com API >= 29 não precisam de nenhuma permissão. (com 28 e menor, os usuários precisam conceder a permissões de armazenamento para acessar e armazenar as fotos)
 Não há estatísticas ou identificações de dispositivos, ou até mesmo relatórios de falhas (portanto, se você encontrar uma falha, por favor, compartilhe conosco as informações sobre o problema >_<).
 Estamos renunciando a conveniente coleção de terceiros via SDK e a várias estatísticas para que você possa usá-lo com confiança. O que é seu, é seu.
@@ -44,8 +44,7 @@ Desenvolvido pelo renomado guru da IU @tovi (👏🤪)
 Qualquer coisa que você acha que não funciona bem é minha UI restore que não funciona, e não tem nada a ver com o projeto da UI. xD
 Este App foi desenvolvido por @tovi, por isso todos os direitos da IU e recursos de design relacionados pertencem a ele e não podem ser usados sem permissão por qualquer pessoa ou organização.
 
-## Licença de software livre.
-Bibliotecas de terceiros usadas.
+## Bibliotecas de terceiros
 
 daniel-stonuk/material-about-library
 skydoves/ColorPickerView
