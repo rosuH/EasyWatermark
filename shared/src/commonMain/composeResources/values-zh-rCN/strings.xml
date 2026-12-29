@@ -30,7 +30,7 @@
     <string name="about_title_open_source">开源许可</string>
     <!--UI-->
     <string name="error_not_img">请选择图片</string>
-    <string name="error_file_not_found">未选择图片或图片不存在</string>
+    <string name="error_file_not_found">未选择图片或打不开图片</string>
     <string name="tips_pick_image">选择图片</string>
     <string name="dialog_export_to_gallery">导出到相册</string>
     <string name="share">分享</string>
