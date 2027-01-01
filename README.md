@@ -49,7 +49,7 @@
 - **Style** — color, fill or stroke, typeface, size, opacity, and angle. Live on the photo.
 - **Layout** — horizontal and vertical spacing, plus tile or single placement.
 - **Templates** — save a line once and reuse it on the next batch.
-- **Batch** — pick several photos, keep the same mark, export them together.
+- **Batch** — pick several photos, keep the same mark, export them together. On Android, the folder button opens Files for images that do not appear in the gallery.
 - **Clean export** — JPEG or PNG. All EXIF, including location, is stripped.
 
 ## Usage

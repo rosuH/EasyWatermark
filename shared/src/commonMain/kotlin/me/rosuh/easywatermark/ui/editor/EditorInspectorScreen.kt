@@ -75,6 +75,7 @@ import me.rosuh.easywatermark.shared.generated.resources.preview_selection_done
 import me.rosuh.easywatermark.shared.generated.resources.tips_cancel_dialog
 import me.rosuh.easywatermark.shared.generated.resources.tips_low_resolution_source
 import me.rosuh.easywatermark.shared.generated.resources.tips_no_image_selected
+import me.rosuh.easywatermark.ui.BrowseImageFilesButton
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.FontPanelUiState
 import me.rosuh.easywatermark.ui.editor.tools.EditorInspectorActions
@@ -723,6 +724,7 @@ private fun InspectorToolbar(
                     shortcut = shortcuts.addImages,
                     enabled = !batchRunning,
                 )
+                BrowseImageFilesButton(append = true, enabled = !batchRunning)
                 // Lead's ruling: the touch editor keeps About (ADR-0046-D4 not implemented). Desktop
                 // passes null: About is in its application menu.
                 if (onGoAboutScreen != null) {
@@ -833,6 +835,7 @@ private fun EditorRail(
                 )
             },
         )
+        BrowseImageFilesButton(append = true, enabled = !batchRunning)
         if (onGoAboutScreen != null) {
             // Guide 04 and the Filmstrip page list About in the rail; ADR-0046-D4 (About out of the
             // touch editor) is not implemented, so touch hosts keep it here.

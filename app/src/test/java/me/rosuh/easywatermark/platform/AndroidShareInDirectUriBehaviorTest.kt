@@ -147,6 +147,23 @@ class AndroidShareInDirectUriBehaviorTest {
     }
 
     @Test
+    fun documentFiles_openAndAppendByUriWithoutAMediaStoreRow() = runBlocking {
+        val dir = File(RuntimeEnvironment.getApplication().cacheDir, "compressor/documents").apply { mkdirs() }
+        File(dir, ".nomedia").createNewFile()
+        val a = writePng(File(dir, "a.png"))
+        val b = writePng(File(dir, "b.png"))
+        val vm = newViewModel()
+
+        vm.updateImageList(listOf(a, a))
+        awaitSelection(vm, listOf(a))
+        vm.updateImageList(listOf(a, b), append = true)
+        awaitSelection(vm, listOf(a, b))
+        vm.updateImageList(emptyList(), append = true) // Cancel in Files.
+        assertEquals(a.toString(), vm.launchScreenUiStateFlow.value.curImageInfo?.uri?.value)
+        assertEquals(listOf(a, b).map(Uri::toString), vm.launchScreenUiStateFlow.value.selectedImageList.map { it.uri.value })
+    }
+
+    @Test
     fun systemPicker_replacesOnFresh_appendsDeduplicatedAndPreservesFocus_emptyIsNoOp() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val dir = File(context.cacheDir, "compressor/picker-selection").apply { mkdirs() }
@@ -235,7 +252,7 @@ class AndroidShareInDirectUriBehaviorTest {
         mutexField.isAccessible = true
         val mutex = mutexField.get(vm) as Mutex
         val commitMethod = MainViewModel::class.java.getDeclaredMethod(
-            "commitPickedImages", List::class.java, List::class.java,
+            "commitPickedImages", List::class.java,
             Boolean::class.javaPrimitiveType, LaunchScreenState::class.java, Continuation::class.java,
         ).apply { isAccessible = true }
 
@@ -247,7 +264,7 @@ class AndroidShareInDirectUriBehaviorTest {
         }
         val commit = async(start = CoroutineStart.UNDISPATCHED) {
             suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
-                commitMethod.invoke(vm, listOf(ImageInfo(b.toMediaRef())), emptyList<Image>(), true, before, continuation)
+                commitMethod.invoke(vm, listOf(ImageInfo(b.toMediaRef())), true, before, continuation)
             }
         }
         try {

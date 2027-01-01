@@ -2,7 +2,7 @@
 """Host-side oracle: the journey exported a real, watermarked, metadata-free image.
 
 usage: check_export.py android|ios|desktop <serial|udid|vphone:machine|folder> <unix-start-time> [--format jpeg|png]
-                       [--count N|android=N,ios=M] [--any-colour]
+                       [--count N|android=N,ios=M] [--any-colour] [--both-fixtures]
        check_export.py --stats <image> [<image> ...]   (calibration: print the numbers per image)
 
 Candidates are images created at/after <start> (host clock; emulator and simulator share it):
@@ -11,6 +11,7 @@ Candidates are images created at/after <start> (host clock; emulator and simulat
            fixtures (prepare_media.py / addMedia put those there too); on vphone, the same folder of the
            guest, pulled over its socket (the fixtures are in the snapshot, so older than <start>).
   desktop: files in <folder> (mtime), where the :desktopApp --headless run wrote its export.
+With --both-fixtures, exactly one export must match A and one must match B.
 Every candidate must pass, and there must be at least one (exactly N with --count):
   0. with --format: the file is that format by its magic bytes (PNG signature / JPEG SOI);
   1. not a byte copy of a fixture, fully decodes (macOS `sips`; elsewhere ImageMagick), same size
@@ -233,7 +234,8 @@ def main():
     platform, device, start = sys.argv[1], sys.argv[2], int(sys.argv[3])
     rest = sys.argv[4:]
     any_colour = "--any-colour" in rest
-    rest = [a for a in rest if a != "--any-colour"]
+    both = "--both-fixtures" in rest
+    rest = [a for a in rest if a not in ("--any-colour", "--both-fixtures")]
     opts = dict(zip(rest[::2], rest[1::2]))
     fmt, count = opts.get("--format"), opts.get("--count")
     if set(opts) - {"--format", "--count"} or fmt not in (None, *MAGIC) or len(rest) % 2:
@@ -241,11 +243,26 @@ def main():
         return 1
     fixture_shas = {sha(p) for p in glob.glob(os.path.join(HERE, "fixtures", "*.jpg"))}
     results = []
+    refs = {"A": ref}
+    if both:
+        refs["B"] = decode(os.path.join(HERE, "fixtures", "ewm-e2e-fixture-b.jpg"))
+    matched = set()
     with tempfile.TemporaryDirectory() as tmp:
         for p in {"android": android, "ios": ios, "desktop": desktop}[platform](device, start, tmp):
             if sha(p) in fixture_shas:
                 continue
-            ok, desc = judge(p, ref, fmt, any_colour)
+            if both:
+                checks = {name: judge(p, reference, fmt, any_colour) for name, reference in refs.items()}
+                hits = [name for name, (ok, _) in checks.items() if ok]
+                if len(hits) == 1 and hits[0] not in matched:
+                    name = hits[0]
+                    matched.add(name)
+                    ok, desc = True, f"fixture {name}: {checks[name][1]}"
+                else:
+                    reasons = "; ".join(f"{name}: {detail}" for name, (_, detail) in checks.items())
+                    ok, desc = False, f"{os.path.basename(p)}: expected a distinct fixture match, got {hits}; {reasons}"
+            else:
+                ok, desc = judge(p, ref, fmt, any_colour)
             print(("ok   " if ok else "FAIL ") + desc)
             results.append((ok, desc))
     if not results:
@@ -254,6 +271,9 @@ def main():
     bad = [d for ok, d in results if not ok]
     if bad:
         print(f"EXPORT CHECK FAIL: {bad[0]}")
+        return 1
+    if both and matched != refs.keys():
+        print(f"EXPORT CHECK FAIL: expected both distinct fixtures, matched {sorted(matched)}")
         return 1
     if count is not None and "=" in count:
         count = dict(kv.split("=") for kv in count.split(",")).get(platform)

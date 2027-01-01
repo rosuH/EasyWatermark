@@ -81,6 +81,7 @@ import me.rosuh.easywatermark.shared.generated.resources.tips_low_resolution_sou
 import me.rosuh.easywatermark.shared.generated.resources.tips_no_image_selected
 import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_image
 import me.rosuh.easywatermark.shared.generated.resources.water_mark_mode_text
+import me.rosuh.easywatermark.ui.BrowseImageFilesButton
 import me.rosuh.easywatermark.ui.EditorLayoutClass
 import me.rosuh.easywatermark.ui.FontPanelUiState
 import me.rosuh.easywatermark.ui.editor.tools.EditorDockLibraryPanel
@@ -478,6 +479,7 @@ private fun EditorTopBar(
         action = {
             Row(horizontalArrangement = Arrangement.spacedBy(EwmTheme.space.space8)) {
                 EwmTopBarDefaults.AddPhotosIconButton(addLabel, onAddMoreImages, Modifier.testTag("sharedComposeAddMoreButton"))
+                BrowseImageFilesButton(append = true)
                 // Lead's ruling: the phone editor keeps About on Android and iOS (ADR-0046-D4 not
                 // implemented). Desktop passes null (About is in its application menu).
                 if (onGoAboutScreen != null) {

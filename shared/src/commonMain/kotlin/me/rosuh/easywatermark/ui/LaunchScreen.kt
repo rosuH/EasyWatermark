@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -186,12 +187,15 @@ private fun LaunchScreenContent(
                     modifier = Modifier.padding(top = topBarTopInset),
                     variant = EwmTopBarVariant.Editor,
                     action = {
-                        EwmIconButton(
-                            EwmIcons.About,
-                            stringResource(Res.string.about_title_about),
-                            onGoAbout,
-                            Modifier.testTag("launchAboutButton").then(measure.anchor { anchors.about = it }),
-                        )
+                        Row(measure.anchor { anchors.about = it }) {
+                            BrowseImageFilesButton(append = false)
+                            EwmIconButton(
+                                EwmIcons.About,
+                                stringResource(Res.string.about_title_about),
+                                onGoAbout,
+                                Modifier.testTag("launchAboutButton"),
+                            )
+                        }
                     },
                 )
                 val pickLabel = stringResource(Res.string.tips_pick_image)
