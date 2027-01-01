@@ -1,0 +1,19 @@
+# Files can remember the last folder, unlike the photo picker.
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      notVisible: "ewm-hidden-a.jpg"
+    commands:
+      - tapOn: "Show roots"
+      # On the gate's single-storage emulator, DocumentsUI lists the local
+      # volume below Downloads. Its title is the device model, not a fixed name.
+      - tapOn:
+          id: "android:id/title"
+          childOf:
+            id: ".*:id/roots_list"
+          below:
+            text: "Downloads"
+          index: 0
+      - tapOn: "Documents"
+      - tapOn: "EasyWatermark files test"

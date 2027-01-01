@@ -279,8 +279,8 @@ class MainViewModel (
      * Gallery / Photo Picker / same-session share-in: enter Editor with the given content URIs
      * directly (no app-owned source copies, no process-death restore).
      */
-    fun updateImageList(list: List<Uri>) {
-        importPhotos(list.map { it.toMediaRef() }, append = false)
+    fun updateImageList(list: List<Uri>, append: Boolean = false) {
+        importPhotos(list.map { it.toMediaRef() }, append)
     }
 
     /**
@@ -621,7 +621,7 @@ class MainViewModel (
         pickerImportJob?.cancel()
         trackPickerImport(
             launch(Dispatchers.Default) {
-                if (!commitPickedImages(refs.map { ImageInfo(it) }, emptyList(), append, before)) return@launch
+                if (!commitPickedImages(refs.map { ImageInfo(it) }, append, before)) return@launch
                 val snapshot = async { gallerySnapshot(refs) }
                 // Batch order: the first photo of a new batch is the one on screen.
                 val sizes = launchScreenUiStateFlow.value.selectedImageList
@@ -648,7 +648,6 @@ class MainViewModel (
     /** False when the page or the batch the pick started on is gone: nothing was published. */
     private suspend fun commitPickedImages(
         newly: List<ImageInfo>,
-        gallerySnapshot: List<Image>,
         append: Boolean,
         before: LaunchScreenState,
     ): Boolean = withContext(Dispatchers.Main.immediate) {
@@ -658,7 +657,7 @@ class MainViewModel (
             // About opened while the pick loads is not leaving the page the pick started on:
             // the batch still lands, under About (ProductShellNav.sessionBase).
             if (ProductShellNav.sessionBase(previous) != ProductShellNav.sessionBase(before) ||
-                previous.selectedImageList.map { it.uri } != before.selectedImageList.map { it.uri }
+                !previous.selectedImageList.hasSameUris(before.selectedImageList)
             ) return@withContext false
             val waterMark: WaterMark
             if (append) {
@@ -666,9 +665,8 @@ class MainViewModel (
             } else {
                 waterMark = persistedWaterMark()
             }
-            val selected = ProductShellNav.mergePickedSelection(
-                previous.selectedImageList, newly, append,
-            ).distinctBy { it.uri }
+            // importPhotos already made the incoming URIs unique. Only an append can add duplicates.
+            val selected = if (append) (previous.selectedImageList + newly).distinctBy { it.uri } else newly
             val focus = ProductShellNav.focusAfterPick(selected, append, previous.curImageInfo)
             // Waiting for Session publication can allow a newer offset, focus, or watermark.
             // Re-read and merge that state instead of publishing the stale snapshot.
@@ -677,8 +675,7 @@ class MainViewModel (
                     selected = selected,
                     waterMark = waterMark,
                     focusUriIfNotFirst = focus?.uri,
-                    gallerySnapshot = if (append) (previous.imageList + gallerySnapshot).distinctBy { it.uri }
-                        else gallerySnapshot,
+                    gallerySnapshot = if (append) previous.imageList.distinctBy { it.uri } else emptyList(),
                 )
             ) return@withContext true
         }
@@ -731,4 +728,12 @@ class MainViewModel (
         /** Outlives the screen and its ViewModel. */
         private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
+}
+
+/** Offsets and decode metadata may change without changing the ordered batch of photos. */
+private fun List<ImageInfo>.hasSameUris(other: List<ImageInfo>): Boolean {
+    if (this === other) return true
+    if (size != other.size) return false
+    val remaining = other.iterator()
+    return all { it.uri == remaining.next().uri }
 }

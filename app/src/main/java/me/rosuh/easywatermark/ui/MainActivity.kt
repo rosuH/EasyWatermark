@@ -274,7 +274,17 @@ class MainActivity : ComponentActivity() {
                 motionPolicy = me.rosuh.easywatermark.platform.platformMotionPolicy()
             }
 
+            var appendPickedImages by rememberSaveable { mutableStateOf(false) }
+            val imageFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                viewModel.updateImageList(uris, append = appendPickedImages)
+                appendPickedImages = false
+            }
             CompositionLocalProvider(
+                LocalBrowseImageFiles provides { append: Boolean ->
+                    appendPickedImages = append
+                    if (!append) viewModel.warmPreviewText()
+                    imageFiles.launch(arrayOf("image/*"))
+                },
                 compositionLocalOf<WindowSizeClass> { error("SizeClass not present") } provides calculateWindowSizeClass(
                     this
                 ),
@@ -306,7 +316,6 @@ class MainActivity : ComponentActivity() {
                             // E0: Session owns product route (Launch/Editor/About). Activity only
                             // owns presentation/system edges (picker, gallery dialog, export, links).
                             var showGalleryDialog by remember { mutableStateOf(false) }
-                            var appendPickedImages by rememberSaveable { mutableStateOf(false) }
                             var showOpenSource by remember { mutableStateOf(false) }
                             var showSaveSheet by remember { mutableStateOf(false) }
                             var storeOpenTemplates by remember { mutableIntStateOf(0) }

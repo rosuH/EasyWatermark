@@ -2,6 +2,7 @@
 <!-- S-i18n-1: product UI catalog for Compose Multiplatform (Weblate path). -->
 <!-- Agents: edit default values/strings.xml only; other locales via Weblate. -->
 <resources>
+    <string name="browse_image_files">Browse image files</string>
     <string name="app_name">Easy Watermark</string>
     <string name="action_pick">Choose images</string>
     <string name="action_save">Save</string>

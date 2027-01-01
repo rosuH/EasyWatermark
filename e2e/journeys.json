@@ -2,6 +2,7 @@
   {"id": "cold-launch", "flow": "e2e/flows/cold-launch.yaml", "device": "vphone", "platforms": ["android", "ios"], "exportCheck": false, "covers": []},
   {"id": "pick-to-editor", "flow": "e2e/flows/pick-to-editor.yaml", "device": "vphone", "platforms": ["android", "ios"], "setup": "e2e/prepare_media.py", "exportCheck": false, "covers": ["pick-to-editor"]},
   {"id": "pick-edit-export", "flow": "e2e/flows/pick-edit-export.yaml", "device": "vphone", "platforms": ["android", "ios"], "setup": "e2e/prepare_media.py", "exportCheck": true, "covers": ["pick-to-editor", "editor-style-then-export", "editor-to-save-export-sheet", "export-save-success"]},
+  {"id": "browse-image-files", "flow": "e2e/flows/browse-image-files.yaml", "platforms": ["android"], "setup": "e2e/setup/unindexed_images.py", "exportCheck": true, "exportCheckArgs": ["--count", "2", "--both-fixtures"], "covers": ["pick-to-editor", "editor-to-add-more-picker", "export-save-success"]},
   {"id": "in-app-gallery", "flow": "e2e/flows/in-app-gallery.yaml", "platforms": ["android"], "setup": "e2e/prepare_media.py", "exportCheck": false, "covers": ["launch-to-gallery", "about-in-app-gallery"]},
   {"id": "share-in", "flow": "e2e/flows/share-in.yaml", "platforms": ["android"], "setup": "e2e/setup/share_in.py", "exportCheck": true, "covers": ["share-in-to-editor"]},
   {"id": "add-more", "flow": "e2e/flows/add-more.yaml", "device": "vphone", "platforms": ["android", "ios"], "setup": "e2e/setup/media_ab.py", "exportCheck": false, "covers": ["editor-to-add-more-picker"]},
